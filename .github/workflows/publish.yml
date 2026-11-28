@@ -11,7 +11,8 @@ jobs:
   # full test matrix passes on the tagged commit.
   test:
     name: pytest (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest (now 26.04) dropped Python 3.9; 22.04 still ships it.
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
