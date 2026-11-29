@@ -127,10 +127,18 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .history .h-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px}
 .history .h-meta{color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums}
 .history .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
-@media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,.keybox{display:none!important} body{background:#fff} .card{box-shadow:none} }
+@media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
+  .topbanner{display:none;padding:12px 18px;text-align:center;font-weight:600;font-size:14px;line-height:1.45}
+  .topbanner.show{display:block}
+  .topbanner.success{background:rgba(22,163,74,.14);color:#16a34a}
+  .topbanner.info{background:rgba(37,99,235,.14);color:#2563eb}
+  .topbanner.warn{background:rgba(234,88,12,.14);color:#ea580c}
+  #navSignin.ispro{color:#16a34a;font-weight:700}
 </style>
 </head>
 <body>
+
+<div id="topBanner" class="topbanner" role="status" aria-live="polite"></div>
 
 <header>
   <div class="wrap bar">
@@ -233,6 +241,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false">
             <button class="btn btn-ghost" id="sendLink">Email me a sign-in link</button>
           </div>
+          <button class="linklike" id="codeToggle" style="display:none;margin-top:6px">Have a 6-digit code instead? Enter it →</button>
           <div class="keybox" id="codeBox" style="display:none">
             <input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code from the email" spellcheck="false">
             <button class="btn btn-ghost" id="verifyCode">Verify code</button>
@@ -467,6 +476,22 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function showProNote(msg){ var n=$('proNote'); n.textContent=msg||''; n.style.display = msg?'block':'none'; }
   function showProErr(msg){ var e=$('proErr'); e.textContent=msg||''; e.style.display = msg?'block':'none'; }
 
+  // Prominent top-of-page banner (shown regardless of scroll) for sign-in / checkout confirmations.
+  function showBanner(msg, kind){
+    var b=$('topBanner'); if(!b) return;
+    if(!msg){ b.className='topbanner'; b.textContent=''; return; }
+    b.textContent=msg; b.className='topbanner show ' + (kind||'info');
+  }
+  // Reflect the account state in the header so the user always knows where they stand.
+  function paintHeader(){
+    var el=$('navSignin'); if(!el) return;
+    var signedIn=!!(window.OGAuth && OGAuth.configured() && OGAuth.getSession());
+    el.classList.remove('ispro');
+    if(isPro()){ el.textContent='✓ Pro'; el.classList.add('ispro'); el.title='You have Pro access'; }
+    else if(signedIn){ el.textContent='Account'; el.title='Signed in · free plan'; }
+    else { el.textContent='Sign in'; el.title='Sign in'; }
+  }
+
   function paintPro(){
     var pro = isPro();
     $('proLocked').style.display = pro ? 'none' : 'block';
@@ -478,6 +503,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var email = (window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || ENT.email;
     if(pro){ $('proEmail').textContent = email ? ('· ' + email) : ''; renderHistory(); }
     paintAccountRow(email);
+    paintHeader();
   }
 
   // The locked panel's account line: signed-out → "Sign in" button; signed-in-but-free → who + sign out.
@@ -510,19 +536,22 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   // After Stripe redirects back to /web/?checkout=success, the subscription webhook grants Pro
   // server-side — but it can land a beat after the redirect, so poll the entitlement a few times.
+  function scrollToPro(){ var p=$('pro'); if(p) p.scrollIntoView({ behavior:'smooth', block:'start' }); }
+
   function handleCheckoutReturn(){
     if(/[?&]checkout=cancel\b/.test(location.search)){
-      showProNote('Checkout canceled — no charge was made. The free audit is always available above.');
-      cleanCheckoutUrl(); return true;
+      showBanner('Checkout canceled — no charge was made. The free audit above is always available.', 'warn');
+      cleanCheckoutUrl(); scrollToPro(); return true;
     }
     if(!/[?&]checkout=success\b/.test(location.search)) return false;
-    showProNote('Payment received — activating your Pro access…');
+    showBanner('✓ Payment received — activating your Pro access…', 'info');
+    scrollToPro();
     var tries=0;
     (function poll(){
       refreshEntitlement().then(function(){
-        if(isPro()){ showProNote('You’re Pro. Thank you! 🎉'); cleanCheckoutUrl(); return; }
-        if(tries++ < 6){ setTimeout(poll, 1500); }
-        else { showProNote('Payment received. If Pro isn’t active in a minute, refresh this page.'); cleanCheckoutUrl(); }
+        if(isPro()){ showBanner('✓ You’re Pro — thank you! Your Pro tools are unlocked below.', 'success'); cleanCheckoutUrl(); return; }
+        if(tries++ < 8){ setTimeout(poll, 1500); }
+        else { showBanner('Payment received. If Pro isn’t active in a minute, refresh this page.', 'info'); cleanCheckoutUrl(); }
       });
     })();
     return true;
@@ -544,9 +573,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
 
     // If we just returned from a magic-link email, capture the session from the URL, then verify.
-    try{ OGAuth.handleRedirect(); }catch(e){}
+    var justSignedIn=false;
+    try{ justSignedIn = OGAuth.handleRedirect(); }catch(e){}
     // Returning from Stripe checkout runs its own entitlement refresh loop; otherwise refresh once.
-    if(!handleCheckoutReturn()) refreshEntitlement();
+    if(!handleCheckoutReturn()){
+      refreshEntitlement().then(function(){
+        if(justSignedIn){
+          var email = ENT.email || (OGAuth.currentEmail && OGAuth.currentEmail());
+          showBanner('✓ Signed in' + (email ? (' as ' + email) : '') + (isPro() ? ' · Pro' : ' · free plan'), isPro() ? 'success' : 'info');
+          scrollToPro();
+        }
+      });
+    }
   }
 
   // ---- sign-in handlers ----
@@ -590,13 +628,23 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var btn=$('sendLink'); btn.disabled=true; btn.textContent='Sending…';
     OGAuth.sendLink(email).then(function(){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
-      $('codeBox').style.display='flex';
-      showProNote('Check your email — click the sign-in link, or paste the 6-digit code below.');
+      showProNote('Check your email and click the sign-in link to finish. It can take a minute — check spam too.');
+      var ct=$('codeToggle'); if(ct) ct.style.display='';
     }).catch(function(err){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
-      showProErr((err && err.message) || 'Could not send the sign-in email.');
+      var m=(err && err.message) || 'Could not send the sign-in email.';
+      if(/rate limit/i.test(m)) m='Too many sign-in emails just now — please wait about a minute, then try again.';
+      showProErr(m);
     });
   });
+  // The email contains a sign-in link; a 6-digit code only appears if the email template includes it,
+  // so the code entry is opt-in rather than promised up front.
+  var codeToggle=$('codeToggle');
+  if(codeToggle){ codeToggle.addEventListener('click', function(){
+    var c=$('codeBox'); if(!c) return;
+    var open = c.style.display!=='none' && c.style.display!=='';
+    c.style.display = open ? 'none' : 'flex';
+  }); }
   $('verifyCode').addEventListener('click', function(){
     showProErr('');
     var email = ($('email').value||'').trim();
