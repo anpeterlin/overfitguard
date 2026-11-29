@@ -242,11 +242,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false">
             <button class="btn btn-ghost" id="sendLink">Email me a sign-in link</button>
           </div>
-          <button class="linklike" id="codeToggle" style="display:none;margin-top:6px">Have a 6-digit code instead? Enter it →</button>
-          <div class="keybox" id="codeBox" style="display:none">
-            <input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6-digit code from the email" spellcheck="false">
-            <button class="btn btn-ghost" id="verifyCode">Verify code</button>
-          </div>
+          <p class="sub" style="margin-top:8px">We'll email you a secure one-click sign-in link — no password, nothing to type. Just open the email and click the link.</p>
         </div>
         <p class="sub" id="acctRow" style="display:none"></p>
         <p class="sub" id="proNote" style="display:none"></p>
@@ -631,8 +627,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var btn=$('sendLink'); btn.disabled=true; btn.textContent='Sending…';
     OGAuth.sendLink(email).then(function(){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
-      showProNote('Check your email and click the sign-in link to finish. It can take a minute — check spam too.');
-      var ct=$('codeToggle'); if(ct) ct.style.display='';
+      showProNote('Sign-in link sent. Check your email for a message from OverfitGuard and click the link to finish — it can take a minute, and check your spam folder too.');
     }).catch(function(err){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       var m=(err && err.message) || 'Could not send the sign-in email.';
@@ -640,31 +635,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       showProErr(m);
     });
   });
-  // The email contains a sign-in link; a 6-digit code only appears if the email template includes it,
-  // so the code entry is opt-in rather than promised up front.
-  var codeToggle=$('codeToggle');
-  if(codeToggle){ codeToggle.addEventListener('click', function(){
-    var c=$('codeBox'); if(!c) return;
-    var open = c.style.display!=='none' && c.style.display!=='';
-    c.style.display = open ? 'none' : 'flex';
-  }); }
-  $('verifyCode').addEventListener('click', function(){
-    showProErr('');
-    var email = ($('email').value||'').trim();
-    var code = ($('otpCode').value||'').trim();
-    if(!code){ showProErr('Paste the 6-digit code from the email.'); return; }
-    var btn=$('verifyCode'); btn.disabled=true; btn.textContent='Verifying…';
-    OGAuth.verifyCode(email, code).then(function(){
-      btn.disabled=false; btn.textContent='Verify code';
-      $('signinBox').style.display='none'; showProNote('');
-      return refreshEntitlement();
-    }).then(function(){
-      if(!isPro()){ showProNote('Signed in — this account is on the free plan. Upgrade to unlock Pro.'); }
-    }).catch(function(err){
-      btn.disabled=false; btn.textContent='Verify code';
-      showProErr((err && err.message) || 'That code did not verify.');
-    });
-  });
+  // Sign-in is a single magic link: the email contains a one-click link and nothing to type.
+  // There is no 6-digit code path — the email template emits only a link, so offering a code
+  // entry would promise something the email never contains.
   function doSignOut(){
     if(!window.OGAuth){ ENT={pro:false,plan:'free',status:null,email:null}; paintPro(); return; }
     OGAuth.signOut().then(function(){ ENT={pro:false,plan:'free',status:null,email:null}; showProNote(''); paintPro(); });
