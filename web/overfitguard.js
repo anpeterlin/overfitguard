@@ -171,6 +171,7 @@
 
   function validate(returns, opts) {
     opts = opts || {};
+    if (!Array.isArray(returns)) returns = [];  // tolerate null/undefined/non-array (treated as no data)
     var nTrials = opts.nTrials == null ? 1 : opts.nTrials;
     var holdoutFrac = opts.holdoutFrac == null ? 0.35 : opts.holdoutFrac;
     var ppy = opts.periodsPerYear == null ? TRADING_DAYS : opts.periodsPerYear;
@@ -275,6 +276,7 @@
   // candidates: { name: [returns...] }. Rows with any non-finite value across candidates are dropped.
   function screen(candidates, opts) {
     opts = opts || {};
+    if (!candidates || typeof candidates !== "object") candidates = {};  // tolerate null/undefined/non-object
     var nBootstrap = opts.nBootstrap == null ? 1000 : opts.nBootstrap;
     var block = Math.max(Math.trunc(opts.block == null ? 20 : opts.block), 1);
     var ppy = opts.periodsPerYear == null ? TRADING_DAYS : opts.periodsPerYear;
