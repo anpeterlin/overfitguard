@@ -252,6 +252,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       <div id="proUnlocked" style="display:none">
         <div class="pro-head"><b>Search screener</b> — White's Reality Check across every candidate you tried
           <span id="proEmail" class="mono" style="color:var(--faint); font-size:12px"></span>
+          <button class="linklike" id="manageBilling" title="Update your card, view invoices, or cancel">manage billing</button>
           <button class="linklike" id="deactivate" title="Sign out of this account">sign out</button></div>
         <label for="screenData">Paste a CSV — each column is one candidate's returns (a date column is fine)</label>
         <textarea id="screenData" spellcheck="false" placeholder="date,cfg_1,cfg_2,cfg_3
@@ -638,6 +639,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Sign-in is a single magic link: the email contains a one-click link and nothing to type.
   // There is no 6-digit code path — the email template emits only a link, so offering a code
   // entry would promise something the email never contains.
+
+  // Manage billing: hand a Pro user off to Stripe's hosted portal (update card, invoices, cancel).
+  var manageBilling=$('manageBilling');
+  if(manageBilling){ manageBilling.addEventListener('click', function(){
+    var btn=manageBilling, prev=btn.textContent;
+    btn.disabled=true; btn.textContent='Opening…';
+    OGAuth.openBillingPortal().then(function(url){
+      window.location.href = url;
+    }).catch(function(err){
+      btn.disabled=false; btn.textContent=prev;
+      var m=(err && err.message) || 'Could not open billing.';
+      if(m==='not-signed-in') m='Please sign in first to manage billing.';
+      else if(/no billing account/i.test(m)) m='No billing account is linked to this email yet — if you just subscribed, give it a moment and try again.';
+      else if(/not configured|503|50\d/i.test(m)) m='Billing management is briefly unavailable — please try again in a moment.';
+      showBanner(m, 'warn');
+    });
+  }); }
+
   function doSignOut(){
     if(!window.OGAuth){ ENT={pro:false,plan:'free',status:null,email:null}; paintPro(); return; }
     OGAuth.signOut().then(function(){ ENT={pro:false,plan:'free',status:null,email:null}; showProNote(''); paintPro(); });
