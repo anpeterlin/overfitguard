@@ -155,3 +155,57 @@ export async function createCheckoutSession(args = {}) {
   if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
   return body;
 }
+
+/**
+ * Find the Stripe customer ID for an email, or null if none exists.
+ * The billing portal needs a customer: a signed-in user who purchased has a Stripe customer whose
+ * email matches their account (Checkout created it from `customer_email`). Lowercased to match how
+ * entitlements are keyed. Returns null (not an error) when the email has never bought.
+ * @param {{secretKey:string, email:string, fetchImpl?:Function}} args
+ * @returns {Promise<string|null>}
+ */
+export async function findStripeCustomerIdByEmail(args = {}) {
+  const { secretKey, email } = args;
+  if (!secretKey) throw new Error('findStripeCustomerIdByEmail requires secretKey');
+  if (!email) throw new Error('findStripeCustomerIdByEmail requires email');
+  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const url = `https://api.stripe.com/v1/customers?email=${encodeURIComponent(String(email).toLowerCase())}&limit=1`;
+  const r = await fetchImpl(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${secretKey}` },
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error?.message || `stripe customer lookup failed (${r.status})`);
+  const first = Array.isArray(body.data) ? body.data[0] : null;
+  return (first && first.id) || null;
+}
+
+/**
+ * Create a Stripe Billing Portal session so a customer can update their card, view invoices, or
+ * cancel their subscription on Stripe's hosted page. Returns the session (includes `url`).
+ * @param {{secretKey:string, customerId:string, returnUrl?:string, configurationId?:string,
+ *          fetchImpl?:Function}} args
+ * @returns {Promise<object>}
+ */
+export async function createPortalSession(args = {}) {
+  const { secretKey, customerId, returnUrl } = args;
+  if (!secretKey) throw new Error('createPortalSession requires secretKey');
+  if (!customerId) throw new Error('createPortalSession requires customerId');
+  const fetchImpl = args.fetchImpl || globalThis.fetch;
+
+  const params = { customer: customerId };
+  if (returnUrl) params.return_url = returnUrl;
+  if (args.configurationId) params.configuration = args.configurationId;
+
+  const r = await fetchImpl('https://api.stripe.com/v1/billing_portal/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: encodeStripeForm(params),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error?.message || `stripe portal failed (${r.status})`);
+  return body;
+}

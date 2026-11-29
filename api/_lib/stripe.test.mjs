@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 
-import { createCheckoutSession, encodeStripeForm, entitlementFromStripeEvent, verifyStripeSignature } from './stripe.mjs';
+import {
+  createCheckoutSession, createPortalSession, encodeStripeForm, entitlementFromStripeEvent,
+  findStripeCustomerIdByEmail, verifyStripeSignature,
+} from './stripe.mjs';
 import { MemoryStore } from './store.mjs';
 import stripeWebhookHandler from '../stripe-webhook.mjs';
 import checkoutHandler from '../checkout.mjs';
+import portalHandler from '../portal.mjs';
 
 const SECRET = 'whsec_test_123';
 const sign = (body, t, secret = SECRET) =>
@@ -209,5 +213,92 @@ test('checkout handler: authed user gets a session URL; no token → 401; unconf
 
   const getRes = mockRes();
   await checkoutHandler({ method: 'GET', headers: {} }, getRes, { env, verify, createSession });
+  assert.equal(getRes.statusCode, 405);
+});
+
+// ---- billing portal: customer lookup ----
+test('findStripeCustomerIdByEmail: returns id when found, null when none, lowercases the query', async () => {
+  let captured = null;
+  const hitFetch = async (url, opts) => {
+    captured = { url, opts };
+    return { ok: true, json: async () => ({ data: [{ id: 'cus_42' }] }) };
+  };
+  const id = await findStripeCustomerIdByEmail({ secretKey: 'sk_x', email: 'Member@Fund.com', fetchImpl: hitFetch });
+  assert.equal(id, 'cus_42');
+  assert.equal(captured.opts.method, 'GET');
+  assert.equal(captured.opts.headers.Authorization, 'Bearer sk_x');
+  // email is lowercased and URL-encoded into the query (entitlements are keyed lowercase)
+  assert.match(captured.url, /\/v1\/customers\?email=member%40fund\.com&limit=1/);
+
+  const emptyFetch = async () => ({ ok: true, json: async () => ({ data: [] }) });
+  assert.equal(await findStripeCustomerIdByEmail({ secretKey: 'sk_x', email: 'nobody@x.com', fetchImpl: emptyFetch }), null);
+});
+
+test('findStripeCustomerIdByEmail: surfaces API errors and validates required args', async () => {
+  const errFetch = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API Key' } }) });
+  await assert.rejects(findStripeCustomerIdByEmail({ secretKey: 'bad', email: 'a@b.com', fetchImpl: errFetch }), /Invalid API Key/);
+  await assert.rejects(findStripeCustomerIdByEmail({ email: 'a@b.com' }), /secretKey/);
+  await assert.rejects(findStripeCustomerIdByEmail({ secretKey: 's' }), /email/);
+});
+
+test('createPortalSession: posts customer + return_url form-encoded with auth, returns session', async () => {
+  let captured = null;
+  const fakeFetch = async (url, opts) => {
+    captured = { url, opts };
+    return { ok: true, json: async () => ({ id: 'bps_1', url: 'https://billing.stripe.com/p/session/bps_1' }) };
+  };
+  const session = await createPortalSession({
+    secretKey: 'sk_x', customerId: 'cus_42', returnUrl: 'https://www.overfitguard.com/web/', fetchImpl: fakeFetch,
+  });
+  assert.equal(session.url, 'https://billing.stripe.com/p/session/bps_1');
+  assert.equal(captured.url, 'https://api.stripe.com/v1/billing_portal/sessions');
+  assert.equal(captured.opts.method, 'POST');
+  assert.equal(captured.opts.headers.Authorization, 'Bearer sk_x');
+  assert.match(captured.opts.headers['Content-Type'], /x-www-form-urlencoded/);
+  assert.match(captured.opts.body, /customer=cus_42/);
+  assert.match(captured.opts.body, /return_url=https%3A%2F%2Fwww\.overfitguard\.com%2Fweb%2F/);
+});
+
+test('createPortalSession: surfaces Stripe API errors and validates required args', async () => {
+  const errFetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'No configuration provided' } }) });
+  await assert.rejects(createPortalSession({ secretKey: 'sk', customerId: 'cus_1', fetchImpl: errFetch }), /No configuration provided/);
+  await assert.rejects(createPortalSession({ customerId: 'cus_1' }), /secretKey/);
+  await assert.rejects(createPortalSession({ secretKey: 's' }), /customerId/);
+});
+
+// ---- portal handler end-to-end (stubbed verify + customer lookup + portal creator) ----
+test('portal handler: authed subscriber gets a portal URL; no token → 401; no customer → 404; unconfigured → 503; GET → 405', async () => {
+  const env = { STRIPE_SECRET_KEY: 'sk_test_x' };
+  const verify = (t) => (t ? { email: t } : null);
+  let sawEmail = null, sawReturn = null;
+  const findCustomer = async (a) => (a.email === 'member@fund.com' ? 'cus_42' : null);
+  const createPortal = async (a) => { sawEmail = a.customerId; sawReturn = a.returnUrl; return { url: 'https://billing.stripe.com/p/session/bps_1' }; };
+
+  const okRes = mockRes();
+  await portalHandler(
+    { method: 'POST', headers: { authorization: 'Bearer member@fund.com', origin: 'https://www.overfitguard.com' } },
+    okRes, { env, verify, findCustomer, createPortal });
+  assert.equal(okRes.statusCode, 200);
+  assert.equal(okRes.body.url, 'https://billing.stripe.com/p/session/bps_1');
+  assert.equal(sawEmail, 'cus_42');
+  assert.match(sawReturn, /^https:\/\/www\.overfitguard\.com\/web\/$/);
+
+  const noAuth = mockRes();
+  await portalHandler({ method: 'POST', headers: {} }, noAuth, { env, verify, findCustomer, createPortal });
+  assert.equal(noAuth.statusCode, 401);
+
+  const noCust = mockRes();
+  await portalHandler(
+    { method: 'POST', headers: { authorization: 'Bearer newbie@x.com' } }, noCust,
+    { env, verify, findCustomer, createPortal });
+  assert.equal(noCust.statusCode, 404);
+
+  const unconf = mockRes();
+  await portalHandler(
+    { method: 'POST', headers: { authorization: 'Bearer a@b.com' } }, unconf, { env: {}, verify, findCustomer, createPortal });
+  assert.equal(unconf.statusCode, 503);
+
+  const getRes = mockRes();
+  await portalHandler({ method: 'GET', headers: {} }, getRes, { env, verify, findCustomer, createPortal });
   assert.equal(getRes.statusCode, 405);
 });
