@@ -5,6 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OverfitGuard — audit your strategy in the browser</title>
 <meta name="description" content="Paste your strategy's returns and get an honest 'real edge or overfit?' verdict — Deflated Sharpe + sealed out-of-sample holdout. Runs entirely in your browser; your data never leaves your machine.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OverfitGuard">
+<meta property="og:url" content="https://www.overfitguard.com/web/">
+<meta property="og:title" content="OverfitGuard — is your backtest a real edge, or a mirage?">
+<meta property="og:description" content="Paste your strategy's returns and get an honest verdict — Deflated Sharpe Ratio plus a sealed out-of-sample holdout. Runs entirely in your browser.">
+<meta property="og:image" content="https://www.overfitguard.com/web/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OverfitGuard — is your backtest a real edge, or a mirage?">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OverfitGuard — is your backtest a real edge, or a mirage?">
+<meta name="twitter:description" content="Deflated Sharpe Ratio + a sealed out-of-sample holdout, right in your browser. The core audit is free.">
+<meta name="twitter:image" content="https://www.overfitguard.com/web/og.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
 :root{
@@ -76,6 +89,15 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .linklike{font-family:var(--mono); font-size:13px; color:var(--muted); background:none; border:0; cursor:pointer; padding:6px}
 .linklike:hover{color:var(--ink)}
 .filewrap{margin-top:14px; font-family:var(--mono); font-size:12.5px; color:var(--muted)}
+.price{margin:18px 0 0; font-family:var(--mono); font-size:13.5px; color:var(--muted)}
+.price b{font-size:22px; color:var(--ink); font-weight:800} .price .per{color:var(--faint)}
+.faq details{border-bottom:1px solid var(--line)} .faq details:last-child{border-bottom:0}
+.faq summary{cursor:pointer; list-style:none; padding:15px 0; font-weight:600; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'+'; font-family:var(--mono); color:var(--accent); font-size:20px; line-height:1}
+.faq details[open] summary::after{content:'\2013'}
+.faq .fa-a{padding:0 0 16px; color:var(--muted); font-size:14.5px; line-height:1.6; max-width:72ch}
+.faq .fa-a a{color:var(--accent)}
 .err{margin-top:14px; color:var(--mirage); font-family:var(--mono); font-size:13px; display:none}
 
 /* result */
@@ -232,6 +254,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <li><span>▸</span><div><b>Saved history</b> — every audit you run, kept and comparable.</div></li>
         </ul>
         <p class="sub">The free audit above is fully functional and always will be. Pro adds the tools you'd pay for — and still runs entirely in your browser.</p>
+        <p class="price"><b>$29.99</b><span class="per">/month</span> &middot; cancel anytime &middot; the free audit stays free forever</p>
         <div class="actions">
           <a class="btn btn-primary" id="buyPro" href="#" target="_blank" rel="noopener">Get Pro</a>
           <button class="linklike" id="haveAccount">Sign in</button>
@@ -280,6 +303,37 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   <section class="card pro" id="historyCard" style="display:none; margin-bottom:60px">
     <div class="card-h" role="heading" aria-level="2">Saved history <button class="linklike" id="clearHist" style="margin-left:auto">clear</button></div>
     <div class="card-b"><div class="history" id="history"></div></div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="card" id="faq" style="margin-bottom:60px">
+    <div class="card-h" role="heading" aria-level="2">FAQ</div>
+    <div class="card-b faq">
+      <details>
+        <summary>Is my data private?</summary>
+        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We only ever keep your email and plan status, so you can sign in and so Pro unlocks. See our <a href="privacy.html">Privacy Policy</a>.</div>
+      </details>
+      <details>
+        <summary>What's free, and what's in Pro?</summary>
+        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro ($29.99/month) adds the multi-candidate <b>search screener</b> (White's Reality Check), <b>branded PDF reports</b>, and <b>saved history</b>.</div>
+      </details>
+      <details>
+        <summary>How do I cancel?</summary>
+        <div class="fa-a">Anytime, from <b>&ldquo;manage billing&rdquo;</b> inside the app — it opens Stripe's secure portal. You keep Pro through the end of the period you've already paid for, and there's no cancellation fee. Details in our <a href="refund.html">Refund Policy</a>.</div>
+      </details>
+      <details>
+        <summary>How do I sign in?</summary>
+        <div class="fa-a">Passwordless. Enter your email and we send a one-click sign-in link — nothing to remember, nothing to type.</div>
+      </details>
+      <details>
+        <summary>Is this financial advice?</summary>
+        <div class="fa-a">No. OverfitGuard is a statistical due-diligence tool for research and education. Verdicts like <span class="mono">LIKELY_REAL</span> are not recommendations to trade. See our <a href="terms.html">Terms</a>.</div>
+      </details>
+      <details>
+        <summary>What do I need to run an audit?</summary>
+        <div class="fa-a">Your strategy's periodic returns (one per line, or a CSV column) and an honest count of how many configurations you tried. That's it — paste and run.</div>
+      </details>
+    </div>
   </section>
 </main>
 
