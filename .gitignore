@@ -13,6 +13,7 @@ htmlcov/
 *.html
 !examples/*.html
 !index.html
+!web/*.html
 .DS_Store
 
 # backend / node

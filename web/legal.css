@@ -1,0 +1,58 @@
+/* Shared styling for OverfitGuard's standalone legal pages (Terms, Privacy, Refunds).
+   Mirrors the design tokens in web/index.html so the pages read as one site, in light and dark. */
+:root{
+  color-scheme: light dark;
+  --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
+  --faint:#8b97a3; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#b3771a;
+  --on-accent:#fbf6ee; --real:#1a7f37; --mirage:#c83520; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
+  --sans:"Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono:ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
+  --faint:#697585; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+}}
+:root[data-theme="dark"]{
+  --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
+  --faint:#697585; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+body{margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased}
+.wrap{max-width:780px; margin:0 auto; padding:0 20px}
+a{color:var(--accent); text-decoration:none} a:hover{text-decoration:underline}
+
+header{position:sticky; top:0; z-index:10; background:color-mix(in srgb, var(--ground) 84%, transparent); backdrop-filter:saturate(1.4) blur(10px); border-bottom:1px solid var(--line)}
+.bar{display:flex; align-items:center; gap:18px; height:58px; max-width:780px; margin:0 auto; padding:0 20px}
+.brand{font-family:var(--mono); font-weight:700; font-size:15px; color:var(--ink); display:flex; align-items:center; gap:9px}
+.brand:hover{text-decoration:none}
+.brand .dot{width:9px;height:9px;border-radius:2px;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+nav{margin-left:auto; display:flex; align-items:center; gap:4px}
+nav a{font-family:var(--mono); font-size:13px; color:var(--muted); padding:8px 10px; border-radius:7px}
+nav a:hover{color:var(--ink); background:var(--surface-2); text-decoration:none}
+
+main{padding:40px 0 20px}
+.eyebrow{font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:.13em; text-transform:uppercase; color:var(--accent)}
+h1{font-size:clamp(26px,4vw,36px); letter-spacing:-.02em; font-weight:800; line-height:1.12; margin:10px 0 6px}
+.updated{font-family:var(--mono); font-size:12.5px; color:var(--faint); margin:0 0 28px}
+h2{font-size:19px; letter-spacing:-.01em; font-weight:800; margin:34px 0 10px; padding-top:8px}
+h3{font-size:15px; font-weight:700; margin:20px 0 6px}
+p{margin:12px 0; color:var(--ink)}
+.legal p, .legal li{color:var(--ink)}
+ul{margin:12px 0; padding-left:22px}
+li{margin:7px 0}
+strong{font-weight:700}
+.mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.lead{font-size:17px; color:var(--muted); max-width:62ch}
+.note{background:var(--surface-2); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:10px; padding:14px 16px; margin:18px 0; font-size:14.5px; color:var(--muted)}
+.toc{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:22px 0 30px; box-shadow:var(--shadow)}
+.toc h2{font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); font-family:var(--mono); margin:0 0 10px; padding:0}
+.toc ol{margin:0; padding-left:20px; columns:2; column-gap:28px; font-size:14px}
+.toc li{margin:5px 0}
+@media (max-width:560px){ .toc ol{columns:1} }
+
+footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
+.disc{color:var(--muted); font-size:13.5px; max-width:64ch; margin:0 0 14px}
+.links{display:flex; flex-wrap:wrap; gap:16px; font-family:var(--mono); font-size:13px}
+.links a{color:var(--muted)} .links a:hover{color:var(--ink)}
