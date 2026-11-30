@@ -242,6 +242,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     </section>
   </div>
 
+  <!-- WHY TRUST IT -->
+  <section class="card" id="trust">
+    <div class="card-h" role="heading" aria-level="2">Why you can trust the verdict</div>
+    <div class="card-b">
+      <ul class="pro-feats">
+        <li><span>▸</span><div><b>Peer-reviewed methods, not a black-box score.</b> It runs the <b>Deflated Sharpe Ratio</b> (Bailey &amp; López de Prado, 2014) and <b>White's Reality Check</b> (Sullivan, Timmermann &amp; White) — the same multiple-testing corrections used in academic quant finance.</div></li>
+        <li><span>▸</span><div><b>Calibrated to be skeptical.</b> Monte-Carlo tested to hold about a <b>5% false-positive rate</b> at the 95% bar. It is tuned to avoid blessing luck — even at the cost of calling a genuine-but-modest edge “inconclusive.”</div></li>
+        <li><span>▸</span><div><b>Open-source and auditable.</b> The whole engine is public on <a href="https://github.com/anpeterlin/overfitguard" target="_blank" rel="noopener">GitHub</a> (MIT), with the full <a href="https://github.com/anpeterlin/overfitguard/blob/main/docs/METHODS.md" target="_blank" rel="noopener">methodology &amp; calibration evidence</a>. Read the math, run the tests, verify every number yourself.</div></li>
+        <li><span>▸</span><div><b>Your data never leaves your browser.</b> The audit runs entirely on your machine — your returns are never uploaded or stored.</div></li>
+      </ul>
+      <p class="sub">It treats a high in-sample Sharpe as <i>expected</i>, not as evidence — the sealed out-of-sample holdout catches decay even if you under-report how many configurations you tried. It will not tell you that you found alpha; it tells you whether you have <b>earned the right to believe it</b>.</p>
+    </div>
+  </section>
+
   <!-- PRO -->
   <section class="card pro" id="pro">
     <div class="card-h" role="heading" aria-level="2">Pro <span class="pro-badge locked" id="proBadge">🔒 Locked</span></div>
