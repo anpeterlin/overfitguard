@@ -349,6 +349,41 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 <script src="config.js"></script>
 <script src="auth.js"></script>
 <script src="overfitguard.js"></script>
+<!-- Lightweight error reporter: best-effort, privacy-preserving. Posts uncaught errors (and errors
+     explicitly reported from key flows via window.OGReport) to /api/log-client-error, which stores
+     them in Supabase. NEVER sends the user's audit input — only an error message, stack, the action
+     context, page URL and user agent. Capped and de-duplicated so it can't spam or block the page. -->
+<script>
+(function(){
+  var API_BASE = (window.OG_CONFIG && window.OG_CONFIG.API_BASE) || '';
+  var seen = {}, count = 0, MAX = 20;
+  function report(context, err){
+    try {
+      if (count >= MAX) return;
+      var e = err && err.reason ? err.reason : err;               // unwrap PromiseRejectionEvent
+      var msg = e == null ? '' : String(e.message != null ? e.message : e);
+      var stack = e && e.stack ? String(e.stack) : '';
+      if (!msg && !stack) return;
+      var key = (context || '') + '|' + msg;
+      if (seen[key]) return; seen[key] = 1; count++;
+      var email = null;
+      try { email = (window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || null; } catch(_){}
+      fetch(API_BASE + '/api/log-client-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: msg, stack: stack, context: String(context || '').slice(0, 200),
+          page_url: location.href, user_agent: navigator.userAgent, email: email
+        }),
+        keepalive: true
+      }).catch(function(){});
+    } catch(_) {}
+  }
+  window.OGReport = report;
+  window.addEventListener('error', function(e){ report('window.onerror', e && (e.error || e.message)); });
+  window.addEventListener('unhandledrejection', function(e){ report('unhandledrejection', e); });
+})();
+</script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -445,9 +480,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(returns.length < 2){ showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV with a returns column."); return; }
     var trials = Math.max(1, Math.floor(Number($('trials').value) || 1));
     var ppy = Number($('freq').value) || 252;
-    var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
-    var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
-    render(res, kf);
+    try {
+      var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
+      var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
+      render(res, kf);
+    } catch(err) {
+      if(window.OGReport) OGReport('audit', err);
+      showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
+    }
   }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }
 
@@ -662,6 +702,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       }
       var m = (err && err.message) || 'Could not start checkout.';
       if(/not configured|unavailable|503|50\d/i.test(m)) m = 'Checkout is briefly unavailable — please try again in a moment.';
+      if(window.OGReport) OGReport('checkout', err);
       showProErr(m);
     });
   });
@@ -687,6 +728,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       var m=(err && err.message) || 'Could not send the sign-in email.';
       if(/rate limit/i.test(m)) m='Too many sign-in emails just now — please wait about a minute, then try again.';
+      else if(window.OGReport) OGReport('signin', err);
       showProErr(m);
     });
   });
@@ -706,7 +748,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var m=(err && err.message) || 'Could not open billing.';
       if(m==='not-signed-in') m='Please sign in first to manage billing.';
       else if(/no billing account/i.test(m)) m='No billing account is linked to this email yet — if you just subscribed, give it a moment and try again.';
-      else if(/not configured|503|50\d/i.test(m)) m='Billing management is briefly unavailable — please try again in a moment.';
+      else if(/not configured|503|50\d/i.test(m)){ m='Billing management is briefly unavailable — please try again in a moment.'; if(window.OGReport) OGReport('billing', err); }
       showBanner(m, 'warn');
     });
   }); }
@@ -778,7 +820,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var btn = $('runScreen'); btn.disabled=true; btn.textContent='Running…';
     setTimeout(function(){   // let the button repaint before the (synchronous) bootstrap
       try{ renderScreen(OverfitGuard.screen(cols, { nBootstrap:boot, block:block, periodsPerYear:ppy })); }
-      catch(err){ showScreenErr('Could not run the screener: '+err.message); }
+      catch(err){ if(window.OGReport) OGReport('screener', err); showScreenErr('Could not run the screener: '+err.message); }
       btn.disabled=false; btn.textContent='Run screener';
     }, 30);
   }
