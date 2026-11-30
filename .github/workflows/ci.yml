@@ -60,5 +60,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Backend entitlement/webhook/checkout/portal tests
-        run: node --test api/_lib/backend.test.mjs api/_lib/stripe.test.mjs
+      - name: Backend entitlement/webhook/checkout/portal/error-log tests
+        run: node --test api/_lib/backend.test.mjs api/_lib/stripe.test.mjs api/_lib/errorlog.test.mjs
