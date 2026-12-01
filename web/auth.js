@@ -2,7 +2,7 @@
 // OverfitGuard browser auth + entitlement client.
 //
 // Turns the old bypassable client-side "Pro" flag into a real, server-verified entitlement:
-//   1. The visitor signs in with Supabase (email magic-link OR 6-digit code) — no password.
+//   1. The visitor signs in with Supabase via a one-click email magic-link — no password, no code.
 //   2. The browser holds a Supabase access token (a short-lived HS256 JWT).
 //   3. We call GET /api/entitlement with that token as `Authorization: Bearer <jwt>`; the server
 //      verifies the signature and returns the entitlement. Pro is granted ONLY if the server says so
