@@ -42,6 +42,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:9px 4px;border-bottom:1px solid #eaeef2;font-size:14px}
 th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .foot{margin-top:22px;color:#8b949e;font-size:12px}
+.disc{margin-top:22px;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5}
 .kfold{margin-top:22px;border-top:1px solid #eaeef2;padding-top:16px}
 .kfold h2{font-size:14px;color:#57606a;font-weight:600;margin:0 0 10px}
 .folds{display:flex;flex-wrap:wrap;gap:6px}
@@ -53,7 +54,7 @@ th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .brand svg{width:22px;height:22px;display:block;flex:none}.brand h1{margin:0}
 @media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}
  .card{background:#161b22;border-color:#30363d}.sub,th,.foot,.kfold h2,.kf-sum{color:#8b949e}
- td,th,.kfold{border-color:#21262d}}
+ td,th,.kfold{border-color:#21262d}.disc{background:#0d1117;border-color:#30363d;color:#8b949e}}
 @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .wrap{margin:0;max-width:none;padding:0}.card{border:none;box-shadow:none;border-radius:0;padding:6px 2px}
  .verdict,.fold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -62,6 +63,12 @@ th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 _LOGO = ("<svg viewBox='0 0 32 32' aria-hidden='true'><rect x='4' y='4' width='24' height='24' rx='6' "
          "fill='#e2a13c'/><path d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='#120d05' "
          "stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg>")
+
+# Shown on every generated report. Deliberately not escaped (contains markup) — keep it HTML-safe.
+_DISCLAIMER = ("<b>Not financial advice.</b> A statistical estimate computed from the return series "
+               "provided &mdash; not a prediction, recommendation, or guarantee of future results. A "
+               "LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the "
+               "reader's own.")
 
 
 def _row(label: str, value: str, n: bool = True) -> str:
@@ -80,7 +87,8 @@ def _page(title: str, verdict: str, rows: str, foot: str, extra: str = "") -> st
         f"<p class='sub'>{html.escape(title)}</p>"
         f"<span class='verdict' style='background:{color}'>{html.escape(verdict)}</span>"
         f"<p class='plain'>{html.escape(plain)}</p>"
-        f"<table>{rows}</table>{extra}<p class='foot'>{html.escape(foot)}</p></div></div></body></html>"
+        f"<table>{rows}</table>{extra}<p class='disc'>{_DISCLAIMER}</p>"
+        f"<p class='foot'>{html.escape(foot)}</p></div></div></body></html>"
     )
 
 
@@ -117,7 +125,7 @@ def html_report(result: Any, kfold: Any = None) -> str:
     v = result.verdict
     if hasattr(result, "deflated_sharpe"):  # ValidationResult
         rows = "".join([
-            _row("Deflated Sharpe (P edge is real)", f"{result.deflated_sharpe * 100:.1f}%"),
+            _row("Deflated Sharpe — P(SR > deflated null)", f"{min(99.9, result.deflated_sharpe * 100):.1f}%"),
             _row("Trials you tried", f"{result.n_trials:,}"),
             _row("Full-sample Sharpe", f"{result.full_sharpe:.2f}"),
             _row("In-sample Sharpe", f"{result.in_sample_sharpe:.2f}"),

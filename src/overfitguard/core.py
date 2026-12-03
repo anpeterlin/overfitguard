@@ -138,11 +138,11 @@ class ValidationResult:
     notes: tuple[str, ...]
 
     def report(self) -> str:
-        pct = f"{self.deflated_sharpe * 100:.1f}%"
+        pct = f"{min(99.9, self.deflated_sharpe * 100):.1f}%"
         lines = [
             "=== OverfitGuard — strategy reality check ===",
             f"VERDICT: {self.verdict}",
-            f"Deflated Sharpe (P edge is real after {self.n_trials} trials): {pct}"
+            f"Deflated Sharpe, P(SR > deflated null) after {self.n_trials} trials: {pct}"
             f"  {'PASS' if self.deflated_sharpe >= 0.95 else 'FAIL'} (bar 95%)",
             f"Sharpe — full {self.full_sharpe:.2f} | in-sample {self.in_sample_sharpe:.2f} "
             f"| out-of-sample {self.out_of_sample_sharpe:.2f} (retained {self.oos_retention * 100:.0f}%)",
@@ -152,6 +152,7 @@ class ValidationResult:
             beats = "yes" if self.beats_benchmark_oos else "NO"
             lines.append(f"Benchmark Sharpe {self.benchmark_sharpe:.2f} | beats it out-of-sample: {beats}")
         lines.extend("  - " + n for n in self.notes)
+        lines.append("Not financial advice — a statistical estimate, not a guarantee of future results.")
         return "\n".join(lines)
 
 

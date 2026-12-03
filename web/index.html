@@ -257,6 +257,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="result-actions">
           <button class="btn btn-ghost" id="download">Download report</button>
         </div>
+        <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
       </div>
     </section>
   </div>
@@ -293,9 +294,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="linklike" id="haveAccount">Sign in</button>
           <button class="linklike" id="signOutFree" style="display:none">Sign out</button>
         </div>
+        <p class="sub" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$29.99/month</b>. Renews automatically every month until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
         <div id="signinBox" style="display:none">
           <div class="keybox">
-            <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false">
+            <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email address for your sign-in link">
             <button class="btn btn-ghost" id="sendLink">Email me a sign-in link</button>
           </div>
           <p class="sub" style="margin-top:8px">We'll email you a secure one-click sign-in link — no password, nothing to type. Just open the email and click the link.</p>
@@ -490,7 +492,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('blurb').textContent = v.blurb;
     var oosCls = res.outOfSampleSharpe > 0 ? 'pos' : 'neg';
     var m = [
-      ['Deflated Sharpe', fmt(res.deflatedSharpe*100,1)+'%', res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
+      ['Deflated Sharpe — P(SR > deflated null)', fmt(Math.min(99.9,res.deflatedSharpe*100),1)+'%', res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
       ['Trials', String(res.nTrials), ''],
       ['In-sample Sharpe', fmt(res.inSampleSharpe), ''],
       ['Out-of-sample Sharpe', fmt(res.outOfSampleSharpe), oosCls],
@@ -556,7 +558,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       "<div class='brand'><svg viewBox='0 0 32 32' aria-hidden='true'><rect x='4' y='4' width='24' height='24' rx='6' fill='#e2a13c'/><path d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='#120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg><h1>OverfitGuard</h1></div><p class='sub'>Strategy reality check</p>"+
       "<span class='vd' style='background:"+color+"'>"+res.verdict+"</span>"+
       "<p class='plain'>"+v.blurb+"</p><table>"+
-      row('Deflated Sharpe (P edge is real)', fmt(res.deflatedSharpe*100,1)+'%')+
+      row('Deflated Sharpe &mdash; P(SR &gt; deflated null)', fmt(Math.min(99.9,res.deflatedSharpe*100),1)+'%')+
       row('Trials you tried', res.nTrials)+
       row('Full-sample Sharpe', fmt(res.fullSharpe))+
       row('In-sample Sharpe', fmt(res.inSampleSharpe))+
@@ -567,8 +569,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var chips = kf.foldSharpes.map(function(s){ return "<span style='display:inline-block;padding:3px 8px;border-radius:6px;color:#fff;font-weight:600;margin:2px;font-variant-numeric:tabular-nums;background:"+(s>0?'#1a7f37':'#cf222e')+"'>"+fmt(s)+"</span>"; }).join('');
         return "<h2 style='font-size:14px;color:#57606a;margin:22px 0 8px'>K-fold out-of-sample cross-validation ("+kf.k+" folds)</h2>"+chips+
           "<p style='color:#57606a;font-size:13px;margin:10px 0 0'>mean "+fmt(kf.meanSharpe)+" · min "+fmt(kf.minSharpe)+" · positive in "+Math.round(kf.fracFoldsPositive*100)+"% of folds — "+(kf.consistent?'CONSISTENT':'NOT consistent')+"</p>";
-      })()+"<p class='foot'>"+res.nPeriods+" periods · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
-      "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated locally by OverfitGuard.</p>"+
+      })()+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
+      "<b>Not financial advice.</b> A statistical estimate computed from the return series provided &mdash; not a prediction, recommendation, or guarantee of future results. A LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the reader's own.</p>"+
+      "<p class='foot'>"+res.nPeriods+" periods · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
+      "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated by OverfitGuard · overfitguard.com</p>"+
       "<button class='pbtn' onclick='window.print()'>Print / Save as PDF</button></div></div></body></html>";
   }
   function download(){
@@ -942,6 +946,17 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('clearHist').addEventListener('click', function(){ try{ localStorage.removeItem('og-history'); }catch(e){} renderHistory(); });
 
   bootstrapPro();
+
+  // Deep-link: /web/?signin=1 (e.g. the homepage "Sign in" link) opens the login box directly
+  // instead of dropping the visitor on the locked Pro paywall with the sign-in field hidden.
+  if(/[?&]signin=1\b/.test(location.search)){
+    var _hasSession = !!(window.OGAuth && OGAuth.configured() && OGAuth.getSession());
+    if(!_hasSession){
+      var _box=$('signinBox'); if(_box){ _box.style.display='block'; }
+      scrollToPro();
+      var _em=$('email'); if(_em){ try{ _em.focus(); }catch(e){} }
+    }
+  }
 })();
 </script>
 <!-- Vercel Web Analytics (cookieless, privacy-friendly; no cookie banner needed). Enable it in
