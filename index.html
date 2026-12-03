@@ -271,7 +271,8 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 
 /* pricing */
 .price-grid{display:grid; grid-template-columns:1fr; gap:16px}
-@media (min-width:760px){ .price-grid{grid-template-columns:1fr 1fr} }
+@media (min-width:720px){ .price-grid{grid-template-columns:repeat(3, 1fr)} }
+.price-card .pc-sub{color:var(--muted); font-size:12.5px; margin-top:-6px}
 .price-card{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:26px 24px; display:flex; flex-direction:column; gap:14px}
 .price-card.feat{border-color:var(--accent); box-shadow:var(--shadow)}
 .price-card .pc-h{font-family:var(--mono); font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); font-weight:600}
@@ -447,13 +448,25 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
         </div>
         <div class="price-card feat">
           <div class="pc-h">Pro</div>
-          <div class="pc-price"><b>$29.99</b><span>/month · cancel anytime</span></div>
+          <div class="pc-price"><b>$149</b><span>/year</span></div>
+          <div class="pc-sub">or $19/month · cancel anytime</div>
           <ul>
             <li><b>Search Screener</b> — run White's Reality Check across a whole grid of candidates, in the browser, with no command line</li>
-            <li><b>Saved history</b> — every audit you run, kept and comparable</li>
+            <li><b>Saved history</b>, synced across your devices</li>
             <li>Everything in Free, always</li>
           </ul>
           <a class="btn btn-primary" href="web/?signin=1#pro">Get Pro →</a>
+        </div>
+        <div class="price-card">
+          <div class="pc-h">Team / Fund</div>
+          <div class="pc-price"><b>$999</b><span>/year</span></div>
+          <div class="pc-sub">3 seats · +$249/seat</div>
+          <ul>
+            <li>Everything in Pro, with <b>named seats</b> for your research team</li>
+            <li>Shared workspace, API + CI hook, and SSO</li>
+            <li>Signed reports for an investment committee or LP packet</li>
+          </ul>
+          <a class="btn btn-ghost" href="mailto:support@overfitguard.com?subject=OverfitGuard%20Team%20plan">Contact us →</a>
         </div>
       </div>
       <p class="rule" style="margin-top:20px">// The engine is identical and open-source either way — Pro is the hosted convenience. The audit itself stays free.</p>

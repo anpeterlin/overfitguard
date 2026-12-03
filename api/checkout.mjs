@@ -30,7 +30,22 @@ export default async function handler(req, res, deps = {}) {
   if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
 
   const secretKey = env.STRIPE_SECRET_KEY;
-  const priceId = env.STRIPE_PRICE_ID;
+
+  // Which plan to buy. The browser sends {plan} in the JSON body; we map it to a configured Stripe
+  // price. Unknown/absent plan falls back to the legacy single price (STRIPE_PRICE_ID), so this stays
+  // backward-compatible until the tiered prices are configured in the environment.
+  let plan = 'pro_annual';
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (body && typeof body.plan === 'string') plan = body.plan;
+  } catch { /* ignore malformed body, use default */ }
+  const priceByPlan = {
+    pro_annual: env.STRIPE_PRICE_PRO_ANNUAL,
+    pro_monthly: env.STRIPE_PRICE_PRO_MONTHLY,
+    team: env.STRIPE_PRICE_TEAM,
+  };
+  const priceId = priceByPlan[plan] || env.STRIPE_PRICE_ID;
+  const tier = plan === 'team' ? 'team' : 'pro';
   if (!secretKey || !priceId) return res.status(503).json({ error: 'checkout not configured' });
 
   const base = baseUrlFrom(req, env);
@@ -39,6 +54,7 @@ export default async function handler(req, res, deps = {}) {
     const session = await createSession({
       secretKey,
       priceId,
+      plan: tier,
       email: payload.email,
       successUrl: `${base}/web/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${base}/web/?checkout=cancel`,

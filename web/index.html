@@ -170,6 +170,12 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   .acct-sub{display:block; font-family:var(--mono); font-size:11px; font-weight:400; color:var(--muted); margin-top:3px}
   #miSignout{color:var(--muted)}
   @media (max-width:430px){ .acct-menu{min-width:230px} }
+  /* Pro plan selector */
+  .planpick{display:flex; flex-direction:column; gap:8px; margin:14px 0 4px}
+  .planpick .po{display:flex; align-items:center; gap:9px; font-size:14.5px; color:var(--ink); cursor:pointer; border:1px solid var(--line); border-radius:9px; padding:10px 12px}
+  .planpick .po:has(input:checked){border-color:var(--accent); background:var(--surface-2)}
+  .planpick .po input{accent-color:var(--accent); width:16px; height:16px; flex:none; margin:0}
+  .planpick .save{font-family:var(--mono); font-size:11px; color:var(--real); border:1px solid var(--real); border-radius:999px; padding:1px 7px; margin-left:4px; white-space:nowrap}
   /* Mobile: 16px inputs prevent iOS Safari from zooming in on focus (hurts the audit + sign-in path). */
   @media (max-width:560px){ textarea, input[type=number], input[type=email], select, .keybox input{ font-size:16px } }
 </style>
@@ -289,17 +295,21 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       <div id="proLocked">
         <ul class="pro-feats">
           <li><span>▸</span><div><b>Search screener</b> — run White's Reality Check across a whole grid of candidates and find the one real edge (or prove there isn't one).</div></li>
-          <li><span>▸</span><div><b>Printable branded reports</b> — a polished report you can save as PDF and hand a client or investor.</div></li>
           <li><span>▸</span><div><b>Saved history</b> — every audit you run, kept and comparable.</div></li>
+          <li><span>▸</span><div><b>Priority support</b> and early access to new Pro features as they ship.</div></li>
         </ul>
         <p class="sub">The free audit above is fully functional and always will be. Pro adds the tools you'd pay for — and still runs entirely in your browser.</p>
-        <p class="price"><b>$29.99</b><span class="per">/month</span> &middot; cancel anytime &middot; the free audit stays free forever</p>
+        <div class="planpick" role="radiogroup" aria-label="Choose a Pro plan">
+          <label class="po"><input type="radio" name="plan" value="pro_annual" checked> <span><b>Annual</b> — $149/year <span class="save">2 months free</span></span></label>
+          <label class="po"><input type="radio" name="plan" value="pro_monthly"> <span><b>Monthly</b> — $19/month</span></label>
+        </div>
+        <p class="sub" style="margin-top:8px;font-size:12.5px">Running a team or fund? <a href="mailto:support@overfitguard.com?subject=OverfitGuard%20Team%20plan">Team plan — $999/year, named seats →</a></p>
         <div class="actions">
           <a class="btn btn-primary" id="buyPro" href="#" target="_blank" rel="noopener">Get Pro</a>
           <button class="linklike" id="haveAccount">Sign in</button>
           <button class="linklike" id="signOutFree" style="display:none">Sign out</button>
         </div>
-        <p class="sub" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$29.99/month</b>. Renews automatically every month until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
+        <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
         <div id="signinBox" style="display:none">
           <div class="keybox">
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email address for your sign-in link">
@@ -355,7 +365,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
-        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro ($29.99/month) adds the multi-candidate <b>search screener</b> (White's Reality Check), <b>branded PDF reports</b>, and <b>saved history</b>.</div>
+        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro (<b>$149/year</b> or $19/month) adds the hosted multi-candidate <b>search screener</b> (White's Reality Check) with no command line, <b>saved history</b>, and priority support. A <b>Team/Fund</b> plan ($999/year) adds named seats, API/CI, and SSO.</div>
       </details>
       <details>
         <summary>How do I cancel or get a refund?</summary>
@@ -752,10 +762,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         if(justSignedIn){
           // Auto-resume checkout: if the visitor clicked "Get Pro" before signing in, take them
           // straight to Stripe now instead of making them find and click "Get Pro" again.
-          if(wantsCheckout() && !isPro()){
+          var _intent = readCheckoutIntent();
+          if(_intent && !isPro()){
             showBanner('✓ Signed in — taking you to checkout…', 'info');
             scrollToPro();
-            startProCheckout();
+            startProCheckout(_intent.plan);
             return;
           }
           clearCheckoutIntent();
@@ -773,16 +784,34 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // wired yet, or if the Stripe backend env vars aren't set — the server answers 503.)
   // Checkout intent survives the passwordless email round-trip (same browser, 1h window) so we can
   // auto-resume Stripe checkout after the magic link returns — no second "Get Pro" click.
-  function setCheckoutIntent(){ try{ localStorage.setItem('og-intent-checkout', String(Date.now())); }catch(e){} }
-  function wantsCheckout(){ try{ var t=Number(localStorage.getItem('og-intent-checkout')||0); return t>0 && (Date.now()-t)<3600000; }catch(e){ return false; } }
+  // Plan selection (annual default). Keep the renewal copy in sync with the chosen plan.
+  var PLAN_RENEW = {
+    pro_annual:  'Billed <b>$149/year</b>. Renews automatically every year until you cancel',
+    pro_monthly: 'Billed <b>$19/month</b>. Renews automatically every month until you cancel'
+  };
+  function selectedPlan(){ var r=document.querySelector('input[name="plan"]:checked'); return (r && r.value) || 'pro_annual'; }
+  function updateRenewNote(){
+    var el=$('renewNote'); if(!el) return;
+    el.innerHTML = (PLAN_RENEW[selectedPlan()] || PLAN_RENEW.pro_annual)
+      + ' — cancel anytime from the billing portal, no fee. Plus applicable taxes. '
+      + 'See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.';
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="plan"]'), function(r){ r.addEventListener('change', updateRenewNote); });
+  updateRenewNote();
+
+  // Checkout intent (survives the magic-link round-trip) now also carries the chosen plan.
+  function setCheckoutIntent(plan){ try{ localStorage.setItem('og-intent-checkout', JSON.stringify({ t:Date.now(), plan:plan||'pro_annual' })); }catch(e){} }
+  function readCheckoutIntent(){ try{ var j=JSON.parse(localStorage.getItem('og-intent-checkout')||'null'); if(j && j.t && (Date.now()-j.t)<3600000) return j; }catch(e){} return null; }
+  function wantsCheckout(){ return !!readCheckoutIntent(); }
   function clearCheckoutIntent(){ try{ localStorage.removeItem('og-intent-checkout'); }catch(e){} }
-  function startProCheckout(){
+  function startProCheckout(plan){
+    plan = plan || selectedPlan();
     var btn=$('buyPro'), old=btn.textContent; btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
     clearCheckoutIntent();
-    return OGAuth.startCheckout().then(function(url){ window.location.href = url; }).catch(function(err){
+    return OGAuth.startCheckout(plan).then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
       if(err && err.message==='not-signed-in'){
-        var b=$('signinBox'); if(b){ b.style.display='block'; } setCheckoutIntent();
+        var b=$('signinBox'); if(b){ b.style.display='block'; } setCheckoutIntent(plan);
         var em0=$('email'); if(em0){ try{ em0.focus(); }catch(_){} }
         showProNote('Enter your email below to continue — we’ll email you a one-click link, then take you straight to checkout.');
         return;
@@ -798,14 +827,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     try{ window.va && window.va('event', { name: 'get_pro_click' }); }catch(_){}
     if(!(window.OGAuth && OGAuth.configured())){ showProErr('Checkout is not live yet — hold tight.'); return; }
     if(!OGAuth.getSession()){
-      // Not signed in: open the email box, remember the intent, and frame it as the start of checkout.
+      // Not signed in: open the email box, remember the chosen plan, and frame it as the start of checkout.
       var box=$('signinBox'); if(box){ box.style.display='block'; }
-      setCheckoutIntent();
+      setCheckoutIntent(selectedPlan());
       var em=$('email'); if(em){ try{ em.focus(); }catch(_){} }
       showProNote('Enter your email to continue to checkout — we’ll email you a one-click sign-in link, then take you straight to payment.');
       return;
     }
-    startProCheckout();
+    startProCheckout(selectedPlan());
   });
   // Header account button: if signed in, open the account menu (billing/cancel/refund/sign out);
   // if signed out, jump to the Pro card and open the sign-in box.

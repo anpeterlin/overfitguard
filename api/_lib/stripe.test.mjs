@@ -84,6 +84,20 @@ test('entitlement mapping: subscription lifecycle grants/revokes by status (emai
   assert.equal(del.email, 'q@fund.com');
 });
 
+test('entitlement mapping: tier comes from metadata.plan (team) else defaults to pro', () => {
+  const team = entitlementFromStripeEvent({
+    type: 'checkout.session.completed',
+    data: { object: { payment_status: 'paid', customer_details: { email: 'f@fund.com' }, metadata: { plan: 'team' } } },
+  });
+  assert.equal(team.plan, 'team');
+  assert.equal(team.pro, true);
+  const pro = entitlementFromStripeEvent({
+    type: 'customer.subscription.updated',
+    data: { object: { status: 'active', metadata: { email: 'q@x.com' } } },
+  });
+  assert.equal(pro.plan, 'pro');
+});
+
 test('entitlement mapping: irrelevant events → null', () => {
   assert.equal(entitlementFromStripeEvent({ type: 'invoice.created', data: { object: {} } }), null);
   assert.equal(entitlementFromStripeEvent({ type: 'ping', data: { object: {} } }), null);
@@ -127,6 +141,16 @@ test('createCheckoutSession: posts form-encoded to Stripe with auth + email meta
   assert.match(captured.opts.body, /line_items%5B0%5D%5Bprice%5D=price_1/);
   // Stripe Tax is OFF unless explicitly requested (unconfigured tax would 400 the session).
   assert.doesNotMatch(captured.opts.body, /automatic_tax/);
+});
+
+test('createCheckoutSession: stamps the tier on session + subscription metadata (default pro; team when asked)', async () => {
+  let body = null;
+  const fakeFetch = async (_u, opts) => { body = opts.body; return { ok: true, json: async () => ({ url: 'u' }) }; };
+  await createCheckoutSession({ secretKey: 's', priceId: 'p', email: 'a@b.com', fetchImpl: fakeFetch });
+  assert.match(body, /metadata%5Bplan%5D=pro/);                              // metadata[plan]=pro
+  assert.match(body, /subscription_data%5Bmetadata%5D%5Bplan%5D=pro/);
+  await createCheckoutSession({ secretKey: 's', priceId: 'p', email: 'a@b.com', plan: 'team', fetchImpl: fakeFetch });
+  assert.match(body, /metadata%5Bplan%5D=team/);
 });
 
 test('createCheckoutSession: automatic tax only included when automaticTax:true', async () => {
@@ -214,6 +238,25 @@ test('checkout handler: authed user gets a session URL; no token → 401; unconf
   const getRes = mockRes();
   await checkoutHandler({ method: 'GET', headers: {} }, getRes, { env, verify, createSession });
   assert.equal(getRes.statusCode, 405);
+});
+
+test('checkout handler: maps {plan} to the configured price and passes the tier; unknown falls back to legacy price', async () => {
+  const env = { STRIPE_SECRET_KEY: 'sk', STRIPE_PRICE_ID: 'price_legacy',
+    STRIPE_PRICE_PRO_ANNUAL: 'price_annual', STRIPE_PRICE_PRO_MONTHLY: 'price_monthly', STRIPE_PRICE_TEAM: 'price_team' };
+  const verify = (t) => (t ? { email: t } : null);
+  let seen = null;
+  const createSession = async (a) => { seen = a; return { url: 'u' }; };
+  const call = async (body) => {
+    const res = mockRes();
+    await checkoutHandler({ method: 'POST', headers: { authorization: 'Bearer a@b.com' }, body }, res, { env, verify, createSession });
+    return res;
+  };
+  await call({ plan: 'pro_monthly' }); assert.equal(seen.priceId, 'price_monthly'); assert.equal(seen.plan, 'pro');
+  await call({ plan: 'team' });        assert.equal(seen.priceId, 'price_team');    assert.equal(seen.plan, 'team');
+  await call({ plan: 'pro_annual' });  assert.equal(seen.priceId, 'price_annual');  assert.equal(seen.plan, 'pro');
+  await call(JSON.stringify({ plan: 'team' })); assert.equal(seen.priceId, 'price_team');   // body as a JSON string
+  await call({ plan: 'bogus' });       assert.equal(seen.priceId, 'price_legacy');  // unknown → legacy fallback
+  await call(undefined);               assert.equal(seen.priceId, 'price_annual');  // no body → default annual
 });
 
 // ---- billing portal: customer lookup ----
