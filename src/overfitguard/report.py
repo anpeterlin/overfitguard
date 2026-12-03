@@ -42,7 +42,8 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:9px 4px;border-bottom:1px solid #eaeef2;font-size:14px}
 th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .foot{margin-top:22px;color:#8b949e;font-size:12px}
-.disc{margin-top:22px;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5}
+.disc{margin-top:22px;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;
+ background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5}
 .kfold{margin-top:22px;border-top:1px solid #eaeef2;padding-top:16px}
 .kfold h2{font-size:14px;color:#57606a;font-weight:600;margin:0 0 10px}
 .folds{display:flex;flex-wrap:wrap;gap:6px}
