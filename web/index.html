@@ -23,19 +23,21 @@
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
-  --faint:#8b97a3; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#b3771a;
+  --faint:#6b7682; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#b3771a;
   --on-accent:#fbf6ee; --real:#1a7f37; --mirage:#c83520; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
+  /* AA-safe verdict-pill fills: white text passes contrast in BOTH themes, so these are NOT overridden in dark mode */
+  --pill-green:#157f3c; --pill-red:#c3362a; --pill-amber:#946511; --pill-gray:#5b6773;
   --sans:"Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --mono:ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#697585; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }}
 :root[data-theme="dark"]{
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#697585; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
@@ -116,7 +118,7 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .kfold .kf-h{font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); margin-bottom:10px}
 .kfold .folds{display:flex; flex-wrap:wrap; gap:6px}
 .kfold .fold{font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:13px; font-weight:700; padding:4px 9px; border-radius:6px; color:#fff}
-.kfold .fold.pos{background:var(--real)} .kfold .fold.neg{background:var(--mirage)}
+.kfold .fold.pos{background:var(--pill-green)} .kfold .fold.neg{background:var(--pill-red)}
 .kfold .kf-sum{font-family:var(--mono); font-size:12px; color:var(--muted); margin:10px 0 4px}
 .kfold .kf-verdict{font-size:14px; font-weight:600; margin:0}
 .result-actions{margin-top:20px; display:flex; gap:10px; flex-wrap:wrap}
@@ -168,6 +170,8 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   .acct-sub{display:block; font-family:var(--mono); font-size:11px; font-weight:400; color:var(--muted); margin-top:3px}
   #miSignout{color:var(--muted)}
   @media (max-width:430px){ .acct-menu{min-width:230px} }
+  /* Mobile: 16px inputs prevent iOS Safari from zooming in on focus (hurts the audit + sign-in path). */
+  @media (max-width:560px){ textarea, input[type=number], input[type=email], select, .keybox input{ font-size:16px } }
 </style>
 </head>
 <body>
@@ -241,14 +245,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="linklike" id="sample">Load a sample</button>
           <button class="linklike" id="clear">Clear</button>
         </div>
-        <div class="err" id="err"></div>
+        <div class="err" id="err" role="alert"></div>
       </div>
     </section>
 
     <!-- RESULT -->
     <section class="card" id="result">
       <div class="card-h" role="heading" aria-level="2">② The verdict</div>
-      <div class="card-b">
+      <div class="card-b" aria-live="polite">
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
         <ul class="metrics" id="metrics"></ul>
@@ -305,7 +309,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         </div>
         <p class="sub" id="acctRow" style="display:none"></p>
         <p class="sub" id="proNote" style="display:none"></p>
-        <div class="err" id="proErr"></div>
+        <div class="err" id="proErr" role="alert"></div>
       </div>
       <!-- unlocked: screener -->
       <div id="proUnlocked" style="display:none">
@@ -325,7 +329,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <div class="field"><label for="sfreq">Frequency</label><select id="sfreq"><option value="252">Daily</option><option value="52">Weekly</option><option value="12">Monthly</option></select></div>
         </div>
         <div class="actions"><button class="btn btn-primary" id="runScreen">Run screener</button><button class="linklike" id="sampleScreen">Load sample</button></div>
-        <div class="err" id="screenErr"></div>
+        <div class="err" id="screenErr" role="alert"></div>
         <div id="screenResult" class="screen-result" style="display:none">
           <span class="verdict" id="sVerdict">—</span>
           <p class="blurb" id="sBlurb"></p>
@@ -436,12 +440,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   // ---- verdict presentation ----
   var VERDICTS = {
-    LIKELY_REAL:            { color:'var(--real)',   label:'LIKELY REAL',            blurb:"Survives the multiplicity penalty for the trials you tried, and holds up on data it never saw. The strongest result the tool gives — still, stress it before you risk money." },
-    SURVIVES_DEFLATION_BUT_DECAYS_OOS:{ color:'var(--accent)', label:'SURVIVES, BUT DECAYS', blurb:"Statistically significant after deflation, but the edge shrinks out-of-sample. Treat with caution — it may be partly fitted." },
-    INCONCLUSIVE:           { color:'var(--accent)', label:'INCONCLUSIVE',           blurb:"Out-of-sample is positive, but the record is too short or the Sharpe too modest to prove real for the number of trials you ran. Promising, not proven — collect more track record." },
-    FAILS_OUT_OF_SAMPLE:    { color:'var(--mirage)', label:'FAILS OUT-OF-SAMPLE',    blurb:"The edge vanishes or reverses on data the search never saw. This is the classic data-mined mirage — do not trade it." },
-    LIKELY_OVERFIT:         { color:'var(--mirage)', label:'LIKELY OVERFIT',         blurb:"A search this wide would throw up a Sharpe this good by luck alone. The deflated probability that the edge is real is low." },
-    INSUFFICIENT_DATA:      { color:'var(--faint)',  label:'INSUFFICIENT DATA',      blurb:"Need at least 60 periods to say anything honest. Add more of your return history and try again." }
+    LIKELY_REAL:            { color:'var(--pill-green)', label:'LIKELY REAL',            blurb:"Survives the multiplicity penalty for the trials you tried, and holds up on data it never saw. The strongest result the tool gives — still, stress it before you risk money." },
+    SURVIVES_DEFLATION_BUT_DECAYS_OOS:{ color:'var(--pill-amber)', label:'SURVIVES, BUT DECAYS', blurb:"Statistically significant after deflation, but the edge shrinks out-of-sample. Treat with caution — it may be partly fitted." },
+    INCONCLUSIVE:           { color:'var(--pill-amber)', label:'INCONCLUSIVE',           blurb:"Out-of-sample is positive, but the record is too short or the Sharpe too modest to prove real for the number of trials you ran. Promising, not proven — collect more track record." },
+    FAILS_OUT_OF_SAMPLE:    { color:'var(--pill-red)', label:'FAILS OUT-OF-SAMPLE',    blurb:"The edge vanishes or reverses on data the search never saw. This is the classic data-mined mirage — do not trade it." },
+    LIKELY_OVERFIT:         { color:'var(--pill-red)', label:'LIKELY OVERFIT',         blurb:"A search this wide would throw up a Sharpe this good by luck alone. The deflated probability that the edge is real is low." },
+    INSUFFICIENT_DATA:      { color:'var(--pill-gray)',  label:'INSUFFICIENT DATA',      blurb:"Need at least 60 periods to say anything honest. Add more of your return history and try again." }
   };
 
   // ---- robust returns parser (numbers, or a CSV column; header + date column tolerated) ----
@@ -865,10 +869,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   function renderScreen(res){
     var v = res.verdict==='BEST_IS_SIGNIFICANT'
-      ? { color:'var(--real)', label:'BEST IS SIGNIFICANT', blurb:'The best candidate beats what a search this wide throws up by luck. It is distinguishable from the luckiest of '+res.nCandidates+' random tries.' }
+      ? { color:'var(--pill-green)', label:'BEST IS SIGNIFICANT', blurb:'The best candidate beats what a search this wide throws up by luck. It is distinguishable from the luckiest of '+res.nCandidates+' random tries.' }
       : res.verdict==='NO_STRATEGY_BEATS_LUCK'
-      ? { color:'var(--mirage)', label:'NO STRATEGY BEATS LUCK', blurb:'The best candidate is NOT distinguishable from the luckiest of '+res.nCandidates+' random tries. Nothing here survives the search you ran.' }
-      : { color:'var(--faint)', label:'INSUFFICIENT DATA', blurb:'Need at least 60 aligned periods and one candidate column.' };
+      ? { color:'var(--pill-red)', label:'NO STRATEGY BEATS LUCK', blurb:'The best candidate is NOT distinguishable from the luckiest of '+res.nCandidates+' random tries. Nothing here survives the search you ran.' }
+      : { color:'var(--pill-gray)', label:'INSUFFICIENT DATA', blurb:'Need at least 60 aligned periods and one candidate column.' };
     var vd = $('sVerdict'); vd.textContent = v.label; vd.style.background = v.color;
     $('sBlurb').textContent = v.blurb;
     var m = [
