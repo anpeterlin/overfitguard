@@ -67,7 +67,10 @@ export function entitlementFromStripeEvent(event) {
   if (!type) return null;
   const email = emailFrom(obj);
   const customerId = (typeof obj.customer === 'string' ? obj.customer : obj.customer?.id) || null;
-  const base = { email, plan: 'pro', source: 'stripe', customerId };
+  // Tier is stamped onto the session/subscription metadata at checkout time (see createCheckoutSession),
+  // so lifecycle events carry it back without expanding line items. Defaults to 'pro'.
+  const tier = (obj.metadata && obj.metadata.plan) === 'team' ? 'team' : 'pro';
+  const base = { email, plan: tier, source: 'stripe', customerId };
 
   if (type === 'checkout.session.completed') {
     // Payment complete at checkout — grant (only if the session is actually paid).
@@ -125,6 +128,9 @@ export async function createCheckoutSession(args = {}) {
   if (!priceId) throw new Error('createCheckoutSession requires priceId');
   if (!email) throw new Error('createCheckoutSession requires email');
   const fetchImpl = args.fetchImpl || globalThis.fetch;
+  // Tier ('pro' | 'team'), stamped onto the session AND subscription metadata so every lifecycle
+  // webhook can map to the right entitlement without a price/line-item lookup. Defaults to 'pro'.
+  const tier = args.plan === 'team' ? 'team' : 'pro';
 
   const params = {
     mode: 'subscription',
@@ -135,8 +141,8 @@ export async function createCheckoutSession(args = {}) {
     billing_address_collection: 'auto',
     customer_email: email,
     client_reference_id: email,
-    metadata: { email },
-    subscription_data: { metadata: { email } },
+    metadata: { email, plan: tier },
+    subscription_data: { metadata: { email, plan: tier } },
   };
   // Stripe Tax is OFF unless explicitly enabled: Stripe rejects session creation when
   // automatic_tax is on but the account has no tax origin address / registrations configured.

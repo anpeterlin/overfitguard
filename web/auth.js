@@ -231,7 +231,7 @@
     // Start a Stripe Checkout Session for the signed-in user and resolve to the redirect URL.
     // Refreshes an expired token first. Rejects with Error('not-signed-in') if there is no session,
     // so the caller can prompt sign-in; rejects with a message on any backend error.
-    startCheckout: function () {
+    startCheckout: function (plan) {
       var self = this;
       var s = this.getSession();
       if (!s || !s.access_token) return Promise.reject(new Error('not-signed-in'));
@@ -243,6 +243,7 @@
         return fetch(base + "/api/checkout", {
           method: "POST",
           headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ plan: plan || "pro_annual" }),
         }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (body) {
             if (r.status === 401) throw new Error("not-signed-in");
