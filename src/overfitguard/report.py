@@ -136,7 +136,7 @@ def html_report(result: Any, kfold: Any = None) -> str:
               _row("Beats benchmark out-of-sample", "yes" if result.beats_benchmark_oos else "no")]
              if result.benchmark_sharpe is not None else []))
         foot = (f"{result.n_periods:,} periods · {int(result.holdout_frac * 100)}% sealed as holdout · "
-                "Deflated Sharpe (Bailey & López de Prado) + sealed out-of-sample holdout.")
+                "Deflated Sharpe (Bailey & López de Prado) + sealed out-of-sample holdout · overfitguard.com")
         return _page("Single-strategy reality check", v, rows, foot, extra=_kfold_block(kfold))
 
     # ScreenResult
@@ -148,5 +148,5 @@ def html_report(result: Any, kfold: Any = None) -> str:
         _row("Candidates searched", f"{result.n_candidates:,}"),
     ])
     foot = (f"{result.n_periods:,} periods · {result.n_bootstrap:,} bootstraps · block {result.block} · "
-            "White's Reality Check (Sullivan, Timmermann & White).")
+            "White's Reality Check (Sullivan, Timmermann & White) · overfitguard.com")
     return _page("Search screen", v, rows, foot)

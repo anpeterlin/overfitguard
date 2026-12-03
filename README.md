@@ -1,5 +1,10 @@
 # OverfitGuard
 
+[![PyPI](https://img.shields.io/pypi/v/overfitguard)](https://pypi.org/project/overfitguard/)
+[![CI](https://github.com/anpeterlin/overfitguard/actions/workflows/ci.yml/badge.svg)](https://github.com/anpeterlin/overfitguard/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/pypi/pyversions/overfitguard)](https://pypi.org/project/overfitguard/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **An honest reality-check for trading strategies.** Before you risk a dollar on a backtest, answer the
 one question that actually matters: *is this a real edge, or did I fool myself?*
 
@@ -20,16 +25,28 @@ Two independent defenses on a single strategy, plus a family-wise test for a sea
 ## Install
 
 ```bash
-pip install overfitguard          # once published to PyPI
+pip install overfitguard
 # or from source:
 pip install -e ".[test]"
+```
+
+Then see a real verdict in one command — no data or setup required:
+
+```bash
+overfitguard demo
 ```
 
 ## Library — 30 seconds
 
 ```python
-import pandas as pd
+import numpy as np, pandas as pd
 from overfitguard import validate, screen
+
+# Example data — swap in your own returns (one per period):
+rng = np.random.default_rng(0)
+my_returns = pd.Series(0.0004 + 0.01 * rng.standard_normal(1000))
+spy_returns = pd.Series(0.0003 + 0.009 * rng.standard_normal(1000))
+all_candidate_returns = pd.DataFrame({f"cfg_{i}": 0.01 * rng.standard_normal(1000) for i in range(20)})
 
 # One strategy — be honest about how many configs you tried:
 result = validate(my_returns, n_trials=250, benchmark=spy_returns)
@@ -43,7 +60,8 @@ print(screen(all_candidate_returns).report())   # candidates = DataFrame, one co
 ## Command line
 
 ```bash
-overfitguard validate returns.csv --trials 250 --benchmark spy.csv --html report.html
+overfitguard demo                                  # built-in example, no files needed
+overfitguard validate examples/mirage_returns.csv --trials 500 --html report.html
 overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
