@@ -750,6 +750,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!handleCheckoutReturn()){
       refreshEntitlement().then(function(){
         if(justSignedIn){
+          // Auto-resume checkout: if the visitor clicked "Get Pro" before signing in, take them
+          // straight to Stripe now instead of making them find and click "Get Pro" again.
+          if(wantsCheckout() && !isPro()){
+            showBanner('✓ Signed in — taking you to checkout…', 'info');
+            scrollToPro();
+            startProCheckout();
+            return;
+          }
+          clearCheckoutIntent();
           var email = ENT.email || (OGAuth.currentEmail && OGAuth.currentEmail());
           showBanner('✓ Signed in' + (email ? (' as ' + email) : '') + (isPro() ? ' · Pro' : ' · free plan'), isPro() ? 'success' : 'info');
           scrollToPro();
@@ -762,21 +771,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // "Get Pro": Stripe checkout is bound to the signed-in account, so we require sign-in first, then
   // create a Checkout Session server-side and redirect. (Falls back gracefully if accounts aren't
   // wired yet, or if the Stripe backend env vars aren't set — the server answers 503.)
-  $('buyPro').addEventListener('click', function(e){
-    e.preventDefault();
-    try{ window.va && window.va('event', { name: 'get_pro_click' }); }catch(_){}
-    if(!(window.OGAuth && OGAuth.configured())){ showProErr('Checkout is not live yet — hold tight.'); return; }
-    if(!OGAuth.getSession()){
-      var box=$('signinBox'); if(box){ box.style.display='block'; }
-      showProNote('Sign in with your email first, then click Get Pro — this ties your subscription to your account.');
-      return;
-    }
-    var btn=$('buyPro'); var old=btn.textContent; btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
-    OGAuth.startCheckout().then(function(url){ window.location.href = url; }).catch(function(err){
+  // Checkout intent survives the passwordless email round-trip (same browser, 1h window) so we can
+  // auto-resume Stripe checkout after the magic link returns — no second "Get Pro" click.
+  function setCheckoutIntent(){ try{ localStorage.setItem('og-intent-checkout', String(Date.now())); }catch(e){} }
+  function wantsCheckout(){ try{ var t=Number(localStorage.getItem('og-intent-checkout')||0); return t>0 && (Date.now()-t)<3600000; }catch(e){ return false; } }
+  function clearCheckoutIntent(){ try{ localStorage.removeItem('og-intent-checkout'); }catch(e){} }
+  function startProCheckout(){
+    var btn=$('buyPro'), old=btn.textContent; btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
+    clearCheckoutIntent();
+    return OGAuth.startCheckout().then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
       if(err && err.message==='not-signed-in'){
-        var b=$('signinBox'); if(b){ b.style.display='block'; }
-        showProNote('Sign in with your email first, then click Get Pro.');
+        var b=$('signinBox'); if(b){ b.style.display='block'; } setCheckoutIntent();
+        var em0=$('email'); if(em0){ try{ em0.focus(); }catch(_){} }
+        showProNote('Enter your email below to continue — we’ll email you a one-click link, then take you straight to checkout.');
         return;
       }
       var m = (err && err.message) || 'Could not start checkout.';
@@ -784,6 +792,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(window.OGReport) OGReport('checkout', err);
       showProErr(m);
     });
+  }
+  $('buyPro').addEventListener('click', function(e){
+    e.preventDefault();
+    try{ window.va && window.va('event', { name: 'get_pro_click' }); }catch(_){}
+    if(!(window.OGAuth && OGAuth.configured())){ showProErr('Checkout is not live yet — hold tight.'); return; }
+    if(!OGAuth.getSession()){
+      // Not signed in: open the email box, remember the intent, and frame it as the start of checkout.
+      var box=$('signinBox'); if(box){ box.style.display='block'; }
+      setCheckoutIntent();
+      var em=$('email'); if(em){ try{ em.focus(); }catch(_){} }
+      showProNote('Enter your email to continue to checkout — we’ll email you a one-click sign-in link, then take you straight to payment.');
+      return;
+    }
+    startProCheckout();
   });
   // Header account button: if signed in, open the account menu (billing/cancel/refund/sign out);
   // if signed out, jump to the Pro card and open the sign-in box.
@@ -816,7 +838,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var btn=$('sendLink'); btn.disabled=true; btn.textContent='Sending…';
     OGAuth.sendLink(email).then(function(){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
-      showProNote('Sign-in link sent. Check your email for a message from OverfitGuard and click the link to finish — it can take a minute, and check your spam folder too.');
+      showProNote('Sign-in link sent. Check your email for a message from OverfitGuard and click the link' + (wantsCheckout() ? ' — we’ll take you straight to checkout' : ' to finish') + '. It can take a minute, and check your spam folder too.');
     }).catch(function(err){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       var m=(err && err.message) || 'Could not send the sign-in email.';
