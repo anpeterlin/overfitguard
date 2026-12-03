@@ -83,6 +83,14 @@ def test_main_validate_end_to_end(tmp_path, capsys):
     assert "INSUFFICIENT_DATA" not in out
 
 
+def test_main_demo_runs_without_files(capsys):
+    rc = main(["demo", "--trials", "50"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "VERDICT" in out                       # produced a real verdict
+    assert "overfitguard.com" in out              # CLI -> hosted-product bridge is present
+
+
 def test_main_screen_end_to_end_with_date_index(tmp_path, capsys):
     csv = tmp_path / "c.csv"
     rng = np.random.default_rng(1)

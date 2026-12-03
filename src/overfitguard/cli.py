@@ -56,6 +56,10 @@ def _emit(result, html_path: str | None, kfold=None) -> None:
         with open(html_path, "w", encoding="utf-8") as fh:
             fh.write(html_report(result, kfold=kfold))
         print(f"\nHTML report written to {html_path}")
+    # CLI -> hosted-product bridge: point library users to the browser app (screener UI, saved
+    # history, shareable reports). The free library stays fully functional without it.
+    print("\n→ Screen a whole grid or keep a shareable audit history in your browser: "
+          "https://overfitguard.com/web")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -82,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--periods", type=int, default=252, help="periods per year")
     s.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 
+    d = sub.add_parser("demo", help="run a built-in example on synthetic data — a real verdict, no files needed")
+    d.add_argument("--trials", type=int, default=500, help="how many configurations the example 'tried'")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "validate":
@@ -92,6 +99,16 @@ def main(argv: list[str] | None = None) -> int:
         kfold = (kfold_oos_sharpe(returns, k=args.kfold, embargo=args.embargo,
                                   periods_per_year=args.periods) if args.kfold else None)
         _emit(result, args.html, kfold=kfold)
+    elif args.cmd == "demo":
+        # A self-contained example: a backtest that looks great in-sample, then decays out-of-sample.
+        import numpy as np
+        rng = np.random.default_rng(7)
+        n, cut = 800, 520
+        mu = np.where(np.arange(n) < cut, 0.0012, -0.0003)
+        returns = pd.Series(mu + 0.009 * rng.standard_normal(n))
+        print("Demo: auditing a backtest that looks great in-sample, then decays out-of-sample "
+              f"(as if you tried {args.trials} configurations)…\n")
+        _emit(validate(returns, n_trials=args.trials), None)
     else:
         candidates = _read_csv(args.csv).select_dtypes("number")
         result = screen(candidates, n_bootstrap=args.bootstrap, block=args.block,
