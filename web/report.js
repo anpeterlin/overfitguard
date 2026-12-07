@@ -1,0 +1,103 @@
+// verifiedReportHtml(data) — builds a standalone, print-ready "Verified Report" document from an
+// issued attestation. Fully self-contained (inline CSS + inline QR SVG, no external refs), so the
+// saved HTML prints to a clean one-pager and verifies offline-to-online via the QR / link. It carries
+// ONLY public attestation data (no email). UMD: browser global (OGReport) + node require (tests).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./qr.js'));
+  } else {
+    root.OGReport = factory(root.OGQR);
+  }
+})(typeof self !== 'undefined' ? self : this, function (OGQR) {
+  'use strict';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function num(x, dp) { return (x == null || !isFinite(Number(x))) ? '—' : Number(x).toFixed(dp == null ? 2 : dp); }
+  function int(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.trunc(Number(x)).toLocaleString('en-US'); }
+  function dsrPct(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.min(99.9, Number(x) * 100).toFixed(1) + '%'; }
+  function utc(iso) { try { return new Date(iso).toUTCString(); } catch (e) { return esc(iso); } }
+
+  /**
+   * @param {{attestation:object, signature:string, verify_url:string}} data
+   * @param {{generatedAt?:string}} [opts]
+   * @returns {string} a complete <!doctype html> document
+   */
+  function verifiedReportHtml(data, opts) {
+    data = data || {}; opts = opts || {};
+    var a = data.attestation || {};
+    var m = a.metrics || {};
+    var verifyUrl = data.verify_url || '';
+    var qr = OGQR && verifyUrl ? OGQR.svg(verifyUrl, { px: 150, alt: 'Verify ' + (a.id || '') }) : '';
+    var pass = a.verdict === 'LIKELY_REAL';
+    var gen = opts.generatedAt || new Date().toISOString();
+
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+      + '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      + '<title>OverfitGuard Verified Report — ' + esc(a.id || '') + '</title>'
+      + '<style>'
+      + '*{box-sizing:border-box}'
+      + 'html,body{margin:0;background:#f4f6f8;color:#14181d;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}'
+      + '.sheet{max-width:760px;margin:24px auto;background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:34px 38px;box-shadow:0 10px 30px -18px rgba(16,22,29,.4)}'
+      + '.top{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #14181d;padding-bottom:14px}'
+      + '.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.01em}'
+      + '.brand .dot{width:13px;height:13px;border-radius:3px;background:#e2a13c}'
+      + '.kick{font:700 11px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.16em;color:#8a94a0;text-transform:uppercase}'
+      + '.hero{display:flex;align-items:center;gap:16px;margin:22px 0 6px}'
+      + '.seal{flex:0 0 auto;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:30px;font-weight:800;background:' + (pass ? '#157f3c' : '#946511') + '}'
+      + '.hero h1{font-size:23px;margin:0;letter-spacing:-.01em}'
+      + '.hero .sub{color:#5b6773;font-size:13px;margin-top:2px}'
+      + '.pill{display:inline-block;font:700 12px/1 ui-monospace,Menlo,Consolas,monospace;color:#fff;background:' + (pass ? '#157f3c' : '#946511') + ';padding:4px 11px;border-radius:999px;letter-spacing:.02em}'
+      + '.metrics{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0}'
+      + '.cell{flex:1 1 130px;border:1px solid #e6e9ed;border-radius:10px;padding:11px 13px}'
+      + '.cell .k{font:600 10px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:#8a94a0}'
+      + '.cell .v{font-size:18px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}'
+      + '.split{display:flex;gap:22px;margin:18px 0;flex-wrap:wrap}'
+      + '.kv{flex:1 1 320px;min-width:0}'
+      + '.kv .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f4}'
+      + '.kv .row:last-child{border-bottom:none}'
+      + '.kv .rk{flex:0 0 118px;color:#5b6773;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}'
+      + '.kv .rv{flex:1 1 auto;min-width:0;word-break:break-all;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}'
+      + '.verify{flex:0 0 auto;text-align:center;border:1px solid #e6e9ed;border-radius:12px;padding:12px}'
+      + '.verify .lbl{font:700 11px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5b6773;margin-bottom:8px}'
+      + '.verify .u{font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#1f6feb;word-break:break-all;margin-top:8px;max-width:160px}'
+      + '.sig{margin-top:6px}.sig .rk{color:#5b6773;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace}'
+      + '.sig pre{white-space:pre-wrap;word-break:break-all;background:#f6f8fa;border:1px solid #e6e9ed;border-radius:8px;padding:9px 11px;font:10.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:5px 0 0}'
+      + '.disc{margin-top:18px;color:#5b6773;font-size:11.5px;line-height:1.5;border-left:3px solid #946511;padding:8px 0 8px 12px}'
+      + '.foot{margin-top:18px;padding-top:12px;border-top:1px solid #e6e9ed;display:flex;justify-content:space-between;color:#8a94a0;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;flex-wrap:wrap;gap:8px}'
+      + '@media print{html,body{background:#fff}.sheet{margin:0;border:none;border-radius:0;box-shadow:none;max-width:none;padding:0}@page{margin:18mm}}'
+      + '</style></head><body><div class="sheet">'
+      + '<div class="top"><div class="brand"><span class="dot"></span>OverfitGuard</div><div class="kick">Verified Report</div></div>'
+      + '<div class="hero"><div class="seal">' + (pass ? '✓' : '!') + '</div><div>'
+      + '<h1>' + (pass ? 'Passed a sealed out-of-sample audit' : 'Attestation') + '</h1>'
+      + '<div class="sub">This report was issued and cryptographically signed by OverfitGuard. Scan the code or visit the link to verify it is genuine and unaltered.</div>'
+      + '</div></div>'
+      + '<div class="metrics">'
+      + cell('Verdict', '<span class="pill">' + esc(a.verdict || '—') + '</span>')
+      + cell('P(SR &gt; deflated null)', dsrPct(m.dsr))
+      + cell('Out-of-sample Sharpe', num(m.oos_sharpe))
+      + cell('In-sample Sharpe', num(m.in_sharpe))
+      + cell('Periods', int(m.n_periods))
+      + cell('Strategies tried', int(m.n_trials))
+      + '</div>'
+      + '<div class="split">'
+      + '<div class="kv">'
+      + row('Attestation', esc(a.id))
+      + row('Issued', utc(a.issued_at))
+      + row('Holdout commit', esc(a.commitment))
+      + row('Signing key', esc(a.key_id))
+      + '<div class="sig"><div class="rk">Ed25519 signature</div><pre>' + esc(data.signature || '') + '</pre></div>'
+      + '</div>'
+      + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
+      + '</div>'
+      + '<div class="disc">This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard’s sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.</div>'
+      + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'
+      + '</div></body></html>';
+  }
+
+  function cell(k, v) { return '<div class="cell"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
+  function row(k, v) { return '<div class="row"><div class="rk">' + k + '</div><div class="rv">' + v + '</div></div>'; }
+
+  return { verifiedReportHtml: verifiedReportHtml };
+});
