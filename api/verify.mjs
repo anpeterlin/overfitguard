@@ -1,0 +1,47 @@
+// /api/verify — PUBLIC, unauthenticated verification of a Verified Report attestation.
+//   GET /api/verify?id=og_<hex>
+// Given an attestation id, re-checks the Ed25519 signature against the published public key and
+// returns the public record (verdict + metrics + commitment + issued_at — never the owner's email),
+// whether the signature is valid, and the public key + canonical bytes so a skeptic can re-verify
+// independently. No account needed; this is what an allocator / LP opens from the report's link.
+import {
+  attestationStoreFromEnv, canonicalJson, publicKeysFromEnv,
+  publicKeyForKeyId, recordFromRow, verifyRecord,
+} from './_lib/attest.mjs';
+
+/**
+ * @param deps - test injection: { env, store } (both optional; production passes none).
+ */
+export default async function handler(req, res, deps = {}) {
+  const env = deps.env || process.env;
+  // Public read of public data — allow cross-origin so anyone can verify from anywhere.
+  if (res.setHeader) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=60');
+  }
+  const method = (req.method || 'GET').toUpperCase();
+  if (method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
+
+  const id = (req.query && req.query.id)
+    || (req.url && new URL(req.url, 'http://x').searchParams.get('id'))
+    || null;
+  if (!id) return res.status(400).json({ error: 'missing id' });
+
+  const store = deps.store || attestationStoreFromEnv(env);
+  let row = null;
+  try { row = await store.getById(String(id)); } catch { row = null; }
+  if (!row) return res.status(404).json({ valid: false, error: 'attestation not found' });
+
+  const record = recordFromRow(row);
+  const pubKey = publicKeyForKeyId(row.key_id, env);
+  const valid = !!pubKey && verifyRecord(record, row.signature, pubKey);
+
+  return res.status(200).json({
+    valid,
+    attestation: { ...record, created_at: row.created_at },
+    signature: row.signature,
+    key_id: row.key_id,
+    public_key: publicKeysFromEnv(env)[row.key_id] || null,
+    canonical: canonicalJson(record),
+  });
+}
