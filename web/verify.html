@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verify a Report — OverfitGuard</title>
+<meta name="description" content="Independently verify an OverfitGuard Verified Report: confirm the signed attestation that a trading strategy passed a sealed out-of-sample audit.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* AA-safe status + verdict colors (fixed; not the bright --real/--mirage, which fail contrast in dark). */
+  :root{ --ok:#157f3c; --bad:#c3362a; --warn:#946511; --gray:#5b6773; }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ --ok:#4bbf6b; --bad:#f0674f; --warn:#d9a441; --gray:#93a0b0; } }
+  :root[data-theme="dark"]{ --ok:#4bbf6b; --bad:#f0674f; --warn:#d9a441; --gray:#93a0b0; }
+
+  .status{display:flex; align-items:center; gap:14px; border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:22px 0 10px; background:var(--surface); box-shadow:var(--shadow)}
+  .status .mark{flex:0 0 auto; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; font-size:22px; font-weight:800; color:#fff}
+  .status.ok  .mark{background:var(--ok)}
+  .status.bad .mark{background:var(--bad)}
+  .status.pending .mark{background:var(--gray)}
+  .status .t{font-size:18px; font-weight:800; letter-spacing:-.01em; line-height:1.2}
+  .status .s{font-size:13.5px; color:var(--muted); margin-top:2px}
+
+  .pill{display:inline-block; font-family:var(--mono); font-size:12.5px; font-weight:700; color:#fff; padding:3px 11px; border-radius:999px; letter-spacing:.02em}
+  .pill.real{background:var(--ok)} .pill.other{background:var(--warn)}
+
+  .grid{display:flex; flex-wrap:wrap; gap:10px; margin:18px 0}
+  .cell{flex:1 1 150px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:13px 15px}
+  .cell .k{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--faint)}
+  .cell .v{font-size:19px; font-weight:800; margin-top:3px; font-variant-numeric:tabular-nums}
+
+  .kv{margin:16px 0; font-size:14px}
+  .kv .row{display:flex; gap:12px; padding:8px 0; border-bottom:1px solid var(--line); flex-wrap:wrap}
+  .kv .row:last-child{border-bottom:none}
+  .kv .rk{flex:0 0 130px; color:var(--muted); font-family:var(--mono); font-size:12px}
+  .kv .rv{flex:1 1 220px; min-width:0; word-break:break-all; font-family:var(--mono); font-size:12.5px}
+
+  details.indep{margin:18px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface-2)}
+  details.indep summary{cursor:pointer; padding:12px 16px; font-weight:700; font-size:14px}
+  details.indep .body{padding:0 16px 14px; font-size:13.5px; color:var(--muted)}
+  pre{white-space:pre-wrap; word-break:break-all; background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-family:var(--mono); font-size:11.5px; color:var(--ink); margin:8px 0}
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="../"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="../">Home</a>
+    <a href="index.html">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+  <div class="eyebrow">Verified Report</div>
+  <h1>Attestation</h1>
+  <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — tested on data it was committed away from before any result was seen. This page re-checks the signature for you.</p>
+
+  <div id="status" class="status pending" role="status" aria-live="polite">
+    <div class="mark" id="statusMark">…</div>
+    <div><div class="t" id="statusTitle">Checking this attestation…</div>
+      <div class="s" id="statusSub">Verifying the signature against OverfitGuard's published key.</div></div>
+  </div>
+
+  <section id="detail" class="hide">
+    <div class="grid" id="metrics"></div>
+
+    <div class="kv">
+      <div class="row"><div class="rk">Verdict</div><div class="rv"><span id="verdictPill" class="pill real">—</span></div></div>
+      <div class="row"><div class="rk">Issued</div><div class="rv" id="issued">—</div></div>
+      <div class="row"><div class="rk">Attestation ID</div><div class="rv" id="attId">—</div></div>
+      <div class="row"><div class="rk">Holdout commitment</div><div class="rv" id="commitment">—</div></div>
+      <div class="row"><div class="rk">Signing key</div><div class="rv" id="keyId">—</div></div>
+    </div>
+
+    <div class="note">This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard's sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The <span class="mono">holdout commitment</span> is a SHA-256 fingerprint of the sealed out-of-sample data; the report's holder can reveal that data to you so you can recompute the hash and confirm it matches.</div>
+
+    <details class="indep">
+      <summary>Verify this independently</summary>
+      <div class="body">
+        <p>Anyone can re-check this attestation without trusting OverfitGuard's servers: verify the Ed25519 <em>signature</em> below over the <em>canonical bytes</em> below, using the <em>public key</em> below.</p>
+        <p><strong>Signature (base64url)</strong></p><pre id="sig">—</pre>
+        <p><strong>Canonical signed bytes</strong></p><pre id="canon">—</pre>
+        <p><strong>Public key (Ed25519)</strong></p><pre id="pub">—</pre>
+      </div>
+    </details>
+  </section>
+
+  <p id="cta" class="hide" style="margin-top:22px">
+    Want a Verified Report for your own strategy? <a href="index.html">Run an audit →</a>
+  </p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. All free-tier computation happens locally in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="index.html">App</a>
+    <a href="terms.html">Terms</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="refund.html">Refunds</a>
+    <a href="mailto:support@overfitguard.com">Contact</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  function setStatus(kind, mark, title, sub){
+    var el = $('status'); el.className = 'status ' + kind;
+    $('statusMark').textContent = mark; $('statusTitle').textContent = title; $('statusSub').textContent = sub;
+  }
+  function fmtNum(x, dp){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(dp==null?2:dp); }
+  function fmtInt(x){ return (x==null || !isFinite(x)) ? '—' : Math.trunc(x).toLocaleString(); }
+
+  // Read the attestation id: prefer a well-formed ?id=, else the last path segment of /verify/<id>.
+  function readId(){
+    var q = null;
+    try{ q = new URLSearchParams(location.search).get('id'); }catch(e){}
+    var seg = location.pathname.split('/').filter(Boolean).pop() || '';
+    var RE = /^og_[0-9a-f]{32}$/i;
+    if (q && RE.test(q)) return q;
+    if (RE.test(seg)) return seg;
+    return q || (seg && seg !== 'verify.html' ? seg : null);
+  }
+
+  function render(data){
+    var a = data.attestation || {};
+    var m = a.metrics || {};
+    // headline metrics
+    var dsrPct = (m.dsr==null || !isFinite(m.dsr)) ? null : Math.min(99.9, m.dsr*100);
+    $('metrics').innerHTML =
+      cell('P(SR > deflated null)', dsrPct==null?'—':fmtNum(dsrPct,1)+'%') +
+      cell('Out-of-sample Sharpe', fmtNum(m.oos_sharpe)) +
+      cell('In-sample Sharpe', fmtNum(m.in_sharpe)) +
+      cell('Periods', fmtInt(m.n_periods)) +
+      cell('Strategies tried', fmtInt(m.n_trials));
+
+    var vp = $('verdictPill');
+    vp.textContent = a.verdict || '—';
+    vp.className = 'pill ' + (a.verdict === 'LIKELY_REAL' ? 'real' : 'other');
+    $('issued').textContent = a.issued_at ? new Date(a.issued_at).toUTCString() : '—';
+    $('attId').textContent = a.id || '—';
+    $('commitment').textContent = a.commitment || '—';
+    $('keyId').textContent = data.key_id || a.key_id || '—';
+    $('sig').textContent = data.signature || '—';
+    $('canon').textContent = data.canonical || '—';
+    $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
+    $('detail').classList.remove('hide');
+    $('cta').classList.remove('hide');
+  }
+  function cell(k, v){ return '<div class="cell"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>'; }
+
+  var id = readId();
+  if (!id){
+    setStatus('bad','✗','No attestation specified','Open this page from a report link like /verify/og_….');
+    return;
+  }
+  fetch('/api/verify?id=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } })
+    .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, status:r.status, j:j }; }); })
+    .then(function(res){
+      if (res.status === 404){ setStatus('bad','✗','Attestation not found','No OverfitGuard attestation exists for this id.'); return; }
+      if (!res.ok){ setStatus('bad','✗','Could not verify','Please try again in a moment.'); return; }
+      var data = res.j;
+      if (data.valid){
+        setStatus('ok','✓','Verified by OverfitGuard','The signature is valid — this attestation is genuine and unaltered.');
+      } else {
+        setStatus('bad','✗','Signature invalid','This record did not verify against OverfitGuard’s key. Do not trust it.');
+      }
+      render(data);
+    })
+    .catch(function(){ setStatus('bad','✗','Could not verify','A network error prevented verification. Please retry.'); });
+})();
+</script>
+</body>
+</html>

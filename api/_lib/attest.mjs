@@ -146,6 +146,30 @@ export function signingKeyFromEnv(env = process.env) {
   }
 }
 
+/**
+ * The public keys attestations may be verified against, as { keyId: pemString }. The active key is
+ * ATTEST_KEY_ID → ATTEST_PUBLIC_KEY; retired keys can be added via ATTEST_PUBLIC_KEYS (a JSON map),
+ * so attestations signed by an old key still verify after rotation.
+ */
+export function publicKeysFromEnv(env = process.env) {
+  const keys = {};
+  if (env.ATTEST_KEY_ID && env.ATTEST_PUBLIC_KEY) keys[env.ATTEST_KEY_ID] = env.ATTEST_PUBLIC_KEY;
+  if (env.ATTEST_PUBLIC_KEYS) {
+    try {
+      const extra = JSON.parse(env.ATTEST_PUBLIC_KEYS);
+      if (extra && typeof extra === 'object') Object.assign(keys, extra);
+    } catch { /* ignore malformed override */ }
+  }
+  return keys;
+}
+
+/** Resolve a crypto public key object for a given key id, or null if unknown/invalid. */
+export function publicKeyForKeyId(keyId, env = process.env) {
+  const pem = publicKeysFromEnv(env)[keyId];
+  if (!pem) return null;
+  try { return crypto.createPublicKey(pem); } catch { return null; }
+}
+
 // ---- Stores ---------------------------------------------------------------------------------
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
