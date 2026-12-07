@@ -1,0 +1,99 @@
+// /api/attest — issue and list Verified Report attestations (paid feature).
+//   POST → issue a signed attestation for a PASSED audit (verdict LIKELY_REAL)
+//   GET  → list the signed-in caller's own attestations
+// Auth: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`; we verify it
+// and key attestations on the authenticated email. Issuance is gated to a PAID entitlement. We store
+// SUMMARIES ONLY (verdict + a few metrics + an opaque commitment hash) — never raw returns, and the
+// owner's email never appears on the public record returned for verification.
+import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
+import { storeFromEnv } from './_lib/store.mjs';
+import {
+  attestationRecord, attestationStoreFromEnv, isAttestableVerdict,
+  makeAttestationId, recordFromRow, sanitizeAttestInput, signRecord, signingKeyFromEnv,
+} from './_lib/attest.mjs';
+
+function baseUrl(env) {
+  return (env.PUBLIC_BASE_URL || 'https://overfitguard.com').replace(/\/+$/, '');
+}
+
+/**
+ * @param deps - test injection: { env, store, entitlements, verify, now } (all optional).
+ */
+export default async function handler(req, res, deps = {}) {
+  const env = deps.env || process.env;
+  const authHeader = req.headers['authorization'] || req.headers['Authorization'] || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+  const verify = deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) }));
+  const payload = await verify(token);
+  if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
+
+  const email = payload.email;
+  const store = deps.store || attestationStoreFromEnv(env);
+  const method = (req.method || 'GET').toUpperCase();
+
+  if (method === 'GET') {
+    try {
+      const rows = await store.listByEmail(email, 50);
+      // Public shape only — never leak the stored email.
+      const attestations = rows.map((row) => ({
+        ...recordFromRow(row),
+        created_at: row.created_at,
+        signature: row.signature,
+        verify_url: `${baseUrl(env)}/verify/${row.id}`,
+      }));
+      return res.status(200).json({ attestations });
+    } catch {
+      return res.status(200).json({ attestations: [] }); // degrade gracefully, never break the page
+    }
+  }
+
+  if (method === 'POST') {
+    // Gate: issuance requires a paid entitlement.
+    const entitlements = deps.entitlements || storeFromEnv(env);
+    let ent = null;
+    try { ent = await entitlements.get(email); } catch { ent = null; }
+    if (!ent || !ent.pro) return res.status(403).json({ error: 'a paid plan is required to issue a Verified Report' });
+
+    let body = {};
+    try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { /* ignore */ }
+    const input = sanitizeAttestInput(body);
+    if (!input) return res.status(400).json({ error: 'invalid attestation request' });
+    if (!isAttestableVerdict(input.verdict)) {
+      return res.status(422).json({ error: 'only a passing out-of-sample audit (LIKELY_REAL) can be attested' });
+    }
+
+    const signer = deps.signer || signingKeyFromEnv(env);
+    if (!signer) return res.status(503).json({ error: 'attestation signing is not configured' });
+
+    const id = makeAttestationId();
+    const issued_at = (deps.now ? new Date(deps.now) : new Date()).toISOString();
+    const record = attestationRecord({
+      id, verdict: input.verdict, metrics: input.metrics,
+      commitment: input.commitment, issued_at, key_id: signer.keyId,
+    });
+    let signature;
+    try {
+      signature = signRecord(record, signer.privateKey);
+    } catch {
+      return res.status(500).json({ error: 'attestation signing failed' });
+    }
+
+    try {
+      await store.create({
+        id, email, verdict: record.verdict,
+        dsr: record.metrics.dsr, in_sharpe: record.metrics.in_sharpe, oos_sharpe: record.metrics.oos_sharpe,
+        n_periods: record.metrics.n_periods, n_trials: record.metrics.n_trials,
+        commitment: record.commitment, signature, key_id: record.key_id, issued_at,
+      });
+    } catch {
+      return res.status(502).json({ error: 'attestation save failed' });
+    }
+
+    return res.status(200).json({
+      id, attestation: record, signature, verify_url: `${baseUrl(env)}/verify/${id}`,
+    });
+  }
+
+  return res.status(405).json({ error: 'method not allowed' });
+}

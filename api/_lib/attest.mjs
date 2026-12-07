@@ -1,0 +1,221 @@
+// Verified Report attestations: issue a signed, independently-verifiable record that a strategy
+// PASSED a sealed out-of-sample audit. We persist and publish SUMMARIES ONLY — the verdict, a few
+// metrics, and an opaque commitment hash of the sealed holdout — never the raw return series (which
+// stay in the browser), and never the owner's email on the public record.
+//
+// Trust model: the attestation is signed with an Ed25519 private key held only on the server; anyone
+// can verify it with the published public key. The `commitment` is a client-computed SHA-256
+// fingerprint of the sealed out-of-sample segment (commit-reveal): it binds the attestation to a
+// fixed holdout without revealing it, so a holder can later reveal the data to a counterparty who
+// recomputes the hash and confirms the match. The verdict/metrics are client-attested in this
+// version (the audit runs in the browser); the signature certifies what OverfitGuard was told and
+// when, not a server-side recomputation. We keep the claim narrow for exactly that reason.
+//
+// No runtime dependencies — Node's built-in `crypto` does Ed25519 and SHA-256.
+import crypto from 'node:crypto';
+
+export const ATTESTATION_VERSION = 1;
+
+// Only an unambiguous out-of-sample pass may be attested. Other verdicts (decay, overfit,
+// inconclusive, fail) are not something a manager should be able to stamp "Verified" on.
+export const ATTESTABLE_VERDICTS = new Set(['LIKELY_REAL']);
+export function isAttestableVerdict(v) {
+  return typeof v === 'string' && ATTESTABLE_VERDICTS.has(v);
+}
+
+const low = (e) => String(e).toLowerCase();
+const HEX64 = /^[0-9a-f]{64}$/i;
+
+function b64url(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlToBuf(s) {
+  return Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+
+/** Deterministic JSON with recursively sorted object keys — the exact bytes we sign and re-verify. */
+export function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const keys = Object.keys(value).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+}
+
+/** Validate + coerce the client's issue request. Returns {verdict, metrics, commitment} or null. */
+export function sanitizeAttestInput(raw = {}) {
+  const num = (x) => (x == null || !isFinite(Number(x)) ? null : Number(x));
+  const int = (x) => (x == null || !isFinite(Number(x)) ? null : Math.trunc(Number(x)));
+  const verdict = typeof raw.verdict === 'string' && raw.verdict.trim() ? raw.verdict.slice(0, 64) : null;
+  const commitment = typeof raw.commitment === 'string' && HEX64.test(raw.commitment) ? raw.commitment.toLowerCase() : null;
+  if (!verdict || !commitment) return null;
+  return {
+    verdict,
+    commitment,
+    metrics: {
+      dsr: num(raw.dsr),
+      in_sharpe: num(raw.in_sharpe),
+      oos_sharpe: num(raw.oos_sharpe),
+      n_periods: int(raw.n_periods),
+      n_trials: int(raw.n_trials),
+    },
+  };
+}
+
+/** The canonical PUBLIC attestation record — what gets signed and what the verify page re-checks.
+ *  Deliberately contains NO email / PII. */
+export function attestationRecord({ id, verdict, metrics = {}, commitment, issued_at, key_id }) {
+  return {
+    v: ATTESTATION_VERSION,
+    id,
+    verdict,
+    metrics: {
+      dsr: metrics.dsr ?? null,
+      in_sharpe: metrics.in_sharpe ?? null,
+      oos_sharpe: metrics.oos_sharpe ?? null,
+      n_periods: metrics.n_periods ?? null,
+      n_trials: metrics.n_trials ?? null,
+    },
+    commitment,
+    issued_at,
+    key_id,
+  };
+}
+
+/** Rebuild the public record from a flat stored row (drops email + signature). */
+export function recordFromRow(row = {}) {
+  return attestationRecord({
+    id: row.id,
+    verdict: row.verdict,
+    metrics: {
+      dsr: row.dsr, in_sharpe: row.in_sharpe, oos_sharpe: row.oos_sharpe,
+      n_periods: row.n_periods, n_trials: row.n_trials,
+    },
+    commitment: row.commitment,
+    issued_at: row.issued_at,
+    key_id: row.key_id,
+  });
+}
+
+export function makeAttestationId() {
+  return 'og_' + crypto.randomBytes(16).toString('hex');
+}
+
+/** Sign a record's canonical bytes with an Ed25519 private key → base64url signature. */
+export function signRecord(record, privateKey) {
+  const data = Buffer.from(canonicalJson(record), 'utf8');
+  return b64url(crypto.sign(null, data, privateKey));
+}
+
+/** Verify a record's base64url signature against an Ed25519 public key. */
+export function verifyRecord(record, signatureB64url, publicKey) {
+  try {
+    const data = Buffer.from(canonicalJson(record), 'utf8');
+    return crypto.verify(null, data, publicKey, b64urlToBuf(signatureB64url));
+  } catch {
+    return false;
+  }
+}
+
+/** Generate a fresh Ed25519 keypair as PEM strings (used by the key-provisioning step and tests). */
+export function generateSigningKeyPair() {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+  return {
+    privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    publicKeyPem: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  };
+}
+
+/**
+ * Load the signing key from env. Accepts a PKCS#8 PEM in ATTEST_SIGNING_KEY, either literally (with
+ * real newlines) or base64-encoded (how it's easiest to store as one env line). Returns
+ * { privateKey, keyId } or null when unconfigured — the handler then reports "not configured"
+ * rather than crashing.
+ */
+export function signingKeyFromEnv(env = process.env) {
+  const raw = env.ATTEST_SIGNING_KEY;
+  const keyId = env.ATTEST_KEY_ID || 'k1';
+  if (!raw) return null;
+  let pem = raw;
+  if (!/-----BEGIN/.test(pem)) {
+    try { pem = Buffer.from(raw, 'base64').toString('utf8'); } catch { return null; }
+  }
+  try {
+    return { privateKey: crypto.createPrivateKey(pem), keyId };
+  } catch {
+    return null;
+  }
+}
+
+// ---- Stores ---------------------------------------------------------------------------------
+
+const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
+  + 'commitment,signature,key_id,issued_at';
+
+export class MemoryAttestationStore {
+  constructor() { this.byId = new Map(); this.byEmail = new Map(); }
+  async create(record) {
+    const stored = { ...record, created_at: record.created_at || new Date().toISOString() };
+    this.byId.set(stored.id, stored);
+    const k = low(stored.email);
+    const arr = this.byEmail.get(k) || [];
+    arr.unshift(stored);
+    this.byEmail.set(k, arr);
+    return stored;
+  }
+  async getById(id) { return this.byId.get(id) || null; }
+  async listByEmail(email, limit = 50) { return (this.byEmail.get(low(email)) || []).slice(0, limit); }
+}
+
+/**
+ * Production store (Supabase PostgREST, service-role key — bypasses RLS).
+ * Table (RLS on, no policies — only the service role reaches it):
+ *   create table attestations (
+ *     id text primary key, email text not null, created_at timestamptz default now(),
+ *     verdict text not null, dsr double precision, in_sharpe double precision,
+ *     oos_sharpe double precision, n_periods integer, n_trials integer,
+ *     commitment text not null, signature text not null, key_id text not null,
+ *     issued_at timestamptz not null);
+ */
+export class SupabaseAttestationStore {
+  constructor({ url, serviceKey, table = 'attestations', fetchImpl } = {}) {
+    if (!url || !serviceKey) throw new Error('SupabaseAttestationStore requires url and serviceKey');
+    this.url = url.replace(/\/+$/, '');
+    this.key = serviceKey;
+    this.table = table;
+    this.fetch = fetchImpl || globalThis.fetch;
+  }
+  _headers(extra = {}) {
+    return { apikey: this.key, Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json', ...extra };
+  }
+  async create(record) {
+    const r = await this.fetch(`${this.url}/rest/v1/${this.table}`, {
+      method: 'POST',
+      headers: this._headers({ Prefer: 'return=minimal' }),
+      body: JSON.stringify(record),
+    });
+    if (!r.ok) throw new Error(`supabase attestation create failed: ${r.status}`);
+    return record;
+  }
+  async getById(id) {
+    const u = `${this.url}/rest/v1/${this.table}?id=eq.${encodeURIComponent(id)}`
+      + `&select=${SELECT_COLS}&limit=1`;
+    const r = await this.fetch(u, { headers: this._headers() });
+    if (!r.ok) throw new Error(`supabase attestation get failed: ${r.status}`);
+    const rows = await r.json();
+    return rows[0] || null;
+  }
+  async listByEmail(email, limit = 50) {
+    const u = `${this.url}/rest/v1/${this.table}?email=eq.${encodeURIComponent(low(email))}`
+      + `&select=${SELECT_COLS}&order=created_at.desc&limit=${limit}`;
+    const r = await this.fetch(u, { headers: this._headers() });
+    if (!r.ok) throw new Error(`supabase attestation list failed: ${r.status}`);
+    return await r.json();
+  }
+}
+
+export function attestationStoreFromEnv(env = process.env) {
+  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
+    return new SupabaseAttestationStore({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY });
+  }
+  return new MemoryAttestationStore();
+}
