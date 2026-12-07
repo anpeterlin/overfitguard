@@ -14,6 +14,7 @@ serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Lemo
 | `/api/health` | GET | Liveness probe → `{ ok: true }` |
 | `/api/webhook` | POST | Lemon Squeezy webhook. Verifies the HMAC signature over the **raw** body, maps the event to an entitlement, and upserts it in Supabase. |
 | `/api/entitlement` | GET | The gate. Reads the caller's Supabase access token (`Authorization: Bearer <jwt>`), verifies it, and returns `{ pro, plan, status }`. |
+| `/api/attest` | POST / GET | Verified Report attestations (paid feature). POST issues an Ed25519-signed attestation for a **passed** (`LIKELY_REAL`) audit; GET lists the caller's own attestations. Stores summary metrics + an opaque commitment hash only — never raw returns, and never the owner's email on the public record. |
 
 ## How Pro is enforced (replaces the bypassable flag)
 
@@ -39,6 +40,34 @@ create table entitlements (
 );
 alter table entitlements enable row level security;   -- service-role key (server) bypasses RLS
 ```
+
+```sql
+-- Verified Report attestations. Summary + commitment hash + signature; never raw returns.
+create table attestations (
+  id         text primary key,          -- og_<32 hex>, unguessable
+  email      text not null,             -- owner (for listing/gating); never on the public record
+  created_at timestamptz not null default now(),
+  verdict    text not null,             -- only LIKELY_REAL is issuable
+  dsr double precision, in_sharpe double precision, oos_sharpe double precision,
+  n_periods integer, n_trials integer,
+  commitment text not null,             -- client SHA-256 of the sealed out-of-sample segment
+  signature  text not null,             -- base64url Ed25519 over the canonical record
+  key_id     text not null,             -- which signing key (see ATTEST_KEY_ID)
+  issued_at  timestamptz not null
+);
+alter table attestations enable row level security;   -- service-role key (server) bypasses RLS
+grant select, insert on attestations to service_role;
+```
+
+### Attestation signing
+
+Attestations are signed with an **Ed25519** private key (`ATTEST_SIGNING_KEY`, base64 PKCS#8 PEM,
+server-side only). The matching public key (`ATTEST_PUBLIC_KEY`) is published so anyone can verify an
+attestation without trusting us. The signed bytes are the canonical JSON of the public record
+(`v,id,verdict,metrics,commitment,issued_at,key_id` — no email). The `commitment` is a client-side
+commit-reveal fingerprint of the sealed holdout: it binds an attestation to a fixed out-of-sample
+segment without revealing it. To rotate keys, generate a new pair, bump `ATTEST_KEY_ID`, and keep the
+old public key available so earlier attestations still verify.
 
 ## Deploy (once Tier-0 exists — see PROVISIONING.md)
 

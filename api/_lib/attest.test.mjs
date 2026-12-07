@@ -1,0 +1,167 @@
+// Tests for Verified Report attestations: crypto helpers, the store, and the /api/attest handler.
+// Run: node --test api/_lib/attest.test.mjs
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+
+import {
+  ATTESTATION_VERSION, attestationRecord, canonicalJson, generateSigningKeyPair,
+  isAttestableVerdict, makeAttestationId, MemoryAttestationStore, recordFromRow,
+  sanitizeAttestInput, signRecord, signingKeyFromEnv, verifyRecord,
+} from './attest.mjs';
+import attestHandler from '../attest.mjs';
+
+const HEX64 = 'a'.repeat(64);
+
+const mockRes = () => ({
+  statusCode: 0, body: null,
+  status(c) { this.statusCode = c; return this; },
+  json(o) { this.body = o; return this; },
+});
+const verify = (t) => (t ? { email: t } : null);           // stub JWT verifier keyed on the raw token
+const entitlements = (proEmails) => ({                      // stub entitlement store
+  get: async (email) => (proEmails.has(String(email).toLowerCase()) ? { pro: true, plan: 'pro' } : { pro: false, plan: 'free' }),
+});
+
+test('canonicalJson is key-order independent and stable', () => {
+  const a = canonicalJson({ b: 1, a: { y: 2, x: 3 } });
+  const b = canonicalJson({ a: { x: 3, y: 2 }, b: 1 });
+  assert.equal(a, b);
+  assert.equal(a, '{"a":{"x":3,"y":2},"b":1}');
+});
+
+test('sign/verify round-trips; any tamper fails', () => {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
+  const priv = crypto.createPrivateKey(privateKeyPem);
+  const pub = crypto.createPublicKey(publicKeyPem);
+  const rec = attestationRecord({ id: 'og_x', verdict: 'LIKELY_REAL', metrics: { dsr: 0.98 }, commitment: HEX64, issued_at: '2026-01-01T00:00:00.000Z', key_id: 'k1' });
+  const sig = signRecord(rec, priv);
+  assert.ok(verifyRecord(rec, sig, pub));
+  assert.equal(verifyRecord({ ...rec, verdict: 'FAILS_OUT_OF_SAMPLE' }, sig, pub), false); // field tamper
+  assert.equal(verifyRecord(rec, sig.slice(0, -2) + 'AA', pub), false);                     // sig tamper
+  const other = crypto.createPublicKey(generateSigningKeyPair().publicKeyPem);
+  assert.equal(verifyRecord(rec, sig, other), false);                                        // wrong key
+});
+
+test('attestationRecord carries no email and a fixed version/shape', () => {
+  const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
+  assert.equal(rec.v, ATTESTATION_VERSION);
+  assert.equal('email' in rec, false);
+  assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe']);
+  assert.deepEqual(recordFromRow({ id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+});
+
+test('sanitizeAttestInput: requires verdict + a 64-hex commitment, coerces metrics', () => {
+  const ok = sanitizeAttestInput({ verdict: 'LIKELY_REAL', commitment: HEX64.toUpperCase(), dsr: '0.9', n_periods: '2600', returns: [1, 2, 3], email: 'x@y.com' });
+  assert.equal(ok.verdict, 'LIKELY_REAL');
+  assert.equal(ok.commitment, HEX64);                 // lowercased
+  assert.equal(ok.metrics.dsr, 0.9);
+  assert.equal(ok.metrics.n_periods, 2600);
+  assert.equal('returns' in ok, false);               // raw returns never pass through
+  assert.equal(sanitizeAttestInput({ verdict: 'LIKELY_REAL' }), null);                 // no commitment
+  assert.equal(sanitizeAttestInput({ commitment: HEX64 }), null);                      // no verdict
+  assert.equal(sanitizeAttestInput({ verdict: 'LIKELY_REAL', commitment: 'xyz' }), null); // bad commitment
+});
+
+test('isAttestableVerdict: only LIKELY_REAL', () => {
+  assert.ok(isAttestableVerdict('LIKELY_REAL'));
+  for (const v of ['FAILS_OUT_OF_SAMPLE', 'SURVIVES_DEFLATION_BUT_DECAYS_OOS', 'LIKELY_OVERFIT', 'INCONCLUSIVE', '', null]) {
+    assert.equal(isAttestableVerdict(v), false);
+  }
+});
+
+test('signingKeyFromEnv: loads PEM literal and base64; null when absent/garbage', () => {
+  const { privateKeyPem } = generateSigningKeyPair();
+  assert.ok(signingKeyFromEnv({ ATTEST_SIGNING_KEY: privateKeyPem, ATTEST_KEY_ID: 'kA' }).keyId === 'kA');
+  const b64 = Buffer.from(privateKeyPem, 'utf8').toString('base64');
+  assert.ok(signingKeyFromEnv({ ATTEST_SIGNING_KEY: b64 }).privateKey);                 // base64 form
+  assert.equal(signingKeyFromEnv({}), null);                                            // unconfigured
+  assert.equal(signingKeyFromEnv({ ATTEST_SIGNING_KEY: 'not-a-key' }), null);           // garbage
+});
+
+test('makeAttestationId: prefixed + unguessable + unique', () => {
+  const a = makeAttestationId(); const b = makeAttestationId();
+  assert.match(a, /^og_[0-9a-f]{32}$/);
+  assert.notEqual(a, b);
+});
+
+test('MemoryAttestationStore: create / getById / listByEmail (per-email, newest first)', async () => {
+  const s = new MemoryAttestationStore();
+  await s.create({ id: 'og_1', email: 'A@B.com', verdict: 'LIKELY_REAL', commitment: HEX64, signature: 's1', key_id: 'k1', issued_at: 't1' });
+  await s.create({ id: 'og_2', email: 'a@b.com', verdict: 'LIKELY_REAL', commitment: HEX64, signature: 's2', key_id: 'k1', issued_at: 't2' });
+  assert.equal((await s.getById('og_1')).signature, 's1');
+  assert.equal(await s.getById('missing'), null);
+  const rows = await s.listByEmail('a@b.com');
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, 'og_2');                   // newest first
+  assert.equal((await s.listByEmail('other@x.com')).length, 0);
+});
+
+test('handler POST: issues a verifiable, email-free attestation for a paid user on a pass', async () => {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
+  const signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' };
+  const store = new MemoryAttestationStore();
+  const res = mockRes();
+  await attestHandler(
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { verdict: 'LIKELY_REAL', commitment: HEX64, dsr: 0.98, in_sharpe: 2.4, oos_sharpe: 1.9, n_periods: 2600, n_trials: 300 } },
+    res,
+    { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer },
+  );
+  assert.equal(res.statusCode, 200);
+  assert.match(res.body.id, /^og_[0-9a-f]{32}$/);
+  assert.equal(res.body.verify_url, `https://overfitguard.com/verify/${res.body.id}`);
+  // the returned record verifies against the published public key...
+  assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
+  // ...and carries no email, while the stored row DOES key on email.
+  assert.equal('email' in res.body.attestation, false);
+  const stored = await store.getById(res.body.id);
+  assert.equal(stored.email, 'pro@fund.com');
+  assert.equal(stored.signature, res.body.signature);
+});
+
+test('handler POST: gates — 401 no token, 403 free user, 400 bad body, 422 non-pass, 503 no signer', async () => {
+  const store = new MemoryAttestationStore();
+  const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
+  const call = async (headers, body, extra = {}) => {
+    const res = mockRes();
+    await attestHandler({ method: 'POST', headers, body }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, ...extra });
+    return res;
+  };
+  assert.equal((await call({}, {})).statusCode, 401);                                                   // no token
+  assert.equal((await call({ authorization: 'Bearer free@x.com' }, { verdict: 'LIKELY_REAL', commitment: HEX64 })).statusCode, 403); // not paid
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { nope: 1 })).statusCode, 400);    // unusable body
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { verdict: 'FAILS_OUT_OF_SAMPLE', commitment: HEX64 })).statusCode, 422); // not a pass
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { verdict: 'LIKELY_REAL', commitment: HEX64 }, { signer: null })).statusCode, 503); // signing unconfigured
+});
+
+test('handler GET: lists the caller\'s attestations with verify_url + signature and no email', async () => {
+  const store = new MemoryAttestationStore();
+  await store.create({ id: 'og_1', email: 'pro@fund.com', verdict: 'LIKELY_REAL', dsr: 0.9, commitment: HEX64, signature: 's1', key_id: 'k1', issued_at: 't1' });
+  const res = mockRes();
+  await attestHandler({ method: 'GET', headers: { authorization: 'Bearer pro@fund.com' } }, res, { env: {}, store, verify });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.attestations.length, 1);
+  const a = res.body.attestations[0];
+  assert.equal(a.id, 'og_1');
+  assert.equal(a.signature, 's1');
+  assert.equal(a.verify_url, 'https://overfitguard.com/verify/og_1');
+  assert.equal('email' in a, false);
+  // isolated per email
+  const res2 = mockRes();
+  await attestHandler({ method: 'GET', headers: { authorization: 'Bearer other@x.com' } }, res2, { env: {}, store, verify });
+  assert.equal(res2.body.attestations.length, 0);
+});
+
+test('handler GET degrades to an empty list when the store throws', async () => {
+  const store = { listByEmail: async () => { throw new Error('db down'); } };
+  const res = mockRes();
+  await attestHandler({ method: 'GET', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store, verify });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { attestations: [] });
+});
+
+test('handler: 405 for other methods', async () => {
+  const res = mockRes();
+  await attestHandler({ method: 'PUT', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store: new MemoryAttestationStore(), verify });
+  assert.equal(res.statusCode, 405);
+});
