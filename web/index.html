@@ -978,28 +978,47 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     reader.onload=function(ev){ $('screenData').value=ev.target.result; }; reader.readAsText(f);
   });
 
-  // ---- saved history (Pro) ----
+  // ---- saved history (Pro) — cloud-synced for signed-in users, with a localStorage cache fallback ----
+  function histRow(res){
+    return { verdict:res.verdict, dsr:res.deflatedSharpe, in_sharpe:res.inSampleSharpe,
+             oos_sharpe:res.outOfSampleSharpe, n_periods:res.nPeriods, n_trials:res.nTrials };
+  }
+  function cacheHist(rows){ try{ localStorage.setItem('og-history', JSON.stringify((rows||[]).slice(0,25))); }catch(e){} }
+  function readCache(){ try{ return JSON.parse(localStorage.getItem('og-history')||'[]'); }catch(e){ return []; } }
+  function histSignedIn(){ return !!(window.OGAuth && OGAuth.configured() && OGAuth.getSession()); }
+
   function saveHistory(res){
     if(!isPro()) return;
-    try{
-      var h = JSON.parse(localStorage.getItem('og-history')||'[]');
-      h.unshift({ verdict:res.verdict, dsr:res.deflatedSharpe, is:res.inSampleSharpe, oos:res.outOfSampleSharpe, np:res.nPeriods, tr:res.nTrials });
-      localStorage.setItem('og-history', JSON.stringify(h.slice(0,25)));
-      renderHistory();
-    }catch(e){}
+    var row = histRow(res);
+    // Optimistic local cache so it appears instantly / works offline…
+    var local = readCache(); local.unshift(row); cacheHist(local); renderHistoryRows(local);
+    // …then persist to the cloud and re-read the authoritative list.
+    if(histSignedIn() && OGAuth.historySave){ OGAuth.historySave(row).then(function(){ renderHistory(); }); }
   }
   function renderHistory(){
+    if(histSignedIn() && OGAuth.historyList){
+      OGAuth.historyList().then(function(rows){
+        if(rows && rows.length){ cacheHist(rows); renderHistoryRows(rows); }
+        else renderHistoryRows(readCache());
+      }).catch(function(){ renderHistoryRows(readCache()); });
+    } else { renderHistoryRows(readCache()); }
+  }
+  function renderHistoryRows(h){
     var el = $('history'); if(!el) return;
-    var h = [];
-    try{ h = JSON.parse(localStorage.getItem('og-history')||'[]'); }catch(e){}
-    if(!h.length){ el.innerHTML = '<div class="empty">No audits yet — run one above and it will appear here.</div>'; return; }
-    var col = { LIKELY_REAL:'var(--real)', SURVIVES_DEFLATION_BUT_DECAYS_OOS:'var(--accent)', INCONCLUSIVE:'var(--accent)', FAILS_OUT_OF_SAMPLE:'var(--mirage)', LIKELY_OVERFIT:'var(--mirage)', INSUFFICIENT_DATA:'var(--faint)' };
+    if(!h || !h.length){ el.innerHTML = '<div class="empty">No audits yet — run one above and it will appear here.</div>'; return; }
+    var col = { LIKELY_REAL:'var(--pill-green)', SURVIVES_DEFLATION_BUT_DECAYS_OOS:'var(--pill-amber)', INCONCLUSIVE:'var(--pill-amber)', FAILS_OUT_OF_SAMPLE:'var(--pill-red)', LIKELY_OVERFIT:'var(--pill-red)', INSUFFICIENT_DATA:'var(--pill-gray)' };
     el.innerHTML = h.map(function(r){
-      return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--faint)')+'">'+r.verdict.replace(/_/g,' ')+'</span>'
-        + '<span class="h-meta">DSR '+fmt(r.dsr*100,1)+'% · IS '+fmt(r.is)+' · OOS '+fmt(r.oos)+' · '+r.np+'p · '+r.tr+' trials</span></div>';
+      var isv=(r.in_sharpe!=null?r.in_sharpe:r.is), oosv=(r.oos_sharpe!=null?r.oos_sharpe:r.oos),
+          np=(r.n_periods!=null?r.n_periods:r.np), tr=(r.n_trials!=null?r.n_trials:r.tr);
+      return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--pill-gray)')+'">'+String(r.verdict).replace(/_/g,' ')+'</span>'
+        + '<span class="h-meta">DSR '+fmt(Math.min(99.9,(r.dsr||0)*100),1)+'% · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+np+'p · '+tr+' trials</span></div>';
     }).join('');
   }
-  $('clearHist').addEventListener('click', function(){ try{ localStorage.removeItem('og-history'); }catch(e){} renderHistory(); });
+  $('clearHist').addEventListener('click', function(){
+    try{ localStorage.removeItem('og-history'); }catch(e){}
+    if(histSignedIn() && OGAuth.historyClear){ OGAuth.historyClear(); }
+    renderHistoryRows([]);
+  });
 
   bootstrapPro();
 

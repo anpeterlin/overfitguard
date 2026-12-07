@@ -228,6 +228,26 @@
       }).catch(function () { return gate(FREE); });
     },
 
+    // ---- Saved history (Pro, cloud-synced). Non-critical: resolves empty/false on any failure,
+    // so a hiccup never breaks the page; the app keeps a localStorage cache as a fallback.
+    _historyFetch: function (method, body) {
+      var self = this;
+      var s = this.getSession();
+      if (!s || !s.access_token) return Promise.resolve(null);
+      var base = cfg().API_BASE || "";
+      var pre = isSessionExpired(s, nowSec()) ? this.refresh() : Promise.resolve(s);
+      return pre.then(function (live) {
+        var sess = live || self.getSession();
+        if (!sess || !sess.access_token) return null;
+        var opts = { method: method, headers: { Authorization: "Bearer " + sess.access_token, Accept: "application/json" } };
+        if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+        return fetch(base + "/api/history", opts).then(function (r) { return r.json().catch(function () { return {}; }); });
+      }).catch(function () { return null; });
+    },
+    historyList: function () { return this._historyFetch("GET").then(function (b) { return (b && b.history) || []; }); },
+    historySave: function (row) { return this._historyFetch("POST", row).then(function (b) { return !!(b && b.saved); }); },
+    historyClear: function () { return this._historyFetch("DELETE").then(function (b) { return !!(b && b.cleared); }); },
+
     // Start a Stripe Checkout Session for the signed-in user and resolve to the redirect URL.
     // Refreshes an expired token first. Rejects with Error('not-signed-in') if there is no session,
     // so the caller can prompt sign-in; rejects with a message on any backend error.
