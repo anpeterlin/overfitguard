@@ -538,7 +538,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + '<p class="kf-verdict" style="color:'+(kf.consistent?'var(--real)':'var(--mirage)')+'">'+msg+'</p>';
   }
 
-  function render(res, kf){
+  function render(res, kf, skipScroll){
     lastResult = res;
     lastKfold = kf || null;
     var v = VERDICTS[res.verdict] || { color:'var(--faint)', label:res.verdict, blurb:'' };
@@ -563,7 +563,27 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     lastAttestation = null;
     var ao = $('attestOut'); if(ao){ ao.style.display='none'; ao.innerHTML=''; }
     updateIssueButton();
-    $('result').scrollIntoView({ behavior:'smooth', block:'nearest' });
+    if(!skipScroll) $('result').scrollIntoView({ behavior:'smooth', block:'nearest' });
+  }
+
+  // First-time visitors land on an empty form with nothing to see. Show an instant demo verdict (the
+  // built-in mirage sample, which fails out-of-sample — exactly the point) so the "aha" lands in <5s,
+  // without a scroll jump and without ever clobbering anything the visitor typed.
+  function autoDemo(){
+    try{
+      if($('data').value.trim()) return;                 // never overwrite real input
+      if(sessionStorage.getItem('og-demoed')) return;    // once per session
+      loadSample();
+      var returns = parseReturns($('data').value);
+      if(returns.length < 2) return;
+      var trials = Math.max(1, Math.floor(Number($('trials').value) || 1));
+      var ppy = Number($('freq').value) || 252;
+      var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
+      var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
+      lastReturns = returns; lastPpy = ppy;
+      render(res, kf, true);                              // true = no scroll
+      try{ sessionStorage.setItem('og-demoed','1'); }catch(e){}
+    }catch(e){}
   }
 
   function run(){
@@ -1181,6 +1201,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       scrollToPro();
       var _em=$('email'); if(_em){ try{ _em.focus(); }catch(e){} }
     }
+  } else {
+    autoDemo();   // first-time visitors get an instant sample verdict (not when deep-linking to sign-in)
   }
 })();
 </script>
