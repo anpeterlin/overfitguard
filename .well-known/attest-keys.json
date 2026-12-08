@@ -1,0 +1,20 @@
+{
+  "_comment": "OUT-OF-ORIGIN KEY ANCHOR. This file is the independently-witnessed copy of OverfitGuard's Verified Report signing keys. It is committed to the public git repo at github.com/anpeterlin/overfitguard, whose commit history is timestamped by GitHub and archived by third parties (Software Heritage, archive.org). To check that the live /api/attest-keys endpoint has not substituted a key, fetch this file from the repo (ideally via an archived copy, not only our own origin) and confirm the SHA-256 fingerprints match. See KEYS.md for the step-by-step cross-check.",
+  "algorithm": "Ed25519",
+  "fingerprint_alg": "sha256-spki",
+  "fingerprint_reproduce": "openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256",
+  "keys": {
+    "k1": {
+      "kind": "production",
+      "listed_since": "2026-12-08",
+      "spki_sha256": "ea252e7618f2c2d45ea9853c29c936b9e568686b40b7979d4c2e68e6e0471f2f",
+      "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEApKgEnqvt1DJiT5PidEU8E5TEzrTVjPVMgqmuFbKbgyw=\n-----END PUBLIC KEY-----\n"
+    },
+    "demo1": {
+      "kind": "sample",
+      "listed_since": "2026-12-08",
+      "spki_sha256": "8b8387515a5ddf0dc2e52bd7d73ca7bf0733917a768db9ecbf991605697bd1e2",
+      "pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA4xrNeYY8ubEWbJpNi6QUqoDoll6FN0rZAoPHBmP+ZlU=\n-----END PUBLIC KEY-----\n"
+    }
+  }
+}

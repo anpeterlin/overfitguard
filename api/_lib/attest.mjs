@@ -247,6 +247,32 @@ export function publicKeyForKeyId(keyId, env = process.env) {
   try { return crypto.createPublicKey(pem); } catch { return null; }
 }
 
+/**
+ * The SHA-256 fingerprint of a public key, over its DER-encoded SubjectPublicKeyInfo (SPKI) — the
+ * conventional key fingerprint, independent of PEM whitespace and reproducible with stock tools:
+ *   openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256
+ * This is what a verifier cross-checks against the copy we publish out-of-origin (the KEYS file in the
+ * public git repo), so a substituted key is detectable.
+ */
+export function publicKeyFingerprint(pem) {
+  try {
+    const der = crypto.createPublicKey(pem).export({ type: 'spki', format: 'der' });
+    return crypto.createHash('sha256').update(der).digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+/** { key_id: sha256-spki-hex } for every published key. */
+export function keyFingerprintsFromEnv(env = process.env) {
+  const out = {};
+  for (const [id, pem] of Object.entries(publicKeysFromEnv(env))) {
+    const fp = publicKeyFingerprint(pem);
+    if (fp) out[id] = fp;
+  }
+  return out;
+}
+
 // ---- Stores ---------------------------------------------------------------------------------
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'

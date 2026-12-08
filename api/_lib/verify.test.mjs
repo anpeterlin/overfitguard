@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import {
-  attestationRecord, canonicalJson, generateSigningKeyPair, MemoryAttestationStore, signRecord,
+  attestationRecord, canonicalJson, generateSigningKeyPair, keyFingerprintsFromEnv,
+  MemoryAttestationStore, publicKeyFingerprint, signRecord,
 } from './attest.mjs';
 import verifyHandler from '../verify.mjs';
 import keysHandler from '../attest-keys.mjs';
@@ -63,6 +67,12 @@ test('verify: a genuine attestation is valid, email-free, independently re-check
   assert.equal(res.body.attestation.verdict, 'LIKELY_REAL');
   assert.equal('email' in res.body.attestation, false);       // never leak the owner
   assert.ok(res.body.public_key.includes('BEGIN PUBLIC KEY'));
+  // The key's fingerprint + its out-of-origin source accompany the record, so a verifier can detect
+  // a substituted key by cross-checking against the committed repo copy.
+  assert.equal(res.body.fingerprint_alg, 'sha256-spki');
+  assert.equal(res.body.fingerprint, publicKeyFingerprint(res.body.public_key));
+  assert.match(res.body.fingerprint, /^[0-9a-f]{64}$/);
+  assert.match(res.body.keys_source, /github\.com\/.+attest-keys\.json/);
   assert.equal(res.headers['Access-Control-Allow-Origin'], '*');
   // independent re-verification with the returned public key + canonical bytes
   assert.ok(crypto.verify(null, Buffer.from(res.body.canonical, 'utf8'),
@@ -129,4 +139,39 @@ test('attest-keys: serves the active + retired public keys for independent verif
   const r2 = mockRes();
   await keysHandler({ method: 'POST' }, r2, { env });
   assert.equal(r2.statusCode, 405);
+});
+
+test('attest-keys: publishes SHA-256 fingerprints + an out-of-origin transparency source', async () => {
+  const a = generateSigningKeyPair(), b = generateSigningKeyPair();
+  const env = { ATTEST_KEY_ID: 'k1', ATTEST_PUBLIC_KEY: a.publicKeyPem, ATTEST_PUBLIC_KEYS: JSON.stringify({ demo1: b.publicKeyPem }) };
+  const res = mockRes();
+  await keysHandler({ method: 'GET' }, res, { env });
+  assert.equal(res.body.fingerprint_alg, 'sha256-spki');
+  assert.equal(res.body.fingerprints.k1, publicKeyFingerprint(a.publicKeyPem));
+  assert.equal(res.body.fingerprints.demo1, publicKeyFingerprint(b.publicKeyPem));
+  assert.match(res.body.fingerprints.k1, /^[0-9a-f]{64}$/);
+  assert.match(res.body.transparency.source, /github\.com\/.+attest-keys\.json/);
+});
+
+test('publicKeyFingerprint: deterministic SHA-256 over the SPKI DER, PEM-whitespace-independent', () => {
+  const { publicKeyPem } = generateSigningKeyPair();
+  const fp = publicKeyFingerprint(publicKeyPem);
+  assert.match(fp, /^[0-9a-f]{64}$/);
+  // Re-serialize with different trailing whitespace → same fingerprint (it hashes the DER, not the text).
+  assert.equal(publicKeyFingerprint(publicKeyPem.trim() + '\n\n'), fp);
+  assert.equal(publicKeyFingerprint('not a key'), null);
+  assert.deepEqual(keyFingerprintsFromEnv({ ATTEST_KEY_ID: 'k1', ATTEST_PUBLIC_KEY: publicKeyPem }), { k1: fp });
+});
+
+test('the committed out-of-origin KEYS file is self-consistent (fingerprint matches its own PEM)', () => {
+  const p = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.well-known', 'attest-keys.json');
+  const doc = JSON.parse(readFileSync(p, 'utf8'));
+  assert.equal(doc.fingerprint_alg, 'sha256-spki');
+  const ids = Object.keys(doc.keys);
+  assert.ok(ids.length >= 1);
+  for (const id of ids) {
+    const k = doc.keys[id];
+    assert.equal(publicKeyFingerprint(k.pem), k.spki_sha256, `fingerprint drift for ${id} in .well-known/attest-keys.json`);
+    assert.ok(k.kind === 'production' || k.kind === 'sample');
+  }
 });

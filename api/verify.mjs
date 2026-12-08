@@ -5,9 +5,12 @@
 // whether the signature is valid, and the public key + canonical bytes so a skeptic can re-verify
 // independently. No account needed; this is what an allocator / LP opens from the report's link.
 import {
-  attestationStoreFromEnv, canonicalJson, publicKeysFromEnv,
+  attestationStoreFromEnv, canonicalJson, publicKeyFingerprint, publicKeysFromEnv,
   publicKeyForKeyId, recordFromRow, verifyCanonical,
 } from './_lib/attest.mjs';
+
+// Out-of-origin copy of the signing keys (see KEYS.md); lets a verifier cross-check the key.
+const KEYS_SOURCE = 'https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json';
 
 /**
  * @param deps - test injection: { env, store } (both optional; production passes none).
@@ -39,12 +42,17 @@ export default async function handler(req, res, deps = {}) {
   const pubKey = publicKeyForKeyId(row.key_id, env);
   const valid = !!pubKey && verifyCanonical(canonical, row.signature, pubKey);
 
+  const publicKeyPem = publicKeysFromEnv(env)[row.key_id] || null;
   return res.status(200).json({
     valid,
     attestation: { ...record, created_at: row.created_at },
     signature: row.signature,
     key_id: row.key_id,
-    public_key: publicKeysFromEnv(env)[row.key_id] || null,
+    public_key: publicKeyPem,
+    // Fingerprint + out-of-origin source so a verifier can cross-check the key (detect substitution).
+    fingerprint_alg: 'sha256-spki',
+    fingerprint: publicKeyPem ? publicKeyFingerprint(publicKeyPem) : null,
+    keys_source: env.ATTEST_KEYS_SOURCE || KEYS_SOURCE,
     canonical,
   });
 }
