@@ -81,7 +81,8 @@ test('verify: stays valid against the stored canonical even if typed columns dri
 
 test('verify: a tampered signature reports valid:false but still returns the record', async () => {
   const { store, env, id } = fixture();
-  store.byId.get(id).signature = store.byId.get(id).signature.slice(0, -2) + 'AA';
+  const sig = store.byId.get(id).signature;      // flip the FIRST char (always significant bits)
+  store.byId.get(id).signature = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
   const res = mockRes();
   await verifyHandler({ method: 'GET', query: { id } }, res, { env, store });
   assert.equal(res.statusCode, 200);
