@@ -81,6 +81,11 @@
 
   <section id="detail" class="hide">
     <div id="sampleNote" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:10px 14px;margin:0 0 16px;font-size:13.5px;color:var(--muted)"><strong style="color:var(--warn)">Sample report.</strong> This is a genuine OverfitGuard attestation of an <em>example</em> return series, provided so you can see how verification works — not a real fund's strategy. <a href="/web/">Run your own audit →</a></div>
+    <div id="assertedBox" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--card);border-radius:0 8px 8px 0;padding:11px 14px;margin:0 0 16px">
+      <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--accent);margin-bottom:6px">Issuer-asserted — not verified by OverfitGuard</div>
+      <div id="assertedBody" style="font-size:14.5px;color:var(--ink);line-height:1.5"></div>
+    </div>
+
     <div class="grid" id="metrics"></div>
 
     <div class="kv">
@@ -89,6 +94,11 @@
       <div class="row"><div class="rk">Attestation ID</div><div class="rv" id="attId">—</div></div>
       <div class="row"><div class="rk">Holdout commitment</div><div class="rv" id="commitment">—</div></div>
       <div class="row"><div class="rk">Signing key</div><div class="rv" id="keyId">—</div></div>
+    </div>
+
+    <div id="scopeBox" class="hide" style="border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 14px;margin:0 0 14px">
+      <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Scope of this signature — bound into the signed bytes</div>
+      <div id="scopeText" style="font-size:13px;color:var(--muted);line-height:1.55"></div>
     </div>
 
     <div class="note">This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard's sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The <span class="mono">holdout commitment</span> is a SHA-256 fingerprint of the sealed out-of-sample data; the report's holder can reveal that data to you so you can recompute the hash and confirm it matches. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
@@ -180,10 +190,28 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     $('sig').textContent = data.signature || '—';
     $('canon').textContent = data.canonical || '—';
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
+
+    // Issuer-asserted identity/dates — shown under a clear "not verified by us" banner.
+    var as = a.asserted || {};
+    var asBox = $('assertedBox');
+    if (as.subject || as.period_start || as.period_end) {
+      var parts = [];
+      if (as.subject) parts.push('<div><span style="color:var(--muted)">Strategy / fund:</span> <strong>' + esc(as.subject) + '</strong></div>');
+      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + '</div>');
+      $('assertedBody').innerHTML = parts.join('');
+      asBox.classList.remove('hide');
+    } else { asBox.classList.add('hide'); }
+
+    // The signature's scope, exactly as bound into the signed bytes (textContent = XSS-safe).
+    var scBox = $('scopeBox');
+    if (a.scope) { $('scopeText').textContent = a.scope; scBox.classList.remove('hide'); }
+    else { scBox.classList.add('hide'); }
+
     $('detail').classList.remove('hide');
     $('cta').classList.remove('hide');
   }
   function cell(k, v){ return '<div class="cell"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>'; }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
   var id = readId();
   if (!id){

@@ -35,6 +35,17 @@
     var pass = a.verdict === 'LIKELY_REAL';
     var gen = opts.generatedAt || new Date().toISOString();
 
+    // Issuer-asserted identity/dates: shown with an explicit "issuer-asserted" tag so the report never
+    // implies OverfitGuard verified them. The scope statement (bound into the signature) says the same.
+    var as = a.asserted || {};
+    var tag = ' <span style="color:#946511">· issuer-asserted</span>';
+    var assertedRows = '';
+    if (as.subject) assertedRows += row('Strategy / fund', esc(as.subject) + tag);
+    if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
+    var disc = a.scope
+      ? esc(a.scope)
+      : 'This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard’s sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
+
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
       + '<meta name="viewport" content="width=device-width, initial-scale=1">'
       + '<title>OverfitGuard Verified Report — ' + esc(a.id || '') + '</title>'
@@ -85,6 +96,7 @@
       + '</div>'
       + '<div class="split">'
       + '<div class="kv">'
+      + assertedRows
       + row('Attestation', esc(a.id))
       + row('Issued', utc(a.issued_at))
       + row('Holdout commit', esc(a.commitment))
@@ -93,7 +105,7 @@
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
       + '</div>'
-      + '<div class="disc">This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard’s sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.</div>'
+      + '<div class="disc">' + disc + '</div>'
       + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'
       + '</div></body></html>';
   }

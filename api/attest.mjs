@@ -8,8 +8,8 @@
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import {
-  attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
-  makeAttestationId, recordFromRow, signRecord, signingKeyFromEnv,
+  ATTESTATION_VERSION, attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
+  makeAttestationId, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv,
 } from './_lib/attest.mjs';
 import { recomputeForAttestation } from './_lib/recompute.mjs';
 
@@ -77,11 +77,16 @@ export default async function handler(req, res, deps = {}) {
     const signer = deps.signer || signingKeyFromEnv(env);
     if (!signer) return res.status(503).json({ error: 'attestation signing is not configured' });
 
+    // Issuer-asserted identity/dates: bound into the signature (so they can't be altered after the
+    // fact) but NOT verified by us — the record's `asserted` block + `scope` statement say exactly that.
+    const asserted = sanitizeAsserted(body);
+
     const id = makeAttestationId();
     const issued_at = (deps.now ? new Date(deps.now) : new Date()).toISOString();
     const record = attestationRecord({
+      v: ATTESTATION_VERSION,
       id, verdict: facts.verdict, metrics: facts.metrics,
-      commitment: facts.commitment, issued_at, key_id: signer.keyId,
+      commitment: facts.commitment, asserted, issued_at, key_id: signer.keyId,
     });
     const canonical = canonicalJson(record);
     let signature;
@@ -97,6 +102,10 @@ export default async function handler(req, res, deps = {}) {
         dsr: record.metrics.dsr, in_sharpe: record.metrics.in_sharpe, oos_sharpe: record.metrics.oos_sharpe,
         n_periods: record.metrics.n_periods, n_trials: record.metrics.n_trials,
         commitment: record.commitment, signature, key_id: record.key_id, issued_at, canonical,
+        v: record.v,
+        subject: asserted ? asserted.subject : null,
+        period_start: asserted ? asserted.period_start : null,
+        period_end: asserted ? asserted.period_end : null,
       });
     } catch {
       return res.status(502).json({ error: 'attestation save failed' });
