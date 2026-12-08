@@ -38,7 +38,8 @@ test('sign/verify round-trips; any tamper fails', () => {
   const sig = signRecord(rec, priv);
   assert.ok(verifyRecord(rec, sig, pub));
   assert.equal(verifyRecord({ ...rec, verdict: 'FAILS_OUT_OF_SAMPLE' }, sig, pub), false); // field tamper
-  assert.equal(verifyRecord(rec, sig.slice(0, -2) + 'AA', pub), false);                     // sig tamper
+  const tampered = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);                             // flip 1st char
+  assert.equal(verifyRecord(rec, tampered, pub), false);                                     // sig tamper
   const other = crypto.createPublicKey(generateSigningKeyPair().publicKeyPem);
   assert.equal(verifyRecord(rec, sig, other), false);                                        // wrong key
 });
@@ -122,6 +123,7 @@ test('handler POST: recomputes server-side, ignores client claims, issues a veri
   assert.equal(stored.email, 'pro@fund.com');
   assert.equal(stored.signature, res.body.signature);
   assert.equal('returns' in stored, false);            // raw returns are never persisted
+  assert.ok(typeof stored.canonical === 'string' && stored.canonical.length > 0); // exact signed bytes kept
 });
 
 test('handler POST: a forged pass is rejected — the server-recomputed verdict governs (422, nothing stored)', async () => {

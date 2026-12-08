@@ -50,11 +50,12 @@ create table attestations (
   verdict    text not null,             -- only LIKELY_REAL is issuable
   dsr double precision, in_sharpe double precision, oos_sharpe double precision,
   n_periods integer, n_trials integer,
-  commitment text not null,             -- client SHA-256 of the sealed out-of-sample segment
+  commitment text not null,             -- SHA-256 of the sealed out-of-sample segment
   signature  text not null,             -- base64url Ed25519 over the canonical record
   key_id     text not null,             -- which signing key (see ATTEST_KEY_ID)
-  issued_at  timestamptz not null
-);
+  issued_at  timestamptz not null,
+  canonical  text                       -- the EXACT signed bytes; verification uses these, not the
+);                                      -- typed columns, so it's immune to DB float/timestamp round-trip
 alter table attestations enable row level security;   -- service-role key (server) bypasses RLS
 grant select, insert on attestations to service_role;
 ```

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 
 import {
-  attestationRecord, generateSigningKeyPair, MemoryAttestationStore, signRecord,
+  attestationRecord, canonicalJson, generateSigningKeyPair, MemoryAttestationStore, signRecord,
 } from './attest.mjs';
 import verifyHandler from '../verify.mjs';
 
@@ -31,6 +31,7 @@ function fixture() {
     id, email: 'owner@fund.com', verdict: record.verdict,
     dsr: 0.98, in_sharpe: 2.4, oos_sharpe: 1.9, n_periods: 2600, n_trials: 300,
     commitment: HEX64, signature, key_id: 'k1', issued_at, created_at: issued_at,
+    canonical: canonicalJson(record),           // the exact signed bytes, as stored at issue time
   };
   store.byId.set(id, row);
   const env = { ATTEST_KEY_ID: 'k1', ATTEST_PUBLIC_KEY: publicKeyPem };
@@ -67,9 +68,21 @@ test('verify: a genuine attestation is valid, email-free, independently re-check
     crypto.createPublicKey(res.body.public_key), Buffer.from(signature.replace(/-/g, '+').replace(/_/g, '/'), 'base64')));
 });
 
+test('verify: stays valid against the stored canonical even if typed columns drift (DB round-trip)', async () => {
+  const { store, env, id } = fixture();
+  // Simulate Postgres handing back doubles/timestamps in a slightly different textual form than signed.
+  const row = store.byId.get(id);
+  row.oos_sharpe = 1.8999999999999; row.issued_at = '2026-06-01T00:00:00+00:00';
+  const res = mockRes();
+  await verifyHandler({ method: 'GET', query: { id } }, res, { env, store });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.valid, true);                 // verification used the stored canonical bytes
+});
+
 test('verify: a tampered signature reports valid:false but still returns the record', async () => {
   const { store, env, id } = fixture();
-  store.byId.get(id).signature = store.byId.get(id).signature.slice(0, -2) + 'AA';
+  const sig = store.byId.get(id).signature;      // flip the FIRST char (always significant bits)
+  store.byId.get(id).signature = (sig[0] === 'A' ? 'B' : 'A') + sig.slice(1);
   const res = mockRes();
   await verifyHandler({ method: 'GET', query: { id } }, res, { env, store });
   assert.equal(res.statusCode, 200);

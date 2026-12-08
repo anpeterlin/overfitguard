@@ -108,9 +108,14 @@ export function signRecord(record, privateKey) {
 
 /** Verify a record's base64url signature against an Ed25519 public key. */
 export function verifyRecord(record, signatureB64url, publicKey) {
+  return verifyCanonical(canonicalJson(record), signatureB64url, publicKey);
+}
+
+/** Verify a base64url signature against the EXACT canonical bytes that were signed. Preferred for
+ *  stored attestations, so verification never depends on how a DB round-trips doubles or timestamps. */
+export function verifyCanonical(canonical, signatureB64url, publicKey) {
   try {
-    const data = Buffer.from(canonicalJson(record), 'utf8');
-    return crypto.verify(null, data, publicKey, b64urlToBuf(signatureB64url));
+    return crypto.verify(null, Buffer.from(String(canonical), 'utf8'), publicKey, b64urlToBuf(signatureB64url));
   } catch {
     return false;
   }
@@ -173,7 +178,7 @@ export function publicKeyForKeyId(keyId, env = process.env) {
 // ---- Stores ---------------------------------------------------------------------------------
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
-  + 'commitment,signature,key_id,issued_at';
+  + 'commitment,signature,key_id,issued_at,canonical';
 
 export class MemoryAttestationStore {
   constructor() { this.byId = new Map(); this.byEmail = new Map(); }

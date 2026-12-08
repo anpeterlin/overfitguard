@@ -8,7 +8,7 @@
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import {
-  attestationRecord, attestationStoreFromEnv, isAttestableVerdict,
+  attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
   makeAttestationId, recordFromRow, signRecord, signingKeyFromEnv,
 } from './_lib/attest.mjs';
 import { recomputeForAttestation } from './_lib/recompute.mjs';
@@ -83,6 +83,7 @@ export default async function handler(req, res, deps = {}) {
       id, verdict: facts.verdict, metrics: facts.metrics,
       commitment: facts.commitment, issued_at, key_id: signer.keyId,
     });
+    const canonical = canonicalJson(record);
     let signature;
     try {
       signature = signRecord(record, signer.privateKey);
@@ -95,7 +96,7 @@ export default async function handler(req, res, deps = {}) {
         id, email, verdict: record.verdict,
         dsr: record.metrics.dsr, in_sharpe: record.metrics.in_sharpe, oos_sharpe: record.metrics.oos_sharpe,
         n_periods: record.metrics.n_periods, n_trials: record.metrics.n_trials,
-        commitment: record.commitment, signature, key_id: record.key_id, issued_at,
+        commitment: record.commitment, signature, key_id: record.key_id, issued_at, canonical,
       });
     } catch {
       return res.status(502).json({ error: 'attestation save failed' });
