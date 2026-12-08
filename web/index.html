@@ -205,6 +205,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
         <a href="#pro" id="navSignin" aria-haspopup="true" aria-expanded="false">Sign in</a>
         <div class="acct-menu" id="acctMenu" role="menu" aria-hidden="true">
           <div class="acct-who" id="acctWho"></div>
+          <a class="acct-item" id="miAttest" href="#attestCard" role="menuitem" style="display:none">Your Verified Reports<span class="acct-sub">Signed reports you've issued</span></a>
           <button class="acct-item" id="miBilling" role="menuitem" type="button">Manage subscription &amp; billing<span class="acct-sub">Cancel, update card, or view invoices</span></button>
           <a class="acct-item" id="miRefund" href="refund.html" role="menuitem">Request a refund<span class="acct-sub">Refund policy &amp; how to ask</span></a>
           <button class="acct-item" id="miSignout" role="menuitem" type="button">Sign out</button>
@@ -775,6 +776,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var email = (window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || ENT.email;
     var who=$('acctWho');
     if(who) who.textContent = 'Signed in as ' + (email || 'your account') + (isPro() ? ' · Pro' : ' · free plan');
+    var mi=$('miAttest'); if(mi) mi.style.display = isPro() ? '' : 'none';   // Pro-only menu entry
   }
 
   // ---- account dropdown menu (top-right): the one obvious home for billing, cancel & refund ----
@@ -984,6 +986,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }); }
   // Account-menu items.
   var miBilling=$('miBilling'); if(miBilling){ miBilling.addEventListener('click', function(){ openBillingFrom(miBilling); }); }
+  var miAttest=$('miAttest'); if(miAttest){ miAttest.addEventListener('click', function(){ closeAcctMenu(); }); }
   var miRefund=$('miRefund'); if(miRefund){ miRefund.addEventListener('click', function(){ closeAcctMenu(); }); }
   var miSignout=$('miSignout'); if(miSignout){ miSignout.addEventListener('click', function(){ closeAcctMenu(); doSignOut(); showBanner('Signed out.', 'info'); }); }
   // Dismiss the menu on an outside click or Escape.
