@@ -63,3 +63,31 @@ test("every sitemap URL is absolute, https, and on the canonical www host", () =
     assert.match(loc, /^https:\/\/www\.overfitguard\.com\//, `non-canonical sitemap URL: ${loc}`);
   }
 });
+
+// --- JSON-LD structured data on the homepage ---
+const home = read("index.html");
+const ld = (() => {
+  const m = home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(m, "homepage is missing a JSON-LD block");
+  return JSON.parse(m[1]); // throws (fails the test) if the JSON-LD is malformed
+})();
+
+test("homepage JSON-LD declares an Organization and a WebApplication", () => {
+  const types = ld["@graph"].map((n) => n["@type"]);
+  assert.ok(types.includes("Organization"), "missing Organization node");
+  assert.ok(types.includes("WebApplication"), "missing WebApplication node");
+});
+
+test("Organization logo points at a committed image", () => {
+  const org = ld["@graph"].find((n) => n["@type"] === "Organization");
+  assert.equal(org.logo, "https://www.overfitguard.com/logo.png");
+  assert.ok(existsSync(join(repo, "logo.png")), "logo.png is referenced by schema but not committed");
+});
+
+test("structured-data offer range stays consistent with the displayed pricing", () => {
+  const app = ld["@graph"].find((n) => n["@type"] === "WebApplication");
+  assert.equal(app.offers.lowPrice, "0", "the free audit is the low price");
+  // The high price must match the top plan actually shown on the page (keeps schema honest).
+  assert.ok(home.includes(`$${app.offers.highPrice}`), `schema highPrice $${app.offers.highPrice} is not shown on the page`);
+  assert.equal(app.offers.priceCurrency, "USD");
+});
