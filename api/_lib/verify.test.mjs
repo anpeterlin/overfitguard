@@ -8,6 +8,7 @@ import {
   attestationRecord, canonicalJson, generateSigningKeyPair, MemoryAttestationStore, signRecord,
 } from './attest.mjs';
 import verifyHandler from '../verify.mjs';
+import keysHandler from '../attest-keys.mjs';
 
 const HEX64 = 'b'.repeat(64);
 
@@ -112,4 +113,18 @@ test('verify: 405 for non-GET', async () => {
   const res = mockRes();
   await verifyHandler({ method: 'POST', query: { id: 'x' } }, res, { env: {}, store: new MemoryAttestationStore() });
   assert.equal(res.statusCode, 405);
+});
+
+test('attest-keys: serves the active + retired public keys for independent verification', async () => {
+  const env = { ATTEST_KEY_ID: 'k1', ATTEST_PUBLIC_KEY: 'PEM1', ATTEST_PUBLIC_KEYS: JSON.stringify({ demo1: 'PEMD' }) };
+  const res = mockRes();
+  await keysHandler({ method: 'GET' }, res, { env });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.algorithm, 'Ed25519');
+  assert.equal(res.body.keys.k1, 'PEM1');
+  assert.equal(res.body.keys.demo1, 'PEMD');       // retired/demo keys stay available
+  assert.equal(res.headers['Access-Control-Allow-Origin'], '*');
+  const r2 = mockRes();
+  await keysHandler({ method: 'POST' }, r2, { env });
+  assert.equal(r2.statusCode, 405);
 });
