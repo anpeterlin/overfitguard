@@ -281,6 +281,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
         <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>.</p>
+        <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
+          <div class="ao-badge" style="color:var(--accent)">✓ This passed — now prove it to an allocator</div>
+          <p class="ao-sub">With <b>Pro</b> you can turn this result into a <b>signed Verified Report</b> an LP or allocator can confirm independently — no account needed on their end. <a href="/verify/og_bbcfeeed3a1a967fd6ac5e9ce2c931cf" target="_blank" rel="noopener" id="seeSampleLink">See a live sample →</a></p>
+          <div class="ao-actions"><a class="btn btn-primary" href="#pro" id="upsellGetPro">Get Pro — issue a Verified Report →</a></div>
+        </div>
         <div id="attestOut" class="attest-out" style="display:none"></div>
         <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
       </div>
@@ -641,6 +646,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     btn.style.display = ok ? '' : 'none';
     btn.disabled = false; btn.textContent = 'Issue Verified Report';
     var note = $('issueNote'); if(note) note.style.display = ok ? 'block' : 'none';
+    // Upsell: a passing audit by someone who can't issue yet (free or signed-out) — the best moment
+    // to show what Pro's Verified Report unlocks. Hidden once they can issue (the real button shows).
+    var up = $('issueUpsell');
+    if(up){
+      var passed = lastResult && lastResult.verdict==='LIKELY_REAL';
+      up.style.display = (passed && !ok) ? 'block' : 'none';
+    }
   }
 
   function issueReport(){
