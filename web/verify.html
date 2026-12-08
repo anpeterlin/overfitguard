@@ -65,6 +65,7 @@
   </div>
 
   <section id="detail" class="hide">
+    <div id="sampleNote" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:10px 14px;margin:0 0 16px;font-size:13.5px;color:var(--muted)"><strong style="color:var(--warn)">Sample report.</strong> This is a genuine OverfitGuard attestation of an <em>example</em> return series, provided so you can see how verification works — not a real fund's strategy. <a href="/web/">Run your own audit →</a></div>
     <div class="grid" id="metrics"></div>
 
     <div class="kv">
@@ -145,6 +146,8 @@
     $('attId').textContent = a.id || '—';
     $('commitment').textContent = a.commitment || '—';
     $('keyId').textContent = data.key_id || a.key_id || '—';
+    var kid = data.key_id || a.key_id || '';
+    var sn = $('sampleNote'); if(sn){ if(/^demo/i.test(kid)) sn.classList.remove('hide'); else sn.classList.add('hide'); }
     $('sig').textContent = data.signature || '—';
     $('canon').textContent = data.canonical || '—';
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
