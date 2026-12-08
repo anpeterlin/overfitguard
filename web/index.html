@@ -152,7 +152,19 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .history .h-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px}
 .history .h-meta{color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums}
 .history .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
-@media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
+.attest-out{margin-top:16px; border:1px solid var(--line); border-left:3px solid var(--pill-green); border-radius:10px; padding:14px 16px; background:var(--surface)}
+.attest-out .ao-badge{font-weight:700; color:var(--pill-green)}
+.attest-out .ao-sub{color:var(--muted); font-size:13px; margin:4px 0 10px}
+.attest-out .ao-link{display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-family:var(--mono); font-size:12.5px; word-break:break-all}
+.attest-out .ao-link a{color:var(--accent)}
+.attest-out .ao-actions{margin-top:12px}
+.attest-list{display:grid; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
+.attest-list .a-row{background:var(--surface); padding:11px 15px; display:flex; align-items:center; gap:12px; font-family:var(--mono); font-size:13px}
+.attest-list .a-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px; background:var(--pill-green)}
+.attest-list .a-meta{color:var(--muted)}
+.attest-list .a-link{margin-left:auto; color:var(--accent)}
+.attest-list .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
+@media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,#attestCard,.attest-out,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
   .topbanner{display:none;padding:12px 18px;text-align:center;font-weight:600;font-size:14px;line-height:1.45}
   .topbanner.show{display:block}
   .topbanner.success{background:rgba(22,163,74,.14);color:#16a34a}
@@ -266,7 +278,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div id="kfold" class="kfold"></div>
         <div class="result-actions">
           <button class="btn btn-ghost" id="download">Download report</button>
+          <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
+        <div id="attestOut" class="attest-out" style="display:none"></div>
         <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
       </div>
     </section>
@@ -355,6 +369,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b"><div class="history" id="history"></div></div>
   </section>
 
+  <!-- VERIFIED REPORTS (pro) -->
+  <section class="card pro" id="attestCard" style="display:none; margin-bottom:60px">
+    <div class="card-h" role="heading" aria-level="2">Verified Reports</div>
+    <div class="card-b">
+      <p class="sub" style="margin-top:0">Signed attestations you've issued. Share a link or the downloadable report — anyone can confirm it at the verify page, no account needed.</p>
+      <div class="attest-list" id="attestList"></div>
+    </div>
+  </section>
+
   <!-- FAQ -->
   <section class="card" id="faq" style="margin-bottom:60px">
     <div class="card-h" role="heading" aria-level="2">FAQ</div>
@@ -399,6 +422,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 <script src="config.js"></script>
 <script src="auth.js"></script>
 <script src="overfitguard.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="qr.js"></script>
+<script src="report.js"></script>
 <!-- Lightweight error reporter: best-effort, privacy-preserving. Posts uncaught errors (and errors
      explicitly reported from key flows via window.OGReport) to /api/log-client-error, which stores
      them in Supabase. NEVER sends the user's audit input — only an error message, stack, the action
@@ -485,7 +511,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
 
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
-  var lastResult = null, lastKfold = null;
+  var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
 
   function kfoldHtml(kf){
     if(!kf || !kf.foldSharpes || !kf.foldSharpes.length) return '';
@@ -521,6 +547,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('kfold').innerHTML = kfoldHtml(lastKfold);
     $('result').style.display = 'block';
     saveHistory(res);
+    lastAttestation = null;
+    var ao = $('attestOut'); if(ao){ ao.style.display='none'; ao.innerHTML=''; }
+    updateIssueButton();
     $('result').scrollIntoView({ behavior:'smooth', block:'nearest' });
   }
 
@@ -533,6 +562,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
+      lastReturns = returns; lastPpy = ppy;
       render(res, kf);
     } catch(err) {
       if(window.OGReport) OGReport('audit', err);
@@ -597,6 +627,125 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     a.href = url; a.download = 'overfitguard-report.html'; document.body.appendChild(a); a.click();
     document.body.removeChild(a); setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   }
+
+  // ---- Verified Report attestations (Pro): issue a signed attestation for a passed audit ----
+  function attestSignedIn(){ return !!(window.OGAuth && OGAuth.configured() && OGAuth.getSession()); }
+
+  // Show the "Issue Verified Report" button only for a signed-in Pro user on a clean pass.
+  function updateIssueButton(){
+    var btn = $('issueReport'); if(!btn) return;
+    var ok = lastResult && lastResult.verdict==='LIKELY_REAL' && isPro() && attestSignedIn()
+      && lastReturns && lastReturns.length >= 60 && window.OGVReport && window.OGAuth && OGAuth.attestIssue;
+    btn.style.display = ok ? '' : 'none';
+    btn.disabled = false; btn.textContent = 'Issue Verified Report';
+  }
+
+  // The sealed out-of-sample segment the engine evaluated — same split as OverfitGuard.validate.
+  function oosSegment(){
+    var r = lastReturns || []; var n = r.length;
+    var hf = (lastResult && lastResult.holdoutFrac!=null) ? lastResult.holdoutFrac : 0.35;
+    var x = n * (1 - hf), f = Math.floor(x), d = x - f;           // pyRound (banker's rounding)
+    var split = (d < 0.5) ? f : (d > 0.5 ? f + 1 : (f % 2 === 0 ? f : f + 1));
+    split = Math.min(Math.max(split, 30), n - 30);
+    return { oos: r.slice(split), split: split, n: n };
+  }
+  // SHA-256 (hex) of a string, via the browser's WebCrypto.
+  function sha256Hex(str){
+    var enc = new TextEncoder().encode(str);
+    return crypto.subtle.digest('SHA-256', enc).then(function(buf){
+      var b = new Uint8Array(buf), h = '';
+      for(var i=0;i<b.length;i++){ h += b[i].toString(16).padStart(2,'0'); }
+      return h;
+    });
+  }
+  // A reproducible commitment to the sealed holdout: SHA-256 of a canonical JSON of the OOS data.
+  function computeCommitment(){
+    var seg = oosSegment();
+    var canonical = JSON.stringify({ oos: seg.oos, split: seg.split, n: seg.n, ppy: lastPpy });
+    return sha256Hex(canonical);
+  }
+
+  function issueReport(){
+    var btn = $('issueReport'); if(!btn || !lastResult) return;
+    if(!(isPro() && attestSignedIn())){ showBanner('Sign in to a Pro account to issue a Verified Report.', 'warn'); return; }
+    btn.disabled = true; btn.textContent = 'Issuing…';
+    computeCommitment().then(function(commitment){
+      return OGAuth.attestIssue({
+        verdict: lastResult.verdict,
+        dsr: lastResult.deflatedSharpe,
+        in_sharpe: lastResult.inSampleSharpe,
+        oos_sharpe: lastResult.outOfSampleSharpe,
+        n_periods: lastResult.nPeriods,
+        n_trials: lastResult.nTrials,
+        commitment: commitment
+      });
+    }).then(function(resp){
+      btn.disabled = false; btn.textContent = 'Issue Verified Report';
+      if(!resp || !resp._ok || !resp.id){
+        var msg = (resp && resp.error) || 'Could not issue the report. Please try again.';
+        if(resp && resp._status===403) msg = 'Issuing a Verified Report is a Pro feature — please check your subscription.';
+        else if(resp && resp._status===422) msg = 'Only a passing out-of-sample audit (LIKELY_REAL) can be attested.';
+        else if(resp && (resp._status===503 || resp._status>=500)) msg = 'Report signing is briefly unavailable — please try again in a moment.';
+        showBanner(msg, 'warn'); return;
+      }
+      lastAttestation = resp;
+      showAttestOut(resp);
+      btn.style.display = 'none';
+      if(isPro()) renderAttestations();
+      showBanner('Verified Report issued — share the link or download the report below.', 'ok');
+    }).catch(function(err){
+      btn.disabled = false; btn.textContent = 'Issue Verified Report';
+      if(window.OGReport) OGReport('attest', err);
+      showBanner('Could not issue the report. Please try again.', 'warn');
+    });
+  }
+
+  // Build the signed, printable report HTML for an issued attestation and trigger a download.
+  function downloadVerifiedReport(resp){
+    if(!(window.OGVReport && resp)) return;
+    var html = OGVReport.verifiedReportHtml({ attestation: resp.attestation, signature: resp.signature, verify_url: resp.verify_url });
+    var blob = new Blob([html], { type:'text/html' });
+    var url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = 'overfitguard-verified-report-' + (resp.id||'') + '.html';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+
+  // The success panel under the result: the verify link + copy + download the signed report.
+  function showAttestOut(resp){
+    var el = $('attestOut'); if(!el) return;
+    var vu = resp.verify_url || '';
+    el.innerHTML =
+      '<div class="ao-badge">✓ Verified Report issued</div>'
+      + '<p class="ao-sub">Anyone can confirm this report is genuine at the link below — no account needed.</p>'
+      + '<div class="ao-link"><a href="'+esc(vu)+'" target="_blank" rel="noopener">'+esc(vu)+'</a>'
+      + '<button class="linklike" id="copyVerify">copy link</button></div>'
+      + '<div class="ao-actions"><button class="btn btn-primary" id="dlVerified">Download signed report</button></div>';
+    el.style.display = 'block';
+    var dl = $('dlVerified'); if(dl) dl.addEventListener('click', function(){ downloadVerifiedReport(resp); });
+    var cp = $('copyVerify'); if(cp) cp.addEventListener('click', function(){
+      try{ navigator.clipboard.writeText(vu).then(function(){ cp.textContent='copied ✓'; setTimeout(function(){ cp.textContent='copy link'; },1500); }); }catch(e){}
+    });
+  }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // The Pro "Verified Reports" list card.
+  function renderAttestations(){
+    var el = $('attestList'); if(!el) return;
+    if(!(attestSignedIn() && OGAuth.attestList)){ el.innerHTML=''; return; }
+    OGAuth.attestList().then(function(rows){
+      if(!rows || !rows.length){ el.innerHTML = '<div class="empty">No Verified Reports yet — issue one from a passed audit above.</div>'; return; }
+      el.innerHTML = rows.map(function(r){
+        var a = r || {}; var vu = a.verify_url || '';
+        var when = a.issued_at ? new Date(a.issued_at).toISOString().slice(0,10) : '';
+        return '<div class="a-row"><span class="a-v">'+esc(a.verdict||'—')+'</span>'
+          + '<span class="a-meta">'+esc(when)+' · '+esc((a.id||'').slice(0,14))+'…</span>'
+          + '<a class="a-link" href="'+esc(vu)+'" target="_blank" rel="noopener">verify →</a></div>';
+      }).join('');
+    }).catch(function(){ el.innerHTML=''; });
+  }
+
+  $('issueReport').addEventListener('click', issueReport);
 
   $('run').addEventListener('click', run);
   $('sample').addEventListener('click', loadSample);
@@ -678,11 +827,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('proLocked').style.display = pro ? 'none' : 'block';
     $('proUnlocked').style.display = pro ? 'block' : 'none';
     $('historyCard').style.display = pro ? 'block' : 'none';
+    var ac = $('attestCard'); if(ac) ac.style.display = pro ? 'block' : 'none';
     var badge = $('proBadge');
     badge.textContent = pro ? '✓ Active' : '🔒 Locked';
     badge.className = 'pro-badge ' + (pro ? 'active' : 'locked');
     var email = (window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || ENT.email;
-    if(pro){ $('proEmail').textContent = email ? ('· ' + email) : ''; renderHistory(); }
+    if(pro){ $('proEmail').textContent = email ? ('· ' + email) : ''; renderHistory(); renderAttestations(); }
+    if(typeof updateIssueButton === 'function') updateIssueButton();
     paintAccountRow(email);
     paintHeader();
   }

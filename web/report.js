@@ -1,12 +1,14 @@
 // verifiedReportHtml(data) — builds a standalone, print-ready "Verified Report" document from an
 // issued attestation. Fully self-contained (inline CSS + inline QR SVG, no external refs), so the
 // saved HTML prints to a clean one-pager and verifies offline-to-online via the QR / link. It carries
-// ONLY public attestation data (no email). UMD: browser global (OGReport) + node require (tests).
+// ONLY public attestation data (no email). UMD: browser global (OGVReport) + node require (tests).
+// NB: the browser global is OGVReport, not OGReport — the app already uses window.OGReport for
+// client-error logging; these must not collide.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./qr.js'));
   } else {
-    root.OGReport = factory(root.OGQR);
+    root.OGVReport = factory(root.OGQR);
   }
 })(typeof self !== 'undefined' ? self : this, function (OGQR) {
   'use strict';
