@@ -1,0 +1,9 @@
+# OverfitGuard
+# Crawling is open: /verify/<id> pages must stay fetchable so social/link-preview bots
+# (Twitterbot, Slackbot, facebookexternalhit) can render their cards. Those per-id pages
+# carry a page-level <meta name="robots" content="noindex">, which keeps them out of the
+# search index without blocking the preview fetch.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.overfitguard.com/sitemap.xml

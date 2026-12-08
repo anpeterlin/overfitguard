@@ -1,0 +1,65 @@
+// Guards the crawl/index hygiene: robots.txt and sitemap.xml. The subtle invariants here are easy to
+// break by accident and costly: robots must NOT block /verify/ (that would stop social-preview bots from
+// rendering Verified Report cards), and the sitemap must list only indexable pages — never a noindex one.
+// Run: node --test web/_parity/check_seo.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (p) => readFileSync(join(repo, p), "utf8");
+
+test("robots.txt exists, is crawl-open, and points at the sitemap", () => {
+  const r = read("robots.txt");
+  assert.match(r, /User-agent:\s*\*/i);
+  assert.match(r, /^\s*Allow:\s*\/\s*$/im);
+  assert.match(r, /Sitemap:\s*https:\/\/www\.overfitguard\.com\/sitemap\.xml/i);
+});
+
+test("robots.txt does NOT disallow /verify/ (social-preview bots must reach it)", () => {
+  const r = read("robots.txt");
+  assert.doesNotMatch(r, /Disallow:\s*\/verify/i, "disallowing /verify/ would break Verified Report link previews");
+  // and no blanket Disallow: / that would block everything
+  assert.doesNotMatch(r, /^\s*Disallow:\s*\/\s*$/im);
+});
+
+const sitemap = read("sitemap.xml");
+const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+
+test("sitemap.xml is a well-formed urlset with the expected indexable pages", () => {
+  assert.match(sitemap, /^<\?xml/);
+  assert.match(sitemap, /<urlset[^>]*xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9"/);
+  assert.match(sitemap, /<\/urlset>\s*$/);
+  for (const want of [
+    "https://www.overfitguard.com/",
+    "https://www.overfitguard.com/web/",
+    "https://www.overfitguard.com/web/privacy.html",
+    "https://www.overfitguard.com/web/terms.html",
+    "https://www.overfitguard.com/web/refund.html",
+  ]) {
+    assert.ok(locs.includes(want), `sitemap missing ${want}`);
+  }
+});
+
+test("sitemap excludes every noindex page (notably /verify/)", () => {
+  assert.ok(!locs.some((l) => /\/verify\b/.test(l)), "verify pages are noindex and must not be in the sitemap");
+  // Any listed page that maps to a repo .html file must not itself be noindex.
+  for (const loc of locs) {
+    const path = loc.replace("https://www.overfitguard.com/", "");
+    const base = path === "" ? "index.html" : path;
+    const candidates = base.endsWith("/") ? [base + "index.html"] : [base, base + "/index.html"];
+    const isFile = (c) => existsSync(join(repo, c)) && statSync(join(repo, c)).isFile();
+    const file = candidates.find(isFile);
+    if (file) {
+      assert.ok(!read(file).includes('content="noindex"'), `${file} is in the sitemap but is noindex`);
+    }
+  }
+});
+
+test("every sitemap URL is absolute, https, and on the canonical www host", () => {
+  for (const loc of locs) {
+    assert.match(loc, /^https:\/\/www\.overfitguard\.com\//, `non-canonical sitemap URL: ${loc}`);
+  }
+});
