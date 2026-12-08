@@ -53,6 +53,8 @@ jobs:
         run: node --test web/_parity/check_auth.mjs
       - name: QR encoder + Verified Report builder tests
         run: node --test web/_parity/check_qr.mjs
+      - name: Search-grid estimator (n_trials) tests
+        run: node --test web/_parity/check_grid.mjs
 
   backend:
     name: backend tests (node --test)

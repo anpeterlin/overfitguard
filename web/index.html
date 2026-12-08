@@ -90,6 +90,27 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .btn-ghost{background:transparent; color:var(--ink); border-color:var(--line-strong)} .btn-ghost:hover{background:var(--surface-2)}
 .linklike{font-family:var(--mono); font-size:13px; color:var(--muted); background:none; border:0; cursor:pointer; padding:6px}
 .linklike:hover{color:var(--ink)}
+/* search-grid estimator */
+.gridhelp{margin-top:9px; border:1px solid var(--line); border-radius:8px; background:var(--surface-2)}
+.gridhelp summary{cursor:pointer; list-style:none; padding:8px 11px; font-family:var(--mono); font-size:11.5px; color:var(--accent)}
+.gridhelp summary::-webkit-details-marker{display:none}
+.gridhelp summary::before{content:'▸ '; color:var(--faint)}
+.gridhelp[open] summary::before{content:'▾ '}
+.gridhelp[open] summary{border-bottom:1px solid var(--line)}
+.gh-body{padding:11px}
+.gh-lead{font-size:12px; color:var(--muted); line-height:1.5; margin:0 0 11px}
+.gh-row{display:flex; gap:7px; align-items:center; margin-bottom:7px}
+.gh-row input.gh-name{flex:1; min-width:0; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 9px}
+.gh-row input.gh-name:focus, .gh-row input.gh-val:focus{outline:2px solid var(--accent); outline-offset:1px}
+.gh-row .gh-mult{font-family:var(--mono); font-size:13px; color:var(--faint)}
+.gh-row input.gh-val{width:66px; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 8px; text-align:center}
+.gh-row .gh-x{font-family:var(--mono); font-size:13px; color:var(--faint); background:none; border:0; cursor:pointer; padding:4px 6px; line-height:1}
+.gh-row .gh-x:hover{color:var(--pill-red)}
+.gh-add{display:inline-block; padding:4px 0; font-size:12px}
+.gh-total{margin-top:11px; padding-top:10px; border-top:1px solid var(--line); font-family:var(--mono); font-size:13px; color:var(--muted); display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.gh-total b{font-size:16px; color:var(--accent); font-weight:800}
+.gh-apply{padding:6px 12px; font-size:12px; margin-left:auto}
+.gh-apply:disabled{opacity:.45; cursor:default}
 .filewrap{margin-top:14px; font-family:var(--mono); font-size:12.5px; color:var(--muted)}
 .price{margin:18px 0 0; font-family:var(--mono); font-size:13.5px; color:var(--muted)}
 .price b{font-size:22px; color:var(--ink); font-weight:800} .price .per{color:var(--faint)}
@@ -246,7 +267,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <div class="field">
             <label for="trials">Configurations you tried</label>
             <input type="number" id="trials" min="1" step="1" value="1">
-            <div class="hint">Be honest — a grid of 500 parameter sets is 500.</div>
+            <div class="hint">Every parameter set you tested counts — including the ones you discarded. This is what the Deflated Sharpe penalises for.</div>
+            <details id="gridHelp" class="gridhelp">
+              <summary>Not sure? Estimate it from your search grid</summary>
+              <div class="gh-body">
+                <p class="gh-lead">List each knob you tuned and how many values you tried for it. Trying every combination means the number of configurations is their product — that's your honest trial count.</p>
+                <div id="gridRows"></div>
+                <button type="button" class="linklike gh-add" id="gridAdd">+ add a parameter</button>
+                <div class="gh-total">= <b id="gridTotal">1</b> configurations<button type="button" class="btn btn-ghost gh-apply" id="gridApply">Use this number</button></div>
+              </div>
+            </details>
           </div>
           <div class="field">
             <label for="freq">Return frequency</label>
@@ -745,6 +775,40 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     });
   }
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // ---- search-grid estimator: derive an honest n_trials from the real parameter sweep ----
+  (function initGridHelp(){
+    var host = $('gridRows'); if(!host) return;
+    function recompute(){
+      var vals = host.querySelectorAll('.gh-val'), total = 1, n = 0;
+      Array.prototype.forEach.call(vals, function(inp){ total *= Math.max(1, Math.floor(Number(inp.value) || 1)); n++; });
+      if(n === 0) total = 1;
+      $('gridTotal').textContent = total.toLocaleString();
+      $('gridHelp')._total = total;
+      $('gridApply').disabled = (n === 0);
+    }
+    function addRow(name, val){
+      var row = document.createElement('div'); row.className = 'gh-row';
+      row.innerHTML = '<input class="gh-name" type="text" placeholder="e.g. lookback" aria-label="parameter name" autocomplete="off">'
+        + '<span class="gh-mult" aria-hidden="true">×</span>'
+        + '<input class="gh-val" type="number" min="1" step="1" value="' + (val || 2) + '" aria-label="values tried">'
+        + '<button type="button" class="gh-x" aria-label="remove parameter">✕</button>';
+      if(name) row.querySelector('.gh-name').value = name;
+      host.appendChild(row);
+      row.querySelector('.gh-val').addEventListener('input', recompute);
+      row.querySelector('.gh-x').addEventListener('click', function(){ row.remove(); recompute(); });
+      recompute();
+    }
+    $('gridAdd').addEventListener('click', function(){ addRow(); });
+    $('gridApply').addEventListener('click', function(){
+      var t = $('gridHelp')._total || 1;
+      $('trials').value = t;
+      var tr = $('trials'); tr.style.transition = 'box-shadow .15s'; tr.style.boxShadow = '0 0 0 2px var(--accent)';
+      setTimeout(function(){ tr.style.boxShadow = ''; }, 550);
+    });
+    // seed two rows so the multiply mechanic is visible the moment the panel opens
+    addRow('', 2); addRow('', 2);
+  })();
 
   // The Pro "Verified Reports" list card.
   function renderAttestations(){
