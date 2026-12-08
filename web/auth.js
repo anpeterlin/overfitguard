@@ -248,6 +248,29 @@
     historySave: function (row) { return this._historyFetch("POST", row).then(function (b) { return !!(b && b.saved); }); },
     historyClear: function () { return this._historyFetch("DELETE").then(function (b) { return !!(b && b.cleared); }); },
 
+    // ---- Verified Report attestations (Pro). Issue returns the full signed record (plus _status/_ok
+    // so the caller can show the right message on 403/422/503); list returns the caller's rows.
+    _attestFetch: function (method, body) {
+      var self = this;
+      var s = this.getSession();
+      if (!s || !s.access_token) return Promise.resolve(null);
+      var base = cfg().API_BASE || "";
+      var pre = isSessionExpired(s, nowSec()) ? this.refresh() : Promise.resolve(s);
+      return pre.then(function (live) {
+        var sess = live || self.getSession();
+        if (!sess || !sess.access_token) return null;
+        var opts = { method: method, headers: { Authorization: "Bearer " + sess.access_token, Accept: "application/json" } };
+        if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+        return fetch(base + "/api/attest", opts).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (b) {
+            b = b || {}; b._status = r.status; b._ok = r.ok; return b;
+          });
+        });
+      }).catch(function () { return null; });
+    },
+    attestIssue: function (payload) { return this._attestFetch("POST", payload); },
+    attestList: function () { return this._attestFetch("GET").then(function (b) { return (b && b.attestations) || []; }); },
+
     // Start a Stripe Checkout Session for the signed-in user and resolve to the redirect URL.
     // Refreshes an expired token first. Rejects with Error('not-signed-in') if there is no session,
     // so the caller can prompt sign-in; rejects with a message on any backend error.
