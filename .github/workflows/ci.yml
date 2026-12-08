@@ -55,6 +55,8 @@ jobs:
         run: node --test web/_parity/check_qr.mjs
       - name: Search-grid estimator (n_trials) tests
         run: node --test web/_parity/check_grid.mjs
+      - name: Social/link-preview card tests
+        run: node --test web/_parity/check_social.mjs
 
   backend:
     name: backend tests (node --test)
