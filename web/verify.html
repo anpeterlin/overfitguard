@@ -81,10 +81,24 @@
     <details class="indep">
       <summary>Verify this independently</summary>
       <div class="body">
-        <p>Anyone can re-check this attestation without trusting OverfitGuard's servers: verify the Ed25519 <em>signature</em> below over the <em>canonical bytes</em> below, using the <em>public key</em> below.</p>
+        <p>Anyone can re-check this attestation without trusting OverfitGuard's servers: verify the Ed25519 <em>signature</em> over the <em>canonical bytes</em>, using the <em>public key</em> — all three are shown below. (All published keys are also served at <a href="/api/attest-keys"><span class="mono">/api/attest-keys</span></a>.)</p>
         <p><strong>Signature (base64url)</strong></p><pre id="sig">—</pre>
         <p><strong>Canonical signed bytes</strong></p><pre id="canon">—</pre>
         <p><strong>Public key (Ed25519)</strong></p><pre id="pub">—</pre>
+        <p><strong>Verify it yourself (Python)</strong> — paste the three values above:</p>
+        <pre>pip install cryptography
+
+import base64
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+canonical  = b"""&lt;paste Canonical signed bytes&gt;"""
+signature  = "&lt;paste Signature&gt;"
+public_pem = b"""&lt;paste Public key&gt;"""
+
+def b64url(s): return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+load_pem_public_key(public_pem).verify(b64url(signature), canonical)
+print("VALID — genuine and unaltered")   # raises an exception if not</pre>
       </div>
     </details>
   </section>

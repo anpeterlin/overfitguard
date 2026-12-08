@@ -14,6 +14,7 @@ serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Lemo
 | `/api/health` | GET | Liveness probe → `{ ok: true }` |
 | `/api/webhook` | POST | Lemon Squeezy webhook. Verifies the HMAC signature over the **raw** body, maps the event to an entitlement, and upserts it in Supabase. |
 | `/api/entitlement` | GET | The gate. Reads the caller's Supabase access token (`Authorization: Bearer <jwt>`), verifies it, and returns `{ pro, plan, status }`. |
+| `/api/attest-keys` | GET | PUBLIC. The Ed25519 public keys reports are signed with (`{algorithm, keys:{key_id:pem}}`), so anyone can verify an attestation independently and rotated-away keys still verify old reports. Public keys only — no secrets. |
 | `/api/attest` | POST / GET | Verified Report attestations (paid feature). POST takes the raw **returns** and **re-runs the audit server-side** (`api/_lib/recompute.mjs`, using the same `web/overfitguard.js` engine) to derive the verdict, metrics, and commitment itself — the client **cannot** forge a pass. Issues an Ed25519-signed attestation only when the server-recomputed verdict is `LIKELY_REAL`. GET lists the caller's own. The submitted returns are processed in memory and **discarded** (never logged or persisted); only the summary + commitment hash are stored, and the owner's email never appears on the public record. |
 
 ## How Pro is enforced (replaces the bypassable flag)
