@@ -294,6 +294,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
       <a class="nav-hide" href="#idea">The idea</a>
       <a class="nav-hide" href="#defenses">Defenses</a>
       <a class="nav-hide" href="#proof">Proof</a>
+      <a class="nav-hide" href="#verified">Verified</a>
       <a class="nav-hide" href="#pricing">Pricing</a>
       <a class="nav-hide" href="#course">Course</a>
       <a href="web/?signin=1#pro">Sign in</a>
@@ -423,6 +424,58 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
           </div>
         </div>
         <p class="repro" style="margin-top:16px">Don&rsquo;t take our word for it &mdash; reproduce it: <code>python examples/calibration_stress_test.py</code></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- verified reports -->
+  <section id="verified">
+    <style>
+      #verified .vr-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:26px 0}
+      #verified .vr-step{border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);padding:20px 22px}
+      #verified .vr-step .n{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--accent);text-transform:uppercase}
+      #verified .vr-step h3{font-size:17px;margin:8px 0 6px}
+      #verified .vr-step p{color:var(--muted);font-size:14px;margin:0}
+      #verified .vr-split{display:grid;grid-template-columns:1.1fr .9fr;gap:28px;align-items:center;margin-top:30px}
+      @media(max-width:760px){#verified .vr-split{grid-template-columns:1fr}}
+      #verified .vr-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);padding:22px 24px}
+      #verified .vr-badge{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+      #verified .vr-mark{flex:0 0 auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--real);color:#fff;font-size:20px;font-weight:800}
+      #verified .vr-badge b{font-size:16px} #verified .vr-badge span{display:block;color:var(--muted);font-size:12.5px}
+      #verified .vr-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-family:var(--mono);font-size:12.5px;border-bottom:1px solid var(--line)}
+      #verified .vr-row:last-child{border-bottom:none}
+      #verified .vr-row .rk{color:var(--muted)} #verified .vr-row .rv{text-align:right;word-break:break-all}
+      #verified .vr-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+    </style>
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">New · Pro — Verified Reports</p>
+        <h2>Prove it to an allocator — not just to yourself.</h2>
+        <p>A passing audit convinces you. A <b>Verified Report</b> convinces the person writing the check: a cryptographically signed attestation that your strategy cleared a <b>sealed out-of-sample test</b>, which an LP, allocator, or auditor can confirm independently — with no OverfitGuard account.</p>
+      </div>
+      <div class="vr-steps">
+        <div class="vr-step"><div class="n">Step 1</div><h3>Run the audit</h3><p>Paste your returns and get the verdict — Deflated Sharpe plus the sealed out-of-sample holdout, same as the free tool.</p></div>
+        <div class="vr-step"><div class="n">Step 2</div><h3>Issue the report</h3><p>On a pass, one click. OverfitGuard <b>re-runs the audit on its server</b> and signs what it verified — you can't hand-edit the result.</p></div>
+        <div class="vr-step"><div class="n">Step 3</div><h3>Anyone verifies</h3><p>Share a link or a one-page signed report. The recipient opens it and sees the signature check live — proof, not a screenshot.</p></div>
+      </div>
+      <div class="vr-split">
+        <div>
+          <h3 style="font-size:18px;margin:0 0 8px">Why it's worth paying for</h3>
+          <p style="color:var(--muted);margin:0 0 12px">Anyone can compute a Sharpe ratio. What a fund <b>can't</b> self-produce is an outside party attesting that the out-of-sample test was real and sealed before the result was seen. That's the artifact that belongs in a data room — and the one you can't fake.</p>
+          <p style="color:var(--muted);margin:0">Signed with <b>Ed25519</b>; the public key and the exact signed bytes are published, so a skeptic's quant can re-verify it with their own tools — no trust in us required.</p>
+          <div class="vr-cta">
+            <a class="btn btn-primary" href="web/?signin=1#pro">Get Pro — issue Verified Reports →</a>
+            <a class="btn btn-ghost" href="web/">Run a free audit first</a>
+          </div>
+        </div>
+        <div class="vr-card" aria-hidden="true">
+          <div class="vr-badge"><div class="vr-mark">&#10003;</div><div><b>Verified by OverfitGuard</b><span>Signature valid — genuine &amp; unaltered</span></div></div>
+          <div class="vr-row"><span class="rk">Verdict</span><span class="rv" style="color:var(--real);font-weight:700">LIKELY_REAL</span></div>
+          <div class="vr-row"><span class="rk">P(SR &gt; deflated null)</span><span class="rv">99.9%</span></div>
+          <div class="vr-row"><span class="rk">Out-of-sample Sharpe</span><span class="rv">1.88</span></div>
+          <div class="vr-row"><span class="rk">Holdout commitment</span><span class="rv">a5e7cb30…28cf7f7e</span></div>
+          <div class="vr-row"><span class="rk">Signature</span><span class="rv">Ed25519 ✓</span></div>
+        </div>
       </div>
     </div>
   </section>
