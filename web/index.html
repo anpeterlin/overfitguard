@@ -287,6 +287,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <p class="ao-sub">With <b>Pro</b> you can turn this result into a <b>signed Verified Report</b> an LP or allocator can confirm independently — no account needed on their end. <a href="/verify/og_71cabba03543bd06de5d8613f588b1d7" target="_blank" rel="noopener" id="seeSampleLink">See a live sample →</a></p>
           <div class="ao-actions"><a class="btn btn-primary" href="#pro" id="upsellGetPro">Get Pro — issue a Verified Report →</a></div>
         </div>
+        <div id="failUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
+          <div class="ao-badge" style="color:var(--accent)">Didn't pass? That's the tool doing its job.</div>
+          <p class="ao-sub">Most backtests don't survive — the honest ones get caught here. If you're searching lots of ideas, the <b>Pro Screener</b> runs White's Reality Check across a whole grid at once and finds the one real edge (or proves there isn't one) — without fooling you with the best of N.</p>
+          <div class="ao-actions"><a class="btn btn-primary" href="#pro">Get Pro — run the Screener →</a></div>
+        </div>
         <div id="attestOut" class="attest-out" style="display:none"></div>
         <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
       </div>
@@ -650,9 +655,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // Upsell: a passing audit by someone who can't issue yet (free or signed-out) — the best moment
     // to show what Pro's Verified Report unlocks. Hidden once they can issue (the real button shows).
     var up = $('issueUpsell');
-    if(up){
-      var passed = lastResult && lastResult.verdict==='LIKELY_REAL';
-      up.style.display = (passed && !ok) ? 'block' : 'none';
+    var passed = lastResult && lastResult.verdict==='LIKELY_REAL';
+    if(up){ up.style.display = (passed && !ok) ? 'block' : 'none'; }
+    // Failure state: most audits don't pass — route that energy to the Pro Screener instead of a
+    // dead end. Shown to non-Pro users on any non-pass, non-insufficient verdict.
+    var fu = $('failUpsell');
+    if(fu){
+      var v = lastResult && lastResult.verdict;
+      var failish = !!v && v!=='LIKELY_REAL' && v!=='INSUFFICIENT_DATA';
+      fu.style.display = (failish && !isPro()) ? 'block' : 'none';
     }
   }
 
