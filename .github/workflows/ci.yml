@@ -63,4 +63,4 @@ jobs:
         with:
           node-version: "20"
       - name: Backend entitlement/webhook/checkout/portal/error-log tests
-        run: node --test api/_lib/backend.test.mjs api/_lib/stripe.test.mjs api/_lib/errorlog.test.mjs api/_lib/history.test.mjs api/_lib/attest.test.mjs api/_lib/verify.test.mjs
+        run: node --test api/_lib/backend.test.mjs api/_lib/stripe.test.mjs api/_lib/errorlog.test.mjs api/_lib/history.test.mjs api/_lib/attest.test.mjs api/_lib/verify.test.mjs api/_lib/recompute.test.mjs
