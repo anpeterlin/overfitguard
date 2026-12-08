@@ -9,8 +9,9 @@ import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import {
   attestationRecord, attestationStoreFromEnv, isAttestableVerdict,
-  makeAttestationId, recordFromRow, sanitizeAttestInput, signRecord, signingKeyFromEnv,
+  makeAttestationId, recordFromRow, signRecord, signingKeyFromEnv,
 } from './_lib/attest.mjs';
+import { recomputeForAttestation } from './_lib/recompute.mjs';
 
 function baseUrl(env) {
   return (env.PUBLIC_BASE_URL || 'https://overfitguard.com').replace(/\/+$/, '');
@@ -57,10 +58,20 @@ export default async function handler(req, res, deps = {}) {
 
     let body = {};
     try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { /* ignore */ }
-    const input = sanitizeAttestInput(body);
-    if (!input) return res.status(400).json({ error: 'invalid attestation request' });
-    if (!isAttestableVerdict(input.verdict)) {
-      return res.status(422).json({ error: 'only a passing out-of-sample audit (LIKELY_REAL) can be attested' });
+
+    // Server-side recompute: we re-run the audit from the submitted returns and derive the verdict,
+    // metrics, and commitment OURSELVES — any client-claimed verdict is ignored. The returns are used
+    // only here and never persisted (we store the summary + commitment only). This is what makes the
+    // attestation trustworthy: the client cannot forge a passing verdict.
+    const recompute = deps.recompute || recomputeForAttestation;
+    let facts;
+    try {
+      facts = recompute(body.returns, { nTrials: body.n_trials, ppy: body.ppy });
+    } catch {
+      return res.status(400).json({ error: 'a valid return series is required to issue a Verified Report' });
+    }
+    if (!isAttestableVerdict(facts.verdict)) {
+      return res.status(422).json({ error: 'only a passing out-of-sample audit (LIKELY_REAL) can be attested', verdict: facts.verdict });
     }
 
     const signer = deps.signer || signingKeyFromEnv(env);
@@ -69,8 +80,8 @@ export default async function handler(req, res, deps = {}) {
     const id = makeAttestationId();
     const issued_at = (deps.now ? new Date(deps.now) : new Date()).toISOString();
     const record = attestationRecord({
-      id, verdict: input.verdict, metrics: input.metrics,
-      commitment: input.commitment, issued_at, key_id: signer.keyId,
+      id, verdict: facts.verdict, metrics: facts.metrics,
+      commitment: facts.commitment, issued_at, key_id: signer.keyId,
     });
     let signature;
     try {

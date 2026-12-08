@@ -27,7 +27,7 @@
 
   <p class="lead">This policy explains what OverfitGuard — the service operated by Overfitguard, LLC, a Texas limited liability company (“we”, “us”) — collects, why, and what choices you have. The short version: the free audit runs entirely in your browser, and we collect only what we need to sign you in, process payments, and keep the Service working.</p>
 
-  <div class="note"><strong>Your strategy data never leaves your device.</strong> When you run the free audit, your returns are processed locally in your browser. We do not receive, transmit, or store the numbers you paste or upload.</div>
+  <div class="note"><strong>When you run an audit, your strategy data stays on your device.</strong> The audit is processed locally in your browser — we do not receive, transmit, or store the numbers you paste or upload. <strong>The one exception is opt-in:</strong> if you choose to issue a <strong>Verified Report</strong>, your returns are transmitted once so we can re-run the audit on our server and cryptographically sign the result. We use them only to generate that signed report and <strong>do not store them</strong> — only the summary (the verdict and a few metrics) and an opaque fingerprint of the sealed hold-out are retained.</div>
 
   <div class="toc">
     <h2>Contents</h2>
@@ -55,8 +55,9 @@
     <li><strong>Basic, privacy-friendly usage analytics</strong> — aggregate, cookieless metrics about page visits (see “Cookies &amp; analytics”). These are not used to build a profile of you.</li>
     <li><strong>Limited technical logs</strong> — our providers keep standard server logs (for example, IP address and request metadata) for security and reliability.</li>
     <li><strong>Diagnostic error reports</strong> — if something goes wrong in the app, we record a limited error report to help us fix it. This may include the error message and technical details, the page URL, your browser type, and — if you are signed in — your email address, so we can correlate and resolve the issue. It never includes the strategy returns you analyze. These reports are retained only as long as needed to diagnose and fix problems.</li>
+    <li><strong>Verified Report submissions (opt-in, Pro)</strong> — if you choose to issue a Verified Report, your return series is transmitted once to our server so we can re-run the audit and sign the result. We process it in memory to compute and sign the attestation and then discard it; we do <strong>not</strong> store the raw returns. What we retain is only the attestation: the verdict, a few summary metrics, an opaque SHA-256 fingerprint of the sealed hold-out, the signature, and your account email (so you can see your own issued reports).</li>
   </ul>
-  <p>We do <strong>not</strong> collect the strategy returns you analyze with the free audit — that computation happens only in your browser.</p>
+  <p>Outside of the opt-in Verified Report flow described above, we do <strong>not</strong> collect the strategy returns you analyze — that computation happens only in your browser.</p>
 
   <h2 id="use">2. How we use it</h2>
   <ul>

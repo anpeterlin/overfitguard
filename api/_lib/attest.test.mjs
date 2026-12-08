@@ -97,41 +97,59 @@ test('MemoryAttestationStore: create / getById / listByEmail (per-email, newest 
   assert.equal((await s.listByEmail('other@x.com')).length, 0);
 });
 
-test('handler POST: issues a verifiable, email-free attestation for a paid user on a pass', async () => {
+test('handler POST: recomputes server-side, ignores client claims, issues a verifiable email-free attestation', async () => {
   const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
   const signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' };
   const store = new MemoryAttestationStore();
+  // The server recompute returns the authoritative facts; the client body below LIES about the verdict.
+  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.991, in_sharpe: 2.1, oos_sharpe: 1.8, n_periods: 2600, n_trials: 300 }, commitment: HEX64 });
   const res = mockRes();
   await attestHandler(
-    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { verdict: 'LIKELY_REAL', commitment: HEX64, dsr: 0.98, in_sharpe: 2.4, oos_sharpe: 1.9, n_periods: 2600, n_trials: 300 } },
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [0.01, 0.02, 0.03], n_trials: 300, ppy: 252, verdict: 'FAILS_OUT_OF_SAMPLE', dsr: 0.1, commitment: 'f'.repeat(64) } },
     res,
-    { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer },
+    { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute },
   );
   assert.equal(res.statusCode, 200);
   assert.match(res.body.id, /^og_[0-9a-f]{32}$/);
   assert.equal(res.body.verify_url, `https://overfitguard.com/verify/${res.body.id}`);
-  // the returned record verifies against the published public key...
+  // The signed record uses the SERVER-recomputed facts, not the client's lie.
+  assert.equal(res.body.attestation.verdict, 'LIKELY_REAL');
+  assert.equal(res.body.attestation.metrics.dsr, 0.991);
+  assert.equal(res.body.attestation.commitment, HEX64);
   assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
-  // ...and carries no email, while the stored row DOES key on email.
   assert.equal('email' in res.body.attestation, false);
   const stored = await store.getById(res.body.id);
   assert.equal(stored.email, 'pro@fund.com');
   assert.equal(stored.signature, res.body.signature);
+  assert.equal('returns' in stored, false);            // raw returns are never persisted
 });
 
-test('handler POST: gates — 401 no token, 403 free user, 400 bad body, 422 non-pass, 503 no signer', async () => {
+test('handler POST: a forged pass is rejected — the server-recomputed verdict governs (422, nothing stored)', async () => {
+  const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
+  const store = new MemoryAttestationStore();
+  const recompute = () => ({ verdict: 'FAILS_OUT_OF_SAMPLE', metrics: {}, commitment: HEX64 }); // server says FAIL
+  const res = mockRes();
+  await attestHandler(
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [1, 2, 3], verdict: 'LIKELY_REAL' } }, // client claims a pass
+    res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute });
+  assert.equal(res.statusCode, 422);
+  assert.equal((await store.listByEmail('pro@fund.com')).length, 0);
+});
+
+test('handler POST: gates — 401 no token, 403 free user, 400 no/invalid returns, 503 no signer', async () => {
   const store = new MemoryAttestationStore();
   const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
+  const passRecompute = () => ({ verdict: 'LIKELY_REAL', metrics: {}, commitment: HEX64 });
+  const throwRecompute = () => { throw new Error('returns required'); };
   const call = async (headers, body, extra = {}) => {
     const res = mockRes();
-    await attestHandler({ method: 'POST', headers, body }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, ...extra });
+    await attestHandler({ method: 'POST', headers, body }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute: passRecompute, ...extra });
     return res;
   };
-  assert.equal((await call({}, {})).statusCode, 401);                                                   // no token
-  assert.equal((await call({ authorization: 'Bearer free@x.com' }, { verdict: 'LIKELY_REAL', commitment: HEX64 })).statusCode, 403); // not paid
-  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { nope: 1 })).statusCode, 400);    // unusable body
-  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { verdict: 'FAILS_OUT_OF_SAMPLE', commitment: HEX64 })).statusCode, 422); // not a pass
-  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { verdict: 'LIKELY_REAL', commitment: HEX64 }, { signer: null })).statusCode, 503); // signing unconfigured
+  assert.equal((await call({}, {})).statusCode, 401);                                                     // no token
+  assert.equal((await call({ authorization: 'Bearer free@x.com' }, { returns: [1, 2, 3] })).statusCode, 403); // not paid
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, {}, { recompute: throwRecompute })).statusCode, 400); // no/invalid returns
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { returns: [1, 2, 3] }, { signer: null })).statusCode, 503); // signing unconfigured
 });
 
 test('handler GET: lists the caller\'s attestations with verify_url + signature and no email', async () => {

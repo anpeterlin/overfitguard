@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OverfitGuard — audit your strategy in the browser</title>
-<meta name="description" content="Paste your strategy's returns and get an honest 'real edge or overfit?' verdict — Deflated Sharpe + sealed out-of-sample holdout. Runs entirely in your browser; your data never leaves your machine.">
+<meta name="description" content="Paste your strategy's returns and get an honest 'real edge or overfit?' verdict — Deflated Sharpe + sealed out-of-sample holdout. The free audit runs entirely in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="OverfitGuard">
 <meta property="og:url" content="https://www.overfitguard.com/web/">
@@ -224,7 +224,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
     <p class="eyebrow">Strategy reality check</p>
     <h1>Is your backtest a real edge, or a mirage?</h1>
     <p>Paste your strategy's periodic returns and get an honest verdict — the Deflated Sharpe Ratio (penalised for how many configurations you tried) plus a sealed out-of-sample holdout. No install, no account.</p>
-    <div class="privacy">🔒 <span><b>Runs entirely in your browser.</b>&nbsp;Your returns never leave your computer.</span></div>
+    <div class="privacy">🔒 <span><b>The audit runs entirely in your browser.</b>&nbsp;Your returns stay on your computer.</span></div>
   </section>
 
   <div class="grid">
@@ -280,6 +280,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-ghost" id="download">Download report</button>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
+        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>.</p>
         <div id="attestOut" class="attest-out" style="display:none"></div>
         <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
       </div>
@@ -294,7 +295,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <li><span>▸</span><div><b>Peer-reviewed methods, not a black-box score.</b> It runs the <b>Deflated Sharpe Ratio</b> (Bailey &amp; López de Prado, 2014) and <b>White's Reality Check</b> (Sullivan, Timmermann &amp; White) — the same multiple-testing corrections used in academic quant finance.</div></li>
         <li><span>▸</span><div><b>Calibrated to be skeptical.</b> Monte-Carlo tested to hold about a <b>5% false-positive rate</b> at the 95% bar. It is tuned to avoid blessing luck — even at the cost of calling a genuine-but-modest edge “inconclusive.”</div></li>
         <li><span>▸</span><div><b>Open-source and auditable.</b> The whole engine is public on <a href="https://github.com/anpeterlin/overfitguard" target="_blank" rel="noopener">GitHub</a> (MIT), with the full <a href="https://github.com/anpeterlin/overfitguard/blob/main/docs/METHODS.md" target="_blank" rel="noopener">methodology &amp; calibration evidence</a>. Read the math, run the tests, verify every number yourself.</div></li>
-        <li><span>▸</span><div><b>Your data never leaves your browser.</b> The audit runs entirely on your machine — your returns are never uploaded or stored.</div></li>
+        <li><span>▸</span><div><b>The audit runs entirely on your machine.</b> Your returns are never uploaded or stored when you run an audit. (Issuing a Verified Report is opt-in and sends them once to be re-checked and signed — never stored.)</div></li>
       </ul>
       <p class="sub">It treats a high in-sample Sharpe as <i>expected</i>, not as evidence — the sealed out-of-sample holdout catches decay even if you under-report how many configurations you tried. It will not tell you that you found alpha; it tells you whether you have <b>earned the right to believe it</b>.</p>
       <p class="sub" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">Built and maintained by <b>Overfitguard, LLC</b>. We don't ask you to take our word for it — the entire engine is <a href="https://github.com/anpeterlin/overfitguard" target="_blank" rel="noopener">open source (MIT)</a>, the methods are peer-reviewed, and the calibration is reproducible from one command. Read the code, run the tests, verify every number yourself.</p>
@@ -385,7 +386,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b faq">
       <details>
         <summary>Is my data private?</summary>
-        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We only ever keep your email and plan status, so you can sign in and so Pro unlocks. See our <a href="privacy.html">Privacy Policy</a>.</div>
+        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We only ever keep your email and plan status, so you can sign in and so Pro unlocks. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="privacy.html">Privacy Policy</a>.</div>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
@@ -413,7 +414,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
 <footer>
   <div class="wrap">
-    <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. All computation happens locally in your browser — no returns are uploaded or stored anywhere.</p>
+    <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The audit runs locally in your browser — returns are not uploaded or stored. Issuing a Verified Report is opt-in and sends your returns once to be re-checked and signed; they are not stored.</p>
     <div class="links">
       <a href="../">Home</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refund.html">Refunds</a><a href="mailto:support@overfitguard.com">Contact</a><a href="https://github.com/anpeterlin/overfitguard">GitHub</a><a href="https://github.com/anpeterlin/overfitguard/tree/main/course">Course</a>
     </div>
@@ -639,48 +640,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       && lastReturns && lastReturns.length >= 60 && window.OGVReport && window.OGAuth && OGAuth.attestIssue;
     btn.style.display = ok ? '' : 'none';
     btn.disabled = false; btn.textContent = 'Issue Verified Report';
-  }
-
-  // The sealed out-of-sample segment the engine evaluated — same split as OverfitGuard.validate.
-  function oosSegment(){
-    var r = lastReturns || []; var n = r.length;
-    var hf = (lastResult && lastResult.holdoutFrac!=null) ? lastResult.holdoutFrac : 0.35;
-    var x = n * (1 - hf), f = Math.floor(x), d = x - f;           // pyRound (banker's rounding)
-    var split = (d < 0.5) ? f : (d > 0.5 ? f + 1 : (f % 2 === 0 ? f : f + 1));
-    split = Math.min(Math.max(split, 30), n - 30);
-    return { oos: r.slice(split), split: split, n: n };
-  }
-  // SHA-256 (hex) of a string, via the browser's WebCrypto.
-  function sha256Hex(str){
-    var enc = new TextEncoder().encode(str);
-    return crypto.subtle.digest('SHA-256', enc).then(function(buf){
-      var b = new Uint8Array(buf), h = '';
-      for(var i=0;i<b.length;i++){ h += b[i].toString(16).padStart(2,'0'); }
-      return h;
-    });
-  }
-  // A reproducible commitment to the sealed holdout: SHA-256 of a canonical JSON of the OOS data.
-  function computeCommitment(){
-    var seg = oosSegment();
-    var canonical = JSON.stringify({ oos: seg.oos, split: seg.split, n: seg.n, ppy: lastPpy });
-    return sha256Hex(canonical);
+    var note = $('issueNote'); if(note) note.style.display = ok ? 'block' : 'none';
   }
 
   function issueReport(){
     var btn = $('issueReport'); if(!btn || !lastResult) return;
     if(!(isPro() && attestSignedIn())){ showBanner('Sign in to a Pro account to issue a Verified Report.', 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Issuing…';
-    computeCommitment().then(function(commitment){
-      return OGAuth.attestIssue({
-        verdict: lastResult.verdict,
-        dsr: lastResult.deflatedSharpe,
-        in_sharpe: lastResult.inSampleSharpe,
-        oos_sharpe: lastResult.outOfSampleSharpe,
-        n_periods: lastResult.nPeriods,
-        n_trials: lastResult.nTrials,
-        commitment: commitment
-      });
-    }).then(function(resp){
+    // Send the returns ONCE so OverfitGuard can re-run the audit server-side and sign what it checked
+    // (the server derives the verdict, metrics, and commitment itself — the client can't forge a pass).
+    // The returns are used only to generate the signed report and are not stored.
+    OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy })
+    .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';
       if(!resp || !resp._ok || !resp.id){
         var msg = (resp && resp.error) || 'Could not issue the report. Please try again.';
@@ -692,6 +663,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       lastAttestation = resp;
       showAttestOut(resp);
       btn.style.display = 'none';
+      var note = $('issueNote'); if(note) note.style.display = 'none';
       if(isPro()) renderAttestations();
       showBanner('Verified Report issued — share the link or download the report below.', 'ok');
     }).catch(function(err){
