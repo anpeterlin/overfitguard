@@ -14,5 +14,8 @@ export default async function handler(req, res, deps = {}) {
     return res.status(405).json({ error: 'method not allowed' });
   }
   const keys = publicKeysFromEnv(env);
-  return res.status(200).json({ algorithm: 'Ed25519', keys });
+  // Label each key so a verifier can tell a production signing key from a sample/demo one.
+  const key_kinds = {};
+  for (const id of Object.keys(keys)) key_kinds[id] = /^demo/i.test(id) ? 'sample' : 'production';
+  return res.status(200).json({ algorithm: 'Ed25519', keys, key_kinds });
 }

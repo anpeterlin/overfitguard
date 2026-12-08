@@ -123,6 +123,8 @@ test('attest-keys: serves the active + retired public keys for independent verif
   assert.equal(res.body.algorithm, 'Ed25519');
   assert.equal(res.body.keys.k1, 'PEM1');
   assert.equal(res.body.keys.demo1, 'PEMD');       // retired/demo keys stay available
+  assert.equal(res.body.key_kinds.k1, 'production');
+  assert.equal(res.body.key_kinds.demo1, 'sample');
   assert.equal(res.headers['Access-Control-Allow-Origin'], '*');
   const r2 = mockRes();
   await keysHandler({ method: 'POST' }, r2, { env });
