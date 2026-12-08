@@ -106,10 +106,16 @@
     <details class="indep">
       <summary>Verify this independently</summary>
       <div class="body">
-        <p>You can re-check this attestation <strong>offline</strong>, against a key you pin yourself — verify the Ed25519 <em>signature</em> over the <em>canonical bytes</em>, using the <em>public key</em>, all three shown below. (All published keys are served at <a href="/api/attest-keys"><span class="mono">/api/attest-keys</span></a>; pin the one you trust rather than re-fetching it each time. The key is published by OverfitGuard, so this proves the record wasn't altered after signing — it doesn't replace trust in the issuer.)</p>
+        <p>Re-check this report <strong>offline</strong> — two independent checks:</p>
+        <ol style="margin:4px 0 12px;padding-left:20px">
+          <li style="margin:4px 0"><strong>Signature.</strong> Verify the Ed25519 <em>signature</em> over the <em>canonical bytes</em> with the <em>public key</em> (all shown below). This proves the record wasn't altered after signing.</li>
+          <li style="margin:4px 0"><strong>Key.</strong> Confirm this is OverfitGuard's genuine signing key — not one a compromised server substituted. Compare the fingerprint below against the <a id="keysSource" href="/api/attest-keys" target="_blank" rel="noopener">out-of-origin copy committed to our public repo</a> (its history is independently archived), served live at <a href="/api/attest-keys"><span class="mono">/api/attest-keys</span></a>. A mismatch means the key was substituted — don't trust the report. (This proves the record is unaltered; it doesn't replace trust in the issuer of the underlying data.)</li>
+        </ol>
         <p><strong>Signature (base64url)</strong></p><pre id="sig">—</pre>
         <p><strong>Canonical signed bytes</strong></p><pre id="canon">—</pre>
         <p><strong>Public key (Ed25519)</strong></p><pre id="pub">—</pre>
+        <p><strong>Public-key fingerprint (SHA-256 of the SPKI)</strong> — must match <span class="mono">attest-keys.json</span> in the repo:</p><pre id="fp">—</pre>
+        <p style="font-size:12px;color:var(--muted)">Reproduce the fingerprint from the public key above: <span class="mono">openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256</span></p>
         <p><strong>Verify it yourself (Python)</strong> — paste the three values above:</p>
         <pre>pip install cryptography
 
@@ -190,6 +196,8 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     $('sig').textContent = data.signature || '—';
     $('canon').textContent = data.canonical || '—';
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
+    $('fp').textContent = data.fingerprint ? ((data.fingerprint_alg || 'sha256') + ':' + data.fingerprint) : '—';
+    if (data.keys_source) { var ks = $('keysSource'); if (ks) ks.href = data.keys_source; }
 
     // Issuer-asserted identity/dates — shown under a clear "not verified by us" banner.
     var as = a.asserted || {};
