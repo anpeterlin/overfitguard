@@ -57,6 +57,8 @@ jobs:
         run: node --test web/_parity/check_grid.mjs
       - name: Social/link-preview card tests
         run: node --test web/_parity/check_social.mjs
+      - name: robots.txt + sitemap.xml hygiene tests
+        run: node --test web/_parity/check_seo.mjs
 
   backend:
     name: backend tests (node --test)

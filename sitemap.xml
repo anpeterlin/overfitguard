@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Indexable pages only. /verify/<id> is intentionally omitted: those pages are noindex. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://www.overfitguard.com/</loc>
+    <lastmod>2026-12-08</lastmod>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/web/</loc>
+    <lastmod>2026-12-08</lastmod>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/web/privacy.html</loc>
+    <lastmod>2026-12-08</lastmod>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/web/terms.html</loc>
+    <lastmod>2026-12-08</lastmod>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/web/refund.html</loc>
+    <lastmod>2026-12-08</lastmod>
+    <priority>0.3</priority>
+  </url>
+</urlset>
