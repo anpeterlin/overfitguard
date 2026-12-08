@@ -51,6 +51,8 @@ jobs:
         run: node web/_parity/check_degenerate.js
       - name: Auth/entitlement helper tests
         run: node --test web/_parity/check_auth.mjs
+      - name: QR encoder + Verified Report builder tests
+        run: node --test web/_parity/check_qr.mjs
 
   backend:
     name: backend tests (node --test)

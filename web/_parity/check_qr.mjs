@@ -1,0 +1,79 @@
+// QR encoder + Verified Report builder tests (shipped code is dependency-free; these run in CI).
+// The QR matrix is deterministic, so a golden hash locks it against regressions; a one-time
+// round-trip scan with jsQR was verified during development (jsQR is NOT a repo dependency).
+// Run: node --test web/_parity/check_qr.mjs
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import test from 'node:test';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const OGQR = require('../qr.js');
+const OGReport = require('../report.js');
+
+const FIXED = 'https://overfitguard.com/verify/og_' + 'a'.repeat(32);
+const GOLDEN_SHA256 = 'fb6a0aa94957c11e0feef6590a1fca01a2d7f159e62b8a89768510095bd71368';
+
+function serialize(m) { return m.map((row) => row.map((b) => (b ? '1' : '0')).join('')).join('\n'); }
+
+test('QR: deterministic matrix matches the golden hash (regression lock)', () => {
+  const m = OGQR.matrix(FIXED);
+  assert.equal(m.length, 37);                 // version 5, ECC M, byte mode
+  assert.equal(m.length, m[0].length);        // square
+  assert.equal(crypto.createHash('sha256').update(serialize(m)).digest('hex'), GOLDEN_SHA256);
+});
+
+test('QR: finder patterns sit in the three corners', () => {
+  const m = OGQR.matrix(FIXED); const n = m.length;
+  const corner = (r0, c0) => m[r0][c0] && m[r0 + 6][c0] && m[r0][c0 + 6] && m[r0 + 6][c0 + 6] && !m[r0 + 1][c0 + 1];
+  assert.ok(corner(0, 0), 'top-left finder');
+  assert.ok(corner(0, n - 7), 'top-right finder');
+  assert.ok(corner(n - 7, 0), 'bottom-left finder');
+});
+
+test('QR: svg is dark-on-white with a quiet zone and correct viewBox', () => {
+  const svg = OGQR.svg(FIXED, { px: 150, margin: 4 });
+  assert.ok(svg.startsWith('<svg'));
+  assert.match(svg, /viewBox="0 0 45 45"/);   // 37 modules + 2*4 quiet zone
+  assert.match(svg, /width="150" height="150"/);
+  assert.ok(svg.includes('<rect width="45" height="45" fill="#ffffff"/>'));
+  assert.ok(svg.includes('fill="#000000"'));
+  assert.match(svg, /shape-rendering="crispEdges"/);
+});
+
+const SAMPLE = {
+  attestation: {
+    id: 'og_' + 'a'.repeat(32), verdict: 'LIKELY_REAL',
+    metrics: { dsr: 0.985, in_sharpe: 2.4, oos_sharpe: 1.9, n_periods: 2600, n_trials: 300 },
+    commitment: 'c'.repeat(64), issued_at: '2026-06-01T00:00:00.000Z', key_id: 'k1',
+  },
+  signature: 'SIG_ABC', verify_url: 'https://overfitguard.com/verify/og_' + 'a'.repeat(32),
+};
+
+test('report: a self-contained, print-ready doc with the QR, link, verdict, signature, disclaimer', () => {
+  const html = OGReport.verifiedReportHtml(SAMPLE, { generatedAt: '2026-06-02T00:00:00.000Z' });
+  assert.ok(html.startsWith('<!doctype html>'));
+  assert.ok(html.includes('<svg'), 'embeds the QR SVG');
+  assert.ok(html.includes(SAMPLE.verify_url), 'shows the verify URL');
+  assert.ok(html.includes(SAMPLE.attestation.id), 'shows the attestation id');
+  assert.ok(html.includes('>LIKELY_REAL<'), 'shows the verdict pill');
+  assert.ok(html.includes('98.5%'), 'DSR rendered as a probability');
+  assert.ok(html.includes('SIG_ABC'), 'shows the signature');
+  assert.ok(html.includes('a prediction of future returns') && html.includes('not'), 'carries the narrow-claim disclaimer');
+  assert.ok(html.includes('@media print'), 'has print styling');
+  assert.ok(!html.includes('owner@'), 'no owner email anywhere in the public report');
+  assert.ok(html.includes('Passed a sealed out-of-sample audit'), 'pass headline');
+});
+
+test('report: a non-pass verdict shows a caution seal, not the pass headline', () => {
+  const html = OGReport.verifiedReportHtml({
+    attestation: { ...SAMPLE.attestation, verdict: 'INCONCLUSIVE' }, signature: 's', verify_url: SAMPLE.verify_url,
+  });
+  assert.ok(!html.includes('Passed a sealed out-of-sample audit'));
+  assert.ok(html.includes('>INCONCLUSIVE<'));
+});
+
+test('report: tolerates missing metrics without throwing', () => {
+  const html = OGReport.verifiedReportHtml({ attestation: { id: 'og_x', verdict: 'LIKELY_REAL', metrics: {} }, verify_url: 'https://overfitguard.com/verify/og_x' });
+  assert.ok(html.includes('—'));           // em-dash placeholders for absent numbers
+});
