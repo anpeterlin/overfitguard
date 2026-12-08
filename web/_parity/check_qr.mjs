@@ -77,3 +77,27 @@ test('report: tolerates missing metrics without throwing', () => {
   const html = OGReport.verifiedReportHtml({ attestation: { id: 'og_x', verdict: 'LIKELY_REAL', metrics: {} }, verify_url: 'https://overfitguard.com/verify/og_x' });
   assert.ok(html.includes('—'));           // em-dash placeholders for absent numbers
 });
+
+test('report: binds issuer-asserted identity/dates + signed scope, labelled as issuer-asserted', () => {
+  const html = OGReport.verifiedReportHtml({
+    attestation: {
+      ...SAMPLE.attestation,
+      asserted: { subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' },
+      scope: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation on a return series the issuer submitted; fields under "asserted" are supplied by the issuer and are not independently verified.',
+    },
+    signature: 'SIG_ABC', verify_url: SAMPLE.verify_url,
+  });
+  assert.ok(html.includes('Acme Capital') && html.includes('Momentum'), 'shows the issuer-asserted strategy name');
+  assert.ok(html.includes('2019-01-01') && html.includes('2024-12-31'), 'shows the track-record dates');
+  assert.ok(html.includes('issuer-asserted'), 'labels the fields issuer-asserted');
+  assert.ok(html.includes('not independently verified'), 'renders the signed scope statement');
+});
+
+test('report: a subject with HTML is escaped (no injection)', () => {
+  const html = OGReport.verifiedReportHtml({
+    attestation: { ...SAMPLE.attestation, asserted: { subject: '<script>x</script>', period_start: null, period_end: null } },
+    signature: 's', verify_url: SAMPLE.verify_url,
+  });
+  assert.ok(!html.includes('<script>x</script>'), 'raw script tag must not appear');
+  assert.ok(html.includes('&lt;script&gt;'), 'subject is HTML-escaped');
+});

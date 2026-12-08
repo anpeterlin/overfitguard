@@ -4,17 +4,39 @@
 // stay in the browser), and never the owner's email on the public record.
 //
 // Trust model: the attestation is signed with an Ed25519 private key held only on the server; anyone
-// can verify it with the published public key. The `commitment` is a client-computed SHA-256
-// fingerprint of the sealed out-of-sample segment (commit-reveal): it binds the attestation to a
-// fixed holdout without revealing it, so a holder can later reveal the data to a counterparty who
-// recomputes the hash and confirms the match. The verdict/metrics are client-attested in this
-// version (the audit runs in the browser); the signature certifies what OverfitGuard was told and
-// when, not a server-side recomputation. We keep the claim narrow for exactly that reason.
+// can verify it with the published public key. The server RE-RUNS the audit from the submitted returns
+// (see api/attest.mjs + recompute.mjs) and derives the verdict/metrics/commitment ITSELF — the client
+// cannot forge a passing verdict. The `commitment` is a SHA-256 fingerprint of the sealed out-of-sample
+// segment (commit-reveal): it binds the attestation to a fixed holdout without revealing it, so a holder
+// can later reveal the data to a counterparty who recomputes the hash and confirms the match.
+//
+// What the signature means (and doesn't): from v2 we bind a `scope` statement INTO the signed bytes and
+// label issuer-supplied fields under `asserted`. The signature certifies only that OverfitGuard re-ran
+// the stated computation on data the ISSUER submitted and obtained these results. It does NOT verify the
+// returns are genuine, that a named strategy/fund exists, or that the figures reflect real trading. That
+// scoping keeps the signed statement literally true even when an issuer misrepresents its inputs — which
+// is the design's primary legal control (negligent-misrepresentation turns on falsity + reliance).
 //
 // No runtime dependencies — Node's built-in `crypto` does Ed25519 and SHA-256.
 import crypto from 'node:crypto';
 
-export const ATTESTATION_VERSION = 1;
+export const ATTESTATION_VERSION = 2;
+
+// The scope/disclaimer bound into the signed bytes, per version. APPEND-ONLY: never edit a published
+// version's text — if the wording must change, add a new version and leave old ones intact, so every
+// record's scope keeps matching the bytes that were signed. v1 predates this field (no scope).
+export const SCOPE_BY_VERSION = {
+  2: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation '
+    + '(Deflated Sharpe Ratio with a sealed out-of-sample holdout) on a return series the issuer '
+    + 'submitted, and obtained the stated results. It does not verify that the returns are genuine, '
+    + 'that any named strategy or fund exists, or that the figures reflect real trading; fields under '
+    + '"asserted" are supplied by the issuer and are not independently verified. OverfitGuard expresses '
+    + 'no opinion, rating, endorsement, or investment advice, and intends no reliance by any allocator, '
+    + 'investor, or other third party, who must independently verify the underlying track record.',
+};
+export function scopeForVersion(v) {
+  return SCOPE_BY_VERSION[v] || null;
+}
 
 // Only an unambiguous out-of-sample pass may be attested. Other verdicts (decay, overfit,
 // inconclusive, fail) are not something a manager should be able to stamp "Verified" on.
@@ -61,11 +83,49 @@ export function sanitizeAttestInput(raw = {}) {
   };
 }
 
+/**
+ * Validate + coerce the issuer-asserted metadata (strategy/fund identity + track-record dates). These
+ * are the ISSUER's own claims — we bind them so they can't be altered after signing, but we do not
+ * verify them, and the `scope` statement + the `asserted` key name say so. Returns a normalized
+ * {subject, period_start, period_end} or null when nothing usable was supplied (→ anonymous report).
+ */
+export function sanitizeAsserted(raw = {}) {
+  const str = (x, max) => {
+    if (typeof x !== 'string') return null;
+    const s = x.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+    return s || null;
+  };
+  const date = (x) => {
+    if (typeof x !== 'string') return null;
+    const s = x.trim().slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null;
+  };
+  const subject = str(raw.subject, 120);
+  let period_start = date(raw.period_start);
+  let period_end = date(raw.period_end);
+  // Keep the period coherent: if both present and reversed, swap rather than sign nonsense.
+  if (period_start && period_end && period_start > period_end) {
+    const t = period_start; period_start = period_end; period_end = t;
+  }
+  if (!subject && !period_start && !period_end) return null;
+  return { subject, period_start, period_end };
+}
+
+function assertedBlock(asserted) {
+  if (!asserted) return null;
+  const subject = asserted.subject ?? null;
+  const period_start = asserted.period_start ?? null;
+  const period_end = asserted.period_end ?? null;
+  if (!subject && !period_start && !period_end) return null;
+  return { subject, period_start, period_end };
+}
+
 /** The canonical PUBLIC attestation record — what gets signed and what the verify page re-checks.
- *  Deliberately contains NO email / PII. */
-export function attestationRecord({ id, verdict, metrics = {}, commitment, issued_at, key_id }) {
-  return {
-    v: ATTESTATION_VERSION,
+ *  Deliberately contains NO email / PII. From v2 it carries a signed `scope` statement and, when the
+ *  issuer supplied them, an `asserted` block of their own (unverified) identity/date claims. */
+export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metrics = {}, commitment, asserted, issued_at, key_id }) {
+  const rec = {
+    v,
     id,
     verdict,
     metrics: {
@@ -79,11 +139,22 @@ export function attestationRecord({ id, verdict, metrics = {}, commitment, issue
     issued_at,
     key_id,
   };
+  const block = assertedBlock(asserted);
+  if (block) rec.asserted = block;
+  const scope = scopeForVersion(v);
+  if (scope) rec.scope = scope;
+  return rec;
 }
 
-/** Rebuild the public record from a flat stored row (drops email + signature). */
+/** Rebuild the public record from a flat stored row (drops email + signature). Reconstructs the exact
+ *  record for the row's version, so it matches the canonical bytes that were signed. */
 export function recordFromRow(row = {}) {
+  const v = Number(row.v) || 1;
+  const asserted = sanitizeAsserted({
+    subject: row.subject, period_start: row.period_start, period_end: row.period_end,
+  });
   return attestationRecord({
+    v,
     id: row.id,
     verdict: row.verdict,
     metrics: {
@@ -91,6 +162,7 @@ export function recordFromRow(row = {}) {
       n_periods: row.n_periods, n_trials: row.n_trials,
     },
     commitment: row.commitment,
+    asserted,
     issued_at: row.issued_at,
     key_id: row.key_id,
   });
@@ -178,7 +250,7 @@ export function publicKeyForKeyId(keyId, env = process.env) {
 // ---- Stores ---------------------------------------------------------------------------------
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
-  + 'commitment,signature,key_id,issued_at,canonical';
+  + 'commitment,signature,key_id,issued_at,canonical,v,subject,period_start,period_end';
 
 export class MemoryAttestationStore {
   constructor() { this.byId = new Map(); this.byEmail = new Map(); }
@@ -203,7 +275,9 @@ export class MemoryAttestationStore {
  *     verdict text not null, dsr double precision, in_sharpe double precision,
  *     oos_sharpe double precision, n_periods integer, n_trials integer,
  *     commitment text not null, signature text not null, key_id text not null,
- *     issued_at timestamptz not null);
+ *     issued_at timestamptz not null, canonical text,
+ *     v integer not null default 1,              -- attestation version (2 = scope + asserted block)
+ *     subject text, period_start date, period_end date);  -- issuer-asserted, unverified
  */
 export class SupabaseAttestationStore {
   constructor({ url, serviceKey, table = 'attestations', fetchImpl } = {}) {

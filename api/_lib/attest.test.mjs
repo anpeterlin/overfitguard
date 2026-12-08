@@ -7,7 +7,7 @@ import test from 'node:test';
 import {
   ATTESTATION_VERSION, attestationRecord, canonicalJson, generateSigningKeyPair,
   isAttestableVerdict, makeAttestationId, MemoryAttestationStore, recordFromRow,
-  sanitizeAttestInput, signRecord, signingKeyFromEnv, verifyRecord,
+  sanitizeAsserted, sanitizeAttestInput, scopeForVersion, signRecord, signingKeyFromEnv, verifyRecord,
 } from './attest.mjs';
 import attestHandler from '../attest.mjs';
 
@@ -44,12 +44,54 @@ test('sign/verify round-trips; any tamper fails', () => {
   assert.equal(verifyRecord(rec, sig, other), false);                                        // wrong key
 });
 
-test('attestationRecord carries no email and a fixed version/shape', () => {
+test('attestationRecord carries no email, a v2 scope, and reconstructs from a row', () => {
   const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
   assert.equal(rec.v, ATTESTATION_VERSION);
+  assert.equal(ATTESTATION_VERSION, 2);
   assert.equal('email' in rec, false);
+  assert.equal(rec.scope, scopeForVersion(2));                       // scope is bound into the record
+  assert.ok(/does not verify that the returns are genuine/.test(rec.scope));
+  assert.equal('asserted' in rec, false);                            // none supplied → omitted
   assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe']);
-  assert.deepEqual(recordFromRow({ id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+  // A v2 row reconstructs identically (used for display + as the verify fallback).
+  assert.deepEqual(recordFromRow({ v: 2, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+});
+
+test('legacy v1 rows reconstruct WITHOUT a scope (backward compatible)', () => {
+  const rec = recordFromRow({ id: 'og_old', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, commitment: HEX64, issued_at: 't', key_id: 'k1' });
+  assert.equal(rec.v, 1);                                            // no v column → treated as v1
+  assert.equal('scope' in rec, false);
+  assert.equal('asserted' in rec, false);
+});
+
+test('sanitizeAsserted: issuer identity/dates coerced; reversed dates swapped; empty → null', () => {
+  assert.equal(sanitizeAsserted({}), null);
+  assert.equal(sanitizeAsserted({ subject: '   ' }), null);
+  const a = sanitizeAsserted({ subject: '  Acme\tMomentum\n ', period_start: '2019-01-01', period_end: '2024-12-31' });
+  assert.deepEqual(a, { subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
+  assert.equal(sanitizeAsserted({ period_start: '2019-13-99' }), null);     // invalid date rejected
+  const swapped = sanitizeAsserted({ period_start: '2024-12-31', period_end: '2019-01-01' });
+  assert.deepEqual(swapped, { subject: null, period_start: '2019-01-01', period_end: '2024-12-31' });
+  assert.equal(sanitizeAsserted({ subject: 'x'.repeat(500) }).subject.length, 120); // length-capped
+});
+
+test('asserted identity/dates are bound into the signature (tamper fails) and are self-labeled', () => {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
+  const priv = crypto.createPrivateKey(privateKeyPem);
+  const pub = crypto.createPublicKey(publicKeyPem);
+  const asserted = sanitizeAsserted({ subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
+  const rec = attestationRecord({ id: 'og_a', verdict: 'LIKELY_REAL', metrics: { dsr: 0.98 }, commitment: HEX64, asserted, issued_at: 't', key_id: 'k1' });
+  assert.deepEqual(rec.asserted, asserted);
+  const sig = signRecord(rec, priv);
+  assert.ok(verifyRecord(rec, sig, pub));
+  // Changing a bound identity/date field breaks the signature — it can't be swapped after issuance.
+  assert.equal(verifyRecord({ ...rec, asserted: { ...rec.asserted, subject: 'Other Fund' } }, sig, pub), false);
+  assert.equal(verifyRecord({ ...rec, asserted: { ...rec.asserted, period_end: '2025-06-30' } }, sig, pub), false);
+  // A row with identity/date columns reconstructs the same signed record.
+  assert.deepEqual(
+    recordFromRow({ v: 2, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
+    rec,
+  );
 });
 
 test('sanitizeAttestInput: requires verdict + a 64-hex commitment, coerces metrics', () => {
@@ -124,6 +166,30 @@ test('handler POST: recomputes server-side, ignores client claims, issues a veri
   assert.equal(stored.signature, res.body.signature);
   assert.equal('returns' in stored, false);            // raw returns are never persisted
   assert.ok(typeof stored.canonical === 'string' && stored.canonical.length > 0); // exact signed bytes kept
+});
+
+test('handler POST: binds issuer-asserted identity/dates into the signed record and persists them', async () => {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
+  const signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' };
+  const store = new MemoryAttestationStore();
+  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: 1200, n_trials: 150 }, commitment: HEX64 });
+  const res = mockRes();
+  await attestHandler(
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' },
+      body: { returns: [0.01, 0.02, 0.03], n_trials: 150, ppy: 252,
+              subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' } },
+    res,
+    { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute },
+  );
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
+  assert.ok(res.body.attestation.scope.includes('not independently verified'));
+  assert.equal(res.body.attestation.v, 2);
+  assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
+  const stored = await store.getById(res.body.id);
+  assert.equal(stored.subject, 'Acme Capital — Momentum');
+  assert.equal(stored.period_start, '2019-01-01');
+  assert.equal(stored.v, 2);
 });
 
 test('handler POST: a forged pass is rejected — the server-recomputed verdict governs (422, nothing stored)', async () => {

@@ -55,8 +55,12 @@ create table attestations (
   signature  text not null,             -- base64url Ed25519 over the canonical record
   key_id     text not null,             -- which signing key (see ATTEST_KEY_ID)
   issued_at  timestamptz not null,
-  canonical  text                       -- the EXACT signed bytes; verification uses these, not the
-);                                      -- typed columns, so it's immune to DB float/timestamp round-trip
+  canonical  text,                      -- the EXACT signed bytes; verification uses these, not the
+                                        -- typed columns, so it's immune to DB float/timestamp round-trip
+  v integer not null default 1,         -- attestation version (2 = signed scope + optional asserted block)
+  subject text,                         -- issuer-asserted strategy/fund name; NOT verified by us
+  period_start date, period_end date    -- issuer-asserted track-record dates; NOT verified by us
+);
 alter table attestations enable row level security;   -- service-role key (server) bypasses RLS
 grant select, insert on attestations to service_role;
 ```
@@ -66,7 +70,15 @@ grant select, insert on attestations to service_role;
 Attestations are signed with an **Ed25519** private key (`ATTEST_SIGNING_KEY`, base64 PKCS#8 PEM,
 server-side only). The matching public key (`ATTEST_PUBLIC_KEY`) is published so anyone can verify an
 attestation without trusting us. The signed bytes are the canonical JSON of the public record
-(`v,id,verdict,metrics,commitment,issued_at,key_id` — no email). The `commitment` is a client-side
+(`v,id,verdict,metrics,commitment,issued_at,key_id` — no email). From **v2** the signed record also
+carries a **`scope`** statement (what the signature does and does not certify) and, when the issuer
+supplies them, an **`asserted`** block (`subject`, `period_start`, `period_end`). Those identity/date
+fields are the **issuer's own claims**: bound into the signature so they can't be altered after
+issuance, but **not independently verified** by OverfitGuard — the `scope` text and the `asserted` key
+say so, which keeps the signed statement true even if an issuer misrepresents its inputs. `scope` text
+is **append-only per version** (`SCOPE_BY_VERSION` in `api/_lib/attest.mjs`): never edit a published
+version's wording — add a new version instead — so every record's scope keeps matching its signed
+bytes. The `commitment` is a server-side
 commit-reveal fingerprint of the sealed holdout: it binds an attestation to a fixed out-of-sample
 segment without revealing it. To rotate keys, generate a new pair, bump `ATTEST_KEY_ID`, and keep the
 old public key available so earlier attestations still verify.

@@ -111,6 +111,10 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .gh-total b{font-size:16px; color:var(--accent); font-weight:800}
 .gh-apply{padding:6px 12px; font-size:12px; margin-left:auto}
 .gh-apply:disabled{opacity:.45; cursor:default}
+/* issue-time identity/date inputs */
+#issueMeta label{display:block; font-family:var(--mono); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0 0 5px}
+#issueMeta input{width:100%; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:9px 10px}
+#issueMeta input:focus{outline:2px solid var(--accent); outline-offset:1px}
 .filewrap{margin-top:14px; font-family:var(--mono); font-size:12.5px; color:var(--muted)}
 .price{margin:18px 0 0; font-family:var(--mono); font-size:13.5px; color:var(--muted)}
 .price b{font-size:22px; color:var(--ink); font-weight:800} .price .per{color:var(--faint)}
@@ -312,6 +316,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
         <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>.</p>
+        <div id="issueMeta" style="display:none;margin-top:12px">
+          <label for="attSubject">Name on the report <span style="text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></label>
+          <input type="text" id="attSubject" maxlength="120" placeholder="e.g. Acme Capital — Momentum" autocomplete="off">
+          <div class="row" style="margin-top:10px">
+            <div class="field"><label for="attStart">Track record from</label><input type="date" id="attStart"></div>
+            <div class="field"><label for="attEnd">to</label><input type="date" id="attEnd"></div>
+          </div>
+          <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report.</div>
+        </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">✓ This passed — now prove it to an allocator</div>
           <p class="ao-sub">With <b>Pro</b> you can turn this result into a <b>signed Verified Report</b> an LP or allocator can confirm independently — no account needed on their end. <a href="/verify/og_71cabba03543bd06de5d8613f588b1d7" target="_blank" rel="noopener" id="seeSampleLink">See a live sample →</a></p>
@@ -702,6 +715,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     btn.style.display = ok ? '' : 'none';
     btn.disabled = false; btn.textContent = 'Issue Verified Report';
     var note = $('issueNote'); if(note) note.style.display = ok ? 'block' : 'none';
+    var meta = $('issueMeta'); if(meta) meta.style.display = ok ? 'block' : 'none';
     // Upsell: a passing audit by someone who can't issue yet (free or signed-out) — the best moment
     // to show what Pro's Verified Report unlocks. Hidden once they can issue (the real button shows).
     var up = $('issueUpsell');
@@ -724,7 +738,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // Send the returns ONCE so OverfitGuard can re-run the audit server-side and sign what it checked
     // (the server derives the verdict, metrics, and commitment itself — the client can't forge a pass).
     // The returns are used only to generate the signed report and are not stored.
-    OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy })
+    // Optional issuer-asserted identity/dates ride along; the server labels + binds them (not verified).
+    var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
+    OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
+      subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';
       if(!resp || !resp._ok || !resp.id){
