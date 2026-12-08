@@ -6,7 +6,7 @@
 // independently. No account needed; this is what an allocator / LP opens from the report's link.
 import {
   attestationStoreFromEnv, canonicalJson, publicKeysFromEnv,
-  publicKeyForKeyId, recordFromRow, verifyRecord,
+  publicKeyForKeyId, recordFromRow, verifyCanonical,
 } from './_lib/attest.mjs';
 
 /**
@@ -33,8 +33,11 @@ export default async function handler(req, res, deps = {}) {
   if (!row) return res.status(404).json({ valid: false, error: 'attestation not found' });
 
   const record = recordFromRow(row);
+  // Verify against the EXACT bytes we signed (stored at issue time), falling back to a reconstruction
+  // for any legacy row without them. This is immune to DB double/timestamp round-trip differences.
+  const canonical = (row.canonical != null && row.canonical !== '') ? row.canonical : canonicalJson(record);
   const pubKey = publicKeyForKeyId(row.key_id, env);
-  const valid = !!pubKey && verifyRecord(record, row.signature, pubKey);
+  const valid = !!pubKey && verifyCanonical(canonical, row.signature, pubKey);
 
   return res.status(200).json({
     valid,
@@ -42,6 +45,6 @@ export default async function handler(req, res, deps = {}) {
     signature: row.signature,
     key_id: row.key_id,
     public_key: publicKeysFromEnv(env)[row.key_id] || null,
-    canonical: canonicalJson(record),
+    canonical,
   });
 }

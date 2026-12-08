@@ -122,6 +122,7 @@ test('handler POST: recomputes server-side, ignores client claims, issues a veri
   assert.equal(stored.email, 'pro@fund.com');
   assert.equal(stored.signature, res.body.signature);
   assert.equal('returns' in stored, false);            // raw returns are never persisted
+  assert.ok(typeof stored.canonical === 'string' && stored.canonical.length > 0); // exact signed bytes kept
 });
 
 test('handler POST: a forged pass is rejected — the server-recomputed verdict governs (422, nothing stored)', async () => {
