@@ -120,8 +120,28 @@ test("the White's Reality Check concept page is wired (canonical, FAQPage, routi
   assert.match(page, /href="\/web\/"/, "concept page must link into the app");
 });
 
+test("the PBO, walk-forward and options concept/segment pages are wired", () => {
+  const pages = [
+    ["web/probability-of-backtest-overfitting.html", "/probability-of-backtest-overfitting"],
+    ["web/walk-forward-analysis.html", "/walk-forward-analysis"],
+    ["web/options-strategy-backtest-overfitting.html", "/options-strategy-backtest-overfitting"],
+  ];
+  const vercel = JSON.parse(read("vercel.json"));
+  const sm = read("sitemap.xml");
+  for (const [file, route] of pages) {
+    const page = read(file);
+    assert.match(page, new RegExp(`<link rel="canonical" href="https://www\\.overfitguard\\.com${route}">`), `${file} canonical`);
+    const graph = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+    const types = graph.map((n) => n["@type"]);
+    assert.ok(types.includes("TechArticle") && types.includes("FAQPage") && types.includes("BreadcrumbList"), `${file} structured data`);
+    assert.ok(vercel.rewrites.some((r) => r.source === route && r.destination === "/" + file), `${file} rewrite`);
+    assert.ok(locs.includes("https://www.overfitguard.com" + route), `${file} sitemap entry`);
+    assert.match(page, /href="\/web\/"/, `${file} must link into the app`);
+  }
+});
+
 test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
-  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html", "web/whites-reality-check.html"]) {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html", "web/whites-reality-check.html", "web/probability-of-backtest-overfitting.html", "web/walk-forward-analysis.html", "web/options-strategy-backtest-overfitting.html"]) {
     const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(m, `${f} is missing a JSON-LD block`);
     const graph = JSON.parse(m[1])["@graph"]; // throws if malformed

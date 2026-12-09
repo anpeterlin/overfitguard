@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is your options-income backtest overfit? Put-writing, covered calls, 0DTE, the wheel | OverfitGuard</title>
+<meta name="description" content="Options-income backtests — put-writing, covered calls, credit spreads, 0DTE, the wheel — are unusually prone to looking great and failing live. Why short-volatility strategies overfit, the tail-risk and multiple-testing traps, and how to audit yours free.">
+<link rel="canonical" href="https://www.overfitguard.com/options-strategy-backtest-overfitting">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Is your options-income backtest overfit?">
+<meta property="og:description" content="Why put-writing, covered-call, 0DTE and wheel backtests look great and fail live — the short-vol, tail-risk and multiple-testing traps, and how to audit yours.">
+<meta property="og:url" content="https://www.overfitguard.com/options-strategy-backtest-overfitting">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Is your options-income backtest overfit?">
+<meta name="twitter:description" content="Why options-income backtests look great and fail live — and how to audit yours free.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/options-strategy-backtest-overfitting#article","headline":"Is your options-income backtest overfit?","description":"Why options-income strategies (put-writing, covered calls, credit spreads, 0DTE, the wheel) are unusually prone to overfit backtests, the short-volatility and tail-risk traps, and how to audit a return series for a real edge.","inLanguage":"en","url":"https://www.overfitguard.com/options-strategy-backtest-overfitting","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/options-strategy-backtest-overfitting#faq","mainEntity":[
+{"@type":"Question","name":"Why do options-income backtests look so good but fail live?","acceptedAnswer":{"@type":"Answer","text":"Selling options harvests the volatility risk premium: you collect small premiums most of the time and take rare, large losses when the market moves hard. In a short backtest the big loss may simply not have happened yet, so the strategy shows steady income and a high Sharpe that misrepresents the true risk. Add the many choices — strike, delta, days-to-expiry, underlying, stop rules — and the best-looking configuration is often the luckiest, not the best."}},
+{"@type":"Question","name":"Is selling puts or covered calls actually profitable?","acceptedAnswer":{"@type":"Answer","text":"There is a real volatility risk premium, but historically cash-secured put-writing and covered-call 'income' indices have underperformed simply holding the index, with similar or larger drawdowns — you are selling your upside at a poor price and keeping the downside. Whether a specific rules-based options strategy adds value over buy-and-hold, net of costs, is exactly what an overfitting audit is for."}},
+{"@type":"Question","name":"How do I know if my 0DTE or wheel strategy is overfit?","acceptedAnswer":{"@type":"Answer","text":"Count every variant you tried (strikes, deltas, expiries, underlyings, exit rules) as a trial and deflate the Sharpe for that number; feed net-of-cost returns including spread, commission and slippage; and check the edge survives a sealed out-of-sample period that includes a volatility spike, not just a calm bull market. If it only works before costs, or only in the calm stretch, it is overfit."}},
+{"@type":"Question","name":"Can OverfitGuard audit an options strategy?","acceptedAnswer":{"@type":"Answer","text":"Yes. OverfitGuard is framework-agnostic: it takes the return series of any strategy, including options strategies, and runs the Deflated Sharpe Ratio, a sealed out-of-sample holdout, k-fold cross-validation and White's Reality Check. It never sees your broker, data source or option-selection logic — only the resulting returns."}}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Options strategy overfitting","item":"https://www.overfitguard.com/options-strategy-backtest-overfitting"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note{background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:13px 15px; margin:16px 0; font-size:14px; line-height:1.6; color:var(--muted)}
+  ul.signs{list-style:none; padding:0; margin:18px 0; display:grid; gap:10px}
+  ul.signs li{position:relative; padding:12px 14px 12px 46px; background:var(--surface); border:1px solid var(--line); border-radius:11px; font-size:14.5px; line-height:1.5}
+  ul.signs li::before{content:"!"; position:absolute; left:12px; top:11px; width:22px; height:22px; border-radius:6px; background:color-mix(in srgb,var(--mirage) 15%,transparent); color:var(--mirage); font-family:var(--mono); font-weight:800; font-size:13px; display:grid; place-items:center}
+  ul.signs li b{color:var(--ink)}
+  .stats{display:flex; flex-wrap:wrap; gap:12px; margin:18px 0}
+  .stat{flex:1 1 150px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow)}
+  .stat b{display:block; font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1}
+  .stat span{font-size:12.5px; color:var(--muted); line-height:1.4; display:block; margin-top:6px}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="wrap" style="display:flex;align-items:center;gap:22px;height:60px">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For options traders</div>
+  <h1>Is your options-income backtest overfit?</h1>
+  <p class="lead2">Put-writing, covered calls, credit spreads, the wheel, 0DTE — the "income" strategies are the <em>most</em> seductive and the <em>most</em> likely to deceive you in a backtest. They print steady premium, show a smooth equity curve and a gorgeous Sharpe, right up until the move that wasn't in your sample. If you're selling options off a backtest, this is the one page to read first.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Audit my options strategy free →</a>
+    <a class="btn btn-ghost" href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+  </div>
+
+  <h2 id="why">Why options-income backtests lie more than most</h2>
+  <p><strong>You're short a risk premium, not long an edge.</strong> Selling options harvests the volatility risk premium: collect small premiums most of the time, pay out rarely and large. That is a real premium — but it's <em>compensation for bearing tail risk</em>, not free alpha. In a short backtest the tail event may simply not have landed yet, so the strategy looks like steady income with a high Sharpe that badly understates the true risk. The 2018 vol spike, March 2020, any single bad gap — one of those eats years of premium.</p>
+  <p><strong>The search space is enormous.</strong> Strike, delta, days-to-expiry, underlying, entry filter, stop-loss, roll rule, position size — each is a knob. A grid over them is hundreds or thousands of trials, and the configuration that backtests best is very often the luckiest, not the most robust. Without counting those trials, your "optimized" short-put system is a textbook multiple-testing mirage.</p>
+  <div class="pull">A smooth premium-selling curve isn't evidence of skill. It's what short volatility looks like — until it isn't.</div>
+
+  <h2 id="evidence">What the long-run evidence says</h2>
+  <p>The benchmark that honest research keeps coming back to is unflattering for "income" selling: broad put-writing and covered-call indices have historically <strong>underperformed simply holding the index</strong>, with similar or larger drawdowns. You sold your upside at a poor price and kept the downside.</p>
+  <div class="stats">
+    <div class="stat"><b>8.3%</b><span>illustrative annualized return of a systematic put-writing / covered-call "income" approach in one honest study&hellip;</span></div>
+    <div class="stat"><b>vs 14.7%</b><span>&hellip;against simply buying and holding the index — at a <em>similar</em> drawdown.</span></div>
+    <div class="stat"><b>1 tail</b><span>is often all it takes. Short-vol income is picking up pennies in front of a rare, heavy roller.</span></div>
+  </div>
+  <p>That doesn't mean <em>no</em> options strategy adds value — it means the bar is "beats buy-and-hold, net of costs, out-of-sample, through a vol spike," and most income systems fail it. The only way to know whether yours is the exception is to test it like a skeptic would. (More in the <a href="/learn">free course's strategy graveyard</a>.)</p>
+
+  <h2 id="signs">Red flags specific to options strategies</h2>
+  <ul class="signs">
+    <li><b>Your out-of-sample window is all bull market.</b> If the sealed test never spans a volatility spike, it can't tell you what you most need to know.</li>
+    <li><b>Returns are gross.</b> Options spreads, commissions, assignment and slippage are brutal on high-frequency premium selling. Gross-profitable, net-dead is the norm here.</li>
+    <li><b>The edge lives at one specific delta or DTE.</b> If 16-delta works and 10- or 25-delta don't, you found a crack in the sample, not a premium.</li>
+    <li><b>You never counted the strikes/expiries/underlyings you tried.</b> Each is a trial. The honest number is far higher than it feels.</li>
+    <li><b>Max drawdown looks small.</b> On short vol, a small historical drawdown usually means the tail hasn't shown up in your window — not that it can't.</li>
+  </ul>
+
+  <h2 id="audit">How to audit an options strategy honestly</h2>
+  <p>OverfitGuard is framework-agnostic: it takes your strategy's <strong>return series</strong> and never sees your broker, data feed or option-selection logic. Export your net returns and:</p>
+  <ol style="line-height:1.7">
+    <li><strong>Feed net-of-cost returns</strong> — include spread, commission, slippage and assignment. If the edge only exists gross, it doesn't exist.</li>
+    <li><strong>Pass an honest trial count</strong> for every strike/delta/DTE/underlying/exit variant you tested, and <a href="/tools/deflated-sharpe-ratio-calculator">deflate the Sharpe</a> for it.</li>
+    <li><strong>Seal a holdout that includes a stress period</strong> — the audit keeps the last portion unseen and checks the edge survives there and across every <a href="/methods#kfold">k-fold</a> sub-period.</li>
+    <li><strong>Supply skew and kurtosis if you can.</strong> Short-vol returns are left-skewed and fat-tailed; feeding that makes the Deflated Sharpe honest about tail risk.</li>
+  </ol>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the free audit →</a>
+    <a class="btn btn-ghost" href="/tools/minimum-track-record-length-calculator">How long a record do I need?</a>
+  </div>
+
+  <h2 id="faq">Frequently asked</h2>
+  <details class="q"><summary>Why do options-income backtests look great but fail live?</summary><div class="a">Selling options harvests the volatility risk premium — small premiums most of the time, rare large losses. In a short backtest the big loss may not have happened yet, so you see steady income and a high Sharpe that misrepresents risk. Add the many strike/delta/expiry/underlying choices and the best-looking config is often the luckiest.</div></details>
+  <details class="q"><summary>Is selling puts or covered calls actually profitable?</summary><div class="a">There's a real volatility risk premium, but historically put-writing and covered-call "income" indices have underperformed simply holding the index, with similar or larger drawdowns — you sell your upside cheaply and keep the downside. Whether a specific rules-based strategy beats buy-and-hold net of costs is exactly what an audit decides.</div></details>
+  <details class="q"><summary>How do I know if my 0DTE or wheel strategy is overfit?</summary><div class="a">Count every variant you tried as a trial and deflate the Sharpe; feed net-of-cost returns; and check the edge survives a sealed out-of-sample period that includes a volatility spike, not just a calm bull market. Works only before costs, or only in the calm stretch? It's overfit.</div></details>
+  <details class="q"><summary>Can OverfitGuard audit an options strategy?</summary><div class="a">Yes — it's framework-agnostic. It takes the return series of any strategy, including options strategies, and runs the Deflated Sharpe Ratio, a sealed holdout, k-fold cross-validation and White's Reality Check. It never sees your broker, data source or selection logic, only the returns. <a href="/web/">Run it →</a></div></details>
+
+  <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool. It does not give financial advice, and nothing here is a recommendation to trade any options strategy. Figures are illustrative of published research, not a specific guarantee.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/whites-reality-check">Reality Check</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/tools/minimum-track-record-length-calculator">MinTRL calculator</a>
+    <a href="/glossary">Glossary</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
