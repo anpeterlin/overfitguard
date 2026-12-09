@@ -96,6 +96,29 @@ test("faq.html answers the hard objections and binds the signature scope honestl
   assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
 });
 
+test("glossary.html defines the core terms and every jump-link resolves", () => {
+  assert.ok(existsSync(join(repo, "web/glossary.html")), "web/glossary.html missing");
+  const h = read("web/glossary.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/glossary"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  for (const t of ["Deflated Sharpe", "Probabilistic Sharpe", "Reality Check", "Verified Report", "Ed25519", "Multiple testing"]) {
+    assert.ok(h.includes(t), `glossary must define: ${t}`);
+  }
+  // every in-page jump anchor must resolve to a term id on the page
+  const ids = new Set([...h.matchAll(/id="([a-z0-9-]+)"/g)].map((m) => m[1]));
+  const anchors = [...h.matchAll(/href="#([a-z0-9-]+)"/g)].map((m) => m[1]);
+  const dead = anchors.filter((a) => !ids.has(a));
+  assert.deepStrictEqual(dead, [], `glossary has dead in-page anchors: ${dead.join(", ")}`);
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /glossary URL is wired and discoverable on-site", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/glossary" && /glossary\.html$/.test(r.destination)), "vercel /glossary rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/glossary<\/loc>/, "sitemap must list /glossary");
+  assert.ok(read("index.html").includes('href="/glossary"'), "homepage should link to /glossary");
+});
+
 test("the homepage has a working mobile menu to its key destinations", () => {
   const h = read("index.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");

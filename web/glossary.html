@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary — the terms, in plain English | OverfitGuard</title>
+<meta name="description" content="Plain-English definitions of the statistics behind OverfitGuard: Sharpe ratio, in-sample vs out-of-sample, overfitting, multiple testing, the Probabilistic and Deflated Sharpe Ratio, White's Reality Check, k-fold cross-validation, Verified Reports, Ed25519 attestation and more.">
+<link rel="canonical" href="https://www.overfitguard.com/glossary">
+<meta property="og:type" content="article">
+<meta property="og:title" content="OverfitGuard glossary — the terms, in plain English">
+<meta property="og:description" content="Sharpe ratio, overfitting, multiple testing, Deflated Sharpe, White's Reality Check, k-fold, Verified Reports, Ed25519 attestation — defined plainly, each linking to the full method.">
+<meta property="og:url" content="https://www.overfitguard.com/glossary">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OverfitGuard glossary — the terms, in plain English">
+<meta name="twitter:description" content="The quant-finance vocabulary behind every verdict, defined plainly.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* glossary-specific, on top of legal.css */
+  .toc h2{margin-top:0}
+  .jump{display:flex; flex-wrap:wrap; gap:7px; margin:4px 0 2px}
+  .jump a{font-family:var(--mono); font-size:12.5px; color:var(--muted); text-decoration:none;
+    border:1px solid var(--line); border-radius:7px; padding:5px 9px}
+  .jump a:hover{color:var(--ink); background:var(--surface-2); border-color:var(--line-strong)}
+  .grp{font-family:var(--mono); font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:700; margin:30px 0 4px; border-top:1px solid var(--line); padding-top:22px}
+  .term{margin:20px 0; scroll-margin-top:72px}
+  .term dt{font-size:16.5px; font-weight:700; line-height:1.3}
+  .term dt .sym{font-family:var(--mono); color:var(--muted); font-weight:600; font-size:14px; margin-left:8px}
+  .term dd{margin:6px 0 0; color:var(--ink); line-height:1.6}
+  .term dd .more{font-size:13px; color:var(--muted)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .pill{display:inline-block; font-family:var(--mono); font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent); color:var(--real)}
+  .pill.bad{background:color-mix(in srgb,var(--mirage) 16%,transparent); color:var(--mirage)}
+  .pill.mid{background:color-mix(in srgb,var(--accent) 16%,transparent); color:var(--accent-bright)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:30px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Glossary</div>
+  <h1>The terms, in plain English</h1>
+  <p class="updated">Every piece of vocabulary behind a verdict, defined once — with a link to the full treatment.</p>
+
+  <p class="lead">OverfitGuard sits on a small pile of statistics with intimidating names. None of the ideas are actually hard. This page defines each term in a sentence or two, for the allocator reading a Verified Report or the researcher checking we mean what they think we mean. For the derivations and calibration, see the <a href="/methods">methods</a>; for the objections, the <a href="/faq">FAQ</a>.</p>
+
+  <div class="toc">
+    <div class="jump">
+      <a href="#sharpe">Sharpe ratio</a>
+      <a href="#in-out-sample">In-sample / out-of-sample</a>
+      <a href="#holdout">Holdout</a>
+      <a href="#overfitting">Overfitting</a>
+      <a href="#multiple-testing">Multiple testing</a>
+      <a href="#n-trials">n_trials</a>
+      <a href="#psr">PSR</a>
+      <a href="#dsr">DSR</a>
+      <a href="#deflation">Deflation</a>
+      <a href="#reality-check">Reality Check</a>
+      <a href="#bootstrap">Block bootstrap</a>
+      <a href="#kfold">k-fold CV</a>
+      <a href="#embargo">Embargo</a>
+      <a href="#skew-kurtosis">Skew / kurtosis</a>
+      <a href="#verdict-ladder">Verdict ladder</a>
+      <a href="#verified-report">Verified Report</a>
+      <a href="#attestation">Attestation</a>
+      <a href="#commitment">Commitment</a>
+      <a href="#timestamp">RFC 3161 timestamp</a>
+      <a href="#canonical">Canonical JSON</a>
+      <a href="#fingerprint">Key fingerprint</a>
+    </div>
+  </div>
+
+  <div class="grp">The measurement</div>
+
+  <dl class="term" id="sharpe">
+    <dt>Sharpe ratio <span class="sym">SR</span></dt>
+    <dd>A strategy's average return divided by the volatility of those returns, usually annualized. It says how much reward you got per unit of risk. A high Sharpe looks impressive but is easy to produce by luck if you tried many strategies — which is the whole problem OverfitGuard exists to correct. <span class="more">On net-of-cost returns only; see <a href="/methods">methods</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="in-out-sample">
+    <dt>In-sample / out-of-sample</dt>
+    <dd><strong>In-sample</strong> is the historical data you searched, tuned, and chose your strategy on. <strong>Out-of-sample</strong> is data the strategy never saw during that search. A real edge survives on out-of-sample data; a fitted mirage falls apart, because the thing it fit — the noise of the in-sample period — isn't there anymore.</dd>
+  </dl>
+
+  <dl class="term" id="holdout">
+    <dt>Holdout</dt>
+    <dd>A slice of the return series sealed away and not used for any searching or tuning, kept to test the strategy out-of-sample exactly once. OverfitGuard defaults to the last 35% of the series (each side clamped to ≥30 periods). The discipline is the point: if you peek at it even once while tuning, it stops being a holdout.</dd>
+  </dl>
+
+  <dl class="term" id="overfitting">
+    <dt>Overfitting (backtest overfitting)</dt>
+    <dd>Mistaking the noise of one historical period for a durable pattern. An overfit strategy describes the past in exquisite detail and predicts the future not at all. The more knobs you turn and variants you try, the more surely you overfit — which is why counting those attempts matters.</dd>
+  </dl>
+
+  <dl class="term" id="multiple-testing">
+    <dt>Multiple testing (multiplicity)</dt>
+    <dd>The statistical fact that if you test enough strategies, the <em>best</em> one will look great by chance alone — just as the luckiest of a thousand coin-flippers will throw ten heads in a row. The best Sharpe out of 500 tries is not the Sharpe of a good strategy; it's the Sharpe of the luckiest noise. Correcting for this is the core of what OverfitGuard does.</dd>
+  </dl>
+
+  <dl class="term" id="n-trials">
+    <dt>n_trials <span class="sym">N</span></dt>
+    <dd>How many distinct strategy configurations you searched to arrive at your finalist — every grid point, random-search draw, and variant you tried and discarded. You report it honestly to <code>validate</code>; the higher it is, the higher the bar a Sharpe must clear. Understating it is the one way to fool the deflation, which is why the <a href="/faq#game-dsr">FAQ</a> is blunt about reporting it truthfully.</dd>
+  </dl>
+
+  <div class="grp">The statistics that correct for it</div>
+
+  <dl class="term" id="psr">
+    <dt>Probabilistic Sharpe Ratio <span class="sym">PSR</span></dt>
+    <dd>The probability that a strategy's <em>true</em> Sharpe exceeds a chosen threshold, given the length of the track record and the shape of its returns (skew and fat tails). It converts "the Sharpe is 1.4" into "there's an X% chance the real Sharpe beats the bar," which is the honest question. <span class="more">Full formula in <a href="/methods#psr">methods</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="dsr">
+    <dt>Deflated Sharpe Ratio <span class="sym">DSR</span></dt>
+    <dd>The PSR measured not against zero but against the <strong>expected best Sharpe of N worthless strategies</strong>. In plain terms: given that you tried N things, how surprising is this result if none of them had any edge? <span class="pill real">LIKELY_REAL</span> requires a high DSR. Bailey &amp; López de Prado (2014). <span class="more">Derivation and its one approximation: <a href="/methods#dsr">methods</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="deflation">
+    <dt>Deflation</dt>
+    <dd>The act of lowering (deflating) a Sharpe's significance to account for how many strategies were tried. More trials ⇒ more deflation ⇒ a higher bar to clear. It's the antidote to multiple testing.</dd>
+  </dl>
+
+  <dl class="term" id="reality-check">
+    <dt>White's Reality Check</dt>
+    <dd>A test for when you have the return series of <em>every</em> candidate, not just the winner. It asks whether the best performer genuinely beats luck, building the "what luck looks like" distribution directly from your own candidate series — so it counts the trials, and their correlations, for you. Run via <code>screen</code>. Sullivan, Timmermann &amp; White (1999); White (2000). <span class="more"><a href="/methods#reality">methods</a> · <a href="/faq#reality-check">FAQ</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="bootstrap">
+    <dt>Circular moving-block bootstrap</dt>
+    <dd>The resampling method under the Reality Check. Instead of shuffling individual returns (which would destroy their time structure), it resamples <em>blocks</em> of consecutive returns, wrapping around the end — preserving the short-horizon autocorrelation that real return series have. Default block length 20.</dd>
+  </dl>
+
+  <dl class="term" id="kfold">
+    <dt>k-fold cross-validation</dt>
+    <dd>Splitting the series into <code>k</code> contiguous sub-periods and checking the edge holds in <em>each</em> one, not just on average. A genuine edge is positive across all folds; a front-loaded mirage shows a late fold near zero that a single holdout could average away. OverfitGuard reports each fold's Sharpe plus a strict "consistent" flag.</dd>
+  </dl>
+
+  <dl class="term" id="embargo">
+    <dt>Embargo</dt>
+    <dd>Trimming a few periods from the ends of each cross-validation fold so that autocorrelated returns don't leak information across the boundary. Set it to roughly your holding period. It's the return-series analogue of "purging" in purged k-fold.</dd>
+  </dl>
+
+  <dl class="term" id="skew-kurtosis">
+    <dt>Skewness &amp; kurtosis <span class="sym">γ₃, γ₄</span></dt>
+    <dd>The third and fourth moments of a return distribution — its asymmetry (skew) and its fat-tailedness (kurtosis). They feed directly into the Sharpe estimator's variance, so a left-skewed, fat-tailed "steady" return stream is correctly treated as less certain than a clean symmetric one. This is why OverfitGuard isn't built on the naive Sharpe. <span class="more">The Mertens–Lo variance: <a href="/faq#fat-tails">FAQ</a>.</span></dd>
+  </dl>
+
+  <div class="grp">The verdicts</div>
+
+  <dl class="term" id="verdict-ladder">
+    <dt>The verdict ladder</dt>
+    <dd>The six outcomes, tested in order so a mirage that dies out-of-sample is caught first: <span class="pill bad">FAILS_OUT_OF_SAMPLE</span>, <span class="pill real">LIKELY_REAL</span>, <span class="pill mid">SURVIVES_DEFLATION_BUT_DECAYS_OOS</span>, <span class="pill bad">LIKELY_OVERFIT</span>, <span class="pill mid">INCONCLUSIVE</span>, <span class="pill mid">INSUFFICIENT_DATA</span>. For a <code>screen</code> run the labels are <span class="pill real">BEST_IS_SIGNIFICANT</span> / <span class="pill bad">NO_STRATEGY_BEATS_LUCK</span>. <span class="more">Exact thresholds: <a href="/methods#ladder">methods</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="verified-report">
+    <dt>Verified Report</dt>
+    <dd>A cryptographically signed record of an audit, produced only for a <span class="pill real">LIKELY_REAL</span> verdict. OverfitGuard re-runs the computation server-side and signs the result, so a third party can confirm the verdict is genuine and unaltered without re-running your code or trusting your word. It attests the <em>math</em>, not that the returns are real trading — see <a href="/for-allocators">for allocators</a>.</dd>
+  </dl>
+
+  <dl class="term" id="attestation">
+    <dt>Attestation / Ed25519 signature</dt>
+    <dd>The digital signature on a Verified Report, made with an Ed25519 private key OverfitGuard holds. Verifying it against the published public key proves the record was produced by OverfitGuard and not tampered with afterward. Its bound <strong>scope statement</strong> spells out, in the signed bytes, exactly what it does and doesn't certify. <span class="more">The verbatim scope: <a href="/faq#signature">FAQ</a>.</span></dd>
+  </dl>
+
+  <dl class="term" id="commitment">
+    <dt>Commitment (hash commitment)</dt>
+    <dd>A SHA-256 hash of the sealed holdout, recorded at issuance. Because a hash can't be reversed or edited to match a different dataset, it fixes <em>which</em> holdout was used before the result was known — so no one can quietly re-roll the split and present a luckier one as the original.</dd>
+  </dl>
+
+  <dl class="term" id="timestamp">
+    <dt>RFC 3161 timestamp</dt>
+    <dd>A trusted timestamp from an independent Time-Stamping Authority, proving the signed record existed at a certain moment. It verifies offline with standard tools (<code>openssl ts -verify</code>) against the authority's own root certificate — not OverfitGuard's — so the "when" doesn't depend on trusting us.</dd>
+  </dl>
+
+  <dl class="term" id="canonical">
+    <dt>Canonical JSON</dt>
+    <dd>A deterministic way of writing the record's data — keys sorted, formatting fixed — so the exact same bytes are produced every time. The signature is over these canonical bytes, which is what lets a verifier re-derive and check them independently of how any database stored or returned the record.</dd>
+  </dl>
+
+  <dl class="term" id="fingerprint">
+    <dt>Key fingerprint / transparency log</dt>
+    <dd>A SHA-256 fingerprint of OverfitGuard's public signing key, cross-published outside our own servers (in the open-source repo's <code>.well-known/attest-keys.json</code>). A reviewer can confirm the key that signed a report matches the fingerprint published independently — so a swapped or forged key is detectable even if our site were compromised.</dd>
+  </dl>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run a free audit →</a>
+    <a class="btn btn-ghost" href="/methods">Read the full methods</a>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="/web/refund.html">Refunds</a>
+    <a href="mailto:support@overfitguard.com">Contact</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
