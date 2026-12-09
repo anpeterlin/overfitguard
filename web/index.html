@@ -296,6 +296,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="actions">
           <button class="btn btn-primary" id="run">Run audit</button>
           <button class="linklike" id="sample">Load a sample</button>
+          <button class="linklike" id="samplePass">Load a genuine edge</button>
           <button class="linklike" id="clear">Clear</button>
         </div>
         <div class="err" id="err" role="alert"></div>
@@ -657,6 +658,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('trials').value = 500;
     $('freq').value = '252';
   }
+  // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
+  // it scores LIKELY_REAL. Lets a visitor see a passing verdict (and the Verified Report path) in-app,
+  // not only the mirage above. Params verified against the engine in web/_parity/check_sample.mjs.
+  function loadPassingSample(){
+    var rnd = mulberry32(113), n = 1200, out = [];
+    for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
+    $('data').value = out.join('\n');
+    $('trials').value = 6;
+    $('freq').value = '252';
+  }
 
   // ---- downloadable self-contained report ----
   function reportHtml(res, kf){
@@ -847,6 +858,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   $('run').addEventListener('click', run);
   $('sample').addEventListener('click', loadSample);
+  // Load the genuine-edge sample AND run it, so the passing verdict + Verified Report upsell land in one click.
+  $('samplePass').addEventListener('click', function(){ loadPassingSample(); run(); });
   $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; });
   $('download').addEventListener('click', download);
   $('file').addEventListener('change', function(e){
