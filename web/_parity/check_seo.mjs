@@ -91,3 +91,16 @@ test("structured-data offer range stays consistent with the displayed pricing", 
   assert.ok(home.includes(`$${app.offers.highPrice}`), `schema highPrice $${app.offers.highPrice} is not shown on the page`);
   assert.equal(app.offers.priceCurrency, "USD");
 });
+
+test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html"]) {
+    const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    assert.ok(m, `${f} is missing a JSON-LD block`);
+    const graph = JSON.parse(m[1])["@graph"]; // throws if malformed
+    const types = graph.map((n) => n["@type"]);
+    assert.ok(types.includes("BreadcrumbList"), `${f} JSON-LD has no BreadcrumbList`);
+    // the primary node must carry an absolute canonical url matching the page
+    const main = graph.find((n) => typeof n.url === "string");
+    assert.ok(main && /^https:\/\/www\.overfitguard\.com\//.test(main.url), `${f} JSON-LD main node needs an absolute url`);
+  }
+});
