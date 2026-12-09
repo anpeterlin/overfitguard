@@ -61,6 +61,8 @@ jobs:
         run: node --test web/_parity/check_seo.mjs
       - name: Methodology page + wiring tests
         run: node --test web/_parity/check_methods.mjs
+      - name: Demo sample verdicts (mirage fails, genuine edge passes)
+        run: node --test web/_parity/check_sample.mjs
 
   backend:
     name: backend tests (node --test)
