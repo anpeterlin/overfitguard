@@ -22,6 +22,14 @@ data-mined mirage, and it **refuses to bless anything that can't survive it**:
 Two independent defenses on a single strategy, plus a family-wise test for a search. Dependency-light
 (just `numpy`/`pandas`), framework-agnostic, and it never sees your data source, broker, or secret sauce.
 
+## Try it without installing
+
+The same engine runs free in your browser — nothing to install, and your returns never leave the page:
+
+- **[Audit a strategy](https://www.overfitguard.com/web/)** — paste a column of returns, get a verdict.
+- **[Is my backtest overfit?](https://www.overfitguard.com/is-my-backtest-overfit)** — the warning signs and the three tests that settle it.
+- **[Deflated Sharpe Ratio calculator](https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator)** · **[Minimum Track Record Length calculator](https://www.overfitguard.com/tools/minimum-track-record-length-calculator)** — the math from a few summary stats.
+
 ## Install
 
 ```bash
