@@ -101,6 +101,7 @@
       + row('Issued', utc(a.issued_at))
       + row('Holdout commit', esc(a.commitment))
       + row('Signing key', esc(a.key_id))
+      + (data.timestamp ? row('Timestamp', 'RFC 3161 · ' + esc(String(data.timestamp_tsa || '').replace(/^https?:\/\//, '')) + ' <span style="color:#157f3c">· independent</span>') : '')
       + '<div class="sig"><div class="rk">Ed25519 signature</div><pre>' + esc(data.signature || '') + '</pre></div>'
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'

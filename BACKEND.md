@@ -59,7 +59,8 @@ create table attestations (
                                         -- typed columns, so it's immune to DB float/timestamp round-trip
   v integer not null default 1,         -- attestation version (2 = signed scope + optional asserted block)
   subject text,                         -- issuer-asserted strategy/fund name; NOT verified by us
-  period_start date, period_end date    -- issuer-asserted track-record dates; NOT verified by us
+  period_start date, period_end date,   -- issuer-asserted track-record dates; NOT verified by us
+  timestamp text, timestamp_tsa text    -- base64 RFC 3161 token over sha256(canonical) + its TSA (best-effort)
 );
 alter table attestations enable row level security;   -- service-role key (server) bypasses RLS
 grant select, insert on attestations to service_role;
@@ -82,6 +83,20 @@ bytes. The `commitment` is a server-side
 commit-reveal fingerprint of the sealed holdout: it binds an attestation to a fixed out-of-sample
 segment without revealing it. To rotate keys, generate a new pair, bump `ATTEST_KEY_ID`, and keep the
 old public key available so earlier attestations still verify.
+
+### Independent timestamp (RFC 3161)
+
+At issue, `/api/attest` also requests a **trusted RFC 3161 timestamp** over the SHA-256 of the canonical
+bytes from a public Time-Stamp Authority (`api/_lib/timestamp.mjs`; DigiCert → Sectigo → an HTTPS
+failover, overridable via `ATTEST_TSAS`). This gives an *independent* proof the report existed at time
+T, so neither we nor the issuer can backdate it. It is **best-effort**: a tight latency budget, and
+issuance never fails if every TSA is unreachable (the report is still a fully valid signed attestation;
+`timestamp` is simply null). The raw token is stored and verified **offline** by the recipient against a
+TSA root already in every trust store:
+`openssl ts -verify -digest <sha256-of-canonical> -in token.tsr -CAfile <tsa-ca.pem>`. We hand-build the
+tiny RFC 3161 request (no dependency) and never parse the token server-side. (Future: an async
+OpenTimestamps/Bitcoin anchor as a trustless backstop — deferred, as serverless has no persistent
+worker.)
 
 ## Deploy (once Tier-0 exists — see PROVISIONING.md)
 

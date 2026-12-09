@@ -93,6 +93,14 @@ test('report: binds issuer-asserted identity/dates + signed scope, labelled as i
   assert.ok(html.includes('not independently verified'), 'renders the signed scope statement');
 });
 
+test('report: shows an independent RFC 3161 timestamp row when present, omits it otherwise', () => {
+  const withTs = OGReport.verifiedReportHtml({ ...SAMPLE, timestamp: 'VFNU', timestamp_tsa: 'http://timestamp.digicert.com' });
+  assert.ok(withTs.includes('RFC 3161'), 'labels the timestamp standard');
+  assert.ok(withTs.includes('timestamp.digicert.com') && !withTs.includes('http://timestamp.digicert.com'), 'shows the TSA host without the scheme');
+  const noTs = OGReport.verifiedReportHtml(SAMPLE);
+  assert.ok(!noTs.includes('RFC 3161'), 'no timestamp row when none was captured');
+});
+
 test('report: a subject with HTML is escaped (no injection)', () => {
   const html = OGReport.verifiedReportHtml({
     attestation: { ...SAMPLE.attestation, asserted: { subject: '<script>x</script>', period_start: null, period_end: null } },

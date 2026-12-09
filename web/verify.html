@@ -91,6 +91,7 @@
     <div class="kv">
       <div class="row"><div class="rk">Verdict</div><div class="rv"><span id="verdictPill" class="pill real">—</span></div></div>
       <div class="row"><div class="rk">Issued</div><div class="rv" id="issued">—</div></div>
+      <div class="row" id="tsRow" style="display:none"><div class="rk">Independent timestamp</div><div class="rv" id="tsStatus">—</div></div>
       <div class="row"><div class="rk">Attestation ID</div><div class="rv" id="attId">—</div></div>
       <div class="row"><div class="rk">Holdout commitment</div><div class="rv" id="commitment">—</div></div>
       <div class="row"><div class="rk">Signing key</div><div class="rv" id="keyId">—</div></div>
@@ -110,12 +111,18 @@
         <ol style="margin:4px 0 12px;padding-left:20px">
           <li style="margin:4px 0"><strong>Signature.</strong> Verify the Ed25519 <em>signature</em> over the <em>canonical bytes</em> with the <em>public key</em> (all shown below). This proves the record wasn't altered after signing.</li>
           <li style="margin:4px 0"><strong>Key.</strong> Confirm this is OverfitGuard's genuine signing key — not one a compromised server substituted. Compare the fingerprint below against the <a id="keysSource" href="/api/attest-keys" target="_blank" rel="noopener">out-of-origin copy committed to our public repo</a> (its history is independently archived), served live at <a href="/api/attest-keys"><span class="mono">/api/attest-keys</span></a>. A mismatch means the key was substituted — don't trust the report. (This proves the record is unaltered; it doesn't replace trust in the issuer of the underlying data.)</li>
+          <li style="margin:4px 0" id="tsCheck"><strong>Time.</strong> Confirm <em>when</em> it existed — an independent RFC 3161 Time-Stamp Authority signed the report's bytes, so neither we nor the issuer can backdate it. Verifiable offline with <span class="mono">openssl</span> (below).</li>
         </ol>
         <p><strong>Signature (base64url)</strong></p><pre id="sig">—</pre>
         <p><strong>Canonical signed bytes</strong></p><pre id="canon">—</pre>
         <p><strong>Public key (Ed25519)</strong></p><pre id="pub">—</pre>
         <p><strong>Public-key fingerprint (SHA-256 of the SPKI)</strong> — must match <span class="mono">attest-keys.json</span> in the repo:</p><pre id="fp">—</pre>
         <p style="font-size:12px;color:var(--muted)">Reproduce the fingerprint from the public key above: <span class="mono">openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256</span></p>
+        <div id="tsBlock" style="display:none">
+          <p><strong>Independent timestamp (RFC 3161)</strong> — a trusted Time-Stamp Authority (<span id="tsTsa" class="mono"></span>) signed this report's bytes, proving it existed then and <strong>can't be backdated</strong>:</p>
+          <pre id="tsToken">—</pre>
+          <p style="font-size:12px;color:var(--muted)">Verify offline with stock tools: base64-decode the token above to <span class="mono">token.tsr</span>, then <span class="mono">openssl ts -verify -digest <span id="tsDigest"></span> -in token.tsr -CAfile &lt;tsa-ca.pem&gt;</span> — the digest is the SHA-256 of the canonical bytes, and the TSA's root is already in your trust store.</p>
+        </div>
         <p><strong>Verify it yourself (Python)</strong> — paste the three values above:</p>
         <pre>pip install cryptography
 
@@ -198,6 +205,19 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
     $('fp').textContent = data.fingerprint ? ((data.fingerprint_alg || 'sha256') + ':' + data.fingerprint) : '—';
     if (data.keys_source) { var ks = $('keysSource'); if (ks) ks.href = data.keys_source; }
+
+    // Independent RFC 3161 timestamp (present only on reports that captured one at issue).
+    var hasTs = !!data.timestamp;
+    var tsa = (data.timestamp_tsa || '').replace(/^https?:\/\//, '');
+    $('tsRow').style.display = hasTs ? '' : 'none';
+    if (hasTs) $('tsStatus').textContent = 'RFC 3161 · ' + (tsa || 'TSA');
+    $('tsBlock').style.display = hasTs ? '' : 'none';
+    var tsCheck = $('tsCheck'); if (tsCheck) tsCheck.style.display = hasTs ? '' : 'none';
+    if (hasTs) {
+      $('tsTsa').textContent = tsa || '—';
+      $('tsToken').textContent = data.timestamp;
+      $('tsDigest').textContent = data.timestamp_digest || '<sha256-of-canonical>';
+    }
 
     // Issuer-asserted identity/dates — shown under a clear "not verified by us" banner.
     var as = a.asserted || {};
