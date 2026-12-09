@@ -1,0 +1,47 @@
+// Guards the on-site methodology page (/methods) and its wiring. The page surfaces docs/METHODS.md as
+// first-class, indexable content — the product's main authority/credibility asset — so this trips if the
+// page, its clean URL, its sitemap entry, or the homepage links to it regress.
+// Run: node --test web/_parity/check_methods.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (p) => readFileSync(join(repo, p), "utf8");
+
+test("methods.html exists with SEO head (title, canonical, OG)", () => {
+  assert.ok(existsSync(join(repo, "web/methods.html")), "web/methods.html missing");
+  const h = read("web/methods.html");
+  assert.match(h, /<title>[^<]*Methods[^<]*<\/title>/);
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/methods"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  // all links absolute (works under the /methods rewrite) — no bare relative page/style links
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under /methods");
+});
+
+test("methods page states the full verdict ladder and the calibration number", () => {
+  const h = read("web/methods.html");
+  for (const v of ["FAILS_OUT_OF_SAMPLE", "LIKELY_REAL", "SURVIVES_DEFLATION_BUT_DECAYS_OOS", "LIKELY_OVERFIT", "INCONCLUSIVE", "INSUFFICIENT_DATA"]) {
+    assert.ok(h.includes(v), `verdict ${v} missing from methods page`);
+  }
+  assert.ok(h.includes("4.8%") || h.includes("~5%"), "the ~5% false-positive calibration number must be shown");
+  assert.ok(/20,000/.test(h), "the 20,000-path Monte-Carlo evidence must be shown");
+});
+
+test("methods page cites the load-bearing literature (incl. the ones the audit flagged missing)", () => {
+  const h = read("web/methods.html");
+  assert.ok(/Bailey/.test(h) && /L[oó]pez de Prado/.test(h), "DSR citation");
+  assert.ok(/Harvey/.test(h), "Harvey-Liu multiple-testing citation (the t>3 hurdle)");
+  assert.ok(/Probability of Backtest Overfitting/i.test(h), "PBO citation");
+  assert.ok(/White/.test(h), "White's Reality Check citation");
+});
+
+test("the clean /methods URL is wired and discoverable", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/methods" && /methods\.html$/.test(r.destination)), "vercel /methods rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/methods<\/loc>/, "sitemap must list /methods");
+  const home = read("index.html");
+  assert.ok((home.match(/href="\/methods"/g) || []).length >= 2, "homepage should link to /methods (nav + footer/body)");
+});

@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Methods — how OverfitGuard decides | OverfitGuard</title>
+<meta name="description" content="Exactly what OverfitGuard computes: the Probabilistic and Deflated Sharpe Ratio, a sealed out-of-sample holdout, k-fold cross-validation, White's Reality Check — the verdict ladder, the ~5% false-positive calibration, and the honest limitations.">
+<link rel="canonical" href="https://www.overfitguard.com/methods">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How OverfitGuard decides — the methodology">
+<meta property="og:description" content="The exact statistics, thresholds, calibration evidence (~5% false positives over 20,000 noise paths), and limitations behind every OverfitGuard verdict.">
+<meta property="og:url" content="https://www.overfitguard.com/methods">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How OverfitGuard decides — the methodology">
+<meta name="twitter:description" content="The exact statistics, thresholds, calibration evidence, and limitations behind every verdict.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* methods-specific: math, tables, highlighted stats, verdict pills — on top of legal.css */
+  .eq{font-family:var(--mono); font-size:15px; line-height:2.1; text-align:center; margin:14px 0; overflow-x:auto; white-space:nowrap; color:var(--ink)}
+  .eq .lbl{color:var(--muted)}
+  .frac{display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; margin:0 .25em}
+  .frac>span:first-child{border-bottom:1.3px solid currentColor; padding:0 .45em 1px}
+  .frac>span:last-child{padding:1px .45em 0}
+  .rt{border-top:1.3px solid currentColor; padding:1px 2px 0; margin-left:-1px}
+  .math-wrap{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px 14px; margin:16px 0; box-shadow:var(--shadow)}
+  table.data{width:100%; border-collapse:collapse; margin:16px 0; font-size:14px}
+  table.data th, table.data td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+  table.data th{font-family:var(--mono); font-size:11.5px; letter-spacing:.04em; text-transform:uppercase; color:var(--faint); font-weight:600}
+  table.data td.v{font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
+  .pill{display:inline-block; font-family:var(--mono); font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent); color:var(--real)}
+  .pill.bad{background:color-mix(in srgb,var(--mirage) 16%,transparent); color:var(--mirage)}
+  .pill.mid{background:color-mix(in srgb,var(--accent) 16%,transparent); color:var(--accent-bright)}
+  .pill.gray{background:var(--surface-2); color:var(--muted); border:1px solid var(--line)}
+  .stats{display:flex; flex-wrap:wrap; gap:12px; margin:18px 0}
+  .stat{flex:1 1 180px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow)}
+  .stat b{display:block; font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .stat span{font-size:12.5px; color:var(--muted); line-height:1.45; display:block; margin-top:3px}
+  .warn{border-left-color:var(--mirage)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .refs{font-size:14px; color:var(--muted)} .refs li{margin:9px 0}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:26px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods" aria-current="page">Methods</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Methodology</div>
+  <h1>How OverfitGuard decides</h1>
+  <p class="updated">What the tool computes, the assumptions behind each number, and where they break.</p>
+
+  <p class="lead">This page states precisely what OverfitGuard computes and why you can — and sometimes shouldn't — trust a verdict. It's written for a reader doing technical due diligence on the tool. Every statistic operates on a plain series of <strong>periodic, net-of-cost returns</strong> in chronological order; nothing depends on a data source, broker, or framework. The <a href="https://github.com/anpeterlin/overfitguard/blob/main/docs/METHODS.md">source document</a> and the <a href="https://github.com/anpeterlin/overfitguard">open-source engine</a> are public.</p>
+
+  <div class="note"><strong>The one-paragraph version.</strong> A high in-sample Sharpe is not evidence — it's what you get for trying. OverfitGuard penalizes the Sharpe for how many strategies you tried (the <strong>Deflated Sharpe Ratio</strong>), then checks the edge survives on a <strong>sealed slice of data it never saw</strong>, and cross-validates that it holds <em>across time</em>. It is calibrated to a <strong>~5% false-positive rate</strong> and refuses to bless what it can't defend.</p>
+
+  <div class="toc">
+    <h2>Contents</h2>
+    <ol>
+      <li><a href="#psr">Probabilistic Sharpe Ratio</a></li>
+      <li><a href="#dsr">Deflated Sharpe Ratio</a></li>
+      <li><a href="#holdout">Sealed out-of-sample holdout</a></li>
+      <li><a href="#kfold">K-fold cross-validation</a></li>
+      <li><a href="#ladder">The verdict ladder</a></li>
+      <li><a href="#reality">White's Reality Check</a></li>
+      <li><a href="#calibration">Calibration evidence</a></li>
+      <li><a href="#limits">Limitations</a></li>
+      <li><a href="#literature">The literature</a></li>
+    </ol>
+  </div>
+
+  <h2 id="psr">Probabilistic Sharpe Ratio (PSR)</h2>
+  <p>The Sharpe estimate <span class="mono">SR&#770; = r&#772;/s</span> is noisy, and the noise is worse under skew and fat tails. The variance of the estimator (Mertens 2002; Lo 2002) is:</p>
+  <div class="math-wrap"><div class="eq"><span class="lbl">Var&#770;(SR&#770;) =</span> <span class="frac"><span>1 &minus; &gamma;&#770;<sub>3</sub>&middot;SR&#770; + <span class="frac" style="font-size:.9em"><span>&gamma;&#770;<sub>4</sub> &minus; 1</span><span>4</span></span>&middot;SR&#770;<sup>2</sup></span><span>n &minus; 1</span></span></div></div>
+  <p>where <span class="mono">&gamma;&#770;<sub>3</sub></span>, <span class="mono">&gamma;&#770;<sub>4</sub></span> are sample skewness and (non-excess) kurtosis. Then the Probabilistic Sharpe Ratio is the probability the <em>true</em> Sharpe exceeds a threshold <span class="mono">SR*</span>, accounting for track-record length, skew and tails:</p>
+  <div class="math-wrap"><div class="eq"><span class="lbl">PSR(SR*) = &Phi;</span>&#8201;<span style="font-size:1.4em">(</span><span class="frac"><span>SR&#770; &minus; SR*</span><span>&radic;<span class="rt">Var&#770;(SR&#770;)</span></span></span><span style="font-size:1.4em">)</span></div></div>
+  <p>At <span class="mono">SR* = 0</span> it's "probability the edge beats nothing." The usual bar is 0.95.</p>
+
+  <h2 id="dsr">Deflated Sharpe Ratio (DSR)</h2>
+  <p>PSR against zero isn't enough: if you try <span class="mono">N</span> worthless strategies, the best one looks good by luck. The DSR (Bailey &amp; López de Prado 2014) measures PSR against the <strong>expected maximum</strong> Sharpe of <span class="mono">N</span> truly worthless strategies instead of against zero:</p>
+  <div class="math-wrap"><div class="eq"><span class="lbl">SR*<sub>N</sub> = &radic;<span class="rt">Var&#770;(SR&#770;)</span></span> &middot; <span style="font-size:1.3em">[</span>(1&minus;&gamma;)&middot;&Phi;<sup>&minus;1</sup>(1 &minus; <span class="frac" style="font-size:.9em"><span>1</span><span>N</span></span>) + &gamma;&middot;&Phi;<sup>&minus;1</sup>(1 &minus; <span class="frac" style="font-size:.9em"><span>1</span><span>N&middot;e</span></span>)<span style="font-size:1.3em">]</span></div></div>
+  <p>where <span class="mono">&gamma;</span> is the Euler–Mascheroni constant. The more configurations you tried (<span class="mono">N</span>), the higher the bar. The tool reports <span class="mono">PSR(SR*<sub>N</sub>)</span> as the DSR.</p>
+  <div class="note warn"><strong>Key approximation, stated plainly.</strong> The exact DSR scales <span class="mono">SR*<sub>N</sub></span> by the <em>cross-sectional variance of the N trial Sharpes</em>. From a single return series that dispersion is unobservable, so OverfitGuard substitutes the strategy's own estimator variance <span class="mono">Var&#770;(SR&#770;)</span> as the proxy. Under the null of independent, equal-length trials this proxy <span class="mono">&asymp; 1/(n&minus;1)</span> matches the true dispersion, and Monte-Carlo confirms the calibration (below). It is <strong>least accurate when the N trials are highly correlated</strong> (e.g. a fine parameter grid), where it tends to <em>over</em>-penalize. When you have the actual candidate series, prefer the Reality Check <span class="mono">screen()</span>, which uses their real cross-correlation.</div>
+
+  <h2 id="holdout">Sealed out-of-sample holdout</h2>
+  <p>Deflation addresses multiplicity but not regime-fitting, so the tool also splits the series chronologically — the last <strong>35%</strong> sealed as a holdout (each side clamped to &ge; 30 periods) — and reports the in-sample vs out-of-sample Sharpe and the <strong>retention ratio</strong> (how much of the in-sample edge survives). You are responsible for having chosen the strategy on the training portion only; the sealed tail is the check that you didn't fit the whole record.</p>
+
+  <h2 id="kfold">K-fold cross-validation of the out-of-sample Sharpe</h2>
+  <p>A single tail holdout is noisy, so the tool also splits the series into <span class="mono">k</span> <strong>contiguous</strong> folds (default 5) and reports each fold's annualized Sharpe, the mean / min / std, the fraction of folds that are positive, and a strict <span class="mono">consistent</span> flag — <strong>every</strong> fold positive. A genuine edge is positive across <em>all</em> sub-periods; a front-loaded mirage shows the decay (a late fold near zero or negative) a single holdout can miss. An optional <code>embargo</code> trims periods from each fold boundary to blunt autocorrelation bleed — the returns-series analogue of purging in López de Prado's purged k-fold (an adaptation: there is no model training here, so purging reduces to the boundary embargo).</p>
+
+  <h2 id="ladder">The verdict ladder</h2>
+  <p>Tested in this order, so a mirage that dies out-of-sample is caught before anything else:</p>
+  <table class="data">
+    <tr><th>#</th><th>Verdict</th><th>Condition</th></tr>
+    <tr><td class="v">1</td><td><span class="pill bad">FAILS_OUT_OF_SAMPLE</span></td><td>Out-of-sample Sharpe &le; 0.</td></tr>
+    <tr><td class="v">2</td><td><span class="pill real">LIKELY_REAL</span></td><td>DSR &ge; 0.95 <strong>and</strong> out-of-sample retains &ge; 50% of the in-sample Sharpe.</td></tr>
+    <tr><td class="v">3</td><td><span class="pill mid">SURVIVES_DEFLATION_BUT_DECAYS_OOS</span></td><td>DSR &ge; 0.95 but the edge shrinks out-of-sample.</td></tr>
+    <tr><td class="v">4</td><td><span class="pill bad">LIKELY_OVERFIT</span></td><td>DSR &lt; 0.5.</td></tr>
+    <tr><td class="v">5</td><td><span class="pill mid">INCONCLUSIVE</span></td><td>The honest middle: positive out-of-sample, but 0.5 &le; DSR &lt; 0.95.</td></tr>
+    <tr><td class="v">6</td><td><span class="pill gray">INSUFFICIENT_DATA</span></td><td>Fewer than 60 periods.</td></tr>
+  </table>
+  <p><span class="pill real">LIKELY_REAL</span> is the only verdict that can be turned into a signed <a href="/web/">Verified Report</a>. It means "you have earned the right to believe it" — <em>not</em> "trade this."</p>
+
+  <h2 id="reality">White's Reality Check (<code>screen</code>)</h2>
+  <p>When you have the return series of <em>every</em> candidate, the multi-strategy screener asks whether the <strong>best</strong> is genuinely good or the luckiest of many (Sullivan, Timmermann &amp; White 1999; White 2000). The statistic is <span class="mono">&radic;n&middot;r&#772;<sub>best</sub></span>; the null distribution comes from a <strong>circular moving-block bootstrap</strong> (default block 20) centered on the observed means, and the p-value is <span class="mono">(#{v* &ge; v<sub>obs</sub>} + 1)/(B + 1)</span>. Because it <em>counts the trials for you</em> from the real candidate series, it cannot be fooled by an optimistic <code>n_trials</code> — which is why it's the right tool for a correlated grid search. (It tests each candidate's mean vs. <strong>zero</strong>, not vs. a benchmark; screen excess-over-benchmark returns if you want the latter.)</p>
+
+  <h2 id="calibration">Calibration evidence</h2>
+  <p>Monte-Carlo over <strong>20,000 pure-noise</strong> (zero-edge) series, <span class="mono">n = 2000</span>. You can re-run it: <code>python examples/calibration_stress_test.py</code>.</p>
+  <div class="stats">
+    <div class="stat"><b>~4.8%</b><span><span class="mono">P(DSR &ge; 0.95 | noise, N=1)</span> — the intended ~5% false-positive bar.</span></div>
+    <div class="stat"><b>0–0.3%</b><span><span class="pill real" style="font-size:10px">LIKELY_REAL</span> rate on mined best-of-N noise with an <em>honest</em> <span class="mono">n_trials=N</span>.</span></div>
+    <div class="stat"><b>&lt;2%</b><span>relative error of the expected-maximum formula vs. direct simulation (tighter as N grows).</span></div>
+    <div class="stat"><b>&lt;10<sup>&minus;7</sup></b><span>agreement between the Python library and the JavaScript engine on all non-degenerate inputs.</span></div>
+  </div>
+
+  <h2 id="limits">Limitations — read before trusting a verdict</h2>
+  <ul>
+    <li><strong><span class="pill mid" style="font-size:10px">INCONCLUSIVE</span> is common and is not "fake."</strong> Holding a low false-positive line costs power: a genuine but modest edge over a short record will often read inconclusive. More data is the cure, not a lower bar.</li>
+    <li><strong>Under-reporting <code>n_trials</code> weakens deflation.</strong> If a strategy was mined from many configs but you pass <code>n_trials=1</code>, the sealed holdout is the only backstop, and it catches only ~half of such mirages. Be honest with <code>n_trials</code> — or let the Reality Check count them for you.</li>
+    <li><strong>The multiplicity proxy can over-penalize correlated searches.</strong> On a fine parameter grid the effective number of independent trials is far below <span class="mono">N</span>; use <code>screen()</code> with the real candidate series there.</li>
+    <li><strong>A single 35% holdout is noisy</strong> — a genuine edge can miss it and a mirage can fluke it. The k-fold check is there precisely to see whether the edge is <em>consistent across time</em>.</li>
+    <li><strong>A Verified Report attests the computation, not the data.</strong> The returns are supplied by the issuer; the signature proves the audit ran, was sealed, and wasn't altered — it does not prove the returns came from real trading. See <a href="/web/">how Verified Reports work</a>.</li>
+    <li><strong>This is research / due-diligence tooling, not financial advice.</strong> <span class="pill real" style="font-size:10px">LIKELY_REAL</span> is not a recommendation to trade.</li>
+  </ul>
+
+  <h2 id="literature">The literature</h2>
+  <p>OverfitGuard sits in a well-established line of work on multiple testing and backtest overfitting. The intuition every quant knows — <em>a newly "discovered" factor needs a t-stat well above the usual 2.0 because hundreds have been tried</em> — is exactly what deflation formalizes.</p>
+  <ul class="refs">
+    <li>Bailey, D. H., &amp; López de Prado, M. (2014). <a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551"><em>The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality.</em></a> <em>Journal of Portfolio Management.</em> — the DSR implemented here.</li>
+    <li>Bailey, Borwein, López de Prado &amp; Zhu (2017). <a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2326253"><em>The Probability of Backtest Overfitting.</em></a> — the CSCV/PBO companion. OverfitGuard uses a sealed tail holdout + contiguous k-fold rather than combinatorially-symmetric cross-validation; PBO is a candidate for a future release.</li>
+    <li>Harvey, C. R., Liu, Y., &amp; Zhu, H. (2016). <a href="https://www.nber.org/papers/w20592"><em>…and the Cross-Section of Expected Returns.</em></a> — the multiple-testing case that a new factor needs a <strong>t-stat &gt; ~3.0</strong>; ~316 factors have been claimed. The intuition behind deflation.</li>
+    <li>Harvey, C. R., &amp; Liu, Y. (2015). <a href="https://people.duke.edu/~charvey/Research/Published_Papers/P120_Backtesting.PDF"><em>Backtesting.</em></a> — the practitioner "haircut Sharpe" companion.</li>
+    <li>Mertens, E. (2002). <em>Comments on Variance of the IID Estimator in Lo (2002).</em> · Lo, A. W. (2002). <em>The Statistics of Sharpe Ratios.</em> <em>Financial Analysts Journal.</em> — the PSR variance.</li>
+    <li>Sullivan, R., Timmermann, A., &amp; White, H. (1999). <em>Data-Snooping, Technical Trading Rule Performance, and the Bootstrap.</em> · White, H. (2000). <em>A Reality Check for Data Snooping.</em> <em>Econometrica.</em> — the Reality Check.</li>
+  </ul>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run an audit →</a>
+    <a class="btn btn-ghost" href="https://github.com/anpeterlin/overfitguard">Read the source</a>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="/web/refund.html">Refunds</a>
+    <a href="mailto:support@overfitguard.com">Contact</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>

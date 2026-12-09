@@ -59,6 +59,8 @@ jobs:
         run: node --test web/_parity/check_social.mjs
       - name: robots.txt + sitemap.xml hygiene tests
         run: node --test web/_parity/check_seo.mjs
+      - name: Methodology page + wiring tests
+        run: node --test web/_parity/check_methods.mjs
 
   backend:
     name: backend tests (node --test)

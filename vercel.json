@@ -4,6 +4,7 @@
   "buildCommand": null,
   "installCommand": null,
   "rewrites": [
-    { "source": "/verify/:id", "destination": "/web/verify.html" }
+    { "source": "/verify/:id", "destination": "/web/verify.html" },
+    { "source": "/methods", "destination": "/web/methods.html" }
   ]
 }
