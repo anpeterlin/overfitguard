@@ -1,0 +1,9 @@
+# OverfitGuard vulnerability disclosure — full policy at https://www.overfitguard.com/security
+# Found a security issue? Please report it to us before disclosing it publicly. Good-faith
+# research conducted under the policy below is authorized and welcomed.
+Contact: https://www.overfitguard.com/security
+Contact: mailto:support@overfitguard.com
+Expires: 2027-12-09T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://www.overfitguard.com/.well-known/security.txt
+Policy: https://www.overfitguard.com/security
