@@ -276,7 +276,8 @@ export function keyFingerprintsFromEnv(env = process.env) {
 // ---- Stores ---------------------------------------------------------------------------------
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
-  + 'commitment,signature,key_id,issued_at,canonical,v,subject,period_start,period_end';
+  + 'commitment,signature,key_id,issued_at,canonical,v,subject,period_start,period_end,'
+  + 'timestamp,timestamp_tsa';
 
 export class MemoryAttestationStore {
   constructor() { this.byId = new Map(); this.byEmail = new Map(); }

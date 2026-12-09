@@ -12,6 +12,7 @@ import {
   makeAttestationId, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv,
 } from './_lib/attest.mjs';
 import { recomputeForAttestation } from './_lib/recompute.mjs';
+import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 
 function baseUrl(env) {
   return (env.PUBLIC_BASE_URL || 'https://overfitguard.com').replace(/\/+$/, '');
@@ -96,6 +97,14 @@ export default async function handler(req, res, deps = {}) {
       return res.status(500).json({ error: 'attestation signing failed' });
     }
 
+    // Best-effort RFC 3161 timestamp over the signed bytes: an independent third party (a public TSA)
+    // attests the report existed at time T, so no one can backdate it. NEVER blocks or fails issuance —
+    // a report with no timestamp is still a fully valid signed attestation.
+    const requestTs = deps.requestTimestamp || requestTimestamp;
+    const tsas = env.ATTEST_TSAS ? env.ATTEST_TSAS.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+    let ts = null;
+    try { ts = await requestTs(sha256Hex(canonical), tsas ? { tsas } : {}); } catch { ts = null; }
+
     try {
       await store.create({
         id, email, verdict: record.verdict,
@@ -106,6 +115,8 @@ export default async function handler(req, res, deps = {}) {
         subject: asserted ? asserted.subject : null,
         period_start: asserted ? asserted.period_start : null,
         period_end: asserted ? asserted.period_end : null,
+        timestamp: ts ? ts.token : null,
+        timestamp_tsa: ts ? ts.tsa : null,
       });
     } catch {
       return res.status(502).json({ error: 'attestation save failed' });
@@ -113,6 +124,7 @@ export default async function handler(req, res, deps = {}) {
 
     return res.status(200).json({
       id, attestation: record, signature, verify_url: `${baseUrl(env)}/verify/${id}`,
+      timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null,
     });
   }
 

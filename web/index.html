@@ -767,7 +767,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Build the signed, printable report HTML for an issued attestation and trigger a download.
   function downloadVerifiedReport(resp){
     if(!(window.OGVReport && resp)) return;
-    var html = OGVReport.verifiedReportHtml({ attestation: resp.attestation, signature: resp.signature, verify_url: resp.verify_url });
+    var html = OGVReport.verifiedReportHtml({ attestation: resp.attestation, signature: resp.signature, verify_url: resp.verify_url, timestamp: resp.timestamp, timestamp_tsa: resp.timestamp_tsa });
     var blob = new Blob([html], { type:'text/html' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = 'overfitguard-verified-report-' + (resp.id||'') + '.html';

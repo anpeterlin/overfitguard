@@ -150,7 +150,7 @@ test('handler POST: recomputes server-side, ignores client claims, issues a veri
   await attestHandler(
     { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [0.01, 0.02, 0.03], n_trials: 300, ppy: 252, verdict: 'FAILS_OUT_OF_SAMPLE', dsr: 0.1, commitment: 'f'.repeat(64) } },
     res,
-    { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute },
+    { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null },
   );
   assert.equal(res.statusCode, 200);
   assert.match(res.body.id, /^og_[0-9a-f]{32}$/);
@@ -179,7 +179,7 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
       body: { returns: [0.01, 0.02, 0.03], n_trials: 150, ppy: 252,
               subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' } },
     res,
-    { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute },
+    { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null },
   );
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
@@ -190,6 +190,41 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   assert.equal(stored.subject, 'Acme Capital — Momentum');
   assert.equal(stored.period_start, '2019-01-01');
   assert.equal(stored.v, 2);
+});
+
+test('handler POST: attaches an RFC 3161 timestamp when available, and is best-effort when not', async () => {
+  const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
+  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98 }, commitment: HEX64 });
+  const base = { env: {}, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute };
+  const body = { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [1, 2, 3], n_trials: 1 } };
+
+  // (a) TSA returns a token → it's stored and returned, keyed to the signed bytes.
+  let store = new MemoryAttestationStore();
+  let res = mockRes();
+  const seen = { digest: null };
+  const requestTimestamp = async (digest) => { seen.digest = digest; return { token: 'VFNU', tsa: 'http://timestamp.digicert.com', digest }; };
+  await attestHandler(body, res, { ...base, store, requestTimestamp });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.timestamp, 'VFNU');
+  assert.equal(res.body.timestamp_tsa, 'http://timestamp.digicert.com');
+  assert.match(seen.digest, /^[0-9a-f]{64}$/);                   // we timestamp the sha256 of the canonical bytes
+  const stored = await store.getById(res.body.id);
+  assert.equal(stored.timestamp, 'VFNU');
+
+  // (b) Every TSA fails → issuance STILL succeeds, with a null timestamp (best-effort, never blocks).
+  store = new MemoryAttestationStore();
+  res = mockRes();
+  await attestHandler(body, res, { ...base, store, requestTimestamp: async () => null });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.timestamp, null);
+  assert.ok(res.body.id);
+
+  // (c) The timestamp step throwing does not break issuance either.
+  store = new MemoryAttestationStore();
+  res = mockRes();
+  await attestHandler(body, res, { ...base, store, requestTimestamp: async () => { throw new Error('tsa boom'); } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.timestamp, null);
 });
 
 test('handler POST: a forged pass is rejected — the server-recomputed verdict governs (422, nothing stored)', async () => {

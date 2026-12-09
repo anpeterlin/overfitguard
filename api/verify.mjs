@@ -8,6 +8,7 @@ import {
   attestationStoreFromEnv, canonicalJson, publicKeyFingerprint, publicKeysFromEnv,
   publicKeyForKeyId, recordFromRow, verifyCanonical,
 } from './_lib/attest.mjs';
+import { sha256Hex } from './_lib/timestamp.mjs';
 
 // Out-of-origin copy of the signing keys (see KEYS.md); lets a verifier cross-check the key.
 const KEYS_SOURCE = 'https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json';
@@ -53,6 +54,11 @@ export default async function handler(req, res, deps = {}) {
     fingerprint_alg: 'sha256-spki',
     fingerprint: publicKeyPem ? publicKeyFingerprint(publicKeyPem) : null,
     keys_source: env.ATTEST_KEYS_SOURCE || KEYS_SOURCE,
+    // Independent RFC 3161 timestamp over the canonical bytes (null if none was captured at issue). The
+    // verifier checks it offline: openssl ts -verify -digest <timestamp_digest> -in token.tsr -CAfile …
+    timestamp: row.timestamp || null,
+    timestamp_tsa: row.timestamp_tsa || null,
+    timestamp_digest: row.timestamp ? sha256Hex(canonical) : null,
     canonical,
   });
 }
