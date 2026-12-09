@@ -119,6 +119,29 @@ test("the /glossary URL is wired and discoverable on-site", () => {
   assert.ok(read("index.html").includes('href="/glossary"'), "homepage should link to /glossary");
 });
 
+test("about.html makes the trust-by-verification case without authority claims", () => {
+  assert.ok(existsSync(join(repo, "web/about.html")), "web/about.html missing");
+  const h = read("web/about.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/about"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  // the load-bearing arguments the research identified as decisive
+  assert.ok(/survive|still verify|shut down tomorrow/i.test(h), "must make the survives-the-vendor argument");
+  assert.ok(/issuer-pays|horse in the race|don't run a fund|do not run a fund/i.test(h), "must confront the independence / issuer-pays conflict");
+  assert.ok(/open source/i.test(h) && /peer-reviewed/i.test(h), "must ground trust in open source + peer-reviewed methods");
+  assert.ok(/can't do|cannot do|limitations|tell you what it/i.test(h), "must state limitations as a trust signal");
+  assert.ok(/Overfitguard, LLC/.test(h), "must name the accountable legal entity");
+  // guardrail: must NOT invent a public report ledger / bounty / SOC2 we don't have
+  assert.doesNotMatch(h, /Rekor|Merkle|transparency log of every|bug bounty|SOC 2|SOC2/i, "must not claim trust infrastructure we don't operate");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /about URL is wired and discoverable on-site", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/about" && /about\.html$/.test(r.destination)), "vercel /about rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/about<\/loc>/, "sitemap must list /about");
+  assert.ok(read("index.html").includes('href="/about"'), "homepage should link to /about");
+});
+
 test("the homepage has a working mobile menu to its key destinations", () => {
   const h = read("index.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
