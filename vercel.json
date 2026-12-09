@@ -12,6 +12,7 @@
     { "source": "/glossary", "destination": "/web/glossary.html" },
     { "source": "/about", "destination": "/web/about.html" },
     { "source": "/transparency", "destination": "/web/transparency.html" },
-    { "source": "/security", "destination": "/web/security.html" }
+    { "source": "/security", "destination": "/web/security.html" },
+    { "source": "/tools/deflated-sharpe-ratio-calculator", "destination": "/web/dsr-calculator.html" }
   ]
 }

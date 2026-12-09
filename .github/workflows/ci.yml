@@ -63,6 +63,10 @@ jobs:
         run: node --test web/_parity/check_methods.mjs
       - name: Demo sample verdicts (mirage fails, genuine edge passes)
         run: node --test web/_parity/check_sample.mjs
+      - name: Deflated Sharpe calculator (from-stats math == engine)
+        run: node --test web/_parity/check_dsr.mjs
+      - name: SEO hygiene (robots, sitemap, structured data)
+        run: node --test web/_parity/check_seo.mjs
 
   backend:
     name: backend tests (node --test)

@@ -148,6 +148,35 @@
     return normCdf((srPp - srStarPp) / Math.sqrt(vr));
   }
 
+  // DSR from SUMMARY STATISTICS (powers the public /tools calculator): identical math to
+  // deflatedSharpeRatio, but the caller supplies the observed Sharpe + sample length + trial count +
+  // skew/kurtosis instead of a raw series. `sharpe` may be annualized (pass ppy) or per-period (ppy=1);
+  // `kurtosis` is NON-excess (a normal distribution = 3). Returns the DSR and the deflated threshold
+  // (SR*) both per-period and annualized, so a UI can show "your Sharpe vs the bar it had to clear".
+  function deflatedSharpeFromStats(opts) {
+    opts = opts || {};
+    var ppy = opts.ppy || 1;
+    var n = Math.trunc(opts.periods);
+    var nTrials = Math.max(Math.trunc(opts.trials || 1), 1);
+    var skew = (opts.skew == null) ? 0 : Number(opts.skew);
+    var kurt = (opts.kurtosis == null) ? 3 : Number(opts.kurtosis);
+    var srPp = Number(opts.sharpe) / Math.sqrt(ppy);
+    var bad = { dsr: NaN, srStarAnnual: NaN, srStarPerPeriod: NaN, srPerPeriod: srPp, variance: NaN, ok: false };
+    if (!isFinite(srPp) || !(n >= 3)) return bad;
+    var vr = srEstimatorVariance(srPp, n, skew, kurt);
+    if (!isFinite(vr) || vr <= 0) return bad;   // non-normal inputs can make the estimator variance degenerate
+    var sd = Math.sqrt(vr);
+    var srStarPp = expectedMaxSharpe(nTrials, sd);
+    return {
+      dsr: normCdf((srPp - srStarPp) / sd),
+      srStarPerPeriod: srStarPp,
+      srStarAnnual: srStarPp * Math.sqrt(ppy),
+      srPerPeriod: srPp,
+      variance: vr,
+      ok: true
+    };
+  }
+
   function probabilisticSharpeRatio(returns, srStar, ppy) {
     srStar = srStar || 0.0; ppy = ppy || TRADING_DAYS;
     var r = clean(returns), n = r.length;
@@ -361,6 +390,7 @@
     screen: screen,
     kfoldOosSharpe: kfoldOosSharpe,
     deflatedSharpeRatio: deflatedSharpeRatio,
+    deflatedSharpeFromStats: deflatedSharpeFromStats,
     probabilisticSharpeRatio: probabilisticSharpeRatio,
     annualizedSharpe: annualizedSharpe,
     normCdf: normCdf,

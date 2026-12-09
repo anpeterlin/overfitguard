@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deflated Sharpe Ratio Calculator — free, no install | OverfitGuard</title>
+<meta name="description" content="Free Deflated Sharpe Ratio (DSR) calculator. Enter your Sharpe, the number of strategies you tried, the sample length, and skew/kurtosis — get the probability your edge is real after correcting for selection bias (Bailey & López de Prado). Runs in your browser.">
+<link rel="canonical" href="https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Deflated Sharpe Ratio Calculator — free">
+<meta property="og:description" content="How much of your Sharpe survives once you account for how many strategies you tried? The free Deflated Sharpe Ratio calculator, in your browser.">
+<meta property="og:url" content="https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Deflated Sharpe Ratio Calculator — free">
+<meta name="twitter:description" content="How much of your Sharpe survives after correcting for the number of strategies you tried? Free, in your browser.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator#app","name":"Deflated Sharpe Ratio Calculator","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator","description":"Compute the Deflated Sharpe Ratio from your observed Sharpe, number of trials, sample length and return shape — the probability an edge is real after correcting for selection bias.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"HowTo","name":"How to compute the Deflated Sharpe Ratio","step":[{"@type":"HowToStep","name":"Enter your observed Sharpe ratio"},{"@type":"HowToStep","name":"Enter how many strategy configurations you tried"},{"@type":"HowToStep","name":"Enter the sample length (number of return periods)"},{"@type":"HowToStep","name":"Optionally enter skewness and kurtosis"},{"@type":"HowToStep","name":"Read the Deflated Sharpe Ratio and verdict"}]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Deflated Sharpe Ratio calculator","item":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .calc{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:22px 24px; box-shadow:var(--shadow); margin:20px 0}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px 18px}
+  @media (max-width:560px){ .grid{grid-template-columns:1fr} }
+  .fld label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px}
+  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+  .fld .hint{font-size:11.5px; color:var(--faint); margin-top:3px}
+  .out{margin-top:20px; border-top:1px solid var(--line); padding-top:18px}
+  .dsr-big{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
+  .pill{display:inline-block; font-family:var(--mono); font-size:13px; font-weight:700; padding:4px 12px; border-radius:999px; color:#fff; margin-left:8px; vertical-align:middle}
+  .pill.real{background:var(--real)} .pill.mid{background:var(--accent)} .pill.bad{background:var(--mirage)}
+  .bar{height:12px; border-radius:6px; background:var(--surface-2); border:1px solid var(--line); margin:16px 0 6px; position:relative; overflow:hidden}
+  .bar > i{position:absolute; top:0; bottom:0; left:0; background:var(--accent); border-radius:6px}
+  .bar-l{display:flex; justify-content:space-between; font-size:11.5px; color:var(--faint); font-family:var(--mono)}
+  .explain{font-size:14px; color:var(--muted); line-height:1.6; margin-top:12px}
+  .eq{font-family:var(--mono); font-size:15px; line-height:2.1; text-align:center; margin:12px 0; overflow-x:auto; white-space:nowrap; color:var(--ink)}
+  .frac{display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; margin:0 .25em}
+  .frac>span:first-child{border-bottom:1.3px solid currentColor; padding:0 .45em 1px}
+  .frac>span:last-child{padding:1px .45em 0}
+  .math-wrap{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px 14px; margin:16px 0; box-shadow:var(--shadow)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .q{font-size:16px; font-weight:700; margin:22px 0 6px}
+</style>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:22px;height:60px">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Free tool</div>
+  <h1>Deflated Sharpe Ratio calculator</h1>
+  <p class="updated">How much of your Sharpe survives once you account for how many strategies you tried?</p>
+
+  <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> is the probability that a strategy's true Sharpe ratio is positive <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual threshold for "likely a real edge"; well below it, the result is probably a product of selection, not skill.</p>
+
+  <div class="calc">
+    <div class="grid">
+      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="2.0"><div class="hint">Annualized, as your backtest reports it.</div></div>
+      <div class="fld"><label for="trials">Strategies / configurations tried (N)</label><input id="trials" type="number" min="1" step="1" value="100"><div class="hint">Every parameter set, variant, and idea you tested.</div></div>
+      <div class="fld"><label for="periods">Sample length (number of return periods)</label><input id="periods" type="number" min="3" step="1" value="1000"><div class="hint">e.g. ~252 per year of daily returns.</div></div>
+      <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12">Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
+      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0"><div class="hint">0 = symmetric. Negative skew lowers the DSR.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3"><div class="hint">3 = normal. Fatter tails lower the DSR.</div></div>
+    </div>
+
+    <div class="out" id="out">
+      <div><span class="dsr-big" id="dsrVal">—</span><span class="pill" id="verdict">—</span></div>
+      <div class="bar"><i id="barFill" style="width:0%"></i></div>
+      <div class="bar-l"><span>0% (noise)</span><span>0.95 bar</span><span>100% (certain)</span></div>
+      <p class="explain" id="explain">Enter your numbers above — the Deflated Sharpe Ratio updates instantly.</p>
+    </div>
+  </div>
+
+  <h2>What the inputs mean</h2>
+  <p>The one input people get wrong is <strong>N, the number of strategies tried</strong> — and it's the one that matters most. It isn't just "the one strategy I'm testing." It's <em>every</em> parameter set, indicator threshold, lookback window, and idea you tried and discarded on the way to this result. Honest counting is the whole game: understate N and you're deflating against a search that didn't happen. If you ran a grid, N is roughly the grid size; our <a href="/learn">course</a> walks through estimating it.</p>
+  <p>Skewness and kurtosis are optional because most people don't have them handy; leaving them at 0 and 3 (a normal distribution) is a reasonable default, but a left-skewed, fat-tailed "steady" return stream is genuinely less certain than a clean one, and the DSR reflects that when you supply them.</p>
+
+  <h2>The formula</h2>
+  <p>The DSR is the Probabilistic Sharpe Ratio measured not against zero, but against the <strong>expected maximum Sharpe of N worthless strategies</strong>. With the per-period Sharpe <span class="mono">SR</span>, sample length <span class="mono">n</span>, skew <span class="mono">γ₃</span> and kurtosis <span class="mono">γ₄</span>:</p>
+  <div class="math-wrap"><div class="eq">Var(SR) = <span class="frac"><span>1 − γ₃·SR + (γ₄−1)/4 · SR²</span><span>n − 1</span></span></div></div>
+  <div class="math-wrap"><div class="eq">SR*<sub>N</sub> = &radic;Var(SR) · [ (1−γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e)) ]</div></div>
+  <div class="math-wrap"><div class="eq">DSR = Φ( (SR − SR*<sub>N</sub>) / &radic;Var(SR) )</div></div>
+  <p>where <span class="mono">Φ</span> is the standard normal CDF and <span class="mono">γ ≈ 0.5772</span> is the Euler–Mascheroni constant. The full derivation, assumptions, and where this approximation is least accurate (highly correlated grid searches) are on the <a href="/methods#dsr">methods page</a> — and this calculator runs the exact same engine as the OverfitGuard audit, so the numbers match.</p>
+
+  <h2>A worked example</h2>
+  <p>Say your daily strategy shows an annualized Sharpe of <strong>2.0</strong> over <strong>1,000 days</strong>, and you tried <strong>100</strong> configurations to find it. Plug those in above: the deflated bar <span class="mono">SR*</span> is far higher than zero, and the DSR lands well under 0.95 — a Sharpe of 2.0 is <em>not</em> remarkable as the best of 100 tries. Now set N to 1 (a single honest hypothesis) and watch the DSR jump. Same Sharpe, completely different meaning — that's the point.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the full audit on your returns →</a>
+    <a class="btn btn-ghost" href="/methods#dsr">Read the methodology</a>
+  </div>
+  <p class="explain">The calculator uses summary statistics; the <a href="/web/">free audit</a> takes your actual return series and adds a sealed out-of-sample holdout and k-fold cross-validation — the checks a single number can't give you.</p>
+
+  <h2>Common questions</h2>
+  <p class="q">What is a good Deflated Sharpe Ratio?</p>
+  <p>0.95 is the conventional threshold: a DSR ≥ 0.95 means there's at least a 95% probability the edge is real given how many strategies you tried. Between 0.5 and 0.95 is "promising but not proven"; below 0.5 is likely overfit.</p>
+  <p class="q">Why is my DSR so much lower than my Sharpe suggested?</p>
+  <p>Because the Sharpe ratio alone ignores selection. The best of many tries is high by construction. The DSR subtracts the Sharpe you'd expect from luck across N trials — which is often most of it.</p>
+  <p class="q">Does the Deflated Sharpe Ratio prove my strategy will make money?</p>
+  <p>No. It estimates whether the historical edge is statistically real after correcting for data mining. It is not a prediction of future returns and not investment advice.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and a high Deflated Sharpe Ratio is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/transparency">Transparency</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  function track(name, props){ try{ if(window.va){ window.va('event', props ? Object.assign({name:name},props) : {name:name}); } }catch(_){} }
+  var ids = ['sharpe','trials','periods','freq','skew','kurt'];
+  var computedOnce = false;
+  function num(v, d){ var x = parseFloat(v); return isFinite(x) ? x : d; }
+  function calc(){
+    if(!(window.OverfitGuard && OverfitGuard.deflatedSharpeFromStats)){ return; }
+    var sr = num($('sharpe').value, NaN);
+    var N = Math.max(1, Math.trunc(num($('trials').value, 1)));
+    var n = Math.trunc(num($('periods').value, 0));
+    var ppy = num($('freq').value, 252);
+    var sk = $('skew').value === '' ? 0 : num($('skew').value, 0);
+    var ku = $('kurt').value === '' ? 3 : num($('kurt').value, 3);
+    var out = OverfitGuard.deflatedSharpeFromStats({ sharpe: sr, periods: n, trials: N, skew: sk, kurtosis: ku, ppy: ppy });
+    if(!out.ok || !isFinite(out.dsr)){
+      $('dsrVal').textContent = '—'; $('verdict').textContent = '—'; $('verdict').className = 'pill';
+      $('barFill').style.width = '0%';
+      $('explain').textContent = (n < 3) ? 'Enter a sample length of at least 3 periods.' : 'Enter a valid Sharpe ratio and the numbers above.';
+      return;
+    }
+    var dsr = out.dsr, pct = (dsr * 100);
+    $('dsrVal').textContent = pct.toFixed(1) + '%';
+    $('barFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
+    var v = $('verdict');
+    if(dsr >= 0.95){ v.textContent = 'LIKELY REAL'; v.className = 'pill real'; }
+    else if(dsr >= 0.5){ v.textContent = 'INCONCLUSIVE'; v.className = 'pill mid'; }
+    else { v.textContent = 'LIKELY OVERFIT'; v.className = 'pill bad'; }
+    var srStar = out.srStarAnnual;
+    $('explain').innerHTML = 'After trying <b>' + N + '</b> ' + (N === 1 ? 'strategy' : 'strategies') +
+      ', a Sharpe of <b>' + (isFinite(sr)?sr:0) + '</b> had to clear a deflated bar of about <b>' + srStar.toFixed(2) + '</b> to be meaningful. '
+      + (dsr >= 0.95 ? 'It clears it — this is likely a real edge for the trials tried.'
+         : dsr >= 0.5 ? 'It is in the honest middle — promising, but not proven. More data or fewer trials would help.'
+         : 'It falls short — this result is most likely a product of the search, not a durable edge.');
+    if(!computedOnce){ computedOnce = true; track('dsr_calc_used'); }
+  }
+  ids.forEach(function(id){ var el = $(id); if(el){ el.addEventListener('input', calc); el.addEventListener('change', calc); } });
+  calc(); // compute the prefilled example on load
+})();
+</script>
+</body>
+</html>
