@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White's Reality Check, explained: is your best strategy real or just the luckiest? | OverfitGuard</title>
+<meta name="description" content="White's Reality Check (and the Sullivan–Timmermann–White data-snooping test) asks whether the best strategy out of many genuinely beats luck. How it works — the bootstrap, the statistic, the p-value — when to use it instead of the Deflated Sharpe Ratio, and how to run it free.">
+<link rel="canonical" href="https://www.overfitguard.com/whites-reality-check">
+<meta property="og:type" content="article">
+<meta property="og:title" content="White's Reality Check, explained">
+<meta property="og:description" content="When you've tried many strategies, is the best one real or just the luckiest? How White's Reality Check settles it — the bootstrap, the statistic, the p-value.">
+<meta property="og:url" content="https://www.overfitguard.com/whites-reality-check">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="White's Reality Check, explained">
+<meta name="twitter:description" content="Is the best of many strategies real or just the luckiest? How White's Reality Check settles it.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/whites-reality-check#article","headline":"White's Reality Check, explained: is your best strategy real or just the luckiest?","description":"How White's Reality Check and the Sullivan–Timmermann–White data-snooping test determine whether the best strategy out of many genuinely beats luck, using a circular moving-block bootstrap of the candidate return series.","inLanguage":"en","url":"https://www.overfitguard.com/whites-reality-check","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/whites-reality-check#faq","mainEntity":[
+{"@type":"Question","name":"What is White's Reality Check?","acceptedAnswer":{"@type":"Answer","text":"White's Reality Check (White, 2000; Sullivan, Timmermann & White, 1999) is a statistical test for data snooping. When you have evaluated many trading strategies and want to know whether the best one has genuine skill or is simply the luckiest of the bunch, it builds the distribution of the best performance you would expect under the null hypothesis that no strategy has an edge — directly from your candidate return series via a bootstrap — and compares your observed best against it."}},
+{"@type":"Question","name":"How is White's Reality Check different from the Deflated Sharpe Ratio?","acceptedAnswer":{"@type":"Answer","text":"The Deflated Sharpe Ratio corrects a single finalist's Sharpe for a stated number of trials, which you must count honestly and which assumes the trials are roughly independent. White's Reality Check instead takes the actual return series of every candidate and counts the trials — and their correlations — for you by resampling them jointly. It is the better tool for a correlated grid search, where an honest trial count is hard to state."}},
+{"@type":"Question","name":"What bootstrap does the Reality Check use?","acceptedAnswer":{"@type":"Answer","text":"A circular moving-block bootstrap: instead of resampling individual returns (which would destroy their time structure), it resamples blocks of consecutive returns, wrapping around the end of the series. This preserves the short-horizon autocorrelation real return series have. A common default block length is 20 periods."}},
+{"@type":"Question","name":"Does passing White's Reality Check mean my strategy will make money?","acceptedAnswer":{"@type":"Answer","text":"No. It only indicates that the best strategy's historical performance is unlikely to be a pure product of searching across many candidates. It does not predict future returns and is not investment advice."}}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"White's Reality Check","item":"https://www.overfitguard.com/whites-reality-check"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note{background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:13px 15px; margin:16px 0; font-size:14px; line-height:1.6; color:var(--muted)}
+  .steps{list-style:none; counter-reset:s; padding:0; margin:18px 0; display:grid; gap:10px}
+  .steps li{counter-increment:s; position:relative; padding:12px 14px 12px 48px; background:var(--surface); border:1px solid var(--line); border-radius:11px; font-size:14.5px; line-height:1.55}
+  .steps li::before{content:counter(s); position:absolute; left:12px; top:11px; width:24px; height:24px; border-radius:50%; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--muted); font-family:var(--mono); font-weight:700; font-size:12px; display:grid; place-items:center}
+  .steps li b{color:var(--ink)}
+  .eq{font-family:var(--mono); font-size:15px; line-height:2; text-align:center; margin:12px 0; overflow-x:auto; white-space:nowrap; color:var(--ink)}
+  .frac{display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; margin:0 .25em}
+  .frac>span:first-child{border-bottom:1.3px solid currentColor; padding:0 .45em 1px}
+  .frac>span:last-child{padding:1px .45em 0}
+  .math-wrap{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px 14px; margin:16px 0; box-shadow:var(--shadow)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="wrap" style="display:flex;align-items:center;gap:22px;height:60px">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Concept</div>
+  <h1>White's Reality Check, explained</h1>
+  <p class="lead2"><strong>White's Reality Check</strong> answers one question: when you have tried <em>many</em> trading strategies and picked the best, is that winner genuinely good — or just the luckiest of the bunch? It is the cleanest answer to the <strong>data-snooping</strong> problem, because instead of asking you to count how many strategies you tried, it takes the return series of <em>all</em> of them and works the count — and their correlations — out for itself (White, 2000; Sullivan, Timmermann &amp; White, 1999).</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Screen your candidates free →</a>
+    <a class="btn btn-ghost" href="/methods#reality">See the exact method</a>
+  </div>
+
+  <h2 id="problem">The problem it solves: data snooping</h2>
+  <p>Try a thousand strategies on the same history and the best one will look excellent — not because it has an edge, but because with enough tries, noise coughs up a winner. This is <strong>data snooping</strong> (or data dredging): the more candidates you evaluate, the higher the best in-sample performance climbs, with or without any real skill. The ordinary significance test on your champion is meaningless, because it ignores the 999 you discarded to find it.</p>
+  <div class="pull">The best strategy out of many is not the Sharpe of a good rule — it's the Sharpe of the luckiest search result, unless you prove otherwise.</div>
+
+  <h2 id="how">How it works</h2>
+  <p>The Reality Check builds the distribution of "what the best performance <em>would</em> look like if none of the strategies had an edge" — the null — and asks where your actual best sits in it. Crucially, it builds that null from your own candidate series, so correlated strategies (a fine parameter grid, say) don't each count as a fresh independent try.</p>
+  <ol class="steps">
+    <li><b>Start from every candidate's return series.</b> Not just the winner — the whole family you searched over.</li>
+    <li><b>Center each on zero.</b> Subtract each strategy's mean so that, in the bootstrap world, no strategy has any edge. This <em>is</em> the null hypothesis.</li>
+    <li><b>Resample in blocks.</b> A <strong>circular moving-block bootstrap</strong> (default block length 20) resamples <em>blocks</em> of consecutive returns, wrapping around the end — preserving the short-horizon autocorrelation real returns have, which shuffling single days would destroy.</li>
+    <li><b>Record the best each time.</b> On each of <span class="mono">B</span> bootstrap resamples, take the best performance across all candidates. That set of "best under the null" values is the distribution luck produces.</li>
+    <li><b>Place your observed best.</b> The p-value is the fraction of bootstrap bests that match or beat your real observed best. Small p-value ⇒ your winner is hard to explain by luck across that many correlated tries.</li>
+  </ol>
+
+  <h2 id="statistic">The statistic and p-value</h2>
+  <p>OverfitGuard's screener uses the performance statistic <span class="mono">&radic;n·r&#772;<sub>best</sub></span> (the scaled best mean return), with the null distribution from the block bootstrap centered on the observed means. The bootstrap p-value is:</p>
+  <div class="math-wrap"><div class="eq">p = <span class="frac"><span>#{ v* &ge; v<sub>obs</sub> } + 1</span><span>B + 1</span></span></div></div>
+  <p>where <span class="mono">v<sub>obs</sub></span> is your observed best statistic, <span class="mono">v*</span> are the bootstrap values, and <span class="mono">B</span> is the number of resamples. Because the test is built from the real candidate series, <strong>it counts the trials — and their overlap — for you</strong>, so it can't be fooled by an optimistic or dishonest trial count.</p>
+  <div class="note">The screener tests each candidate's mean against <strong>zero</strong>, not against a benchmark. If you want "beats the benchmark", screen the excess-over-benchmark returns instead.</div>
+
+  <h2 id="vs-dsr">Reality Check vs. the Deflated Sharpe Ratio</h2>
+  <p>They attack the same disease — multiple testing — from opposite ends, and OverfitGuard uses both:</p>
+  <ul>
+    <li><strong><a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio</a></strong> — you have <em>one finalist</em> and a <em>count</em> of how many strategies you tried. Fast, needs only summary statistics, but relies on an honest trial count and assumes the trials are roughly independent. Over-penalizes a highly correlated grid.</li>
+    <li><strong>White's Reality Check</strong> — you have the <em>return series of every candidate</em>. Slower (it bootstraps), but it counts the trials and their correlations directly, so it's the right tool for a fine grid search where a clean trial count is impossible to state.</li>
+  </ul>
+  <p>Rule of thumb: if you can produce every candidate's returns, screen them. If all you have is the winner and a number, deflate.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the free audit →</a>
+    <a class="btn btn-ghost" href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+  </div>
+
+  <h2 id="faq">Frequently asked</h2>
+  <details class="q"><summary>What is White's Reality Check?</summary><div class="a">A statistical test for data snooping (White, 2000; Sullivan, Timmermann &amp; White, 1999). When you've evaluated many strategies and want to know whether the best one has genuine skill or is simply the luckiest, it builds — from your candidate return series via a bootstrap — the distribution of the best performance expected if no strategy had an edge, and compares your observed best against it.</div></details>
+  <details class="q"><summary>How is it different from the Deflated Sharpe Ratio?</summary><div class="a">The DSR corrects a single finalist's Sharpe for a stated, honestly-counted trial number and assumes roughly independent trials. The Reality Check takes the actual series of every candidate and counts the trials — and their correlations — for you, which makes it the better tool for a correlated grid search. <a href="/tools/deflated-sharpe-ratio-calculator">Try the DSR calculator →</a></div></details>
+  <details class="q"><summary>What bootstrap does it use?</summary><div class="a">A circular moving-block bootstrap: it resamples blocks of consecutive returns (default block length 20), wrapping around the end, rather than shuffling individual returns — which preserves the short-horizon autocorrelation real return series have.</div></details>
+  <details class="q"><summary>Does passing it mean my strategy will make money?</summary><div class="a">No. It only indicates the best strategy's historical performance is unlikely to be a pure product of searching across many candidates. It does not predict future returns and is not investment advice.</div></details>
+
+  <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool. It does not give financial advice, and a passing result is not a recommendation to trade.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/tools/minimum-track-record-length-calculator">MinTRL calculator</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
