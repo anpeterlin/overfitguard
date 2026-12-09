@@ -7,6 +7,7 @@
     { "source": "/verify/:id", "destination": "/web/verify.html" },
     { "source": "/methods", "destination": "/web/methods.html" },
     { "source": "/for-allocators", "destination": "/web/for-allocators.html" },
-    { "source": "/learn", "destination": "/web/learn.html" }
+    { "source": "/learn", "destination": "/web/learn.html" },
+    { "source": "/faq", "destination": "/web/faq.html" }
   ]
 }

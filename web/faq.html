@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ — the hard questions, answered | OverfitGuard</title>
+<meta name="description" content="Straight answers to the objections a quant or allocator actually raises about OverfitGuard: can you game the Deflated Sharpe, does the math survive fat tails and autocorrelation, what the signature proves and doesn't, what can still fool it, and why INCONCLUSIVE is honest.">
+<link rel="canonical" href="https://www.overfitguard.com/faq">
+<meta property="og:type" content="article">
+<meta property="og:title" content="OverfitGuard FAQ — the hard questions, answered">
+<meta property="og:description" content="Can you game the Deflated Sharpe? Does it survive fat tails and autocorrelation? What does the signature actually prove? What can still fool it? Straight answers for due diligence.">
+<meta property="og:url" content="https://www.overfitguard.com/faq">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OverfitGuard FAQ — the hard questions, answered">
+<meta name="twitter:description" content="The objections a quant actually raises — gaming the DSR, fat tails, autocorrelation, what the signature proves, what can still fool it.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* faq-specific, on top of legal.css */
+  .toc h2{margin-top:0}
+  .toc ol{margin:0; padding-left:1.3em}
+  .toc li{margin:6px 0}
+  .grp{font-family:var(--mono); font-size:11.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:700; margin:28px 0 2px}
+  .q{font-size:17.5px; font-weight:700; line-height:1.3; margin:26px 0 8px; scroll-margin-top:72px}
+  .q:first-of-type{margin-top:12px}
+  .a p{margin:9px 0}
+  .pill{display:inline-block; font-family:var(--mono); font-size:11.5px; font-weight:700; padding:1px 7px; border-radius:6px; white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent); color:var(--real)}
+  .pill.bad{background:color-mix(in srgb,var(--mirage) 16%,transparent); color:var(--mirage)}
+  .pill.mid{background:color-mix(in srgb,var(--accent) 16%,transparent); color:var(--accent-bright)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note.warn{border-left-color:var(--mirage)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:30px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .seealso{font-size:13.5px; color:var(--muted); margin-top:4px}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">FAQ</div>
+  <h1>The hard questions, answered</h1>
+  <p class="updated">Written for the quant or allocator who assumes the tool is wrong until it proves otherwise.</p>
+
+  <p class="lead">Most FAQs answer the questions nobody was worried about. This one answers the objections a skeptic actually raises — about the statistics, the gaming surface, the signature, and the failure modes. Where the honest answer is "it can't do that," it says so. Nothing here depends on taking our word: the <a href="/methods">methods</a> are stated in full and the <a href="https://github.com/anpeterlin/overfitguard">engine is open source</a>.</p>
+
+  <div class="toc">
+    <h2>Questions</h2>
+    <ol>
+      <li><a href="#standard">Isn't out-of-sample testing already standard? What does this add?</a></li>
+      <li><a href="#validate-screen">When do I use <code>validate</code> vs <code>screen</code>?</a></li>
+      <li><a href="#game-dsr">Can't I game the Deflated Sharpe by lowballing the trial count?</a></li>
+      <li><a href="#proxy">Your DSR uses a single-series proxy for cross-sectional variance — doesn't that break on a grid search?</a></li>
+      <li><a href="#fat-tails">My returns are skewed and fat-tailed. Does the Sharpe math still hold?</a></li>
+      <li><a href="#autocorr">My positions overlap, so my returns are autocorrelated. Doesn't that inflate the Sharpe?</a></li>
+      <li><a href="#holdout-noise">Why a single 35% holdout? Isn't that noisy?</a></li>
+      <li><a href="#reality-check">How is the Reality Check p-value computed, and why can't I game it?</a></li>
+      <li><a href="#rng">Why should I trust your bootstrap and RNG?</a></li>
+      <li><a href="#upload">It runs in the browser — are my returns uploaded?</a></li>
+      <li><a href="#signature">What does the Ed25519 signature actually prove — and what does it not?</a></li>
+      <li><a href="#reroll">What stops me from re-rolling the holdout until it passes, then signing?</a></li>
+      <li><a href="#proof-of-alpha">Can I show a <span class="pill real">LIKELY_REAL</span> report to allocators as proof of alpha?</a></li>
+      <li><a href="#verify-offline">How does an allocator verify a report without trusting your server?</a></li>
+      <li><a href="#fool-it">What can still fool it?</a></li>
+      <li><a href="#inconclusive">I got <span class="pill mid">INCONCLUSIVE</span>. Is the tool broken?</a></li>
+      <li><a href="#advice">Is this financial advice or a rating?</a></li>
+    </ol>
+  </div>
+
+  <div class="grp">What it does</div>
+
+  <h3 class="q" id="standard">Isn't out-of-sample testing already standard? What does this add?</h3>
+  <div class="a">
+    <p>Out-of-sample testing is necessary but not sufficient, and most people do it in a way that leaks. Three things get added. <strong>First, a multiplicity correction:</strong> the Deflated Sharpe Ratio penalizes your Sharpe for <em>how many strategies you tried</em>, because the best of 500 random rules has a high Sharpe by construction. A plain train/test split doesn't know you ran 500. <strong>Second, consistency across time:</strong> a single holdout can be fluked; k-fold cross-validation checks the edge holds in <em>every</em> contiguous sub-period, not just on average. <strong>Third, a sealed, timestamped, signed record:</strong> an ordinary backtest is a claim; a Verified Report is a claim a third party can check without re-running your code or trusting your word.</p>
+  </div>
+
+  <h3 class="q" id="validate-screen">When do I use <code>validate</code> vs <code>screen</code>?</h3>
+  <div class="a">
+    <p>Use <code>validate(returns, n_trials=N)</code> when you have <strong>one finalist</strong> and you can state how many configurations you searched to find it. Use <code>screen(all_candidates)</code> when you have the return series of <strong>every candidate</strong> — it runs White's Reality Check, which counts the trials for you from the real series and models their correlation directly. Rule of thumb: a fine parameter grid (highly correlated candidates) belongs in <code>screen</code>; a single strategy with an honest trial count belongs in <code>validate</code>. If you only kept the winner's returns, you're stuck with <code>validate</code> and an honest <code>n_trials</code>.</p>
+  </div>
+
+  <div class="grp">The statistics</div>
+
+  <h3 class="q" id="game-dsr">Can't I game the Deflated Sharpe by lowballing the trial count?</h3>
+  <div class="a">
+    <p>Yes — and that's the one input you control, so it's the honest-reporting assumption the tool depends on. If you mined a strategy from 500 configs and pass <code>n_trials=1</code>, you've told the deflation there was no search to correct for, and the DSR bar collapses toward the ordinary <span class="pill real">PSR</span>. Two things limit the damage. The sealed <strong>out-of-sample holdout does not depend on <code>n_trials</code> at all</strong>, and it still catches roughly half of such mirages on its own. And when you have the candidate series, <code>screen</code> removes the input entirely by counting the trials itself. But to be blunt: <code>validate</code> with a dishonest trial count is you lying to yourself, and the tool can only make that harder, not impossible. Report the real number — grid size, random-search draws, every variant you tried and discarded.</p>
+    <p class="seealso">The <a href="/learn">course</a> walks through how to back out an honest <code>N</code> from the grid you actually ran.</p>
+  </div>
+
+  <h3 class="q" id="proxy">Your DSR uses a single-series proxy for cross-sectional variance — doesn't that break on a grid search?</h3>
+  <div class="a">
+    <p>Good catch, and we state it plainly in the <a href="/methods#dsr">methods</a>. The exact DSR scales the significance bar by the <em>cross-sectional variance of the N trial Sharpes</em>. From a single return series that dispersion is unobservable, so OverfitGuard substitutes the strategy's own estimator variance <code>Var(SR)</code> as the proxy. Under independent, equal-length trials this proxy ≈ 1/(n−1) matches the true dispersion and the calibration lands where intended. It is <strong>least accurate when the N trials are highly correlated</strong> — a fine parameter grid — where the effective number of independent trials is far below N and the tool tends to <em>over</em>-penalize (i.e. it errs conservative, not permissive). That's exactly the case where you should feed the real candidate series to <code>screen</code>, which uses their measured cross-correlation instead of a proxy.</p>
+  </div>
+
+  <h3 class="q" id="fat-tails">My returns are skewed and fat-tailed. Does the Sharpe math still hold?</h3>
+  <div class="a">
+    <p>That's precisely why the engine isn't built on the naive Sharpe. The variance of the Sharpe <em>estimator</em> uses the Mertens (2002) / Lo (2002) correction, which carries your sample skewness and kurtosis explicitly:</p>
+    <p style="text-align:center"><code>Var(SR) = [ 1 − γ₃·SR + (γ₄−1)/4 · SR² ] / (n−1)</code></p>
+    <p>Negative skew and fat tails <em>widen</em> that variance, which <em>lowers</em> the Probabilistic and Deflated Sharpe — a left-tailed "steady" return stream is correctly treated as less certain than a symmetric one with the same mean and vol. What the tool does <strong>not</strong> do is model your specific tail or detect a time-varying regime; it corrects the second-moment statistics for the first four moments of the sample you gave it. Pathologically non-stationary returns are a limitation, not a solved problem — see <a href="#fool-it">what can still fool it</a>.</p>
+  </div>
+
+  <h3 class="q" id="autocorr">My positions overlap, so my returns are autocorrelated. Doesn't that inflate the Sharpe?</h3>
+  <div class="a">
+    <p>It can, and the tool gives you a lever rather than silently correcting it. Autocorrelation mostly bites at fold boundaries, where information bleeds across the split. <code>kfold_oos_sharpe(returns, k=5, embargo=E)</code> (and <code>validate … --kfold K --embargo E</code>) trims <code>E</code> periods from each end of every contiguous fold — the returns-series analogue of purging in López de Prado's purged k-fold. Set the embargo to roughly your holding period. Note this is an <em>adaptation</em>: there's no model being trained here, so "purging" reduces to the boundary embargo. If your returns are so overlapping that daily observations aren't close to independent, prefer a coarser return period (weekly/monthly) so each observation is a genuinely new bet.</p>
+  </div>
+
+  <h3 class="q" id="holdout-noise">Why a single 35% holdout? Isn't that noisy?</h3>
+  <div class="a">
+    <p>It is, and we say so. A single tail holdout — default last 35%, each side clamped to ≥30 periods — is one draw: a genuine edge can miss it and a mirage can fluke it. That's why it's one check in a ladder, not the whole verdict, and why <strong>k-fold cross-validation</strong> exists alongside it. The k-fold reports the Sharpe of every contiguous sub-period plus a strict <code>consistent</code> flag (every fold positive). A real edge is positive across all of them; a front-loaded mirage shows a late fold near zero that a single holdout can average away. Treat <span class="pill real">LIKELY_REAL</span> on the tail holdout as necessary, and k-fold consistency as the confirmation.</p>
+  </div>
+
+  <h3 class="q" id="reality-check">How is the Reality Check p-value computed, and why can't I game it?</h3>
+  <div class="a">
+    <p>Given every candidate's return series, <code>screen</code> asks whether the <em>best</em> one is genuinely good or just the luckiest of many (Sullivan, Timmermann &amp; White 1999; White 2000). The statistic is <code>√n · r̄_best</code>. The null distribution comes from a <strong>circular moving-block bootstrap</strong> (default block length 20, which preserves short-horizon autocorrelation) centered on the observed means, and the p-value is <code>(#{v* ≥ v_obs} + 1)/(B + 1)</code>. Because it builds the null from your <em>actual</em> candidate series, it counts the trials — and their correlation — for you; there is no <code>n_trials</code> to understate. One caveat worth stating: it tests each candidate's mean against <strong>zero</strong>, not against a benchmark. If you care about excess-over-benchmark, feed it excess returns.</p>
+  </div>
+
+  <h3 class="q" id="rng">Why should I trust your bootstrap and RNG?</h3>
+  <div class="a">
+    <p>Because you don't have to trust it — you can reproduce it. The randomness is seeded and deterministic: the same inputs give the same p-value every time. The entire engine is <a href="https://github.com/anpeterlin/overfitguard">open source (MIT)</a>, and there are <strong>two independent implementations</strong> — the Python library and the browser's JavaScript engine — that are held to floating-point parity (they agree to <code>&lt;10⁻⁷</code> on all non-degenerate inputs, enforced by a cross-language regression suite in CI). Two codebases written to the same spec that agree to seven decimals is a much stronger guarantee than one you're asked to believe.</p>
+  </div>
+
+  <h3 class="q" id="upload">It runs in the browser — are my returns uploaded?</h3>
+  <div class="a">
+    <p>No. The free audit runs <strong>entirely in your browser</strong>; your return series is never uploaded or stored when you run it. Issuing a Verified Report is a separate, opt-in step: there your series is sent <strong>once</strong>, re-checked server-side so the signature attests to a recompute we performed (not a number you typed), and then <strong>not stored</strong> — the signed record contains the verdict, metrics, and a hash commitment, not your raw returns.</p>
+  </div>
+
+  <div class="grp">The Verified Report &amp; signature</div>
+
+  <h3 class="q" id="signature">What does the Ed25519 signature actually prove — and what does it not?</h3>
+  <div class="a">
+    <p>This is the most important question on the page, so here is the exact scope statement bound into every signed record, verbatim:</p>
+    <div class="note"><em>"This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation (Deflated Sharpe Ratio with a sealed out-of-sample holdout) on a return series the issuer submitted, and obtained the stated results. It does not verify that the returns are genuine, that any named strategy or fund exists, or that the figures reflect real trading; fields under "asserted" are supplied by the issuer and are not independently verified. OverfitGuard expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any allocator, investor, or other third party, who must independently verify the underlying track record."</em></div>
+    <p>In plain terms: the signature proves <strong>the math is honest and unaltered</strong> — this verdict really is what OverfitGuard computed on these numbers, and nobody edited it afterward. It does <strong>not</strong> prove the numbers are real. The fund name, the strategy label, and the track-record dates are issuer claims, flagged as <code>asserted</code> precisely so no one mistakes them for verified facts.</p>
+  </div>
+
+  <h3 class="q" id="reroll">What stops me from re-rolling the holdout until it passes, then signing?</h3>
+  <div class="a">
+    <p>The holdout split is bound into the signed bytes, and the record is independently timestamped (RFC 3161) at issuance. So you can't quietly search over splits and present the lucky one as the original: the split you signed is the split in the record, fixed at a point in time a third party can check. What the signature cannot stop is you running the <em>underlying strategy search</em> dishonestly before you ever reach OverfitGuard — that's the <code>n_trials</code> problem (<a href="#game-dsr">above</a>), and it's why the scope statement is explicit that the signature covers the computation, not the provenance of the returns. The honest trial count is yours to report; the integrity of the computation is what the signature guarantees.</p>
+  </div>
+
+  <h3 class="q" id="proof-of-alpha">Can I show a <span class="pill real">LIKELY_REAL</span> report to allocators as proof of alpha?</h3>
+  <div class="a">
+    <p>No — and presenting it that way misrepresents it. <span class="pill real">LIKELY_REAL</span> means "this return series survived a multiplicity-corrected, out-of-sample, cross-validated test" — i.e. <em>you have earned the right to believe it</em>. It is not a performance guarantee, not a prediction, and not a statement that the returns are real trading. For what a report does and doesn't let an allocator conclude, and the questions they should still ask you, see <a href="/for-allocators">For allocators</a>.</p>
+  </div>
+
+  <h3 class="q" id="verify-offline">How does an allocator verify a report without trusting your server?</h3>
+  <div class="a">
+    <p>Every Verified Report carries its own canonical signed bytes, so verification doesn't depend on our database round-tripping the record faithfully, and three independent anchors let a reviewer check it even if they distrust us. <strong>(1)</strong> The signature verifies against our published Ed25519 public key, whose SHA-256 fingerprint is cross-published to an out-of-origin transparency log (the GitHub repo's <code>.well-known/attest-keys.json</code>), so a swapped key is detectable. <strong>(2)</strong> The RFC 3161 timestamp token verifies offline with <code>openssl ts -verify</code> against the TSA's own root — not ours. <strong>(3)</strong> The verdict is recomputable from the committed inputs with the open-source engine. A reviewer who trusts none of our infrastructure can still confirm, with standard tools, that the record is authentic and unaltered.</p>
+  </div>
+
+  <div class="grp">Limits &amp; honesty</div>
+
+  <h3 class="q" id="fool-it">What can still fool it?</h3>
+  <div class="a">
+    <p>Several things, by design stated rather than hidden:</p>
+    <p><strong>An understated trial count.</strong> The biggest one — see <a href="#game-dsr">above</a>. Garbage <code>n_trials</code> in, weak deflation out.</p>
+    <p><strong>A regime shift after your holdout.</strong> The tool checks the data you have; it cannot see the future. An edge that was real through your sample and dies next quarter will still read <span class="pill real">LIKELY_REAL</span> today.</p>
+    <p><strong>Flaws baked into your returns before they reach the tool.</strong> Look-ahead bias, survivorship in your universe, costs you didn't subtract, or prices you can't actually trade at — OverfitGuard operates on the return series you give it and assumes those are <em>net-of-cost, tradable</em> returns. It cannot audit how they were produced.</p>
+    <p><strong>Too short a record.</strong> Under 60 periods it returns <span class="pill mid">INSUFFICIENT_DATA</span> rather than guess, but even above that line, short records cost statistical power.</p>
+    <p>None of these are secret weaknesses — they're the boundary of what any statistics-on-a-return-series tool can do. The defense is honest inputs.</p>
+  </div>
+
+  <h3 class="q" id="inconclusive">I got <span class="pill mid">INCONCLUSIVE</span>. Is the tool broken?</h3>
+  <div class="a">
+    <p>No — <span class="pill mid">INCONCLUSIVE</span> is a common and <em>honest</em> verdict, not a failure. It means your out-of-sample Sharpe is positive but the Deflated Sharpe sits in the middle band (0.5 ≤ DSR &lt; 0.95): promising, not proven for the number of trials you ran. The tool deliberately holds a ~5% false-positive line, and that costs power — a genuine but modest edge over a short record will often land here. The cure is <strong>more data</strong>, never a lower bar. A tool that returned <span class="pill real">LIKELY_REAL</span> whenever you wanted it would be worthless; the whole value is that it says no, often.</p>
+  </div>
+
+  <h3 class="q" id="advice">Is this financial advice or a rating?</h3>
+  <div class="a">
+    <p>No. OverfitGuard is research and due-diligence tooling. It expresses no opinion, rating, endorsement, or investment advice, and a <span class="pill real">LIKELY_REAL</span> verdict is not a recommendation to trade. Every output is a statistical estimate computed from the return series you provide — not a prediction or a guarantee of future results. All investment decisions and risk are your own.</p>
+  </div>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run a free audit →</a>
+    <a class="btn btn-ghost" href="/methods">Read the full methods</a>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="/web/refund.html">Refunds</a>
+    <a href="mailto:support@overfitguard.com">Contact</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
