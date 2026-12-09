@@ -82,3 +82,23 @@ test("the /learn URL is wired and the course links point on-site (not only GitHu
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/learn<\/loc>/, "sitemap must list /learn");
   assert.ok((read("index.html").match(/href="\/learn"/g) || []).length >= 2, "homepage should link to /learn (course CTA + footer)");
 });
+
+test("faq.html answers the hard objections and binds the signature scope honestly", () => {
+  assert.ok(existsSync(join(repo, "web/faq.html")), "web/faq.html missing");
+  const h = read("web/faq.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/faq"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  // the load-bearing hard questions must be present, not a soft marketing FAQ
+  assert.ok(/n_trials|trial count/i.test(h), "must address gaming the trial count");
+  assert.ok(/does not verify that the returns are genuine/.test(h), "must quote the signature scope verbatim (what it does NOT prove)");
+  assert.ok(/INCONCLUSIVE/.test(h) && /autocorrelat/i.test(h) && /fat[- ]tail/i.test(h), "must cover inconclusive / autocorrelation / fat tails");
+  assert.ok(/proof of alpha|as proof of alpha|not a performance guarantee/i.test(h), "must refuse the 'proof of alpha' framing");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /faq URL is wired and discoverable on-site", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/faq" && /faq\.html$/.test(r.destination)), "vercel /faq rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/faq<\/loc>/, "sitemap must list /faq");
+  assert.ok(read("index.html").includes('href="/faq"'), "homepage footer should link to /faq");
+});
