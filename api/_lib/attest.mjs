@@ -292,6 +292,8 @@ export class MemoryAttestationStore {
   }
   async getById(id) { return this.byId.get(id) || null; }
   async listByEmail(email, limit = 50) { return (this.byEmail.get(low(email)) || []).slice(0, limit); }
+  /** Every attestation (public transparency log). Order doesn't matter — buildLog re-sorts. */
+  async listAll(limit = 1000) { return [...this.byId.values()].slice(0, limit); }
 }
 
 /**
@@ -339,6 +341,15 @@ export class SupabaseAttestationStore {
       + `&select=${SELECT_COLS}&order=created_at.desc&limit=${limit}`;
     const r = await this.fetch(u, { headers: this._headers() });
     if (!r.ok) throw new Error(`supabase attestation list failed: ${r.status}`);
+    return await r.json();
+  }
+  /** Every attestation, public columns only (no email), for the transparency log. Ordered oldest-first
+   *  so the chain is stable; buildLog re-sorts defensively anyway. */
+  async listAll(limit = 1000) {
+    const u = `${this.url}/rest/v1/${this.table}`
+      + `?select=${SELECT_COLS}&order=issued_at.asc,id.asc&limit=${limit}`;
+    const r = await this.fetch(u, { headers: this._headers() });
+    if (!r.ok) throw new Error(`supabase attestation listAll failed: ${r.status}`);
     return await r.json();
   }
 }

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transparency log — every Verified Report we've signed | OverfitGuard</title>
+<meta name="description" content="The complete, tamper-evident public log of every Verified Report OverfitGuard has signed. Published as a SHA-256 hash chain with a signed checkpoint — recompute the head yourself and confirm nothing was altered, removed, or reordered.">
+<link rel="canonical" href="https://www.overfitguard.com/transparency">
+<meta property="og:type" content="website">
+<meta property="og:title" content="OverfitGuard transparency log">
+<meta property="og:description" content="Every Verified Report we've ever signed, as a tamper-evident hash chain with a signed checkpoint. Recompute the head yourself.">
+<meta property="og:url" content="https://www.overfitguard.com/transparency">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OverfitGuard transparency log">
+<meta name="twitter:description" content="Every Verified Report we've signed, as a tamper-evident hash chain. Recompute the head yourself.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* transparency-specific, on top of legal.css */
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .status{display:flex; gap:12px; align-items:flex-start; border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:18px 0; background:var(--surface); box-shadow:var(--shadow)}
+  .status .ic{font-family:var(--mono); font-weight:800; font-size:20px; line-height:1.1; flex:none; width:26px; text-align:center}
+  .status.ok{border-color:color-mix(in srgb,var(--real) 45%,var(--line))} .status.ok .ic{color:var(--real)}
+  .status.bad{border-color:color-mix(in srgb,var(--mirage) 45%,var(--line))} .status.bad .ic{color:var(--mirage)}
+  .status.wait .ic{color:var(--muted)}
+  .status .t{font-weight:700} .status .d{font-size:13.5px; color:var(--muted); margin-top:3px; line-height:1.5}
+  .kv{display:flex; flex-wrap:wrap; gap:10px 26px; margin:14px 0}
+  .kv div{font-size:13.5px}
+  .kv .k{font-family:var(--mono); font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--faint); display:block}
+  .kv .v{font-family:var(--mono); color:var(--ink); word-break:break-all}
+  .tscroll{overflow-x:auto; -webkit-overflow-scrolling:touch; margin:16px 0; max-width:100%}
+  table.log{width:100%; border-collapse:collapse; font-size:13.5px}
+  table.log th, table.log td{text-align:left; padding:8px 11px; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap}
+  table.log td, table.log th{min-width:4.5em}
+  table.log th{font-family:var(--mono); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--faint); font-weight:600}
+  table.log td.mono{font-family:var(--mono); color:var(--muted)}
+  table.log a{font-family:var(--mono)}
+  .pill{display:inline-block; font-family:var(--mono); font-size:11px; font-weight:700; padding:1px 7px; border-radius:6px; white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent); color:var(--real)}
+  pre.recipe{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:14px 16px; overflow-x:auto; font-family:var(--mono); font-size:12.5px; line-height:1.6; color:var(--ink)}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/about">About</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Transparency log</div>
+  <h1>Every Verified Report we've signed</h1>
+  <p class="updated">The complete list, published as a tamper-evident hash chain you can recompute yourself.</p>
+
+  <p class="lead">A trust product shouldn't get to issue reports in private. This is the full, public record of <strong>every</strong> <span class="pill real">Verified Report</span> OverfitGuard has ever signed — no hidden issuance, no selective disclosure. The list is published as a <strong>SHA-256 hash chain</strong>: each entry is hashed together with the one before it, so you (or your own engineers) can recompute the running <em>head</em> from the entries below and confirm that nothing was altered, removed, or reordered. The head is also <strong>signed</strong> with our Ed25519 key, so you know the log is genuinely ours — and keeping a copy of a signed head lets you detect any later rewrite. It carries no personal data: only what's already public on each report's <a href="/for-allocators">verify page</a>.</p>
+
+  <div id="status" class="status wait"><div class="ic">…</div><div><div class="t">Loading the log…</div><div class="d">Fetching <code>/api/transparency</code> and recomputing the chain in your browser.</div></div></div>
+
+  <div class="kv">
+    <div><span class="k">Entries</span><span class="v" id="count">—</span></div>
+    <div><span class="k">Chain head (SHA-256)</span><span class="v" id="head">—</span></div>
+    <div><span class="k">Checkpoint signed</span><span class="v" id="cpsig">—</span></div>
+    <div><span class="k">Key fingerprint (SHA-256 / SPKI)</span><span class="v" id="fp">—</span></div>
+  </div>
+  <p class="muted" style="font-size:13px">Cross-check the signing key against the copy published <strong>outside our servers</strong>: <a id="keysrc" href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json"><code>.well-known/attest-keys.json</code></a>. A mismatch means a substituted key.</p>
+
+  <h2>The log</h2>
+  <div class="tscroll"><table class="log" id="logtbl">
+    <thead><tr><th>#</th><th>Issued</th><th>Verdict</th><th>Subject (asserted)</th><th>Report</th><th>Leaf (SHA-256)</th></tr></thead>
+    <tbody id="rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
+  </table></div>
+
+  <h2>Verify this log yourself</h2>
+  <p>Nothing here asks for your trust. Three independent checks, all with standard tools:</p>
+  <ol>
+    <li><strong>Recompute the chain.</strong> This page already does it live in your browser (the status above). By hand: start from <code>SHA-256("overfitguard-transparency-log-v1")</code>, then for each entry in order set <code>h = SHA-256(h + leaf)</code>. The final <code>h</code> must equal the published head.</li>
+    <li><strong>Check the signed checkpoint.</strong> The checkpoint — <code>{count, generated_at, head, key_id, log_version}</code> in canonical (sorted-key) JSON — is signed with our Ed25519 key. Verify it against the <a href="/api/transparency">public key from the API</a>, whose fingerprint you cross-checked above.</li>
+    <li><strong>Spot-check a leaf.</strong> Each leaf is the SHA-256 of a report's exact signed bytes. Open any report's <code>/api/verify?id=…</code>, hash its <code>canonical</code> field, and confirm it equals the <code>leaf</code> listed here.</li>
+  </ol>
+  <pre class="recipe"># recompute the head from the live API (Node)
+curl -s https://www.overfitguard.com/api/transparency | node -e '
+  const d=JSON.parse(require("fs").readFileSync(0));
+  const H=s=>require("crypto").createHash("sha256").update(s).digest("hex");
+  let h=H(d.seed); for(const e of d.entries) h=H(h+e.leaf);
+  console.log(h===d.head ? "OK head="+h : "MISMATCH");'</pre>
+
+  <p class="muted" style="font-size:13.5px">What this proves and doesn't: the chain proves the <em>integrity</em> of the published list (no silent edits), and the signature proves it's <em>ours</em>. It does not, by itself, prove we never ran a report we chose to omit before it was first published — which is why the head is signed and timestamped at issuance and why you should keep the heads you see. Each individual report's full guarantees are on its <a href="/for-allocators">verify page</a>, and the methodology is in <a href="/methods">Methods</a>.</p>
+
+  <p class="muted" id="emptynote" style="display:none">No reports have been issued yet, so the log shows only its genesis head. Every future Verified Report will appear here automatically.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/transparency">Transparency</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  function setStatus(cls, ic, t, d){
+    var s = $('status'); s.className = 'status ' + cls;
+    s.innerHTML = '<div class="ic">'+ic+'</div><div><div class="t">'+t+'</div><div class="d">'+d+'</div></div>';
+  }
+  function esc(x){ return String(x==null?'':x).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+  function shortHex(h){ return h ? (h.slice(0,10) + '…' + h.slice(-6)) : '—'; }
+  function fmtDate(s){ if(!s) return '—'; var d=new Date(s); return isNaN(d) ? esc(s) : d.toISOString().slice(0,10); }
+
+  async function sha256hex(str){
+    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+  }
+  async function recomputeHead(seed, entries){
+    var h = await sha256hex(seed);
+    for (var i=0;i<entries.length;i++){ h = await sha256hex(h + entries[i].leaf); }
+    return h;
+  }
+
+  fetch('/api/transparency', { headers: { Accept:'application/json' } })
+    .then(function(res){ if(!res.ok) throw new Error('http'); return res.json(); })
+    .then(async function(d){
+      $('count').textContent = d.count;
+      $('head').textContent = d.head || '—';
+      $('cpsig').textContent = (d.checkpoint && d.checkpoint.signature) ? 'yes (Ed25519, key ' + esc(d.checkpoint.key_id||'?') + ')' : 'no key configured';
+      $('fp').textContent = d.fingerprint || '—';
+      if (d.keys_source) $('keysrc').href = d.keys_source;
+
+      // live client-side integrity check: recompute the chain and compare to the published head
+      var recomputed = await recomputeHead(d.seed, d.entries || []);
+      if (recomputed === d.head){
+        setStatus('ok','✓','Chain verified in your browser',
+          'Recomputed the head from all ' + d.count + ' entr' + (d.count===1?'y':'ies') + ' and it matches the published head. Nothing in this list was altered, removed, or reordered.');
+      } else {
+        setStatus('bad','✗','Chain did NOT verify',
+          'The head recomputed from the entries does not match the published head. Do not trust this log — recomputed ' + shortHex(recomputed) + ' vs published ' + shortHex(d.head) + '.');
+      }
+
+      var rows = d.entries || [];
+      if (!rows.length){ $('emptynote').style.display='block'; }
+      $('rows').innerHTML = rows.length ? rows.map(function(e){
+        var vp = e.verdict==='LIKELY_REAL' ? '<span class="pill real">LIKELY_REAL</span>' : esc(e.verdict);
+        return '<tr>'
+          + '<td class="mono">'+e.seq+'</td>'
+          + '<td class="mono">'+fmtDate(e.issued_at)+'</td>'
+          + '<td>'+vp+'</td>'
+          + '<td>'+(e.subject?esc(e.subject):'<span class="muted">—</span>')+'</td>'
+          + '<td><a href="/verify/'+esc(e.id)+'">'+esc(e.id.slice(0,12))+'…</a></td>'
+          + '<td class="mono" title="'+esc(e.leaf)+'">'+shortHex(e.leaf)+'</td>'
+          + '</tr>';
+      }).join('') : '<tr><td colspan="6" class="muted">No reports issued yet — only the genesis head.</td></tr>';
+    })
+    .catch(function(){
+      setStatus('bad','✗','Could not load the log','A network error prevented loading /api/transparency. Please retry in a moment.');
+      $('rows').innerHTML = '<tr><td colspan="6" class="muted">Could not load.</td></tr>';
+    });
+})();
+</script>
+</body>
+</html>

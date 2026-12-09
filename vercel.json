@@ -10,6 +10,7 @@
     { "source": "/learn", "destination": "/web/learn.html" },
     { "source": "/faq", "destination": "/web/faq.html" },
     { "source": "/glossary", "destination": "/web/glossary.html" },
-    { "source": "/about", "destination": "/web/about.html" }
+    { "source": "/about", "destination": "/web/about.html" },
+    { "source": "/transparency", "destination": "/web/transparency.html" }
   ]
 }

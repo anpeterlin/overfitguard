@@ -42,6 +42,11 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://www.overfitguard.com/transparency</loc>
+    <lastmod>2026-12-09</lastmod>
+    <priority>0.5</priority>
+  </url>
+  <url>
     <loc>https://www.overfitguard.com/web/privacy.html</loc>
     <lastmod>2026-12-08</lastmod>
     <priority>0.3</priority>
