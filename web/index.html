@@ -335,7 +335,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div id="failUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">Didn't pass? That's the tool doing its job.</div>
           <p class="ao-sub">Most backtests don't survive — the honest ones get caught here. If you're searching lots of ideas, the <b>Pro Screener</b> runs White's Reality Check across a whole grid at once and finds the one real edge (or proves there isn't one) — without fooling you with the best of N.</p>
-          <div class="ao-actions"><a class="btn btn-primary" href="#pro">Get Pro — run the Screener →</a></div>
+          <div class="ao-actions"><a class="btn btn-primary" href="#pro" id="failGetPro">Get Pro — run the Screener →</a></div>
         </div>
         <div id="attestOut" class="attest-out" style="display:none"></div>
         <p class="sub" style="margin-top:14px;font-size:12.5px;line-height:1.5"><b>Not financial advice.</b> This is a statistical estimate computed from the numbers you entered — not a prediction or recommendation. A <span class="mono">LIKELY_REAL</span> verdict is not a signal to trade; no result guarantees future performance, and all trading risk is your own.</p>
@@ -530,6 +530,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
 
+  // ---- funnel analytics (Vercel Web Analytics custom events) ----
+  // Fire-and-forget; never throws, never blocks. Lets us see where the Pro funnel leaks:
+  // audit_run → pro_upsell_shown → pro_upsell_click → get_pro_click → checkout_started → checkout_success.
+  function track(name, props){
+    try{ if(window.va){ window.va('event', props ? Object.assign({ name:name }, props) : { name:name }); } }catch(_){}
+  }
+
   // ---- theme toggle ----
   var root = document.documentElement;
   try{ var s = localStorage.getItem('og-theme'); if(s) root.setAttribute('data-theme', s); }catch(e){}
@@ -650,6 +657,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       render(res, kf);
+      track('audit_run', { verdict: res.verdict });
     } catch(err) {
       if(window.OGReport) OGReport('audit', err);
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
@@ -740,14 +748,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // to show what Pro's Verified Report unlocks. Hidden once they can issue (the real button shows).
     var up = $('issueUpsell');
     var passed = lastResult && lastResult.verdict==='LIKELY_REAL';
-    if(up){ up.style.display = (passed && !ok) ? 'block' : 'none'; }
+    if(up){
+      var showUp = (passed && !ok);
+      if(showUp && up.style.display==='none') track('pro_upsell_shown');  // Verified Report upsell impression
+      up.style.display = showUp ? 'block' : 'none';
+    }
     // Failure state: most audits don't pass — route that energy to the Pro Screener instead of a
     // dead end. Shown to non-Pro users on any non-pass, non-insufficient verdict.
     var fu = $('failUpsell');
     if(fu){
       var v = lastResult && lastResult.verdict;
       var failish = !!v && v!=='LIKELY_REAL' && v!=='INSUFFICIENT_DATA';
-      fu.style.display = (failish && !isPro()) ? 'block' : 'none';
+      var showFu = (failish && !isPro());
+      if(showFu && fu.style.display==='none') track('fail_upsell_shown');  // Screener upsell impression
+      fu.style.display = showFu ? 'block' : 'none';
     }
   }
 
@@ -993,10 +1007,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   function handleCheckoutReturn(){
     if(/[?&]checkout=cancel\b/.test(location.search)){
+      track('checkout_cancel');
       showBanner('Checkout canceled — no charge was made. The free audit above is always available.', 'warn');
       cleanCheckoutUrl(); scrollToPro(); return true;
     }
     if(!/[?&]checkout=success\b/.test(location.search)) return false;
+    track('checkout_success');
     // Pay-first: the buyer paid without a session. Entitlement is already granted server-side (keyed to
     // the email they paid with); they just need to sign in with that email to unlock Pro in this browser.
     if(!(window.OGAuth && OGAuth.configured() && OGAuth.getSession())){
@@ -1092,6 +1108,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var btn = (email ? $('payGo') : $('buyPro')), old=btn.textContent;
     btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
     clearCheckoutIntent();
+    track('checkout_started', { path: email ? 'payfirst' : 'account', plan: plan });
     return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
       if(err && err.message==='not-signed-in'){
@@ -1126,6 +1143,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!/.+@.+\..+/.test(email)){ showProErr('Enter a valid email address to continue to payment.'); return; }
     startProCheckout(selectedPlan(), email);
   });
+  // Funnel: which upsell drove the Pro click (passing-verdict Verified Report vs failing-verdict Screener).
+  var _up=$('upsellGetPro'); if(_up) _up.addEventListener('click', function(){ track('pro_upsell_click', { from:'verified_report' }); });
+  var _fu=$('failGetPro'); if(_fu) _fu.addEventListener('click', function(){ track('pro_upsell_click', { from:'screener' }); });
   // Header account button: if signed in, open the account menu (billing/cancel/refund/sign out);
   // if signed out, jump to the Pro card and open the sign-in box.
   var navSignin = $('navSignin');
@@ -1157,6 +1177,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!/.+@.+\..+/.test(email)){ showProErr('Enter a valid email address.'); return; }
     var btn=$('sendLink'); btn.disabled=true; btn.textContent='Sending…';
     OGAuth.sendLink(email).then(function(){
+      track('signin_link_sent');
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       showProNote('Sign-in link sent. Check your email for a message from OverfitGuard and click the link' + (wantsCheckout() ? ' — we’ll take you straight to checkout' : ' to finish') + '. It can take a minute, and check your spam folder too.');
     }).catch(function(err){
