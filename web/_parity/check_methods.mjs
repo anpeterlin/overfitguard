@@ -45,3 +45,22 @@ test("the clean /methods URL is wired and discoverable", () => {
   const home = read("index.html");
   assert.ok((home.match(/href="\/methods"/g) || []).length >= 2, "homepage should link to /methods (nav + footer/body)");
 });
+
+test("for-allocators.html exists, addresses the recipient, and is honest about limits", () => {
+  assert.ok(existsSync(join(repo, "web/for-allocators.html")), "web/for-allocators.html missing");
+  const h = read("web/for-allocators.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/for-allocators"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  assert.ok(/Not proven|does.?n.?t prove|What it proves/i.test(h), "must state what a report does NOT prove");
+  assert.ok(/real trading/i.test(h) && /holdout commitment/i.test(h), "names the returns-provenance gap + the mitigation");
+  assert.ok(/60 seconds|verify it yourself|openssl/i.test(h), "gives a self-verification path");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /for-allocators URL is wired and discoverable", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/for-allocators" && /for-allocators\.html$/.test(r.destination)), "vercel /for-allocators rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-allocators<\/loc>/, "sitemap must list /for-allocators");
+  assert.ok((read("index.html").match(/href="\/for-allocators"/g) || []).length >= 2, "homepage should link to /for-allocators");
+  assert.ok(read("web/verify.html").includes('href="/for-allocators"'), "the verify page (where allocators land) should link to /for-allocators");
+});

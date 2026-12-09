@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For allocators & LPs — how to trust a Verified Report | OverfitGuard</title>
+<meta name="description" content="You were handed an OverfitGuard Verified Report by a manager. Here's exactly what it proves, what it does not, and how to verify it yourself in 60 seconds — no account, no trust in us required.">
+<link rel="canonical" href="https://www.overfitguard.com/for-allocators">
+<meta property="og:type" content="article">
+<meta property="og:title" content="For allocators — how to trust a Verified Report">
+<meta property="og:description" content="What an OverfitGuard Verified Report proves, what it doesn't, and how to verify it yourself in 60 seconds — no trust in us required.">
+<meta property="og:url" content="https://www.overfitguard.com/for-allocators">
+<meta property="og:image" content="https://www.overfitguard.com/web/verify-og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="For allocators — how to trust a Verified Report">
+<meta name="twitter:description" content="What a Verified Report proves, what it doesn't, and how to verify it yourself in 60 seconds.">
+<meta name="twitter:image" content="https://www.overfitguard.com/web/verify-og.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  ol.steps{counter-reset:s; list-style:none; padding:0; margin:18px 0}
+  ol.steps>li{counter-increment:s; position:relative; padding:0 0 18px 48px; margin:0}
+  ol.steps>li::before{content:counter(s); position:absolute; left:0; top:0; width:30px; height:30px; border-radius:50%; background:var(--accent); color:var(--on-accent); font-family:var(--mono); font-weight:700; font-size:14px; display:grid; place-items:center}
+  ol.steps>li h3{margin:3px 0 4px; font-size:15.5px}
+  ol.steps>li p{margin:0; color:var(--muted); font-size:14.5px}
+  .prove{display:grid; grid-template-columns:1fr; gap:10px; margin:16px 0}
+  @media(min-width:640px){ .prove{grid-template-columns:1fr 1fr} }
+  .prove .box{border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:14px 16px; box-shadow:var(--shadow)}
+  .prove .box.yes{border-left:3px solid var(--real)} .prove .box.no{border-left:3px solid var(--mirage)}
+  .prove .box h3{margin:0 0 8px; font-size:13px; font-family:var(--mono); letter-spacing:.04em; text-transform:uppercase}
+  .prove .box.yes h3{color:var(--real)} .prove .box.no h3{color:var(--mirage)}
+  .prove ul{margin:0; padding-left:18px; font-size:14px} .prove li{margin:6px 0; color:var(--ink)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:26px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .ask li{margin:9px 0}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-allocators" aria-current="page">For allocators</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For allocators &amp; LPs</div>
+  <h1>A manager handed you a Verified Report. Here's how to trust it.</h1>
+  <p class="lead2">An OverfitGuard <strong>Verified Report</strong> is a cryptographically signed attestation that a trading strategy cleared a <strong>sealed out-of-sample audit</strong>. It's designed so <em>you</em> — the person deciding whether to allocate — can confirm it yourself in about a minute, <strong>without an OverfitGuard account and without taking our word for anything.</strong> This page is the neutral explanation: what it proves, what it doesn't, and exactly how to check.</p>
+
+  <div class="note">OverfitGuard is a research/due-diligence tool, not an investment adviser. A Verified Report is a statistical attestation about data the manager supplied — not investment advice, not a recommendation, and not an endorsement of the manager or fund. Diligence is still yours.</div>
+
+  <h2 id="what">What a Verified Report is</h2>
+  <p>When a manager issues one, OverfitGuard <strong>re-runs the overfitting audit on its own server</strong> from the submitted return series, and only if the result is <span class="mono">LIKELY_REAL</span> does it sign a compact record: the verdict, a few metrics, and an opaque fingerprint of the sealed holdout — never the raw returns. The manager cannot hand-edit the result. You receive a link (<span class="mono">overfitguard.com/verify/…</span>) or a one-page signed report; opening it re-checks the signature live.</p>
+
+  <h2 id="proves">What it proves — and what it doesn't</h2>
+  <div class="prove">
+    <div class="box yes">
+      <h3>✓ Proven</h3>
+      <ul>
+        <li>The overfitting audit <strong>ran</strong> and the verdict was <strong>recomputed by OverfitGuard</strong>, not asserted by the manager.</li>
+        <li>The out-of-sample slice was <strong>sealed</strong> and fingerprinted before the result was reported.</li>
+        <li>The report existed at a given time (an independent <strong>RFC&nbsp;3161 timestamp</strong>) — it can't be backdated.</li>
+        <li>The signing key is the genuine OverfitGuard key (cross-checkable against a copy published <strong>outside</strong> our servers).</li>
+        <li>Nothing was <strong>altered</strong> after signing.</li>
+      </ul>
+    </div>
+    <div class="box no">
+      <h3>✗ Not proven</h3>
+      <ul>
+        <li>That the returns came from <strong>real trading</strong> — the manager supplies the series; a signature can't vouch for data it never witnessed.</li>
+        <li>That <span class="mono">strategies tried</span> (which drives the penalty) was <strong>honestly reported</strong>, unless derived from a disclosed search grid.</li>
+        <li>That the strategy is <strong>live</strong>, capacity-adequate, or will keep working.</li>
+        <li>That the named fund/strategy and dates are accurate — those are <strong>issuer-asserted</strong> and labelled as such.</li>
+      </ul>
+    </div>
+  </div>
+  <p>This is the honest line, and it's the whole reason the mitigation below matters: the report proves the <em>test</em> was real and sealed — <strong>you</strong> still close the loop on the <em>data</em>.</p>
+
+  <h2 id="verify">Verify it yourself in ~60 seconds</h2>
+  <ol class="steps">
+    <li><h3>Open the report link</h3><p>The <span class="mono">/verify/&lt;id&gt;</span> page re-checks the Ed25519 signature against OverfitGuard's published public key and shows <strong>valid / invalid</strong> live. Invalid = tampered or not genuine; stop there.</p></li>
+    <li><h3>Confirm the key wasn't swapped</h3><p>The page shows the signing key's SHA-256 fingerprint. Confirm it matches the copy committed to the <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">public repository</a> (whose history is independently archived). A mismatch means a substituted key — don't trust the report.</p></li>
+    <li><h3>Check the independent timestamp</h3><p>The report carries an RFC&nbsp;3161 timestamp token you can verify offline with stock <code>openssl</code> against a root already in your trust store — proof it existed then and wasn't backdated.</p></li>
+    <li><h3>Close the data loop</h3><p>Ask the manager to <strong>reveal the sealed out-of-sample series</strong>. Hash it and confirm it matches the <span class="mono">holdout commitment</span> on the report — that proves the signed verdict was computed on exactly the series they're now showing you.</p></li>
+  </ol>
+  <p>None of this requires an account or trusting OverfitGuard's servers — the signature, the key, and the timestamp are all checkable with open tools. <a href="/methods">The methodology</a> spells out exactly what the verdict means.</p>
+
+  <h2 id="ask">What to ask the manager</h2>
+  <ul class="ask">
+    <li><strong>Reveal the sealed holdout</strong> so you can recompute the commitment hash (step 4). A manager with a genuine result has no reason to refuse.</li>
+    <li><strong>The real number of configurations tried</strong> — ideally the search grid itself. Under-reporting this weakens the penalty; a disclosed grid makes it defensible.</li>
+    <li><strong>Provenance of the returns</strong> — live, paper, or backtest; and whether they reconcile to custodial/broker statements (which OverfitGuard does not check).</li>
+    <li><strong>The identity and dates</strong> bound into the report, and confirmation they match the track record you're evaluating.</li>
+  </ul>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/verify/og_71cabba03543bd06de5d8613f588b1d7">See a live sample report →</a>
+    <a class="btn btn-ghost" href="/methods">Read the methodology</a>
+  </div>
+  <p style="color:var(--muted); font-size:14px; margin-top:16px">Evaluate managers and wish they'd all show their overfitting diligence this way? Point them here — issuing a Verified Report takes one click on a passing audit.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to allocate. A Verified Report attests a statistical audit of issuer-supplied data — not that the returns are genuine or the strategy is live.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
