@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security &amp; vulnerability disclosure | OverfitGuard</title>
+<meta name="description" content="How to report a security vulnerability in OverfitGuard: what's in scope, our safe-harbor commitment for good-faith research, what to expect, and our coordinated-disclosure policy.">
+<link rel="canonical" href="https://www.overfitguard.com/security">
+<meta property="og:type" content="article">
+<meta property="og:title" content="OverfitGuard — security &amp; vulnerability disclosure">
+<meta property="og:description" content="Report a vulnerability, our safe-harbor commitment for good-faith research, scope, and coordinated-disclosure policy.">
+<meta property="og:url" content="https://www.overfitguard.com/security">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="OverfitGuard — security &amp; vulnerability disclosure">
+<meta name="twitter:description" content="How to report a vulnerability, safe harbor for good-faith research, scope, and disclosure policy.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .two{display:grid; grid-template-columns:1fr; gap:14px; margin:16px 0}
+  @media (min-width:680px){ .two{grid-template-columns:1fr 1fr} }
+  .box{border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--surface)}
+  .box h3{margin:0 0 8px; font-size:14px; font-family:var(--mono); letter-spacing:.02em}
+  .box ul{margin:0; padding-left:18px} .box li{margin:6px 0; font-size:14px; color:var(--ink)}
+  .box.in h3{color:var(--real)} .box.out h3{color:var(--muted)}
+  .contact{background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:18px 0}
+  .contact .a{font-family:var(--mono); font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/about">About</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Security</div>
+  <h1>Vulnerability disclosure</h1>
+  <p class="updated">Found a security issue? Tell us before you tell the world — good-faith research is welcome here.</p>
+
+  <p class="lead">OverfitGuard's whole premise is that you can verify what we claim. Security research is part of that, and we'd rather hear about a problem from you than read about it elsewhere. This page is our standing invitation and the ground rules. It's also published in machine-readable form at <a href="/.well-known/security.txt"><code>/.well-known/security.txt</code></a> (RFC 9116).</p>
+
+  <div class="contact">
+    <strong>Report a vulnerability:</strong> <span class="a"><a href="mailto:support@overfitguard.com?subject=Security%20report">support@overfitguard.com</a></span> — subject line <code>Security report</code>.<br>
+    <span style="font-size:13.5px;color:var(--muted)">Include enough to reproduce it: affected URL or endpoint, steps, and the impact you observed. A proof-of-concept helps. If a finding involves sensitive data, describe it — don't attach real third-party data.</span>
+  </div>
+
+  <h2>Scope</h2>
+  <div class="two">
+    <div class="box in">
+      <h3>✓ In scope</h3>
+      <ul>
+        <li>The website and app at <code>overfitguard.com</code>.</li>
+        <li>The public API endpoints (<code>/api/*</code>), including the attestation, verify, and transparency endpoints.</li>
+        <li>The signing / Verified Report flow — e.g. a way to forge a valid-looking attestation, leak private data, or break the transparency chain.</li>
+        <li>The open-source engine — a correctness or security flaw in <a href="https://github.com/anpeterlin/overfitguard">the code</a>.</li>
+      </ul>
+    </div>
+    <div class="box out">
+      <h3>✗ Out of scope</h3>
+      <ul>
+        <li>Our third-party providers (Stripe, Supabase, Vercel) — report those to the provider; we'll help coordinate.</li>
+        <li>Volumetric denial-of-service, rate-limit, or load testing.</li>
+        <li>Social engineering, phishing, or physical access.</li>
+        <li>Automated-scanner output with no demonstrated impact, and missing "best-practice" headers without a concrete exploit.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Safe harbor</h2>
+  <p>If you make a good-faith effort to follow this policy, we consider your research <strong>authorized</strong>, we won't pursue or support legal action against you for it, and we'll work with you to understand and fix the issue. "Good faith" means: don't access, modify, or destroy data that isn't yours; don't degrade the service for others; use only your own test accounts and data; and give us a reasonable chance to fix the issue before you disclose it publicly. If you're unsure whether something is in bounds, ask first at the address above.</p>
+
+  <h2>What to expect</h2>
+  <ul>
+    <li>We aim to <strong>acknowledge</strong> your report within a few business days.</li>
+    <li>We'll investigate, keep you posted on progress, and tell you when it's fixed.</li>
+    <li>We're happy to <strong>credit</strong> you by name once the issue is resolved — or keep you anonymous, your choice.</li>
+    <li>We do <strong>not</strong> currently run a paid bug-bounty program, so there's no monetary reward — we're grateful for the report all the same, and we'll say so publicly if you'd like.</li>
+  </ul>
+
+  <h2>Coordinated disclosure</h2>
+  <p>Please give us reasonable time to fix a confirmed issue before disclosing it publicly — as a default, <strong>90 days</strong> from your report, or sooner once a fix is live. If an issue is being actively exploited or users are at immediate risk, tell us that clearly and we'll move faster. We'll coordinate timing with you and won't sit on a real problem.</p>
+
+  <p style="color:var(--muted); font-size:14px; margin-top:22px">For how the product is designed to be verified rather than trusted, see <a href="/about">About</a>; for what a Verified Report proves, <a href="/for-allocators">For allocators</a>; and the public record of issued reports is the <a href="/transparency">transparency log</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/transparency">Transparency</a>
+    <a href="/security">Security</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>

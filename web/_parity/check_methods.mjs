@@ -165,6 +165,29 @@ test("the /transparency URL is wired and discoverable on-site", () => {
   assert.ok(existsSync(join(repo, "api/_lib/transparency.mjs")), "api/_lib/transparency.mjs missing");
 });
 
+test("security.txt (RFC 9116) and the disclosure policy are present and consistent", () => {
+  assert.ok(existsSync(join(repo, ".well-known/security.txt")), ".well-known/security.txt missing");
+  const txt = read(".well-known/security.txt");
+  assert.match(txt, /^Contact:\s*\S+/m, "security.txt needs a Contact field");
+  assert.match(txt, /^Expires:\s*\d{4}-\d{2}-\d{2}T/m, "security.txt needs an Expires field (RFC 9116)");
+  assert.match(txt, /^Canonical:\s*https:\/\/www\.overfitguard\.com\/\.well-known\/security\.txt/m);
+  assert.match(txt, /overfitguard\.com\/security/, "should point at the human policy page");
+
+  assert.ok(existsSync(join(repo, "web/security.html")), "web/security.html missing");
+  const h = read("web/security.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/security"/);
+  assert.ok(/safe harbor/i.test(h) && /scope/i.test(h) && /disclos/i.test(h), "policy must cover safe harbor, scope, disclosure");
+  assert.ok(/do\s+not\s+currently\s+run\s+a\s+paid\s+bug-bounty|no monetary/i.test(h), "must be honest that there's no paid bounty");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /security URL is wired and discoverable on-site", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/security" && /security\.html$/.test(r.destination)), "vercel /security rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/security<\/loc>/, "sitemap must list /security");
+  assert.ok(read("index.html").includes('href="/security"'), "homepage footer should link to /security");
+});
+
 test("the homepage has a working mobile menu to its key destinations", () => {
   const h = read("index.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
