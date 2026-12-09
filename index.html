@@ -511,6 +511,11 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
           <div class="vr-row"><span class="rk">Signature</span><span class="rv">Ed25519 ✓</span></div>
         </div>
       </div>
+      <div style="margin-top:28px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:0 12px 12px 0;background:var(--surface-2);padding:16px 20px;max-width:none">
+        <p style="margin:0 0 8px;font-weight:700">What it proves — and what it doesn't.</p>
+        <p style="margin:0 0 8px;color:var(--muted);font-size:14.5px">A Verified Report proves the audit <b>ran</b>, the holdout was <b>sealed</b>, the verdict was <b>recomputed on our server</b> (you can't hand-edit it), it was <b>independently timestamped</b>, and nothing was <b>altered</b> after signing — all checkable with no OverfitGuard account.</p>
+        <p style="margin:0;color:var(--muted);font-size:14.5px">It does <b>not</b> prove the returns came from real trading, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live — the return series is supplied by the issuer, and a signature can't vouch for data it never witnessed. The <b>holdout commitment</b> is the bridge: the holder can reveal the sealed series so you recompute the hash and confirm it's exactly what was tested. We'd rather you know the line than find it.</p>
+      </div>
     </div>
   </section>
 
