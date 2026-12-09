@@ -191,10 +191,18 @@ test("the /security URL is wired and discoverable on-site", () => {
 test("the Pro funnel is instrumented end-to-end for analytics", () => {
   const h = read("web/index.html");
   assert.ok(/function track\(name, props\)/.test(h), "the track() analytics helper is missing");
-  // each step of the funnel must fire its event, so conversion is measurable in Vercel Analytics
-  for (const ev of ["audit_run", "pro_upsell_shown", "fail_upsell_shown", "pro_upsell_click", "get_pro_click", "checkout_started", "checkout_success"]) {
+  // each step of the funnel must fire its event, so conversion AND activation are measurable
+  for (const ev of ["audit_run", "pro_upsell_shown", "fail_upsell_shown", "pro_upsell_click", "get_pro_click", "checkout_started", "checkout_success", "report_issued", "onboard_run_sample"]) {
     assert.ok(h.includes(`'${ev}'`), `funnel event not wired: ${ev}`);
   }
+});
+
+test("new Pro users get onboarding to issue their first Verified Report", () => {
+  const h = read("web/index.html");
+  // the empty Verified Reports state must guide, not just say "none"
+  assert.ok(/haven\\u2019t issued a Verified Report yet|haven’t issued a Verified Report yet/.test(h), "onboarding empty-state copy missing");
+  assert.ok(h.includes('id="onbTry"'), "the 'show me' onboarding demo button is missing");
+  assert.ok(/onbTry'\)[\s\S]{0,120}loadPassingSample\(\); run\(\)/.test(h), "the onboarding button must demo the issue flow (load+run the passing sample)");
 });
 
 test("the homepage has a working mobile menu to its key destinations", () => {

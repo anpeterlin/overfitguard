@@ -786,6 +786,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         showBanner(msg, 'warn'); return;
       }
       lastAttestation = resp;
+      track('report_issued');   // activation: a Pro user issued a Verified Report
       showAttestOut(resp);
       btn.style.display = 'none';
       var note = $('issueNote'); if(note) note.style.display = 'none';
@@ -866,7 +867,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var el = $('attestList'); if(!el) return;
     if(!(attestSignedIn() && OGAuth.attestList)){ el.innerHTML=''; return; }
     OGAuth.attestList().then(function(rows){
-      if(!rows || !rows.length){ el.innerHTML = '<div class="empty">No Verified Reports yet — issue one from a passed audit above.</div>'; return; }
+      if(!rows || !rows.length){
+        // Onboarding: a new Pro user's most important next action is issuing their first report. Make the
+        // three steps explicit and give them a one-click way to see exactly where the Issue button appears.
+        el.innerHTML = '<div style="background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:16px 18px; font-size:14px; line-height:1.6; color:var(--ink)">'
+          + '<b>You haven’t issued a Verified Report yet.</b> Here’s how, in three steps: '
+          + '<b>1.</b> run an audit on your strategy in the box up top · <b>2.</b> get a <b>LIKELY_REAL</b> verdict · '
+          + '<b>3.</b> click <b>Issue Verified Report</b>. You’ll get a shareable verify link and a one-page signed '
+          + 'report an allocator can confirm independently — no account needed on their end.'
+          + '<div style="margin-top:12px"><button class="btn btn-primary" id="onbTry">Show me — run a sample →</button></div>'
+          + '</div>';
+        var t = $('onbTry');
+        if(t) t.addEventListener('click', function(){
+          track('onboard_run_sample');
+          loadPassingSample(); run();
+          var r = $('result'); if(r) r.scrollIntoView({ behavior:'smooth', block:'start' });
+        });
+        return;
+      }
       el.innerHTML = rows.map(function(r){
         var a = r || {}; var vu = a.verify_url || '';
         var when = a.issued_at ? new Date(a.issued_at).toISOString().slice(0,10) : '';
