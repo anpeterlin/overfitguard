@@ -27,7 +27,9 @@
   .frac>span:last-child{padding:1px .45em 0}
   .rt{border-top:1.3px solid currentColor; padding:1px 2px 0; margin-left:-1px}
   .math-wrap{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px 14px; margin:16px 0; box-shadow:var(--shadow)}
-  table.data{width:100%; border-collapse:collapse; margin:16px 0; font-size:14px}
+  .tscroll{overflow-x:auto; -webkit-overflow-scrolling:touch; margin:16px 0; max-width:100%}
+  table.data{width:100%; border-collapse:collapse; font-size:14px}
+  table.data td, table.data th{min-width:5.5em}
   table.data th, table.data td{text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top}
   table.data th{font-family:var(--mono); font-size:11.5px; letter-spacing:.04em; text-transform:uppercase; color:var(--faint); font-weight:600}
   table.data td.v{font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap}
@@ -55,6 +57,7 @@
   <nav>
     <a href="/">Home</a>
     <a href="/methods" aria-current="page">Methods</a>
+    <a href="/learn">Learn</a>
     <a href="/for-allocators">For allocators</a>
     <a href="/web/">App</a>
   </nav>
@@ -105,7 +108,7 @@
 
   <h2 id="ladder">The verdict ladder</h2>
   <p>Tested in this order, so a mirage that dies out-of-sample is caught before anything else:</p>
-  <table class="data">
+  <div class="tscroll"><table class="data">
     <tr><th>#</th><th>Verdict</th><th>Condition</th></tr>
     <tr><td class="v">1</td><td><span class="pill bad">FAILS_OUT_OF_SAMPLE</span></td><td>Out-of-sample Sharpe &le; 0.</td></tr>
     <tr><td class="v">2</td><td><span class="pill real">LIKELY_REAL</span></td><td>DSR &ge; 0.95 <strong>and</strong> out-of-sample retains &ge; 50% of the in-sample Sharpe.</td></tr>
@@ -113,7 +116,7 @@
     <tr><td class="v">4</td><td><span class="pill bad">LIKELY_OVERFIT</span></td><td>DSR &lt; 0.5.</td></tr>
     <tr><td class="v">5</td><td><span class="pill mid">INCONCLUSIVE</span></td><td>The honest middle: positive out-of-sample, but 0.5 &le; DSR &lt; 0.95.</td></tr>
     <tr><td class="v">6</td><td><span class="pill gray">INSUFFICIENT_DATA</span></td><td>Fewer than 60 periods.</td></tr>
-  </table>
+  </table></div>
   <p><span class="pill real">LIKELY_REAL</span> is the only verdict that can be turned into a signed <a href="/web/">Verified Report</a>. It means "you have earned the right to believe it" — <em>not</em> "trade this."</p>
 
   <h2 id="reality">White's Reality Check (<code>screen</code>)</h2>
