@@ -96,6 +96,17 @@ test("faq.html answers the hard objections and binds the signature scope honestl
   assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
 });
 
+test("the homepage has a working mobile menu to its key destinations", () => {
+  const h = read("index.html");
+  assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
+  assert.ok(/id="mobileMenu"/.test(h) && /class="mobile-menu"/.test(h), "mobile menu panel missing");
+  // the panel must actually route to the content pages (the dead-end this fixed)
+  for (const href of ['/methods', '/learn', '/faq', '/for-allocators']) {
+    assert.ok(new RegExp(`id="mobileMenu"[\\s\\S]*href="${href}"`).test(h), `mobile menu must link ${href}`);
+  }
+  assert.ok(/getElementById\('menuBtn'\)/.test(h) && /classList\.toggle\('open'/.test(h), "mobile menu toggle JS missing");
+});
+
 test("the /faq URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/faq" && /faq\.html$/.test(r.destination)), "vercel /faq rewrite missing");
