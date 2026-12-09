@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About — why you can trust this without trusting us | OverfitGuard</title>
+<meta name="description" content="A tool that audits other people's claims has to hold itself to the same standard. OverfitGuard's credibility doesn't rest on who built it — the methods are peer-reviewed, the engine is open source, and every Verified Report verifies offline with standard tools, even if the company disappeared.">
+<link rel="canonical" href="https://www.overfitguard.com/about">
+<meta property="og:type" content="article">
+<meta property="og:title" content="About OverfitGuard — trust by verification, not authority">
+<meta property="og:description" content="You shouldn't have to trust us, and you don't have to. Peer-reviewed methods, an open-source engine, two implementations that agree to 1e-7, and reports that verify offline — even if we vanished.">
+<meta property="og:url" content="https://www.overfitguard.com/about">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="About OverfitGuard — trust by verification, not authority">
+<meta name="twitter:description" content="A tool that audits other people's claims holds itself to the same standard. Open source, peer-reviewed, offline-verifiable — nothing you have to take on faith.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  /* about-specific, on top of legal.css */
+  .lead-xl{font-size:19px; line-height:1.55; color:var(--ink); max-width:62ch}
+  .pillar{margin:30px 0; padding-top:24px; border-top:1px solid var(--line)}
+  .pillar h2{font-size:20px; margin:0 0 8px; display:flex; gap:11px; align-items:baseline}
+  .pillar h2 .n{font-family:var(--mono); font-size:13px; color:var(--accent); font-weight:700; flex:none}
+  .pillar p{margin:10px 0}
+  .claim{font-weight:600; color:var(--ink)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .verifybox{background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:16px 0}
+  .verifybox .lbl{font-family:var(--mono); font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); font-weight:700; margin-bottom:9px}
+  .verifybox ul{margin:0; padding-left:18px}
+  .verifybox li{margin:7px 0; font-size:14.5px}
+  .pill{display:inline-block; font-family:var(--mono); font-size:11px; font-weight:700; padding:1px 6px; border-radius:6px; white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent); color:var(--real)}
+  .pill.bad{background:color-mix(in srgb,var(--mirage) 16%,transparent); color:var(--mirage)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:32px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .entity{font-size:14.5px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">About</div>
+  <h1>Why you can trust this — without trusting us</h1>
+  <p class="updated">A tool that audits other people's claims has to hold itself to the same standard.</p>
+
+  <p class="lead-xl">OverfitGuard exists to answer one question honestly: is a backtest a real edge, or a mirage? It would be absurd to ask you to take that answer <em>on faith</em>. So we don't. Every part of how a verdict is reached, and every part of how a <span class="pill real">Verified Report</span> is signed, is built to be checked by you — or by your own quants — using the published math and standard tools, with no account and no reliance on our servers, our good intentions, or who we are. This page is the argument for why that design means you can trust the output even though you've never heard of us.</p>
+
+  <div class="pillar">
+    <h2><span class="n">01</span> The methods aren't ours to vouch for — they're the field's</h2>
+    <p>OverfitGuard doesn't ask you to believe a proprietary score. It implements statistics from the peer-reviewed literature: the <span class="claim">Deflated Sharpe Ratio</span> (Bailey &amp; López de Prado, <em>Journal of Portfolio Management</em>, 2014), the Sharpe-estimator variance of <span class="claim">Mertens (2002) and Lo (2002)</span>, and <span class="claim">White's Reality Check</span> (White, <em>Econometrica</em>, 2000; Sullivan, Timmermann &amp; White, 1999). You're not trusting our judgment — you're trusting established, citable results, and checking that we implement them faithfully. The <a href="/methods">methods page</a> states every formula, assumption, and threshold; the <a href="/glossary">glossary</a> defines the terms.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">02</span> The engine is open — read it, run it, reproduce every number</h2>
+    <p>The entire computation is <a href="https://github.com/anpeterlin/overfitguard">open source under the MIT license</a>. Not a marketing repo — the actual engine that produces every verdict. You can read the math, run the tests, and reproduce the calibration from one command. Two things make this more than a gesture: the engine is <span class="claim">deterministic</span> (the same returns always yield the same verdict — there is no hidden randomness to produce a different answer for different users), and there are <span class="claim">two independent implementations</span> — the Python library and the browser's JavaScript engine — held to floating-point parity (<code>&lt;10⁻⁷</code> on all non-degenerate inputs, enforced in CI). Two codebases written to the same spec that agree to seven decimals is a far stronger guarantee than one you're asked to believe.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">03</span> A Verified Report survives us</h2>
+    <p>This is the part that matters most if you're relying on a report inside an investment file that has to hold up for years. A <span class="pill real">Verified Report</span> is self-contained: it carries its own signed bytes and three independent anchors, none of which is our server.</p>
+    <div class="verifybox">
+      <div class="lbl">Checkable with standard tools, offline</div>
+      <ul>
+        <li>The <strong>Ed25519 signature</strong> verifies against our published public key, whose SHA-256 fingerprint is cross-published <strong>outside our servers</strong>, in the open-source repo's <code>.well-known/attest-keys.json</code> — so a swapped key is detectable.</li>
+        <li>The <strong>RFC 3161 timestamp</strong> verifies with stock <code>openssl ts -verify</code> against the timestamping authority's <strong>own root</strong> — not ours — so the "when" doesn't depend on us either.</li>
+        <li>The <strong>holdout commitment</strong> (a SHA-256 hash) lets anyone confirm the signed verdict was computed on exactly the sealed data in question.</li>
+      </ul>
+    </div>
+    <p>The consequence: <span class="claim">even if Overfitguard, LLC shut down tomorrow, the engine would still run and every Verified Report would still verify</span> — with tools your own team already trusts, against anchors that aren't us. For an open-source engine, this is source-code escrow with the release condition permanently satisfied: no trustee, no trigger, no dispute. There is no vendor to depend on and no server to keep alive. The <a href="/for-allocators">allocator's guide</a> walks through the ~60-second check step by step.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">04</span> We have no horse in the race</h2>
+    <p>OverfitGuard is a software tool. <span class="claim">We don't run a fund, manage money, or sell strategies.</span> There is no AUM to protect and no position whose story a verdict could help. That independence matters for an <em>auditor</em> more than any pedigree would.</p>
+    <p>The fair challenge: when a manager pays to issue a report and then hands it to an allocator, isn't that the ratings-agency "issuer-pays" conflict? We name it rather than dodge it, because the architecture is the answer. The verdict is <strong>recomputed on our server</strong> from the submitted series — the manager cannot hand-edit it — and because the inputs are committed and the engine is open, <span class="claim">a tilted result is detectable, not hidden</span>: the allocator can re-derive the verdict themselves from the revealed holdout. The incentive that disciplines us isn't our reputation; it's that the whole product is <em>being checkable</em>, and a tool caught blessing a mirage would be worthless the day it was caught.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">05</span> We tell you what it can't do</h2>
+    <p>A tool that claimed to catch all overfitting would be lying, and the fastest way to lose a skeptic is to oversell. So we're explicit about the limits: a single holdout is noisy; an understated trial count weakens the deflation; a regime shift <em>after</em> your data can't be seen; flaws baked into the returns before they reach the tool (look-ahead, survivorship, costs you didn't subtract) are outside what statistics on a return series can audit; and <span class="pill real">LIKELY_REAL</span> means "you've earned the right to believe it," never "this will make money." The <a href="/methods#limits">limitations</a> are stated in full, and the <a href="/faq">FAQ</a> answers the hard objections head-on.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">06</span> Your data stays yours</h2>
+    <p>The free audit runs <span class="claim">entirely in your browser</span> — your return series is never uploaded or stored. Issuing a Verified Report is a separate, opt-in step: there your series is sent <strong>once</strong>, processed in memory to recompute and sign the result, and <strong>then discarded</strong> — what's retained is only the attestation (the verdict, a few metrics, and an opaque fingerprint of the sealed holdout), never the raw returns. The full detail is in the <a href="/web/privacy.html">privacy policy</a>.</p>
+  </div>
+
+  <div class="pillar">
+    <h2><span class="n">07</span> The company</h2>
+    <p class="entity">OverfitGuard is built and maintained by <strong>Overfitguard, LLC</strong>, a Texas limited liability company. It's a real, accountable entity with <a href="/web/terms.html">standard terms</a> and a published <a href="/web/privacy.html">privacy policy</a>, reachable at <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>. We've deliberately kept a person from being the story — because the entire point of everything above is that it shouldn't matter who we are. A lot of the infrastructure you already rely on is maintained by outfits you've never heard of; what makes it trustworthy isn't a famous name, it's that you can check it. Here, you can.</p>
+  </div>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run a free audit →</a>
+    <a class="btn btn-ghost" href="/for-allocators">See a report verified →</a>
+  </div>
+  <p class="entity" style="margin-top:14px">Want to kick the tires? Read <a href="https://github.com/anpeterlin/overfitguard">the source</a>, run <code>examples/calibration_stress_test.py</code>, or open a <span class="pill bad">failed</span> and a <span class="pill real">passing</span> example report — <a href="/examples/mirage_report.html">one that didn't survive</a>, <a href="/examples/sample_report.html">one that did</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="mailto:support@overfitguard.com">Contact</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
