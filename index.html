@@ -161,7 +161,8 @@ nav a:hover{color:var(--ink); background:var(--surface-2)}
 :root[data-theme="light"] .toggle .sun{display:none}
 :root[data-theme="light"] .toggle .moon{display:block}
 .nav-hide{display:none}
-@media (min-width:720px){ .nav-hide{display:inline-block} }
+/* Show the in-page jump links only when the full nav fits; below this they'd overflow the header. */
+@media (min-width:960px){ .nav-hide{display:inline-block} }
 
 /* ---------- hero ---------- */
 .hero{padding:64px 0 30px}
