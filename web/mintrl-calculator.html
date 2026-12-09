@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimum Track Record Length Calculator — free | OverfitGuard</title>
+<meta name="description" content="Free Minimum Track Record Length (MinTRL) calculator. Enter your Sharpe ratio, a confidence level and return frequency — find how long a track record you need before the Sharpe is statistically significant (Bailey & López de Prado). Runs in your browser.">
+<link rel="canonical" href="https://www.overfitguard.com/tools/minimum-track-record-length-calculator">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Minimum Track Record Length Calculator — free">
+<meta property="og:description" content="How long a track record do you need before your Sharpe ratio is statistically significant? The free Minimum Track Record Length calculator, in your browser.">
+<meta property="og:url" content="https://www.overfitguard.com/tools/minimum-track-record-length-calculator">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Minimum Track Record Length Calculator — free">
+<meta name="twitter:description" content="How many months or years of returns before your Sharpe is significant? Free, in your browser.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/tools/minimum-track-record-length-calculator#app","name":"Minimum Track Record Length Calculator","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/tools/minimum-track-record-length-calculator","description":"Compute the Minimum Track Record Length from your Sharpe ratio, a confidence level and return frequency — how long a record you need before the Sharpe is statistically significant.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"HowTo","name":"How to compute the Minimum Track Record Length","step":[{"@type":"HowToStep","name":"Enter your observed Sharpe ratio"},{"@type":"HowToStep","name":"Choose a confidence level"},{"@type":"HowToStep","name":"Enter the return frequency"},{"@type":"HowToStep","name":"Optionally enter a benchmark Sharpe, skewness and kurtosis"},{"@type":"HowToStep","name":"Read the minimum track record length in periods and years"}]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Minimum Track Record Length calculator","item":"https://www.overfitguard.com/tools/minimum-track-record-length-calculator"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .calc{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:22px 24px; box-shadow:var(--shadow); margin:20px 0}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px 18px}
+  @media (max-width:560px){ .grid{grid-template-columns:1fr} }
+  .fld label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px}
+  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+  .fld .hint{font-size:11.5px; color:var(--faint); margin-top:3px}
+  .out{margin-top:20px; border-top:1px solid var(--line); padding-top:18px}
+  .big{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
+  .big small{font-size:18px; font-weight:600; color:var(--muted); margin-left:8px}
+  .sub{font-family:var(--mono); font-size:13px; color:var(--faint); margin-top:8px}
+  .explain{font-size:14px; color:var(--muted); line-height:1.6; margin-top:12px}
+  .eq{font-family:var(--mono); font-size:15px; line-height:2.1; text-align:center; margin:12px 0; overflow-x:auto; white-space:nowrap; color:var(--ink)}
+  .frac{display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; margin:0 .25em}
+  .frac>span:first-child{border-bottom:1.3px solid currentColor; padding:0 .45em 1px}
+  .frac>span:last-child{padding:1px .45em 0}
+  .math-wrap{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:6px 14px; margin:16px 0; box-shadow:var(--shadow)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .q{font-size:16px; font-weight:700; margin:22px 0 6px}
+</style>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:22px;height:60px">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Free tool</div>
+  <h1>Minimum Track Record Length calculator</h1>
+  <p class="updated">How long a track record do you need before a Sharpe ratio is statistically significant?</p>
+
+  <p class="lead"><strong>The Minimum Track Record Length (MinTRL)</strong> is the shortest track record at which your Sharpe ratio becomes statistically significant at a chosen confidence level (Bailey &amp; López de Prado, 2012). A high Sharpe over a short history is cheap — luck produces those all the time. MinTRL answers the allocator's first question: <em>given how good this looks and how noisy the returns are, how much record would it take to be reasonably sure the edge is real?</em> A shorter MinTRL than your actual record means the Sharpe clears the bar; a longer one means you simply don't have enough data yet.</p>
+
+  <div class="calc">
+    <div class="grid">
+      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="1.5"><div class="hint">Annualized, as your track record reports it.</div></div>
+      <div class="fld"><label for="conf">Confidence level</label><select id="conf"><option value="0.90">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></div>
+      <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12" selected>Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
+      <div class="fld"><label for="bench">Benchmark Sharpe (optional)</label><input id="bench" type="number" step="0.01" value="0"><div class="hint">The bar to beat. 0 = just "better than nothing".</div></div>
+      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0"><div class="hint">0 = symmetric. Negative skew lengthens the record needed.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3"><div class="hint">3 = normal. Fatter tails lengthen the record needed.</div></div>
+    </div>
+
+    <div class="out" id="out">
+      <div><span class="big" id="yrsVal">—</span></div>
+      <div class="sub" id="periodsVal">&nbsp;</div>
+      <p class="explain" id="explain">Enter your numbers above — the minimum track record length updates instantly.</p>
+    </div>
+  </div>
+
+  <h2>What the inputs mean</h2>
+  <p>The two levers are the <strong>Sharpe ratio</strong> and the <strong>confidence level</strong>. A higher Sharpe needs less data to prove — the signal stands out from the noise faster. A higher confidence level (95% → 99%) needs more. The <strong>benchmark Sharpe</strong> is the bar you want to clear: set it to 0 to ask "is this better than nothing?", or to a market/peer Sharpe to ask "is this better than <em>that</em>?" — and note that as your Sharpe approaches the benchmark, the required record grows without limit.</p>
+  <p>Skewness and kurtosis are optional. Leaving them at 0 and 3 (a normal distribution) is a reasonable default, but a left-skewed, fat-tailed return stream carries more estimation risk, so it takes a longer record to be sure — the calculator reflects that when you supply them.</p>
+
+  <h2>The formula</h2>
+  <p>MinTRL inverts the Probabilistic Sharpe Ratio: it solves for the number of observations <span class="mono">n</span> at which the PSR, measured against a benchmark Sharpe <span class="mono">SR*</span>, first reaches your confidence level. With the per-period Sharpe <span class="mono">SR</span>, skew <span class="mono">γ₃</span>, kurtosis <span class="mono">γ₄</span> and the normal quantile <span class="mono">Z<sub>c</sub> = Φ⁻¹(confidence)</span>:</p>
+  <div class="math-wrap"><div class="eq">MinTRL = 1 + <span style="font-size:1.2em">[</span>1 − γ₃·SR + <span class="frac" style="font-size:.9em"><span>γ₄−1</span><span>4</span></span>·SR²<span style="font-size:1.2em">]</span> · <span style="font-size:1.1em">(</span><span class="frac"><span>Z<sub>c</sub></span><span>SR − SR*</span></span><span style="font-size:1.1em">)</span>²</div></div>
+  <p>The answer is in <em>return periods</em>; divide by the periods-per-year to get years. This calculator runs the same estimator-variance engine as the OverfitGuard audit, and the full derivation and assumptions are on the <a href="/methods#dsr">methods page</a>.</p>
+
+  <h2>A worked example</h2>
+  <p>Say a manager shows a <strong>1.5</strong> annualized Sharpe on <strong>monthly</strong> returns and wants 95% confidence it beats zero. Plug those in above: you need on the order of a couple of years of monthly data before that Sharpe is significant. Raise the confidence to 99% and the required record jumps; set a benchmark Sharpe close to 1.5 and it explodes — proving you beat a strong benchmark takes far more evidence than proving you beat nothing. That gap is exactly what a skeptical allocator is pricing when they say "come back with a longer track record."</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the full audit on your returns →</a>
+    <a class="btn btn-ghost" href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+  </div>
+  <p class="explain">MinTRL tells you whether your record is <em>long enough</em>; the <a href="/web/">free audit</a> then checks whether the edge actually <em>survives</em> — a sealed out-of-sample holdout, k-fold cross-validation, and the <a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio</a> for how many strategies you tried.</p>
+
+  <h2>Common questions</h2>
+  <p class="q">What is the Minimum Track Record Length?</p>
+  <p>It's the shortest return history at which a Sharpe ratio becomes statistically significant at a chosen confidence (e.g. 95%), given the return distribution's shape. Below it, the Sharpe is indistinguishable from luck; at or above it, the record is long enough to take the number seriously.</p>
+  <p class="q">Why does my MinTRL explode when the benchmark is close to my Sharpe?</p>
+  <p>Because distinguishing two similar Sharpes requires separating two nearby signals through noise, and that takes ever more data as the gap shrinks. If your Sharpe is at or below the benchmark, no amount of record will prove it beats that benchmark — the calculator reports that honestly.</p>
+  <p class="q">Does a long enough track record mean my strategy will keep working?</p>
+  <p>No. MinTRL only tells you whether the <em>historical</em> Sharpe is statistically significant, not whether the edge persists. It is not a prediction of future returns and not investment advice.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and a significant Sharpe ratio is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  function track(name, props){ try{ if(window.va){ window.va('event', props ? Object.assign({name:name},props) : {name:name}); } }catch(_){} }
+  var ids = ['sharpe','conf','freq','bench','skew','kurt'];
+  var computedOnce = false;
+  function num(v, d){ var x = parseFloat(v); return isFinite(x) ? x : d; }
+  function fmtPeriods(n, ppy){
+    var unit = ppy === 252 ? 'trading days' : ppy === 52 ? 'weeks' : ppy === 12 ? 'months' : 'periods';
+    return Math.ceil(n) + ' ' + unit;
+  }
+  function calc(){
+    if(!(window.OverfitGuard && OverfitGuard.minTrackRecordLength)){ return; }
+    var sr = num($('sharpe').value, NaN);
+    var conf = num($('conf').value, 0.95);
+    var ppy = num($('freq').value, 12);
+    var bench = $('bench').value === '' ? 0 : num($('bench').value, 0);
+    var sk = $('skew').value === '' ? 0 : num($('skew').value, 0);
+    var ku = $('kurt').value === '' ? 3 : num($('kurt').value, 3);
+    var out = OverfitGuard.minTrackRecordLength({ sharpe: sr, ppy: ppy, confidence: conf, benchmarkSharpe: bench, skew: sk, kurtosis: ku });
+    var pctConf = Math.round(conf * 100);
+    if(!out.ok || !isFinite(out.minTRL)){
+      $('yrsVal').innerHTML = '&infin;';
+      $('periodsVal').innerHTML = '&nbsp;';
+      $('explain').textContent = (isFinite(sr) && sr <= bench)
+        ? 'Your Sharpe does not exceed the benchmark, so no length of record can prove it beats that benchmark. Raise the Sharpe or lower the benchmark.'
+        : 'Enter a valid Sharpe ratio above.';
+      return;
+    }
+    var yrs = out.years;
+    $('yrsVal').innerHTML = yrs.toFixed(yrs < 10 ? 1 : 0) + '<small>years</small>';
+    $('periodsVal').textContent = '≈ ' + fmtPeriods(out.minTRL, ppy) + ' of track record';
+    var benchTxt = bench > 0 ? ('a benchmark Sharpe of <b>' + bench + '</b>') : 'zero';
+    $('explain').innerHTML = 'To be <b>' + pctConf + '%</b> confident a Sharpe of <b>' + (isFinite(sr)?sr:0) +
+      '</b> beats ' + benchTxt + ', you need about <b>' + fmtPeriods(out.minTRL, ppy) + '</b> (~' + yrs.toFixed(yrs < 10 ? 1 : 0) +
+      ' years). A shorter real record than this means the Sharpe isn’t yet significant — it could still be luck.';
+    if(!computedOnce){ computedOnce = true; track('mintrl_calc_used'); }
+  }
+  ids.forEach(function(id){ var el = $(id); if(el){ el.addEventListener('input', calc); el.addEventListener('change', calc); } });
+  calc(); // compute the prefilled example on load
+})();
+</script>
+</body>
+</html>

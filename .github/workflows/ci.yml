@@ -65,6 +65,8 @@ jobs:
         run: node --test web/_parity/check_sample.mjs
       - name: Deflated Sharpe calculator (from-stats math == engine)
         run: node --test web/_parity/check_dsr.mjs
+      - name: Minimum Track Record Length calculator (exact PSR inverse)
+        run: node --test web/_parity/check_mintrl.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 
