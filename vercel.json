@@ -13,6 +13,7 @@
     { "source": "/about", "destination": "/web/about.html" },
     { "source": "/transparency", "destination": "/web/transparency.html" },
     { "source": "/security", "destination": "/web/security.html" },
-    { "source": "/tools/deflated-sharpe-ratio-calculator", "destination": "/web/dsr-calculator.html" }
+    { "source": "/tools/deflated-sharpe-ratio-calculator", "destination": "/web/dsr-calculator.html" },
+    { "source": "/is-my-backtest-overfit", "destination": "/web/is-my-backtest-overfit.html" }
   ]
 }

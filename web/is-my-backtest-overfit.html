@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is my backtest overfit? 7 warning signs and how to know for sure | OverfitGuard</title>
+<meta name="description" content="A backtest with a high Sharpe is probably overfit — here's how to tell. Seven warning signs, the three statistical tests that actually settle it (Deflated Sharpe, sealed holdout, White's Reality Check), and a free 60-second in-browser audit. No upload, no install.">
+<link rel="canonical" href="https://www.overfitguard.com/is-my-backtest-overfit">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Is my backtest overfit? 7 warning signs and how to know for sure">
+<meta property="og:description" content="A high backtest Sharpe is what a search produces, not evidence of an edge. The seven warning signs, the three tests that settle it, and a free 60-second audit.">
+<meta property="og:url" content="https://www.overfitguard.com/is-my-backtest-overfit">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Is my backtest overfit? How to know for sure">
+<meta name="twitter:description" content="Seven warning signs your backtest is a mirage, the three tests that settle it, and a free in-browser audit.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/is-my-backtest-overfit#article","headline":"Is my backtest overfit? 7 warning signs and how to know for sure","description":"How to tell whether a trading-strategy backtest is overfit: seven warning signs, and the three statistical tests that settle it — the Deflated Sharpe Ratio, a sealed out-of-sample holdout, and White's Reality Check.","inLanguage":"en","url":"https://www.overfitguard.com/is-my-backtest-overfit","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/is-my-backtest-overfit#faq","mainEntity":[
+{"@type":"Question","name":"How do I know if my backtest is overfit?","acceptedAnswer":{"@type":"Answer","text":"A high in-sample Sharpe is not evidence of an edge — it is what a parameter search produces. You know a backtest is not overfit only when the edge survives three checks it cannot fake: it clears a Deflated Sharpe bar set for the number of configurations you tried, it holds up on a sealed out-of-sample period you never touched while tuning, and it beats what a family of random strategies of the same size would throw up (White's Reality Check)."}},
+{"@type":"Question","name":"What is a good Deflated Sharpe Ratio?","acceptedAnswer":{"@type":"Answer","text":"The Deflated Sharpe Ratio is a probability between 0 and 1 that the strategy's true Sharpe is positive after accounting for how many strategies you tried. A common bar is 0.95: at or above it the result is unlikely to be a multiple-testing artifact. Below about 0.5 the result is more likely luck than edge. The more configurations you tested, the higher the raw Sharpe has to be to reach the same Deflated Sharpe."}},
+{"@type":"Question","name":"Does a high Sharpe ratio mean my strategy is real?","acceptedAnswer":{"@type":"Answer","text":"No. If you searched across many parameters, thresholds or assets, the best Sharpe you found is the Sharpe of the luckiest trial, not of a good rule. The fix is to deflate the Sharpe for the number of trials and to confirm it on data you never used while choosing the strategy."}},
+{"@type":"Question","name":"How much out-of-sample data do I need?","acceptedAnswer":{"@type":"Answer","text":"Enough that the sealed period is not dominated by noise — as a rule of thumb, reserve roughly the last third of the record and never look at it until you have fixed a single final strategy. A real edge retains a meaningful fraction of its in-sample Sharpe out of sample; a mirage decays toward zero."}}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Is my backtest overfit?","item":"https://www.overfitguard.com/is-my-backtest-overfit"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .stats{display:flex; flex-wrap:wrap; gap:12px; margin:18px 0}
+  .stat{flex:1 1 150px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow)}
+  .stat b{display:block; font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1}
+  .stat span{font-size:12.5px; color:var(--muted); line-height:1.4; display:block; margin-top:6px}
+  ul.signs{list-style:none; padding:0; margin:18px 0; display:grid; gap:10px}
+  ul.signs li{position:relative; padding:12px 14px 12px 46px; background:var(--surface); border:1px solid var(--line); border-radius:11px; font-size:14.5px; line-height:1.5}
+  ul.signs li::before{content:"!"; position:absolute; left:12px; top:11px; width:22px; height:22px; border-radius:6px; background:color-mix(in srgb,var(--mirage) 15%,transparent); color:var(--mirage); font-family:var(--mono); font-weight:800; font-size:13px; display:grid; place-items:center}
+  ul.signs li b{color:var(--ink)}
+  .tests{display:grid; gap:12px; margin:18px 0}
+  .test{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px 17px; box-shadow:var(--shadow)}
+  .test h3{margin:0 0 5px; font-size:15.5px}
+  .test p{margin:0; font-size:14px; color:var(--muted); line-height:1.55}
+  .test .tag{font-family:var(--mono); font-size:10.5px; letter-spacing:.05em; text-transform:uppercase; color:var(--accent-bright); font-weight:700}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Diagnose</div>
+  <h1>Is my backtest overfit?</h1>
+  <p class="lead2">Short, honest answer: <strong>probably.</strong> If your backtest has a high Sharpe and you got there by trying several parameters, thresholds or assets, the result you are looking at is most likely what the <em>search</em> produced — not an edge the market will pay you for. The good news is that overfitting leaves fingerprints, and there are three tests it cannot fake. This page shows you both — then lets you run them on your own returns in about a minute, free, in your browser.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Audit my backtest free →</a>
+    <a class="btn btn-ghost" href="/tools/deflated-sharpe-ratio-calculator">Just the DSR calculator</a>
+  </div>
+
+  <div class="pull">A high in-sample Sharpe is expected, not surprising — it is what a search produces. Being impressed by it is like being impressed that the winning lottery ticket had the winning numbers.</div>
+
+  <h2 id="signs">Seven warning signs your backtest is overfit</h2>
+  <p>None of these alone is proof, but each one raises the odds. The more that apply, the more skeptical you should be before you trade a dollar.</p>
+  <ul class="signs">
+    <li><b>You tried many configurations and kept the best one.</b> A grid of 20 parameters &times; 15 thresholds is 300 trials, not one. The Sharpe of your best of 300 is the Sharpe of the <em>luckiest</em>, not of a good rule.</li>
+    <li><b>The equity curve is suspiciously smooth.</b> Real edges have ugly stretches. A curve that glides up and to the right through every regime usually learned the <em>noise</em> of your sample.</li>
+    <li><b>Performance collapses when you nudge a parameter.</b> If a lookback of 20 wins big and 19 or 21 fall apart, you found a crack in <em>this</em> data, not a durable effect.</li>
+    <li><b>It only works in one sub-period.</b> Front-loaded returns — great in the first half, flat or negative in the second — are the classic signature of a fit to one regime.</li>
+    <li><b>The edge evaporates net of costs.</b> Many high-turnover "edges" are real gross and dead once you subtract spread, commission, slippage and borrow.</li>
+    <li><b>You peeked at the test set.</b> If you ever adjusted the strategy after seeing out-of-sample results, the holdout stopped being a holdout — it became training data.</li>
+    <li><b>You never counted your trials honestly.</b> If you can't say how many variants you tested before this one, you can't deflate the Sharpe — and the count is always higher than it feels.</li>
+  </ul>
+
+  <h2 id="tests">The three tests that actually settle it</h2>
+  <p>Warning signs raise suspicion; these three turn suspicion into a number. OverfitGuard runs all three — and you can preview the first on its own with the free calculator.</p>
+  <div class="tests">
+    <div class="test">
+      <span class="tag">Test 1 · Pay for every key you tried</span>
+      <h3>The Deflated Sharpe Ratio</h3>
+      <p>Asks how good the <em>best of N worthless</em> strategies would look by luck, and makes your winner clear <em>that</em> bar instead of zero. The more configurations you tried, the higher the bar. <a href="/tools/deflated-sharpe-ratio-calculator">Try it on your Sharpe &rarr;</a> or read the <a href="/methods#dsr">derivation</a>.</p>
+    </div>
+    <div class="test">
+      <span class="tag">Test 2 · Decode the next message</span>
+      <h3>A sealed out-of-sample holdout</h3>
+      <p>Choose and tune on the earlier data only; seal the later part and check it once, at the very end. A real edge retains a meaningful fraction of its Sharpe out of sample; a mirage decays toward zero. OverfitGuard also runs k-fold checks so a single noisy holdout can't mislead you. <a href="/methods#holdout">How the split works &rarr;</a></p>
+    </div>
+    <div class="test">
+      <span class="tag">Test 3 · Judge the whole search at once</span>
+      <h3>White's Reality Check</h3>
+      <p>When you have a family of candidate strategies rather than one, it bootstraps the whole family under the null that none has an edge and asks whether your champion beats what that many random tries produce. It counts the trials <em>for</em> you, so an optimistic count can't fool it. <a href="/methods#reality-check">Read the method &rarr;</a></p>
+    </div>
+  </div>
+
+  <h2 id="fast">The fastest way to know</h2>
+  <p>You don't need a hedge fund's infrastructure. Paste a column of your strategy's returns and OverfitGuard runs all three tests and returns a single verdict — <span class="mono">LIKELY_REAL</span>, <span class="mono">INCONCLUSIVE</span>, or <span class="mono">LIKELY_OVERFIT</span> (plus <span class="mono">FAILS_OUT_OF_SAMPLE</span>) — in about a minute. <strong>It runs entirely in your browser; your returns are never uploaded or stored.</strong> And note: <span class="mono">INCONCLUSIVE</span> is a common, honest answer, not a failure — a genuine but modest edge over a short record often reads "promising, not proven." The cure is more data, never a lower bar.</p>
+  <div class="stats">
+    <div class="stat"><b>3 tests</b><span>Deflated Sharpe, sealed holdout, Reality Check — the full multiple-testing defense.</span></div>
+    <div class="stat"><b>~60 sec</b><span>Paste returns, get a verdict. No account needed to run the free audit.</span></div>
+    <div class="stat"><b>0 uploads</b><span>Everything computes locally in your browser. Your data never leaves the page.</span></div>
+  </div>
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the free audit →</a>
+    <a class="btn btn-ghost" href="/learn">Learn the full method</a>
+  </div>
+
+  <h2 id="faq">Frequently asked</h2>
+  <details class="q"><summary>How do I know if my backtest is overfit?</summary><div class="a">A high in-sample Sharpe is not evidence of an edge — it's what a parameter search produces. You know a backtest isn't overfit only when the edge survives three checks it can't fake: it clears a Deflated Sharpe bar set for the number of configurations you tried, it holds up on a sealed out-of-sample period you never touched while tuning, and it beats what a family of random strategies of the same size would throw up (White's Reality Check).</div></details>
+  <details class="q"><summary>What is a good Deflated Sharpe Ratio?</summary><div class="a">It's a probability between 0 and 1 that the true Sharpe is positive after accounting for how many strategies you tried. A common bar is 0.95: at or above it, the result is unlikely to be a multiple-testing artifact. Below about 0.5, it's more likely luck than edge. The more configurations you tested, the higher the raw Sharpe has to be to reach the same DSR. <a href="/tools/deflated-sharpe-ratio-calculator">Compute yours &rarr;</a></div></details>
+  <details class="q"><summary>Does a high Sharpe ratio mean my strategy is real?</summary><div class="a">No. If you searched across many parameters, thresholds or assets, the best Sharpe you found is the Sharpe of the luckiest trial, not of a good rule. Deflate the Sharpe for the number of trials, then confirm it on data you never used while choosing the strategy.</div></details>
+  <details class="q"><summary>How much out-of-sample data do I need?</summary><div class="a">Enough that the sealed period isn't dominated by noise — as a rule of thumb, reserve roughly the last third of the record and never look at it until you've fixed a single final strategy. A real edge retains a meaningful fraction of its in-sample Sharpe out of sample; a mirage decays toward zero.</div></details>
+
+  <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/transparency">Transparency</a>
+    <a href="/security">Security</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>

@@ -92,8 +92,23 @@ test("structured-data offer range stays consistent with the displayed pricing", 
   assert.equal(app.offers.priceCurrency, "USD");
 });
 
+test("the 'Is my backtest overfit?' pillar page is wired (canonical, FAQPage, routing, sitemap, links)", () => {
+  const page = read("web/is-my-backtest-overfit.html");
+  assert.match(page, /<link rel="canonical" href="https:\/\/www\.overfitguard\.com\/is-my-backtest-overfit">/, "missing/wrong canonical");
+  const graph = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  const types = graph.map((n) => n["@type"]);
+  assert.ok(types.includes("FAQPage"), "pillar page should carry FAQPage structured data for the question query");
+  assert.ok(types.includes("BreadcrumbList"), "pillar page needs a BreadcrumbList");
+  // routes cleanly and is in the sitemap
+  assert.match(read("vercel.json"), /"\/is-my-backtest-overfit"[\s\S]*?"\/web\/is-my-backtest-overfit\.html"/, "vercel rewrite missing");
+  assert.ok(locs.includes("https://www.overfitguard.com/is-my-backtest-overfit"), "pillar page not in sitemap");
+  // funnels into the app and the calculator
+  assert.match(page, /href="\/web\/"/, "pillar page must link into the app");
+  assert.match(page, /href="\/tools\/deflated-sharpe-ratio-calculator"/, "pillar page must link to the DSR calculator");
+});
+
 test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
-  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html"]) {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html"]) {
     const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(m, `${f} is missing a JSON-LD block`);
     const graph = JSON.parse(m[1])["@graph"]; // throws if malformed
