@@ -142,6 +142,29 @@ test("the /about URL is wired and discoverable on-site", () => {
   assert.ok(read("index.html").includes('href="/about"'), "homepage should link to /about");
 });
 
+test("transparency.html publishes a recomputable, honestly-scoped hash-chain log", () => {
+  assert.ok(existsSync(join(repo, "web/transparency.html")), "web/transparency.html missing");
+  const h = read("web/transparency.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/transparency"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  assert.ok(h.includes("/api/transparency"), "page must fetch the transparency API");
+  assert.ok(/hash chain|hash-chain/i.test(h), "must describe the hash chain");
+  assert.ok(/recompute/i.test(h), "must invite the reader to recompute the head");
+  // guardrail: a hash chain, not a Merkle tree / Rekor log — don't overclaim
+  assert.doesNotMatch(h, /Merkle|Rekor/i, "must not claim to be a Merkle/Rekor log");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /transparency URL is wired and discoverable on-site", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/transparency" && /transparency\.html$/.test(r.destination)), "vercel /transparency rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/transparency<\/loc>/, "sitemap must list /transparency");
+  assert.ok(read("index.html").includes('href="/transparency"'), "homepage should link to /transparency");
+  // the API handler and its lib must exist
+  assert.ok(existsSync(join(repo, "api/transparency.mjs")), "api/transparency.mjs missing");
+  assert.ok(existsSync(join(repo, "api/_lib/transparency.mjs")), "api/_lib/transparency.mjs missing");
+});
+
 test("the homepage has a working mobile menu to its key destinations", () => {
   const h = read("index.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
