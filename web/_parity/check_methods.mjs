@@ -188,6 +188,15 @@ test("the /security URL is wired and discoverable on-site", () => {
   assert.ok(read("index.html").includes('href="/security"'), "homepage footer should link to /security");
 });
 
+test("the Pro funnel is instrumented end-to-end for analytics", () => {
+  const h = read("web/index.html");
+  assert.ok(/function track\(name, props\)/.test(h), "the track() analytics helper is missing");
+  // each step of the funnel must fire its event, so conversion is measurable in Vercel Analytics
+  for (const ev of ["audit_run", "pro_upsell_shown", "fail_upsell_shown", "pro_upsell_click", "get_pro_click", "checkout_started", "checkout_success"]) {
+    assert.ok(h.includes(`'${ev}'`), `funnel event not wired: ${ev}`);
+  }
+});
+
 test("the homepage has a working mobile menu to its key destinations", () => {
   const h = read("index.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
