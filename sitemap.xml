@@ -72,6 +72,21 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://www.overfitguard.com/probability-of-backtest-overfitting</loc>
+    <lastmod>2026-12-09</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/walk-forward-analysis</loc>
+    <lastmod>2026-12-09</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.overfitguard.com/options-strategy-backtest-overfitting</loc>
+    <lastmod>2026-12-09</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://www.overfitguard.com/web/privacy.html</loc>
     <lastmod>2026-12-08</lastmod>
     <priority>0.3</priority>

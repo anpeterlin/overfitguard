@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probability of Backtest Overfitting (PBO), explained — CSCV | OverfitGuard</title>
+<meta name="description" content="The Probability of Backtest Overfitting (PBO) and its CSCV method (Bailey, Borwein, López de Prado & Zhu) estimate how likely your best in-sample strategy underperforms out-of-sample. What PBO means, how combinatorially symmetric cross-validation computes it, and how it relates to a sealed holdout.">
+<link rel="canonical" href="https://www.overfitguard.com/probability-of-backtest-overfitting">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Probability of Backtest Overfitting (PBO), explained">
+<meta property="og:description" content="How likely is your best in-sample strategy to underperform out-of-sample? PBO and the CSCV method, explained plainly.">
+<meta property="og:url" content="https://www.overfitguard.com/probability-of-backtest-overfitting">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Probability of Backtest Overfitting (PBO), explained">
+<meta name="twitter:description" content="How CSCV estimates the probability your best strategy is overfit.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#article","headline":"Probability of Backtest Overfitting (PBO), explained","description":"How the Probability of Backtest Overfitting (PBO) and combinatorially symmetric cross-validation (CSCV) estimate the chance that the best in-sample strategy underperforms out-of-sample.","inLanguage":"en","url":"https://www.overfitguard.com/probability-of-backtest-overfitting","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#faq","mainEntity":[
+{"@type":"Question","name":"What is the Probability of Backtest Overfitting (PBO)?","acceptedAnswer":{"@type":"Answer","text":"PBO is the estimated probability that the strategy configuration that looked best in-sample ranks below the median out-of-sample — i.e. that your selection was driven by noise rather than skill. It was introduced by Bailey, Borwein, López de Prado and Zhu (2017) and is computed with combinatorially symmetric cross-validation (CSCV). A PBO near 0 means the in-sample winner tends to stay good out-of-sample; a PBO near 1 means your selection process is overfitting."}},
+{"@type":"Question","name":"What is combinatorially symmetric cross-validation (CSCV)?","acceptedAnswer":{"@type":"Answer","text":"CSCV splits the performance matrix of all candidate configurations into an even number of equal time blocks, then forms every balanced combination of blocks into an in-sample set and its complement as out-of-sample. For each split it finds the in-sample best and records that configuration's out-of-sample rank. The distribution of those ranks, mapped through a logit, gives the probability the in-sample best underperforms out-of-sample."}},
+{"@type":"Question","name":"Does OverfitGuard compute PBO?","acceptedAnswer":{"@type":"Answer","text":"Not currently. OverfitGuard uses a sealed chronological out-of-sample holdout plus contiguous k-fold cross-validation, together with the Deflated Sharpe Ratio and White's Reality Check. These target the same disease — selection under multiple testing — from different angles. PBO via CSCV is a candidate for a future release."}},
+{"@type":"Question","name":"What is a good PBO value?","acceptedAnswer":{"@type":"Answer","text":"Lower is better. A PBO below about 0.1–0.2 suggests the selection procedure generalizes; values approaching 0.5 or higher indicate that the best in-sample configuration is roughly a coin flip (or worse) out-of-sample, which is the signature of an overfit research process."}}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Probability of Backtest Overfitting","item":"https://www.overfitguard.com/probability-of-backtest-overfitting"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note{background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:13px 15px; margin:16px 0; font-size:14px; line-height:1.6; color:var(--muted)}
+  .steps{list-style:none; counter-reset:s; padding:0; margin:18px 0; display:grid; gap:10px}
+  .steps li{counter-increment:s; position:relative; padding:12px 14px 12px 48px; background:var(--surface); border:1px solid var(--line); border-radius:11px; font-size:14.5px; line-height:1.55}
+  .steps li::before{content:counter(s); position:absolute; left:12px; top:11px; width:24px; height:24px; border-radius:50%; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--muted); font-family:var(--mono); font-weight:700; font-size:12px; display:grid; place-items:center}
+  .steps li b{color:var(--ink)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar"><div class="wrap" style="display:flex;align-items:center;gap:22px;height:60px">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Concept</div>
+  <h1>Probability of Backtest Overfitting (PBO), explained</h1>
+  <p class="lead2">The <strong>Probability of Backtest Overfitting (PBO)</strong> puts a single number on a slippery question: given how you <em>selected</em> your strategy, how likely is it that the configuration that looked best in-sample is actually below average out-of-sample? Introduced by Bailey, Borwein, López de Prado &amp; Zhu (2017) and computed with <strong>combinatorially symmetric cross-validation (CSCV)</strong>, it measures the overfitting of your <em>research process</em>, not just one strategy.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Audit a strategy free →</a>
+    <a class="btn btn-ghost" href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+  </div>
+
+  <h2 id="what">What PBO actually measures</h2>
+  <p>Most overfitting tests judge a <em>single</em> strategy. PBO judges your <strong>selection procedure</strong>. The insight: if your way of picking a winner is sound, the configuration that wins in-sample should also tend to do well out-of-sample. If your procedure is overfitting, the in-sample winner is essentially random out-of-sample — as likely to be below the median as above it.</p>
+  <p>So PBO is defined as the probability that the <strong>in-sample-best</strong> configuration has an <strong>out-of-sample rank below the median</strong> of all configurations. A low PBO means "my winner stays a winner"; a PBO near 0.5 means "my winner is a coin flip out-of-sample" — the research process is overfit.</p>
+  <div class="pull">PBO doesn't ask "is this strategy real?" It asks "is my way of choosing strategies fooling me?" — which is often the more important question.</div>
+
+  <h2 id="cscv">How CSCV computes it</h2>
+  <p>CSCV starts from a performance matrix: rows are time slices, columns are the N candidate configurations, cells are each configuration's performance (e.g. Sharpe) over that slice. Then:</p>
+  <ol class="steps">
+    <li><b>Split time into S equal blocks</b> (S even). The blocks are contiguous slices of the record, kept intact to respect the time structure.</li>
+    <li><b>Form every balanced combination.</b> Choose S/2 blocks as the in-sample set; the remaining S/2 are its out-of-sample complement. Do this for <em>all</em> such combinations — symmetric because in-sample and out-of-sample are the same size.</li>
+    <li><b>Pick the in-sample winner.</b> For each split, find the configuration with the best in-sample performance.</li>
+    <li><b>Record its out-of-sample rank.</b> See where that same configuration ranks out-of-sample, and convert its relative rank to a logit value.</li>
+    <li><b>Aggregate across all splits.</b> The share of splits where the in-sample winner lands below the out-of-sample median is the PBO. The full logit distribution also shows performance degradation and the probability of loss.</li>
+  </ol>
+  <div class="note">Because it reuses every block symmetrically as both training and test, CSCV needs no single arbitrary holdout and uses the whole record efficiently — at the cost of requiring the performance series of <em>every</em> candidate, which is why it belongs to multi-strategy research rather than a single-series audit.</div>
+
+  <h2 id="overfitguard">How this relates to OverfitGuard</h2>
+  <p>OverfitGuard does not currently compute PBO. It attacks the same disease — selection under multiple testing — with a <strong>sealed chronological out-of-sample holdout</strong> plus <strong>contiguous <a href="/methods#kfold">k-fold cross-validation</a></strong>, alongside the <a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio</a> and <a href="/whites-reality-check">White's Reality Check</a>. The k-fold check is the closest in spirit: it asks whether the edge holds across <em>every</em> contiguous sub-period, not just on average, which catches the front-loaded mirage PBO is also designed to expose. PBO via CSCV is on the roadmap as a complementary test for full strategy-search matrices.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run the free audit →</a>
+    <a class="btn btn-ghost" href="/methods">Read the methodology</a>
+  </div>
+
+  <h2 id="faq">Frequently asked</h2>
+  <details class="q"><summary>What is the Probability of Backtest Overfitting?</summary><div class="a">The estimated probability that the configuration which looked best in-sample ranks below the median out-of-sample — i.e. that your selection was noise, not skill (Bailey, Borwein, López de Prado &amp; Zhu, 2017). A PBO near 0 means the in-sample winner stays good out-of-sample; near 1 means your selection process is overfitting.</div></details>
+  <details class="q"><summary>What is combinatorially symmetric cross-validation (CSCV)?</summary><div class="a">It splits the candidates' performance matrix into an even number of equal time blocks, forms every balanced combination of in-sample and out-of-sample block sets, finds the in-sample best in each, and records that configuration's out-of-sample rank. The distribution of those ranks (via a logit) gives the PBO.</div></details>
+  <details class="q"><summary>Does OverfitGuard compute PBO?</summary><div class="a">Not currently. It uses a sealed chronological holdout plus contiguous k-fold, with the Deflated Sharpe Ratio and White's Reality Check. PBO via CSCV is a candidate for a future release. <a href="/methods">See the methods →</a></div></details>
+  <details class="q"><summary>What is a good PBO value?</summary><div class="a">Lower is better. Below roughly 0.1–0.2 suggests the selection procedure generalizes; near 0.5 or higher means the in-sample best is a coin flip (or worse) out-of-sample — the signature of an overfit research process.</div></details>
+
+  <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool. It does not give financial advice.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/whites-reality-check">Reality Check</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/tools/minimum-track-record-length-calculator">MinTRL calculator</a>
+    <a href="/glossary">Glossary</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>

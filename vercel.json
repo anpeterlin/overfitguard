@@ -16,6 +16,9 @@
     { "source": "/tools/deflated-sharpe-ratio-calculator", "destination": "/web/dsr-calculator.html" },
     { "source": "/is-my-backtest-overfit", "destination": "/web/is-my-backtest-overfit.html" },
     { "source": "/tools/minimum-track-record-length-calculator", "destination": "/web/mintrl-calculator.html" },
-    { "source": "/whites-reality-check", "destination": "/web/whites-reality-check.html" }
+    { "source": "/whites-reality-check", "destination": "/web/whites-reality-check.html" },
+    { "source": "/probability-of-backtest-overfitting", "destination": "/web/probability-of-backtest-overfitting.html" },
+    { "source": "/walk-forward-analysis", "destination": "/web/walk-forward-analysis.html" },
+    { "source": "/options-strategy-backtest-overfitting", "destination": "/web/options-strategy-backtest-overfitting.html" }
   ]
 }
