@@ -108,7 +108,7 @@ test("the 'Is my backtest overfit?' pillar page is wired (canonical, FAQPage, ro
 });
 
 test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
-  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html"]) {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html"]) {
     const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(m, `${f} is missing a JSON-LD block`);
     const graph = JSON.parse(m[1])["@graph"]; // throws if malformed

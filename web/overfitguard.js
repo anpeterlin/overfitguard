@@ -177,6 +177,32 @@
     };
   }
 
+  // Minimum Track Record Length (Bailey & López de Prado 2012) from SUMMARY STATISTICS: the smallest
+  // number of observations at which the Probabilistic Sharpe Ratio would exceed `confidence` for the
+  // given Sharpe, against a benchmark Sharpe (SR*, default 0). `sharpe`/`benchmarkSharpe` may be
+  // annualized (pass ppy) or per-period (ppy=1); `kurtosis` is NON-excess (normal = 3). Returns the
+  // length in periods and in years. If the Sharpe does not exceed the benchmark, no record length ever
+  // reaches the confidence level (ok:false): you cannot prove an edge that isn't there with more data.
+  function minTrackRecordLength(opts) {
+    opts = opts || {};
+    var ppy = opts.ppy || 1;
+    var conf = (opts.confidence == null) ? 0.95 : Number(opts.confidence);
+    var skew = (opts.skew == null) ? 0 : Number(opts.skew);
+    var kurt = (opts.kurtosis == null) ? 3 : Number(opts.kurtosis);
+    var srPp = Number(opts.sharpe) / Math.sqrt(ppy);
+    var srStarPp = (opts.benchmarkSharpe == null ? 0 : Number(opts.benchmarkSharpe)) / Math.sqrt(ppy);
+    var bad = { minTRL: Infinity, years: Infinity, srPerPeriod: srPp, ok: false };
+    if (!isFinite(srPp) || !isFinite(srStarPp) || !(conf > 0 && conf < 1)) return bad;
+    if (!(srPp > srStarPp)) return bad;                 // can never clear the bar with more data
+    // bracket = Var-of-SR numerator = srEstimatorVariance(srPp, 2, ...) * 1
+    var bracket = 1.0 - skew * srPp + ((kurt - 1.0) / 4.0) * srPp * srPp;
+    if (!isFinite(bracket) || bracket <= 0) return bad; // degenerate non-normal inputs
+    var z = normInvCdf(conf);
+    var diff = srPp - srStarPp;
+    var periods = 1.0 + bracket * (z / diff) * (z / diff);
+    return { minTRL: periods, years: periods / ppy, srPerPeriod: srPp, ok: true };
+  }
+
   function probabilisticSharpeRatio(returns, srStar, ppy) {
     srStar = srStar || 0.0; ppy = ppy || TRADING_DAYS;
     var r = clean(returns), n = r.length;
@@ -391,6 +417,7 @@
     kfoldOosSharpe: kfoldOosSharpe,
     deflatedSharpeRatio: deflatedSharpeRatio,
     deflatedSharpeFromStats: deflatedSharpeFromStats,
+    minTrackRecordLength: minTrackRecordLength,
     probabilisticSharpeRatio: probabilisticSharpeRatio,
     annualizedSharpe: annualizedSharpe,
     normCdf: normCdf,
