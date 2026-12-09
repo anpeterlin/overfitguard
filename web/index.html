@@ -381,6 +381,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="linklike" id="haveAccount">Sign in</button>
           <button class="linklike" id="signOutFree" style="display:none">Sign out</button>
         </div>
+        <div id="payBox" style="display:none;margin-top:12px">
+          <div class="keybox">
+            <input id="payEmail" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email for your receipt and Pro access">
+            <button class="btn btn-primary" id="payGo">Continue to payment →</button>
+          </div>
+          <p class="sub" style="margin-top:8px">Straight to secure payment (Stripe) — <b>no account needed first</b>. After you pay, we’ll email a one-click link to sign in with this address and unlock Pro.</p>
+        </div>
         <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
         <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
         <div id="signinBox" style="display:none">
@@ -990,6 +997,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       cleanCheckoutUrl(); scrollToPro(); return true;
     }
     if(!/[?&]checkout=success\b/.test(location.search)) return false;
+    // Pay-first: the buyer paid without a session. Entitlement is already granted server-side (keyed to
+    // the email they paid with); they just need to sign in with that email to unlock Pro in this browser.
+    if(!(window.OGAuth && OGAuth.configured() && OGAuth.getSession())){
+      showBanner('✓ Payment received — thank you! One last step: sign in with the email you just paid with to unlock your Pro tools.', 'success');
+      cleanCheckoutUrl(); scrollToPro();
+      var sb=$('signinBox'); if(sb){ sb.style.display='block'; }
+      showProNote('Payment complete — Pro is active on your account. Enter the email you paid with and we’ll send a one-click link to sign in and unlock Pro here.');
+      var em1=$('email'); if(em1){ try{ em1.focus(); }catch(_){} }
+      return true;
+    }
     showBanner('✓ Payment received — activating your Pro access…', 'info');
     scrollToPro();
     var tries=0;
@@ -1069,16 +1086,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readCheckoutIntent(){ try{ var j=JSON.parse(localStorage.getItem('og-intent-checkout')||'null'); if(j && j.t && (Date.now()-j.t)<3600000) return j; }catch(e){} return null; }
   function wantsCheckout(){ return !!readCheckoutIntent(); }
   function clearCheckoutIntent(){ try{ localStorage.removeItem('og-intent-checkout'); }catch(e){} }
-  function startProCheckout(plan){
+  function startProCheckout(plan, email){
     plan = plan || selectedPlan();
-    var btn=$('buyPro'), old=btn.textContent; btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
+    // Progress shows on whichever control initiated: the pay button (pay-first) or Get Pro (signed in).
+    var btn = (email ? $('payGo') : $('buyPro')), old=btn.textContent;
+    btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
     clearCheckoutIntent();
-    return OGAuth.startCheckout(plan).then(function(url){ window.location.href = url; }).catch(function(err){
+    return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
       if(err && err.message==='not-signed-in'){
-        var b=$('signinBox'); if(b){ b.style.display='block'; } setCheckoutIntent(plan);
-        var em0=$('email'); if(em0){ try{ em0.focus(); }catch(_){} }
-        showProNote('Enter your email below to continue — we’ll email you a one-click link, then take you straight to checkout.');
+        // Token expired / no session and no email yet — reveal the pay box to collect it.
+        var pb=$('payBox'); if(pb){ pb.style.display='block'; }
+        var pe=$('payEmail'); if(pe){ try{ pe.focus(); }catch(_){} }
         return;
       }
       var m = (err && err.message) || 'Could not start checkout.';
@@ -1092,14 +1111,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     try{ window.va && window.va('event', { name: 'get_pro_click' }); }catch(_){}
     if(!(window.OGAuth && OGAuth.configured())){ showProErr('Checkout is not live yet — hold tight.'); return; }
     if(!OGAuth.getSession()){
-      // Not signed in: open the email box, remember the chosen plan, and frame it as the start of checkout.
-      var box=$('signinBox'); if(box){ box.style.display='block'; }
-      setCheckoutIntent(selectedPlan());
-      var em=$('email'); if(em){ try{ em.focus(); }catch(_){} }
-      showProNote('Enter your email to continue to checkout — we’ll email you a one-click sign-in link, then take you straight to payment.');
+      // Pay-first: no magic-link round-trip before paying. Reveal the email field and go straight to
+      // Stripe when they continue — they sign in with the same email after payment to unlock Pro.
+      var pb=$('payBox'); if(pb){ pb.style.display='block'; }
+      var pe=$('payEmail'); if(pe){ try{ pe.focus(); }catch(_){} }
+      showProNote('');
       return;
     }
     startProCheckout(selectedPlan());
+  });
+  $('payGo').addEventListener('click', function(){
+    showProErr('');
+    var email=($('payEmail').value||'').trim();
+    if(!/.+@.+\..+/.test(email)){ showProErr('Enter a valid email address to continue to payment.'); return; }
+    startProCheckout(selectedPlan(), email);
   });
   // Header account button: if signed in, open the account menu (billing/cancel/refund/sign out);
   // if signed out, jump to the Pro card and open the sign-in box.

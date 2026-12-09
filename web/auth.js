@@ -274,11 +274,26 @@
     // Start a Stripe Checkout Session for the signed-in user and resolve to the redirect URL.
     // Refreshes an expired token first. Rejects with Error('not-signed-in') if there is no session,
     // so the caller can prompt sign-in; rejects with a message on any backend error.
-    startCheckout: function (plan) {
+    startCheckout: function (plan, email) {
       var self = this;
       var s = this.getSession();
-      if (!s || !s.access_token) return Promise.reject(new Error('not-signed-in'));
       var base = cfg().API_BASE || "";
+      // Pay-first: no session, but the buyer gave an email → POST it unauthenticated. Stripe prefills it
+      // read-only and collects payment; entitlement is granted to that email, which they sign in with
+      // afterward. No account needed before paying.
+      if ((!s || !s.access_token)) {
+        if (!email) return Promise.reject(new Error('not-signed-in'));
+        return fetch(base + "/api/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ plan: plan || "pro_annual", email: email }),
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (body) {
+            if (!r.ok || !body.url) throw new Error((body && body.error) || "Could not start checkout.");
+            return body.url;
+          });
+        });
+      }
       var pre = isSessionExpired(s, nowSec()) ? this.refresh() : Promise.resolve(s);
       return pre.then(function (live) {
         var sess = live || self.getSession();

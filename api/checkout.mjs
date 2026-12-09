@@ -1,8 +1,12 @@
-// POST /api/checkout — start a Stripe Checkout Session for the signed-in user.
-// Auth: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`. We verify it
-// server-side, read the caller's email, and create a subscription Checkout Session bound to that
-// email. Binding to the authenticated account is what makes the webhook's entitlement mapping
-// reliable — the purchase can only grant Pro to the email that actually paid.
+// POST /api/checkout — start a Stripe Checkout Session.
+// Two paths, both bind the session to a single email so the webhook's entitlement mapping is reliable:
+//   1. Signed in: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`; we
+//      verify it and use the caller's email (this path is unchanged and takes precedence).
+//   2. Pay-first (no session): the browser sends {email} in the body. Stripe PREFILLS that email
+//      read-only and collects payment, so the email that pays == the email we stamp == the entitlement
+//      key. No account is required before paying; the buyer signs in with this email afterward to use
+//      Pro. Accepting an unauthenticated email is safe: paying only ever grants Pro to that same email
+//      (keyed on the webhook), never free access, and Stripe confirms it on its hosted page.
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { createCheckoutSession } from './_lib/stripe.mjs';
 
@@ -25,20 +29,31 @@ export default async function handler(req, res, deps = {}) {
   const authHeader = req.headers['authorization'] || req.headers['Authorization'] || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
 
-  const verify = deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) }));
-  const payload = await verify(token);
-  if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
+  // Parse the body once: {plan} (which tier) and, for the pay-first path, {email}.
+  let body = {};
+  try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { body = {}; }
+  const plan = (body && typeof body.plan === 'string') ? body.plan : 'pro_annual';
+
+  // Resolve the buyer's email. A valid signed-in session wins (trusted); otherwise accept a well-formed
+  // email from the body (pay-first). Only the body email is lowercased, to keep the signed-in path's
+  // behavior byte-identical; the webhook lowercases for entitlement keying regardless.
+  let email = null;
+  if (token) {
+    const verify = deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) }));
+    let payload = null;
+    try { payload = await verify(token); } catch { payload = null; }
+    if (payload && payload.email) email = String(payload.email);
+  }
+  if (!email) {
+    const be = body && typeof body.email === 'string' ? body.email.trim() : '';
+    if (be.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(be)) email = be.toLowerCase();
+  }
+  if (!email) return res.status(401).json({ error: 'unauthenticated' });
 
   const secretKey = env.STRIPE_SECRET_KEY;
 
-  // Which plan to buy. The browser sends {plan} in the JSON body; we map it to a configured Stripe
-  // price. Unknown/absent plan falls back to the legacy single price (STRIPE_PRICE_ID), so this stays
-  // backward-compatible until the tiered prices are configured in the environment.
-  let plan = 'pro_annual';
-  try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    if (body && typeof body.plan === 'string') plan = body.plan;
-  } catch { /* ignore malformed body, use default */ }
+  // Map the plan to a configured Stripe price. Unknown/absent plan falls back to the legacy single
+  // price (STRIPE_PRICE_ID), so this stays backward-compatible until the tiered prices are configured.
   const priceByPlan = {
     pro_annual: env.STRIPE_PRICE_PRO_ANNUAL,
     pro_monthly: env.STRIPE_PRICE_PRO_MONTHLY,
@@ -55,7 +70,7 @@ export default async function handler(req, res, deps = {}) {
       secretKey,
       priceId,
       plan: tier,
-      email: payload.email,
+      email,
       successUrl: `${base}/web/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${base}/web/?checkout=cancel`,
       automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true',
