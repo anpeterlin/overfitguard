@@ -64,3 +64,21 @@ test("the /for-allocators URL is wired and discoverable", () => {
   assert.ok((read("index.html").match(/href="\/for-allocators"/g) || []).length >= 2, "homepage should link to /for-allocators");
   assert.ok(read("web/verify.html").includes('href="/for-allocators"'), "the verify page (where allocators land) should link to /for-allocators");
 });
+
+test("learn.html surfaces the course on-site with the load-bearing numbers", () => {
+  assert.ok(existsSync(join(repo, "web/learn.html")), "web/learn.html missing");
+  const h = read("web/learn.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/learn"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  assert.ok(/9,308/.test(h), "the 9,308-signal search must be surfaced");
+  assert.ok(/13 of 14|thirteen of those fourteen/i.test(h), "the 13-of-14 holdout result must be surfaced");
+  assert.ok(/four defenses/i.test(h) && /graveyard/i.test(h), "the four defenses + the graveyard must be present");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+});
+
+test("the /learn URL is wired and the course links point on-site (not only GitHub)", () => {
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/learn" && /learn\.html$/.test(r.destination)), "vercel /learn rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/learn<\/loc>/, "sitemap must list /learn");
+  assert.ok((read("index.html").match(/href="\/learn"/g) || []).length >= 2, "homepage should link to /learn (course CTA + footer)");
+});

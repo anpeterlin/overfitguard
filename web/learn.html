@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fooled by Backtests — a short, honest course | OverfitGuard</title>
+<meta name="description" content="Why your trading strategy probably isn't real — and how to know when it is. A graveyard of honest failures (a 9,308-signal search where 13 of 14 'edges' died on the sealed holdout), the four defenses against overfitting, and a research protocol that won't fool you.">
+<link rel="canonical" href="https://www.overfitguard.com/learn">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Fooled by Backtests — a short, honest course on overfitting">
+<meta property="og:description" content="A graveyard of strategies that died on the holdout (14 beat the bar, 13 of those evaporated), the four defenses, and a protocol to keep yourself honest.">
+<meta property="og:url" content="https://www.overfitguard.com/learn">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Fooled by Backtests — a short, honest course">
+<meta name="twitter:description" content="Why your backtest is lying, the four defenses, and a graveyard of edges that died on the holdout.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .ch{counter-increment:ch; scroll-margin-top:70px}
+  h2.chh{display:flex; align-items:baseline; gap:12px}
+  h2.chh .num{font-family:var(--mono); font-size:13px; color:var(--accent); font-weight:700}
+  pre.code{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow-x:auto; font-family:var(--mono); font-size:12.5px; line-height:1.55; margin:14px 0; color:var(--ink)}
+  pre.code .c{color:var(--faint)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .tscroll{overflow-x:auto; -webkit-overflow-scrolling:touch; margin:16px 0; max-width:100%}
+  table.grave{width:100%; border-collapse:collapse; font-size:13.5px}
+  table.grave td, table.grave th{min-width:7.5em}
+  table.grave th, table.grave td{text-align:left; padding:8px 11px; border-bottom:1px solid var(--line); vertical-align:top}
+  table.grave th{font-family:var(--mono); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--faint); font-weight:600}
+  .v{display:inline-block; font-family:var(--mono); font-size:11px; font-weight:700; padding:2px 7px; border-radius:6px; white-space:nowrap}
+  .v.null{background:var(--surface-2); color:var(--muted); border:1px solid var(--line)}
+  .v.bad{background:color-mix(in srgb,var(--mirage) 15%,transparent); color:var(--mirage)}
+  .v.decay{background:color-mix(in srgb,var(--accent) 16%,transparent); color:var(--accent-bright)}
+  .stats{display:flex; flex-wrap:wrap; gap:12px; margin:18px 0}
+  .stat{flex:1 1 150px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow)}
+  .stat b{display:block; font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1}
+  .stat span{font-size:12.5px; color:var(--muted); line-height:1.4; display:block; margin-top:6px}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  ol.proto{list-style:none; counter-reset:p; padding:0}
+  ol.proto li{counter-increment:p; position:relative; padding:0 0 12px 40px; margin:0}
+  ol.proto li::before{content:counter(p); position:absolute; left:0; top:-1px; width:26px; height:26px; border-radius:50%; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--muted); font-family:var(--mono); font-weight:700; font-size:12px; display:grid; place-items:center}
+  ol.proto li b{color:var(--ink)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn" aria-current="page">Learn</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Learn · Free course</div>
+  <h1>Fooled by Backtests</h1>
+  <p class="lead2">A short, honest course on why your trading strategy probably isn't real — and how to know when it is. Every other quant course shows you a <em>winning</em> backtest. This one hands you a <strong>graveyard of honest failures</strong> and the tools that dug the graves — because knowing what <em>doesn't</em> work, and being able to <em>prove</em> it, is rarer and worth more than one more curve that goes up and to the right.</p>
+
+  <div class="stats">
+    <div class="stat"><b>9,308</b><span>signals in one exhaustive search. 14 beat a stringent multiple-testing bar&hellip;</span></div>
+    <div class="stat"><b>13 of 14</b><span>&hellip;then evaporated on the sealed holdout. Without it, you'd have "found" 14 edges.</span></div>
+    <div class="stat"><b>~0.65</b><span>Sharpe of plain buy-and-hold — which beat essentially every clever strategy, net of costs.</span></div>
+  </div>
+
+  <div class="pull">The goal of research is not to find alpha. It's to earn the right to believe you did.</div>
+
+  <div class="toc">
+    <h2>Syllabus</h2>
+    <ol>
+      <li><a href="#ch1">Why your backtest is lying to you</a></li>
+      <li><a href="#ch2">The four defenses</a></li>
+      <li><a href="#ch3">The graveyard</a></li>
+      <li><a href="#ch4">What actually works</a></li>
+      <li><a href="#ch5">A research protocol that won't fool you</a></li>
+    </ol>
+  </div>
+
+  <section class="ch">
+    <h2 id="ch1" class="chh"><span class="num">01</span> Why your backtest is lying to you</h2>
+    <p>You found a rule — some moving-average cross, some RSI threshold — and backtested it to a Sharpe of 1.8. You feel the jolt: <em>this is real.</em> It almost certainly isn't, and it has nothing to do with your code being buggy.</p>
+    <h3>The billion keys</h3>
+    <p>Imagine a code-breaker with one intercepted message trying key after key. Try enough — millions, billions — and <strong>one will turn that message into something that looks like real words</strong>. Not because he broke the code, but because with enough attempts, noise coughs up a pattern. How does he know if he <em>actually</em> cracked it? Only one way: the same key has to decode the <em>next</em> message he's never seen. Your backtest is the first message. Every parameter you tuned was a key.</p>
+    <h3>The three ways you fooled yourself</h3>
+    <p><strong>1. Multiplicity — you tried many things.</strong> Test a thousand coins for fairness and several throw five heads by luck; you'll show off the "hot" one. The Sharpe of your <em>best</em> rule out of 500 is not the Sharpe of a good rule — it's the Sharpe of the <em>luckiest</em>.</p>
+    <p><strong>2. Overfitting — you fitted to one regime.</strong> A rule tuned on the 2010s bull learns that era's quirks, not a durable truth. It looks great until the mood changes — which, out of sample, it always does.</p>
+    <p><strong>3. Costs — you ignored the tax on trading.</strong> Spreads, commissions, slippage, borrow. Many a "profitable" high-turnover strategy is fiction once you subtract what it costs to trade.</p>
+    <div class="note">A high in-sample Sharpe is <strong>expected</strong>, not surprising — it's what a search <em>produces</em>. Treating it as evidence of a real edge is like being impressed that the winning lottery ticket had winning numbers. What counts is what's left <em>after</em> you account for how many keys you tried, whether it decodes the next message, and what it costs to trade.</div>
+  </section>
+
+  <section class="ch">
+    <h2 id="ch2" class="chh"><span class="num">02</span> The four defenses</h2>
+    <p>If a high in-sample Sharpe isn't evidence, what is? Four things — each attacks one way you fool yourself, and OverfitGuard implements all four.</p>
+    <h3>1 · Out-of-sample — decode the next message</h3>
+    <p>Search, tune, and choose using only the earlier data. Then, once, at the very end, check the later part you sealed away. A real edge survives unseen data; a fitted mirage falls apart. The one thing multiplicity can't fake — you never touched the holdout. The catch: a single holdout is noisy, and if you peek even once, it stops being sealed. Discipline is the whole game.</p>
+    <h3>2 · The Deflated Sharpe Ratio — pay for every key you tried</h3>
+    <p>You tried 300 configurations. The Deflated Sharpe (Bailey &amp; López de Prado) asks how good the <em>best of 300 worthless</em> strategies would look by luck, and makes your winner clear <em>that</em> bar, not zero. A grid of 20 parameters × 15 thresholds is <strong>300 trials, not one</strong> — under-report it and you've disabled your own smoke detector.</p>
+    <pre class="code"><span class="c"># honest trial count matters</span>
+validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># P(real) after 300 trials</span></pre>
+    <h3>3 · White's Reality Check — judge the whole search at once</h3>
+    <p>When you have 500 candidate strategies rather than one, the Reality Check bootstraps the whole family under the null that none has an edge, and asks whether your champion beats what that many random tries throw up. It counts the trials <em>for</em> you, so it can't be fooled by an optimistic count.</p>
+    <h3>4 · Costs — subtract the friction</h3>
+    <p>None of the above matters if your returns are gross. Feed <strong>net-of-cost</strong> returns — spread, commission, slippage, borrow. Many "edges" are real gross and dead net.</p>
+    <pre class="code">result = validate(net_returns, n_trials=300, benchmark=buy_and_hold_returns)
+print(result.report())
+<span class="c">#  VERDICT: LIKELY_OVERFIT</span>
+<span class="c">#  Deflated Sharpe (after 300 trials): 26.1%  FAIL (bar 95%)</span>
+<span class="c">#  Sharpe — full 0.70 | in-sample 1.07 | out-of-sample 0.01 (retained 1%)</span></pre>
+    <p>That 1.07 in-sample Sharpe felt like a discovery. Out of sample it's <strong>0.01</strong> — a coin that came up heads a few extra times in training and nothing afterwards. And note: <strong><span class="mono">INCONCLUSIVE</span> is a common, honest verdict, not a rejection.</strong> These defenses hold a ~5% false-positive line on purpose; a genuine but modest edge over a short record often reads "promising, not proven." The cure is more data, never a lower bar.</p>
+  </section>
+
+  <section class="ch">
+    <h2 id="ch3" class="chh"><span class="num">03</span> The graveyard</h2>
+    <p>Theory is cheap. Here is a real research program that applied the four defenses — honestly, pre-registered, net of costs, with sealed holdouts — to roughly a dozen strategy families and one exhaustive search. This is what disciplined research actually looks like: mostly graves. Every headstone is a strategy someone, somewhere, is selling as a system.</p>
+    <div class="tscroll"><table class="grave">
+      <tr><th>Strategy</th><th>What it promised</th><th>Honest verdict</th></tr>
+      <tr><td>Single-name technical signals</td><td>chart patterns predict returns</td><td><span class="v null">NULL</span> no cost-surviving edge</td></tr>
+      <tr><td>Cross-sectional relative value</td><td>cheap-vs-dear ranking</td><td><span class="v null">NULL</span></td></tr>
+      <tr><td>Fundamental factors</td><td>value / quality / profitability</td><td><span class="v null">NULL</span> net of costs</td></tr>
+      <tr><td>Long-only momentum</td><td>ride the winners</td><td><span class="v decay">DISGUISED BETA</span> β≈0.85 — you reinvented the index</td></tr>
+      <tr><td>Long/short momentum</td><td>market-neutral winners−losers</td><td><span class="v null">NO ALPHA</span> α t = −0.33</td></tr>
+      <tr><td>Short-term reversal</td><td>buy the dip, systematically</td><td><span class="v bad">LOSES MONEY</span> net of costs, α t = −4.72</td></tr>
+      <tr><td>Cointegration pairs</td><td>statistical arbitrage</td><td><span class="v null">NULL</span> α t = −3.02</td></tr>
+      <tr><td>Post-earnings drift (PEAD)</td><td>prices drift after surprises</td><td><span class="v null">ARBITRAGED AWAY</span> net of costs</td></tr>
+      <tr><td>Multi-asset trend</td><td>the famous crisis-hedge premium</td><td><span class="v decay">REAL, THEN DECAYED</span> Sharpe 0.79 → 0.35; α t 2.80 → 0.44</td></tr>
+      <tr><td>FOMC pre-announcement drift</td><td>stocks drift up before Fed meetings</td><td><span class="v decay">REAL PRE-2011, DEAD AFTER</span> +0.34%/mtg t=3.31 → +0.08% t=0.71</td></tr>
+      <tr><td>Overnight effect</td><td>all the return happens overnight</td><td><span class="v decay">REAL BUT UNECONOMIC</span> dies on daily open/close costs</td></tr>
+      <tr><td><strong>9,308-signal exhaustive search</strong></td><td>surely <em>something</em> is in there</td><td><span class="v bad">NOTHING SURVIVED</span> noise + holdout + cost + consistency</td></tr>
+      <tr><td>Put-writing / covered calls (VRP)</td><td>"income" from selling options</td><td><span class="v bad">UNDERPERFORMED</span> 8.3%/yr vs 14.7% buy-hold, same drawdown</td></tr>
+    </table></div>
+    <h3>Three lessons the graveyard teaches</h3>
+    <p><strong>1. Decay is the signature of a <em>published</em> edge.</strong> Trend and the FOMC drift were genuinely real in older data and collapsed in the modern era — right as they became famous. The most replicated finding in quant finance: published anomalies get arbitraged away. If you've heard of a strategy, assume so.</p>
+    <p><strong>2. The flashiest in-sample result is the most dangerous.</strong> The search tested 9,308 signals; fourteen beat a stringent multiple-testing benchmark; then <strong>thirteen of those fourteen evaporated on the sealed holdout.</strong> Without the holdout, you'd have "found" fourteen edges and traded them all. That's the billion-keys problem, live.</p>
+    <p><strong>3. Even the "real" premium wasn't free money.</strong> The overnight return persists, but harvesting it means trading open and close every day and realistic costs eat the margin. Put-writing, the internet's favorite "income" strategy, lost to holding the index: <strong>8.3%/yr vs 14.7%, same drawdown</strong> — upside sold at a bad price, dressed up as income.</p>
+    <p>Squint and every one is the same bet: <em>when should I be exposed to the market, and when out?</em> And the benchmark that beat essentially all of them, net of costs, was the most boring thing imaginable:</p>
+    <div class="pull">Buy the index and hold it. Sharpe ≈ 0.65. It beat the lot.</div>
+  </section>
+
+  <section class="ch">
+    <h2 id="ch4" class="chh"><span class="num">04</span> What actually works</h2>
+    <p>After a graveyard that long: is there any way to make money in markets? The honest answer is a distinction most people never make.</p>
+    <h3>Making money ≠ beating the market</h3>
+    <p><strong>Making money in stocks</strong> is easy and reliable: own a broad, low-cost index fund and hold it for years. The equity risk premium is real — ~6–8%/yr on average for bearing the risk that stocks sometimes crash. <strong>Beating the market by trading</strong> — timing in and out to do better than buy-and-hold — is what the whole graveyard was about; for mechanical rules on liquid assets and daily data, net of costs, it's arbitraged away. The reliable thing you were looking for exists. It just isn't a <em>trade</em> — it's <em>ownership</em>.</p>
+    <h3>The three real edges (none is a secret formula)</h3>
+    <ul>
+      <li><strong>Risk-premium harvesting</strong> — get <em>paid to bear risk</em> (the equity premium itself; with eyes open, carry and volatility premia). Real, but it's compensation for risk, not alpha. You will have bad years.</li>
+      <li><strong>Judgment</strong> — understanding a specific business better than the market. The one edge a diligent individual can genuinely have (small/mid-caps are under-covered, and you can be patient). But it's skill and years, not a formula — and ~85% of active managers underperform the index over 15 years.</li>
+      <li><strong>Behavior</strong> — not panic-selling the crash, not overtrading, a long horizon. Unglamorous, and the edge most available to everyone.</li>
+    </ul>
+    <p>Your real edge over the professionals is not speed, data, or a secret signal. <strong>It's patience and a long time horizon</strong> — you can hold through a drawdown that would force a leveraged fund to liquidate. A genuine, durable advantage that costs nothing but discipline.</p>
+  </section>
+
+  <section class="ch">
+    <h2 id="ch5" class="chh"><span class="num">05</span> A research protocol that won't fool you</h2>
+    <p>You don't need a hedge fund's infrastructure — you need a protocol you follow <em>before</em> you get excited, because excitement is when the fooling happens. Follow it in order.</p>
+    <ol class="proto">
+      <li><b>Write down your hypothesis and your bar — first.</b> What effect, in what universe, measured how, and what result would make you reject it? Pre-registration is the difference between testing an idea and rummaging until something looks good.</li>
+      <li><b>Seal a holdout you swear not to look at.</b> Decide the split now (e.g. last 35%, or a pre/post-publication date).</li>
+      <li><b>Count every trial — honestly.</b> Every parameter, threshold, and "one more try" is a trial. It's always higher than it feels.</li>
+      <li><b>Use net-of-cost returns from the start.</b> If the edge only exists gross, it doesn't exist.</li>
+      <li><b>Check sub-period stability.</b> Does it work in the first half <em>and</em> the second? A real effect is continuous.</li>
+      <li><b>Deflate, or screen.</b> One finalist + a trial count → <code>validate(…, n_trials=N)</code>; a whole search → <code>screen(all_candidates)</code>. Clear the multiplicity bar, not zero.</li>
+      <li><b>Break the seal — once.</b> Run the finalist on the untouched holdout. One look. Whatever it says, it says.</li>
+      <li><b>Compare to the honest benchmark.</b> Beating cash isn't the point — does it beat buy-and-hold, net, out-of-sample?</li>
+      <li><b>State a claim boundary.</b> Write down, explicitly, what you did <em>not</em> demonstrate. Naming what you didn't prove keeps a result honest.</li>
+      <li><b>Let <span class="mono">INCONCLUSIVE</span> be a valid answer.</b> Most honest research ends here. A well-earned "I don't know yet" beats a confident lie.</li>
+    </ol>
+    <pre class="code">from overfitguard import validate
+print(validate(net_returns, n_trials=my_honest_trial_count,
+               benchmark=buy_and_hold, holdout_frac=0.35).report())</pre>
+    <p>OverfitGuard will not tell you that you found alpha. Almost always it will tell you that you didn't — and <em>that</em> is the service. The rare time it comes back <span class="mono">LIKELY_REAL</span>, you'll have earned the right to believe it.</p>
+  </section>
+
+  <h2 id="labs">Hands-on labs</h2>
+  <p>The chapters teach the ideas; the <a href="https://github.com/anpeterlin/overfitguard/tree/main/course/labs">labs</a> make them yours — turnkey (bundled data, no downloads): manufacture a beautiful backtest from pure noise and watch the tool expose it; run all four defenses on a real moving-average strategy net of costs; screen 250 candidates for the one real edge; and the capstone — <strong>audit your own strategy</strong>. <code>pip install overfitguard</code> and work through them, or just run the free in-browser audit now.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run an audit →</a>
+    <a class="btn btn-ghost" href="/methods">Read the methodology</a>
+  </div>
+  <p style="color:var(--muted); font-size:13.5px; margin-top:16px"><em>This course contains no signals to trade and makes no promise you'll beat the market — the evidence in Chapter 3 suggests you probably won't. It is a course in intellectual honesty applied to money.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
