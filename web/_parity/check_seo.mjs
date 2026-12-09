@@ -107,8 +107,21 @@ test("the 'Is my backtest overfit?' pillar page is wired (canonical, FAQPage, ro
   assert.match(page, /href="\/tools\/deflated-sharpe-ratio-calculator"/, "pillar page must link to the DSR calculator");
 });
 
+test("the White's Reality Check concept page is wired (canonical, FAQPage, routing, sitemap, links)", () => {
+  const page = read("web/whites-reality-check.html");
+  assert.match(page, /<link rel="canonical" href="https:\/\/www\.overfitguard\.com\/whites-reality-check">/, "missing/wrong canonical");
+  const graph = JSON.parse(page.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])["@graph"];
+  const types = graph.map((n) => n["@type"]);
+  assert.ok(types.includes("TechArticle"), "concept page should carry TechArticle structured data");
+  assert.ok(types.includes("FAQPage"), "concept page should carry FAQPage structured data");
+  assert.ok(types.includes("BreadcrumbList"), "concept page needs a BreadcrumbList");
+  assert.match(read("vercel.json"), /"\/whites-reality-check"[\s\S]*?"\/web\/whites-reality-check\.html"/, "vercel rewrite missing");
+  assert.ok(locs.includes("https://www.overfitguard.com/whites-reality-check"), "concept page not in sitemap");
+  assert.match(page, /href="\/web\/"/, "concept page must link into the app");
+});
+
 test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
-  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html"]) {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html", "web/whites-reality-check.html"]) {
     const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(m, `${f} is missing a JSON-LD block`);
     const graph = JSON.parse(m[1])["@graph"]; // throws if malformed
