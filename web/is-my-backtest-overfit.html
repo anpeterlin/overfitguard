@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"TechArticle","@id":"https://www.overfitguard.com/is-my-backtest-overfit#article","headline":"Is my backtest overfit? 7 warning signs and how to know for sure","description":"How to tell whether a trading-strategy backtest is overfit: seven warning signs, and the three statistical tests that settle it — the Deflated Sharpe Ratio, a sealed out-of-sample holdout, and White's Reality Check.","inLanguage":"en","url":"https://www.overfitguard.com/is-my-backtest-overfit","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/is-my-backtest-overfit#article","headline":"Is my backtest overfit? 7 warning signs and how to know for sure","description":"How to tell whether a trading-strategy backtest is overfit: seven warning signs, and the three statistical tests that settle it — the Deflated Sharpe Ratio, a sealed out-of-sample holdout, and White's Reality Check.","inLanguage":"en","url":"https://www.overfitguard.com/is-my-backtest-overfit","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
 {"@type":"FAQPage","@id":"https://www.overfitguard.com/is-my-backtest-overfit#faq","mainEntity":[
 {"@type":"Question","name":"How do I know if my backtest is overfit?","acceptedAnswer":{"@type":"Answer","text":"A high in-sample Sharpe is not evidence of an edge — it is what a parameter search produces. You know a backtest is not overfit only when the edge survives three checks it cannot fake: it clears a Deflated Sharpe bar set for the number of configurations you tried, it holds up on a sealed out-of-sample period you never touched while tuning, and it beats what a family of random strategies of the same size would throw up (White's Reality Check)."}},
 {"@type":"Question","name":"What is a good Deflated Sharpe Ratio?","acceptedAnswer":{"@type":"Answer","text":"The Deflated Sharpe Ratio is a probability between 0 and 1 that the strategy's true Sharpe is positive after accounting for how many strategies you tried. A common bar is 0.95: at or above it the result is unlikely to be a multiple-testing artifact. Below about 0.5 the result is more likely luck than edge. The more configurations you tested, the higher the raw Sharpe has to be to reach the same Deflated Sharpe."}},
@@ -136,6 +136,7 @@
 </main>
 
 <footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <div class="links">
     <a href="/web/">App</a>

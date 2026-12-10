@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"TechArticle","@id":"https://www.overfitguard.com/walk-forward-analysis#article","headline":"Walk-forward analysis, explained — and its overfitting traps","description":"How walk-forward analysis works (anchored vs rolling), walk-forward efficiency, the overfitting it catches and the overfitting it doesn't, and how it relates to a sealed out-of-sample holdout and k-fold cross-validation.","inLanguage":"en","url":"https://www.overfitguard.com/walk-forward-analysis","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/walk-forward-analysis#article","headline":"Walk-forward analysis, explained — and its overfitting traps","description":"How walk-forward analysis works (anchored vs rolling), walk-forward efficiency, the overfitting it catches and the overfitting it doesn't, and how it relates to a sealed out-of-sample holdout and k-fold cross-validation.","inLanguage":"en","url":"https://www.overfitguard.com/walk-forward-analysis","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
 {"@type":"FAQPage","@id":"https://www.overfitguard.com/walk-forward-analysis#faq","mainEntity":[
 {"@type":"Question","name":"What is walk-forward analysis?","acceptedAnswer":{"@type":"Answer","text":"Walk-forward analysis optimizes a strategy's parameters on an in-sample window, then tests the chosen parameters on the next, unseen out-of-sample window, and rolls that pair forward across the whole record. Stitching the out-of-sample segments together gives an equity curve made only of data the parameters were never fit on — a more realistic picture than a single in-sample optimization."}},
 {"@type":"Question","name":"What is the difference between anchored and rolling walk-forward?","acceptedAnswer":{"@type":"Answer","text":"In anchored (expanding) walk-forward the in-sample window always starts at the beginning and grows, so the model sees ever more history. In rolling walk-forward the in-sample window is a fixed length that slides forward, dropping the oldest data, so the model adapts to recent regimes but has less history. Rolling adapts faster; anchored is more stable."}},
@@ -108,6 +108,7 @@
 </main>
 
 <footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <div class="links">
     <a href="/web/">App</a>

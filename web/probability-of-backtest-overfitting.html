@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"TechArticle","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#article","headline":"Probability of Backtest Overfitting (PBO), explained","description":"How the Probability of Backtest Overfitting (PBO) and combinatorially symmetric cross-validation (CSCV) estimate the chance that the best in-sample strategy underperforms out-of-sample.","inLanguage":"en","url":"https://www.overfitguard.com/probability-of-backtest-overfitting","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#article","headline":"Probability of Backtest Overfitting (PBO), explained","description":"How the Probability of Backtest Overfitting (PBO) and combinatorially symmetric cross-validation (CSCV) estimate the chance that the best in-sample strategy underperforms out-of-sample.","inLanguage":"en","url":"https://www.overfitguard.com/probability-of-backtest-overfitting","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
 {"@type":"FAQPage","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#faq","mainEntity":[
 {"@type":"Question","name":"What is the Probability of Backtest Overfitting (PBO)?","acceptedAnswer":{"@type":"Answer","text":"PBO is the estimated probability that the strategy configuration that looked best in-sample ranks below the median out-of-sample — i.e. that your selection was driven by noise rather than skill. It was introduced by Bailey, Borwein, López de Prado and Zhu (2017) and is computed with combinatorially symmetric cross-validation (CSCV). A PBO near 0 means the in-sample winner tends to stay good out-of-sample; a PBO near 1 means your selection process is overfitting."}},
 {"@type":"Question","name":"What is combinatorially symmetric cross-validation (CSCV)?","acceptedAnswer":{"@type":"Answer","text":"CSCV splits the performance matrix of all candidate configurations into an even number of equal time blocks, then forms every balanced combination of blocks into an in-sample set and its complement as out-of-sample. For each split it finds the in-sample best and records that configuration's out-of-sample rank. The distribution of those ranks, mapped through a logit, gives the probability the in-sample best underperforms out-of-sample."}},
@@ -106,6 +106,7 @@
 </main>
 
 <footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <div class="links">
     <a href="/web/">App</a>
