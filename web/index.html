@@ -327,8 +327,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report.</div>
         </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
-          <div class="ao-badge" style="color:var(--accent)">✓ This passed — now prove it to an allocator</div>
-          <p class="ao-sub">With <b>Pro</b> you can turn this result into a <b>signed Verified Report</b> an LP or allocator can confirm independently — no account needed on their end. <a href="/verify/og_71cabba03543bd06de5d8613f588b1d7" target="_blank" rel="noopener" id="seeSampleLink">See a live sample →</a></p>
+          <div class="ao-badge" style="color:var(--accent)">✓ This passed — now turn it into proof you can show</div>
+          <p class="ao-sub">Before you put real money behind it — or hand it to a prop desk, a managed-account platform, an allocator, or a strategy buyer — turn this result into a <b>signed Verified Report</b> they can confirm independently, with no account on their end. <a href="/verify/og_71cabba03543bd06de5d8613f588b1d7" target="_blank" rel="noopener" id="seeSampleLink">See a live sample →</a></p>
           <div class="ao-actions"><a class="btn btn-primary" href="#pro" id="upsellGetPro">Get Pro — issue a Verified Report →</a></div>
           <p class="ao-sub" style="margin-top:8px;font-size:12px">$149/year · <b>14-day money-back guarantee</b> · cancel anytime.</p>
         </div>
@@ -750,7 +750,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var passed = lastResult && lastResult.verdict==='LIKELY_REAL';
     if(up){
       var showUp = (passed && !ok);
-      if(showUp && up.style.display==='none') track('pro_upsell_shown');  // Verified Report upsell impression
+      if(showUp && up.style.display==='none') track('pro_upsell_shown', { offer:'preflight-v1' });  // Verified Report upsell impression
       up.style.display = showUp ? 'block' : 'none';
     }
     // Failure state: most audits don't pass — route that energy to the Pro Screener instead of a
@@ -1162,7 +1162,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     startProCheckout(selectedPlan(), email);
   });
   // Funnel: which upsell drove the Pro click (passing-verdict Verified Report vs failing-verdict Screener).
-  var _up=$('upsellGetPro'); if(_up) _up.addEventListener('click', function(){ track('pro_upsell_click', { from:'verified_report' }); });
+  var _up=$('upsellGetPro'); if(_up) _up.addEventListener('click', function(){ track('pro_upsell_click', { from:'verified_report', offer:'preflight-v1' }); });
   var _fu=$('failGetPro'); if(_fu) _fu.addEventListener('click', function(){ track('pro_upsell_click', { from:'screener' }); });
   // Header account button: if signed in, open the account menu (billing/cancel/refund/sign out);
   // if signed out, jump to the Pro card and open the sign-in box.
