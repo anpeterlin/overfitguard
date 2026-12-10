@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"TechArticle","@id":"https://www.overfitguard.com/whites-reality-check#article","headline":"White's Reality Check, explained: is your best strategy real or just the luckiest?","description":"How White's Reality Check and the Sullivan–Timmermann–White data-snooping test determine whether the best strategy out of many genuinely beats luck, using a circular moving-block bootstrap of the candidate return series.","inLanguage":"en","url":"https://www.overfitguard.com/whites-reality-check","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/whites-reality-check#article","headline":"White's Reality Check, explained: is your best strategy real or just the luckiest?","description":"How White's Reality Check and the Sullivan–Timmermann–White data-snooping test determine whether the best strategy out of many genuinely beats luck, using a circular moving-block bootstrap of the candidate return series.","inLanguage":"en","url":"https://www.overfitguard.com/whites-reality-check","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
 {"@type":"FAQPage","@id":"https://www.overfitguard.com/whites-reality-check#faq","mainEntity":[
 {"@type":"Question","name":"What is White's Reality Check?","acceptedAnswer":{"@type":"Answer","text":"White's Reality Check (White, 2000; Sullivan, Timmermann & White, 1999) is a statistical test for data snooping. When you have evaluated many trading strategies and want to know whether the best one has genuine skill or is simply the luckiest of the bunch, it builds the distribution of the best performance you would expect under the null hypothesis that no strategy has an edge — directly from your candidate return series via a bootstrap — and compares your observed best against it."}},
 {"@type":"Question","name":"How is White's Reality Check different from the Deflated Sharpe Ratio?","acceptedAnswer":{"@type":"Answer","text":"The Deflated Sharpe Ratio corrects a single finalist's Sharpe for a stated number of trials, which you must count honestly and which assumes the trials are roughly independent. White's Reality Check instead takes the actual return series of every candidate and counts the trials — and their correlations — for you by resampling them jointly. It is the better tool for a correlated grid search, where an honest trial count is hard to state."}},
@@ -120,6 +120,7 @@
 </main>
 
 <footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <div class="links">
     <a href="/web/">App</a>

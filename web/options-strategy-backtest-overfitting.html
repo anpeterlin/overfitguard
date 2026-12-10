@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"TechArticle","@id":"https://www.overfitguard.com/options-strategy-backtest-overfitting#article","headline":"Is your options-income backtest overfit?","description":"Why options-income strategies (put-writing, covered calls, credit spreads, 0DTE, the wheel) are unusually prone to overfit backtests, the short-volatility and tail-risk traps, and how to audit a return series for a real edge.","inLanguage":"en","url":"https://www.overfitguard.com/options-strategy-backtest-overfitting","author":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/options-strategy-backtest-overfitting#article","headline":"Is your options-income backtest overfit?","description":"Why options-income strategies (put-writing, covered calls, credit spreads, 0DTE, the wheel) are unusually prone to overfit backtests, the short-volatility and tail-risk traps, and how to audit a return series for a real edge.","inLanguage":"en","url":"https://www.overfitguard.com/options-strategy-backtest-overfitting","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
 {"@type":"FAQPage","@id":"https://www.overfitguard.com/options-strategy-backtest-overfitting#faq","mainEntity":[
 {"@type":"Question","name":"Why do options-income backtests look so good but fail live?","acceptedAnswer":{"@type":"Answer","text":"Selling options harvests the volatility risk premium: you collect small premiums most of the time and take rare, large losses when the market moves hard. In a short backtest the big loss may simply not have happened yet, so the strategy shows steady income and a high Sharpe that misrepresents the true risk. Add the many choices — strike, delta, days-to-expiry, underlying, stop rules — and the best-looking configuration is often the luckiest, not the best."}},
 {"@type":"Question","name":"Is selling puts or covered calls actually profitable?","acceptedAnswer":{"@type":"Answer","text":"There is a real volatility risk premium, but historically cash-secured put-writing and covered-call 'income' indices have underperformed simply holding the index, with similar or larger drawdowns — you are selling your upside at a poor price and keeping the downside. Whether a specific rules-based options strategy adds value over buy-and-hold, net of costs, is exactly what an overfitting audit is for."}},
@@ -123,6 +123,7 @@
 </main>
 
 <footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <div class="links">
     <a href="/web/">App</a>
