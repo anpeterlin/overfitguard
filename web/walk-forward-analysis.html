@@ -74,6 +74,7 @@
   </div>
 
   <h2 id="how">How it works</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The idea in five steps: tune the strategy on an early stretch, lock the settings, test them on the next stretch it has never seen, then slide forward and repeat. Gluing the 'unseen' stretches together shows how it would have done deciding the way you really would — from the past, facing the future.</p></aside>
   <ol class="steps">
     <li><b>Pick an in-sample window and an out-of-sample step.</b> For example, optimize on 2 years, then trade the next 3 months with the chosen parameters.</li>
     <li><b>Optimize in-sample.</b> Find the best parameters on that window only.</li>
@@ -83,15 +84,18 @@
   </ol>
 
   <h2 id="anchored-rolling">Anchored vs. rolling</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Two flavors. 'Anchored' keeps adding history so the strategy stays steady; 'rolling' looks only at a recent window so it adapts faster to changing markets. Neither always wins — it depends on whether your edge is steady or shifts. The headline number, 'efficiency,' is just how much of the practice performance survives into the unseen stretches.</p></aside>
   <p><strong>Anchored (expanding)</strong> keeps the in-sample start fixed and grows the window, so the model accumulates history and stays stable. <strong>Rolling</strong> uses a fixed-length window that slides forward, dropping the oldest data, so the model adapts to recent regimes at the cost of less history. Rolling adapts faster to structural change; anchored is steadier. Neither is universally better — it depends on whether your edge is stationary or regime-dependent.</p>
   <div class="note"><strong>Walk-forward efficiency</strong> — out-of-sample performance divided by in-sample performance — is the headline diagnostic. Near or above 1 suggests the edge generalizes; well below 1 means most of the in-sample shine was optimization fitting that didn't survive contact with unseen data.</div>
 
   <h2 id="traps">The trap: walk-forward can be overfit too</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>A warning most people miss: try twenty walk-forward setups and keep the best-looking one, and you've overfit at a higher level — that 'unseen' curve isn't innocent anymore, because you picked it from many tries. You still have to count those tries and deflate for them.</p></aside>
   <p>Walk-forward defeats <em>one</em> kind of overfitting — fitting parameters to a single fixed period. But it introduces another: if you try many walk-forward <em>designs</em> (window lengths, step sizes, re-optimization rules, objective functions) and keep the one with the best stitched curve, you have overfit the walk-forward design itself. The out-of-sample curve is no longer innocent, because you selected it across many attempts.</p>
   <div class="pull">A walk-forward result you chose from twenty configurations is just an in-sample result at a higher level of abstraction.</div>
   <p>This is why walk-forward does not remove the need to <strong>count your trials</strong> and <strong>deflate</strong>. Every window/step combination you tried is a trial, and the best stitched Sharpe should clear a bar set for how many you tested.</p>
 
   <h2 id="overfitguard">How this relates to OverfitGuard</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Plain version: OverfitGuard judges a finished set of returns rather than re-running the tuning, so it uses the same idea in simpler form — a sealed slice of history plus the across-every-period check. If your strategy came from a walk-forward, feed in its stitched results and be honest about how many designs you tried.</p></aside>
   <p>OverfitGuard audits a <em>finished</em> return series rather than re-optimizing parameters, so it doesn't run a parameter walk-forward itself. It applies the returns-series analogue of the same idea: a <strong>sealed chronological out-of-sample holdout</strong> (the last portion of the record, never touched during selection) plus <strong>contiguous <a href="/methods#kfold">k-fold cross-validation</a></strong> that checks the edge holds in <em>each</em> sub-period, not just on average. If your strategy came from a walk-forward process, feed the stitched out-of-sample returns and pass an honest <a href="/tools/deflated-sharpe-ratio-calculator">trial count</a> for the number of walk-forward designs you tried — that's what turns a pretty curve into a defensible one.</p>
 
   <div class="cta">

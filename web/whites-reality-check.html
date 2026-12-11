@@ -79,10 +79,12 @@
   </div>
 
   <h2 id="problem">The problem it solves: data snooping</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>'Data snooping' is the core trap: test enough ideas on the same history and one looks brilliant by pure chance. The normal 'is this significant?' check is useless here, because it ignores all the losers you threw away to find your winner.</p></aside>
   <p>Try a thousand strategies on the same history and the best one will look excellent — not because it has an edge, but because with enough tries, noise coughs up a winner. This is <strong>data snooping</strong> (or data dredging): the more candidates you evaluate, the higher the best in-sample performance climbs, with or without any real skill. The ordinary significance test on your champion is meaningless, because it ignores the 999 you discarded to find it.</p>
   <div class="pull">The best strategy out of many is not the Sharpe of a good rule — it's the Sharpe of the luckiest search result, unless you prove otherwise.</div>
 
   <h2 id="how">How it works</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The trick in five steps: take all your candidates, strip out any real edge so none of them should win, then reshuffle the data thousands of times and record the best score each time. That builds a picture of how good a winner luck alone produces — then it checks where your real winner lands in it.</p></aside>
   <p>The Reality Check builds the distribution of "what the best performance <em>would</em> look like if none of the strategies had an edge" — the null — and asks where your actual best sits in it. Crucially, it builds that null from your own candidate series, so correlated strategies (a fine parameter grid, say) don't each count as a fresh independent try.</p>
   <ol class="steps">
     <li><b>Start from every candidate's return series.</b> Not just the winner — the whole family you searched over.</li>
@@ -93,12 +95,14 @@
   </ol>
 
   <h2 id="statistic">The statistic and p-value</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This is the exact formula for the 'how likely is this just luck?' number. A small number means your winner is hard to explain by luck. The key point: because it works from your actual candidates, it counts your tries — and their overlap — for you, so a dishonest trial count can't game it.</p></aside>
   <p>OverfitGuard's screener uses the performance statistic <span class="mono">&radic;n·r&#772;<sub>best</sub></span> (the scaled best mean return), with the null distribution from the block bootstrap centered on the observed means. The bootstrap p-value is:</p>
   <div class="math-wrap"><div class="eq">p = <span class="frac"><span>#{ v* &ge; v<sub>obs</sub> } + 1</span><span>B + 1</span></span></div></div>
   <p>where <span class="mono">v<sub>obs</sub></span> is your observed best statistic, <span class="mono">v*</span> are the bootstrap values, and <span class="mono">B</span> is the number of resamples. Because the test is built from the real candidate series, <strong>it counts the trials — and their overlap — for you</strong>, so it can't be fooled by an optimistic or dishonest trial count.</p>
   <div class="note">The screener tests each candidate's mean against <strong>zero</strong>, not against a benchmark. If you want "beats the benchmark", screen the excess-over-benchmark returns instead.</div>
 
   <h2 id="vs-dsr">Reality Check vs. the Deflated Sharpe Ratio</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Two tools, same disease. Use the Deflated Sharpe when all you have is the winner and a count of how many you tried. Use the Reality Check when you can produce the results of every version — slower, but much harder to fool, especially after a big grid search.</p></aside>
   <p>They attack the same disease — multiple testing — from opposite ends, and OverfitGuard uses both:</p>
   <ul>
     <li><strong><a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio</a></strong> — you have <em>one finalist</em> and a <em>count</em> of how many strategies you tried. Fast, needs only summary statistics, but relies on an honest trial count and assumes the trials are roughly independent. Over-penalizes a highly correlated grid.</li>
