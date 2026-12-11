@@ -56,3 +56,12 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
 .disc{color:var(--muted); font-size:13.5px; max-width:64ch; margin:0 0 14px}
 .links{display:flex; flex-wrap:wrap; gap:16px; font-family:var(--mono); font-size:13px}
 .links a{color:var(--muted)} .links a:hover{color:var(--ink)}
+
+/* 'In plain English' — additive layman explainer balloon; never replaces expert copy. */
+.plain{background:color-mix(in srgb,var(--accent) 7%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);border-radius:14px;padding:14px 17px 15px;margin:20px 0}
+.plain .plain-h{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent-bright);margin:0 0 7px}
+.plain .plain-h::before{content:"💬";font-size:13px}
+.plain p{margin:7px 0 0;color:var(--ink);font-size:15px;line-height:1.6}
+.plain p:first-of-type{margin-top:0}
+.plain.plain-sm{padding:11px 14px;margin:14px 0;border-radius:11px}
+.plain.plain-sm p{font-size:13.5px}

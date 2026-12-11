@@ -65,6 +65,7 @@
 <main class="wrap legal">
   <div class="eyebrow">Concept</div>
   <h1>Probability of Backtest Overfitting (PBO), explained</h1>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This estimates the chance your 'best' strategy is really just overfit — tuned to the past and likely to disappoint live. It repeatedly splits your history, picks the winner on one half, and checks whether it still wins on the other half. If your champion keeps losing its crown, that's a bad sign. This page walks through it step by step.</p></aside>
   <p class="lead2">The <strong>Probability of Backtest Overfitting (PBO)</strong> puts a single number on a slippery question: given how you <em>selected</em> your strategy, how likely is it that the configuration that looked best in-sample is actually below average out-of-sample? Introduced by Bailey, Borwein, López de Prado &amp; Zhu (2017) and computed with <strong>combinatorially symmetric cross-validation (CSCV)</strong>, it measures the overfitting of your <em>research process</em>, not just one strategy.</p>
 
   <div class="cta">
