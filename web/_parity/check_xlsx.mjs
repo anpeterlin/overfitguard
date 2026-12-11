@@ -21,7 +21,7 @@ function extractFn(name) {
   return src.slice(i, k);
 }
 const { parseReturns } = new Function(
-  extractFn("cleanNum") + "\n" + extractFn("chooseDelim") + "\n" + extractFn("parseReturns") + "\nreturn { parseReturns };"
+  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns"].map(extractFn).join("\n") + "\nreturn { parseReturns };"
 )();
 
 const xlsxPath = join(repo, "web", "vendor", "xlsx.full.min.js");
