@@ -8,6 +8,7 @@
     { "source": "/methods", "destination": "/web/methods.html" },
     { "source": "/for-allocators", "destination": "/web/for-allocators.html" },
     { "source": "/learn", "destination": "/web/learn.html" },
+    { "source": "/how-to-use", "destination": "/web/how-to-use.html" },
     { "source": "/faq", "destination": "/web/faq.html" },
     { "source": "/glossary", "destination": "/web/glossary.html" },
     { "source": "/about", "destination": "/web/about.html" },
