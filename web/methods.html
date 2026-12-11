@@ -83,6 +83,7 @@
   <div class="toc">
     <h2>Contents</h2>
     <ol>
+      <li><a href="#input">What the audit takes as input</a></li>
       <li><a href="#psr">Probabilistic Sharpe Ratio</a></li>
       <li><a href="#dsr">Deflated Sharpe Ratio</a></li>
       <li><a href="#holdout">Sealed out-of-sample holdout</a></li>
@@ -94,6 +95,29 @@
       <li><a href="#literature">The literature</a></li>
     </ol>
   </div>
+
+  <h2 id="input">What the audit takes as input</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Everything below runs on one simple thing: a list of the gains and losses your strategy made, period by period. You don't hand over your code, your positions, or your data feed — just the numbers. If all you have is a running account balance, bring that and the tool converts it to returns.</p></aside>
+  <p>Every statistic on this page operates on a single series: your strategy's <strong>periodic, net-of-cost returns in chronological order</strong> — one number per day, week, or month, written as a decimal (<code>0.004</code> = +0.4%). Nothing depends on the data source, broker, or framework that produced them. Here is exactly what the tool accepts — either shape:</p>
+  <div class="eg">
+    <div class="egc">
+      <p class="egt">A plain list (one per line)</p>
+<pre><span class="pos">0.0011</span>
+<span class="neg">-0.0043</span>
+<span class="pos">0.0021</span>
+<span class="pos">0.0008</span>
+<span class="neg">-0.0015</span></pre>
+    </div>
+    <div class="egc">
+      <p class="egt">A CSV / spreadsheet column</p>
+<pre><span class="hd">date,return</span>
+2024-01-02,<span class="pos">0.0011</span>
+2024-01-03,<span class="neg">-0.0043</span>
+2024-01-04,<span class="pos">0.0021</span>
+2024-01-05,<span class="pos">0.0008</span></pre>
+    </div>
+  </div>
+  <p>A date column is optional and ignored; the returns column is detected automatically. Percent signs, dollar P&amp;L, account-balance/equity curves, and MT4/MT5 <code>.htm</code> statements are accepted and converted on request. For the Reality Check (<code>screen</code>) you instead supply a <strong>matrix</strong> — one returns column per candidate you tried. Two optional scalars sharpen the verdict: the <strong>number of configurations tried</strong> (deflation term, §<a href="#dsr">DSR</a>) and the <strong>return frequency</strong> (annualization factor). For a step-by-step, non-technical walkthrough see the <a href="/how-to-use">how-to guide</a> or the <a href="/faq#need">FAQ</a>.</p>
 
   <h2 id="psr">Probabilistic Sharpe Ratio (PSR)</h2>
   <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Before worrying about how many strategies you tried, this asks a simpler question: given how choppy and how short your track record is, how sure can we even be that your Sharpe score is above zero? A longer, smoother record makes the answer more certain.</p></aside>
