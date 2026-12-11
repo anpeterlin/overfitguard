@@ -84,6 +84,7 @@
   <div class="pull">A high in-sample Sharpe is expected, not surprising — it is what a search produces. Being impressed by it is like being impressed that the winning lottery ticket had the winning numbers.</div>
 
   <h2 id="signs">Seven warning signs your backtest is overfit</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>None of these is proof on its own — think of them as smoke, not fire. The more of them your backtest ticks, the more likely its great results came from luck or tuning rather than a real edge. Use the list as a quick gut-check before you risk any money.</p></aside>
   <p>None of these alone is proof, but each one raises the odds. The more that apply, the more skeptical you should be before you trade a dollar.</p>
   <ul class="signs">
     <li><b>You tried many configurations and kept the best one.</b> A grid of 20 parameters &times; 15 thresholds is 300 trials, not one. The Sharpe of your best of 300 is the Sharpe of the <em>luckiest</em>, not of a good rule.</li>
@@ -96,6 +97,7 @@
   </ul>
 
   <h2 id="tests">The three tests that actually settle it</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Warning signs raise suspicion; these three turn it into an actual number. Together they're the honest way to tell a real edge from a lucky-looking one — and the free tool runs all three for you, so you don't have to do any of the math.</p></aside>
   <p>Warning signs raise suspicion; these three turn suspicion into a number. OverfitGuard runs all three — and you can preview the first on its own with the free calculator.</p>
   <div class="tests">
     <div class="test">
@@ -116,6 +118,7 @@
   </div>
 
   <h2 id="fast">The fastest way to know</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The short version: paste your strategy's gains and losses, click once, and about a minute later you get a plain verdict with the reasons — all on your own computer, nothing uploaded. And "inconclusive" is a normal, honest answer, not a failure: it usually just means you need more data.</p></aside>
   <p>You don't need a hedge fund's infrastructure. Paste a column of your strategy's returns and OverfitGuard runs all three tests and returns a single verdict — <span class="mono">LIKELY_REAL</span>, <span class="mono">INCONCLUSIVE</span>, or <span class="mono">LIKELY_OVERFIT</span> (plus <span class="mono">FAILS_OUT_OF_SAMPLE</span>) — in about a minute. <strong>It runs entirely in your browser; your returns are never uploaded or stored.</strong> And note: <span class="mono">INCONCLUSIVE</span> is a common, honest answer, not a failure — a genuine but modest edge over a short record often reads "promising, not proven." The cure is more data, never a lower bar.</p>
   <div class="stats">
     <div class="stat"><b>3 tests</b><span>Deflated Sharpe, sealed holdout, Reality Check — the full multiple-testing defense.</span></div>
