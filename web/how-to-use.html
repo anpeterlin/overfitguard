@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use OverfitGuard — a step-by-step guide | OverfitGuard</title>
+<meta name="description" content="A plain, step-by-step guide to using OverfitGuard: what data you need, where to paste it, how to run the audit, and what your verdict means. No finance or math background required.">
+<link rel="canonical" href="https://www.overfitguard.com/how-to-use">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How to use OverfitGuard — a step-by-step guide">
+<meta property="og:description" content="Four steps from a column of numbers to an honest verdict — plus what each verdict means and what to do next. Written so anyone can follow it.">
+<meta property="og:url" content="https://www.overfitguard.com/how-to-use">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How to use OverfitGuard — step by step">
+<meta name="twitter:description" content="From a column of numbers to an honest verdict in four steps, plus a plain-English guide to every result.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"HowTo","@id":"https://www.overfitguard.com/how-to-use#howto","name":"How to use OverfitGuard to check if a backtest is overfit","description":"Run a free overfitting audit on a trading strategy in four steps: gather your returns, paste them in and set two options, run the audit, and read the verdict.","inLanguage":"en","totalTime":"PT2M","tool":[{"@type":"HowToTool","name":"A list of your strategy's periodic returns (a column of numbers)"}],"step":[
+{"@type":"HowToStep","position":1,"name":"Get your strategy's returns","text":"Gather your strategy's returns — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. Most backtesting tools, a spreadsheet, or a broker export can produce them. If you only have an equity curve, the returns are its period-to-period percentage changes.","url":"https://www.overfitguard.com/how-to-use#step1"},
+{"@type":"HowToStep","position":2,"name":"Paste them in and set two options","text":"Open the app, paste your numbers into the 'Your returns' box (one per line) or upload a CSV column. Then set how many versions you tried and your return frequency. Not sure what to type? Click 'Load a sample' to try it with example data first.","url":"https://www.overfitguard.com/how-to-use#step2"},
+{"@type":"HowToStep","position":3,"name":"Click Run audit","text":"Press the 'Run audit' button. Everything runs in your browser — your numbers are never uploaded — and you get a result in about a minute.","url":"https://www.overfitguard.com/how-to-use#step3"},
+{"@type":"HowToStep","position":4,"name":"Read your verdict","text":"The 'Verdict' panel shows one plain result — such as LIKELY_REAL, INCONCLUSIVE, or LIKELY_OVERFIT — with the reasons and the key numbers. Each verdict tells you what it means and what to do next.","url":"https://www.overfitguard.com/how-to-use#step4"}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"How to use","item":"https://www.overfitguard.com/how-to-use"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  /* the path strip */
+  .path{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0 4px;font-family:var(--mono);font-size:12.5px}
+  .path .p{background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px;color:var(--ink)}
+  .path .p.opt{color:var(--muted);border-style:dashed}
+  .path .ar{color:var(--accent);font-weight:700}
+  /* the 4-step flowchart */
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:24px 0 8px;align-items:stretch}
+  .flow .node{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:15px 16px 16px;display:flex;flex-direction:column;gap:7px}
+  .flow .node + .node{margin-left:34px}
+  .flow .node .num{width:30px;height:30px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-family:var(--mono);font-weight:800;font-size:14px;display:grid;place-items:center}
+  .flow .node h3{font-size:15px;margin:3px 0 0;letter-spacing:-.01em}
+  .flow .node p{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
+  .flow .node .see{font-size:12px;color:var(--faint);margin-top:auto;padding-top:9px;border-top:1px dashed var(--line)}
+  .flow .node .see b{color:var(--ink);font-weight:600}
+  .flow .node::after{content:"\2192";position:absolute;right:-27px;top:50%;transform:translateY(-50%);font-family:var(--mono);color:var(--accent);font-weight:700;font-size:22px;line-height:1}
+  .flow .node:last-child::after{display:none}
+  @media(max-width:680px){
+    .flow{grid-template-columns:1fr}
+    .flow .node + .node{margin-left:0;margin-top:34px}
+    .flow .node::after{content:"\2193";right:auto;left:50%;top:auto;bottom:-28px;transform:translateX(-50%)}
+  }
+  /* detailed steps */
+  .step{border-top:1px solid var(--line);padding:22px 0 4px;margin-top:8px}
+  .step .sh{display:flex;align-items:center;gap:11px;margin:0 0 6px}
+  .step .sh .n{flex:0 0 auto;width:26px;height:26px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line-strong);color:var(--accent-bright);font-family:var(--mono);font-weight:800;font-size:13px;display:grid;place-items:center}
+  .step .sh h2{margin:0;padding:0;font-size:18px}
+  .step p{margin:9px 0}
+  .step .where{font-size:13.5px;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;margin:10px 0}
+  .step .where b{color:var(--ink)}
+  /* verdict guide */
+  .vguide{display:grid;gap:10px;margin:18px 0}
+  .vcard{border:1px solid var(--line);border-left-width:4px;border-radius:12px;background:var(--surface);padding:13px 16px;box-shadow:var(--shadow)}
+  .vcard .vh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .vcard .vb{font-size:14px;color:var(--muted);margin:7px 0 0;line-height:1.55}
+  .vcard .vb b{color:var(--ink)}
+  .vcard .nextto{font-size:13.5px;margin:8px 0 0;color:var(--ink)}
+  .vcard .nextto .lbl{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-right:6px}
+  .vcard.g{border-left-color:var(--real)} .vcard.a{border-left-color:var(--accent-bright)} .vcard.r{border-left-color:var(--mirage)} .vcard.n{border-left-color:var(--faint)}
+  .pill{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;white-space:nowrap}
+  .pill.real{background:color-mix(in srgb,var(--real) 16%,transparent);color:var(--real)}
+  .pill.bad{background:color-mix(in srgb,var(--mirage) 16%,transparent);color:var(--mirage)}
+  .pill.mid{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-bright)}
+  .pill.gray{background:var(--surface-2);color:var(--faint);border:1px solid var(--line)}
+  /* numbers glossary */
+  .nums{display:grid;gap:9px;margin:16px 0}
+  .nums .row{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:11px 15px}
+  .nums .row b{font-size:14.5px}
+  .nums .row span{display:block;font-size:13.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:30px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">Guide</div>
+  <h1>How to use OverfitGuard</h1>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page walks you through running your very first check, start to finish. You don't need any finance or math background — if you can copy a column of numbers and click a button, you can do this. It takes about a minute.</p></aside>
+  <p class="lead2">OverfitGuard answers one question about a trading strategy: <strong>is it genuinely good, or did it just get lucky?</strong> Here's exactly how to find out.</p>
+
+  <div class="path" aria-label="Your path through the tool">
+    <span class="p">Home</span><span class="ar">&rarr;</span>
+    <span class="p">The app</span><span class="ar">&rarr;</span>
+    <span class="p">Paste your numbers</span><span class="ar">&rarr;</span>
+    <span class="p">Run audit</span><span class="ar">&rarr;</span>
+    <span class="p">Read your verdict</span><span class="ar">&rarr;</span>
+    <span class="p opt">(optional) Verified Report</span>
+  </div>
+
+  <h2 id="flow">The whole thing in four steps</h2>
+  <div class="flow">
+    <div class="node">
+      <div class="num">1</div>
+      <h3>Get your numbers</h3>
+      <p>Your strategy's returns — the gain or loss for each day, week, or month.</p>
+      <div class="see"><b>You'll have:</b> a column of numbers like <code>0.004</code>, <code>-0.012</code>…</div>
+    </div>
+    <div class="node">
+      <div class="num">2</div>
+      <h3>Paste &amp; set 2 options</h3>
+      <p>Drop them into the app and say how many versions you tried and how often you trade.</p>
+      <div class="see"><b>Stuck?</b> Click <b>Load a sample</b> to try it first.</div>
+    </div>
+    <div class="node">
+      <div class="num">3</div>
+      <h3>Click Run audit</h3>
+      <p>One button. It runs on your own computer in about a minute — nothing is uploaded.</p>
+      <div class="see"><b>Private:</b> your numbers never leave your browser.</div>
+    </div>
+    <div class="node">
+      <div class="num">4</div>
+      <h3>Read your verdict</h3>
+      <p>You get one plain answer, with the reasons and the key numbers behind it.</p>
+      <div class="see"><b>Then:</b> each verdict says what to do next (below).</div>
+    </div>
+  </div>
+  <p style="text-align:center;margin:14px 0 4px"><a class="btn btn-primary" href="/web/">Open the app and follow along &rarr;</a></p>
+
+  <h2 id="detail">Each step, in detail</h2>
+
+  <div class="step" id="step1">
+    <div class="sh"><span class="n">1</span><h2>Get your strategy's returns</h2></div>
+    <p>A <strong>return</strong> is simply how much your strategy made or lost in one period, as a percentage written as a decimal: <code>0.004</code> means +0.4%, and <code>-0.012</code> means &minus;1.2%. You need a <strong>list</strong> of them — one per day, week, or month of your backtest.</p>
+    <div class="where"><b>Where to get them:</b> most backtesting tools (QuantConnect, Backtrader), a spreadsheet, or your broker's export can hand you a returns or daily-performance column. <b>Only have an equity curve</b> (a running account balance)? The returns are just the percentage change from each point to the next.</div>
+    <p>That's the one thing you truly need. You do <strong>not</strong> need an account, your broker login, or your strategy's secret code — only the column of numbers.</p>
+  </div>
+
+  <div class="step" id="step2">
+    <div class="sh"><span class="n">2</span><h2>Paste them in and set two options</h2></div>
+    <p>Open <a href="/web/">the app</a>. On the left, under <strong>&#9312; Your returns</strong>, paste your numbers into the big box (one number per line), or click to upload a CSV / spreadsheet that has a column of them.</p>
+    <p>Then set two small things right below:</p>
+    <ul>
+      <li><strong>Configurations you tried</strong> — how many versions of the strategy you tested before picking this one. This is what lets the tool tell skill from luck. <em>Not sure of the number?</em> Click <strong>&ldquo;Estimate it from your search grid&rdquo;</strong> and it works it out for you. If you truly only ever tested one, leave it at 1.</li>
+      <li><strong>Return frequency</strong> — are your numbers daily, weekly, or monthly? Pick the right one so the score is scaled correctly.</li>
+    </ul>
+    <div class="where"><b>Brand new and just want to see it work?</b> Click <b>Load a sample</b> (a strategy that fails) or <b>Load a genuine edge</b> (one that passes) to watch a real run before using your own data.</div>
+  </div>
+
+  <div class="step" id="step3">
+    <div class="sh"><span class="n">3</span><h2>Click &ldquo;Run audit&rdquo;</h2></div>
+    <p>Press the <strong>Run audit</strong> button. The whole check happens <strong>inside your browser</strong> — your returns are never sent anywhere — and it finishes in about a minute.</p>
+  </div>
+
+  <div class="step" id="step4">
+    <div class="sh"><span class="n">4</span><h2>Read your verdict</h2></div>
+    <p>On the right, under <strong>&#9313; The verdict</strong>, you'll see one plain result in a colored badge, a one-line explanation, and a few numbers. The result is one of a short list — here's what each one means and what to do about it.</p>
+  </div>
+
+  <h2 id="verdicts">What your verdict means — and what to do next</h2>
+  <div class="vguide">
+    <div class="vcard g">
+      <div class="vh"><span class="pill real">LIKELY_REAL</span> <b>Green light — it held up.</b></div>
+      <p class="vb">Your strategy survived every check: it beat the luck test for how many versions you tried, <b>and</b> it kept working on data it had never seen. You've earned the right to believe it's a real edge.</p>
+      <p class="nextto"><span class="lbl">Do next</span>This is <b>not</b> a promise it will make money — markets change. If you need to prove the result to someone else (an investor, a prop desk), you can issue a signed <a href="/web/">Verified Report</a>.</p>
+    </div>
+    <div class="vcard a">
+      <div class="vh"><span class="pill mid">INCONCLUSIVE</span> <b>Promising, but not proven yet.</b></div>
+      <p class="vb">It's pointing the right way, but there isn't enough evidence to be confident it's real rather than luck. This is a <b>normal, honest answer</b> — not a failure — and it's common for a modest edge on a short record.</p>
+      <p class="nextto"><span class="lbl">Do next</span>Gather <b>more data</b> — a longer track record — and run it again. The cure is more history, never a lower bar.</p>
+    </div>
+    <div class="vcard a">
+      <div class="vh"><span class="pill mid">SURVIVES_DEFLATION_BUT_DECAYS_OOS</span> <b>Passed the luck test, but fading.</b></div>
+      <p class="vb">It cleared the bar for how many versions you tried, but the edge got noticeably weaker on the data it hadn't seen. That's a warning sign the effect may be wearing off.</p>
+      <p class="nextto"><span class="lbl">Do next</span>Be cautious. Look at whether the edge only worked in an earlier period, and get more recent data before trusting it.</p>
+    </div>
+    <div class="vcard r">
+      <div class="vh"><span class="pill bad">LIKELY_OVERFIT</span> <b>Almost certainly luck.</b></div>
+      <p class="vb">Given how many versions you tried, a result this good would show up by pure chance. The great-looking backtest was most likely tuned to the past, not a real edge.</p>
+      <p class="nextto"><span class="lbl">Do next</span>Don't trade it. Treat the backtest as a mirage and go back to the drawing board.</p>
+    </div>
+    <div class="vcard r">
+      <div class="vh"><span class="pill bad">FAILS_OUT_OF_SAMPLE</span> <b>Fell apart on unseen data.</b></div>
+      <p class="vb">When tested on the slice of history it was never allowed to see, the edge vanished or reversed. This is the classic data-mined mirage.</p>
+      <p class="nextto"><span class="lbl">Do next</span>Don't trade it. If you tweaked the strategy after peeking at that slice, that's often the cause — start clean.</p>
+    </div>
+    <div class="vcard n">
+      <div class="vh"><span class="pill gray">INSUFFICIENT_DATA</span> <b>Not enough history to judge.</b></div>
+      <p class="vb">There are too few data points (under 60) to say anything trustworthy. The tool won't guess.</p>
+      <p class="nextto"><span class="lbl">Do next</span>Come back with a longer record — more days, weeks, or months of returns.</p>
+    </div>
+  </div>
+
+  <h2 id="numbers">The numbers you'll see, in plain words</h2>
+  <div class="nums">
+    <div class="row"><b>Deflated Sharpe</b><span>The headline number, shown as a percentage: the chance your result is a <em>real edge</em> rather than luck, after accounting for how many versions you tried. Higher is better — <strong>95% or more</strong> is the bar to pass.</span></div>
+    <div class="row"><b>In-sample Sharpe</b><span>How good it looked on the data used to build it. A high number here is <em>expected</em>, not impressive — of course the version you picked looked good on the data you picked it on.</span></div>
+    <div class="row"><b>Out-of-sample Sharpe</b><span>How good it was on data it had <em>never seen</em>. This is the number that actually matters. If it's near zero or negative, the edge isn't real.</span></div>
+    <div class="row"><b>OOS retention</b><span>How much of the edge survived into the unseen data, as a percentage. Near 100% is great; near zero (or negative) means it didn't hold up.</span></div>
+    <div class="row"><b>K-fold</b><span>The same test repeated on several different chunks of your history, to check the edge is <em>consistent</em> — strong across all periods, not just early on.</span></div>
+  </div>
+  <p class="lead2" style="font-size:15px">Want the fuller definitions? The <a href="/glossary">glossary</a> explains every term, and the <a href="/methods">methods</a> page shows the exact math.</p>
+
+  <div class="cta">
+    <a class="btn btn-primary" href="/web/">Run your first audit &rarr;</a>
+    <a class="btn btn-ghost" href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/about">About</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>
