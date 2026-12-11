@@ -261,6 +261,17 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
     <div class="privacy">🔒 <span><b>The audit runs entirely in your browser.</b>&nbsp;Your returns stay on your computer.</span></div>
   </section>
 
+  <aside class="plain" aria-label="What you need to run an audit" style="margin-top:4px">
+    <p class="plain-h">What you'll need to run an audit</p>
+    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes.</p>
+    <p style="margin-top:9px"><b>Two optional inputs make the verdict more honest:</b></p>
+    <ul style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.6">
+      <li><b>How many versions you tried</b> (the configurations / trial count) — so the tool can discount for luck. Not sure of the number? Use the built-in estimator under the input.</li>
+      <li><b>Your return frequency</b> (daily, weekly, or monthly) — so the score is annualized correctly.</li>
+    </ul>
+    <p style="margin-top:9px"><b>You do not need</b> an account, any upload to our servers, your broker login, your strategy's code or rules, or any personal details — the audit runs entirely in your browser. <span style="color:var(--muted)">(One opt-in exception: if you later choose to issue a signed <b>Verified Report</b>, you send the same returns once so the server can re-run and sign the audit — never stored.)</span></p>
+  </aside>
+
   <div class="grid">
     <!-- INPUT -->
     <section class="card">
