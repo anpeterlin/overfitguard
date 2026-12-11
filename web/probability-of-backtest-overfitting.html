@@ -74,11 +74,13 @@
   </div>
 
   <h2 id="what">What PBO actually measures</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Most tests judge a single strategy; this one judges your method of picking winners. If your process is sound, the version that wins on past data should keep winning on fresh data. If picking the past winner is basically a coin flip on new data, the whole process is fooling you.</p></aside>
   <p>Most overfitting tests judge a <em>single</em> strategy. PBO judges your <strong>selection procedure</strong>. The insight: if your way of picking a winner is sound, the configuration that wins in-sample should also tend to do well out-of-sample. If your procedure is overfitting, the in-sample winner is essentially random out-of-sample — as likely to be below the median as above it.</p>
   <p>So PBO is defined as the probability that the <strong>in-sample-best</strong> configuration has an <strong>out-of-sample rank below the median</strong> of all configurations. A low PBO means "my winner stays a winner"; a PBO near 0.5 means "my winner is a coin flip out-of-sample" — the research process is overfit.</p>
   <div class="pull">PBO doesn't ask "is this strategy real?" It asks "is my way of choosing strategies fooling me?" — which is often the more important question.</div>
 
   <h2 id="cscv">How CSCV computes it</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The mechanics: lay every candidate's results in a grid, slice time into blocks, and in every possible way split the blocks into a 'practice' half and a 'test' half. Each time, take the practice winner and see how it ranks on the test half. Do that across all splits and you get an honest overfitting score.</p></aside>
   <p>CSCV starts from a performance matrix: rows are time slices, columns are the N candidate configurations, cells are each configuration's performance (e.g. Sharpe) over that slice. Then:</p>
   <ol class="steps">
     <li><b>Split time into S equal blocks</b> (S even). The blocks are contiguous slices of the record, kept intact to respect the time structure.</li>
@@ -90,6 +92,7 @@
   <div class="note">Because it reuses every block symmetrically as both training and test, CSCV needs no single arbitrary holdout and uses the whole record efficiently — at the cost of requiring the performance series of <em>every</em> candidate, which is why it belongs to multi-strategy research rather than a single-series audit.</div>
 
   <h2 id="overfitguard">How this relates to OverfitGuard</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Plain version: OverfitGuard doesn't run this exact test yet. It chases the same problem a different way — hiding a slice of history and checking the edge holds in every time-chunk — which catches the same 'great early, dead later' pattern this score is built to expose.</p></aside>
   <p>OverfitGuard does not currently compute PBO. It attacks the same disease — selection under multiple testing — with a <strong>sealed chronological out-of-sample holdout</strong> plus <strong>contiguous <a href="/methods#kfold">k-fold cross-validation</a></strong>, alongside the <a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio</a> and <a href="/whites-reality-check">White's Reality Check</a>. The k-fold check is the closest in spirit: it asks whether the edge holds across <em>every</em> contiguous sub-period, not just on average, which catches the front-loaded mirage PBO is also designed to expose. PBO via CSCV is on the roadmap as a complementary test for full strategy-search matrices.</p>
 
   <div class="cta">

@@ -78,11 +78,13 @@
   </div>
 
   <h2 id="why">Why options-income backtests lie more than most</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Why options-income strategies fool people more than most: selling options earns small amounts often and loses big rarely — so a short backtest, where the big loss hasn't landed yet, looks like safe, steady income with a great score. Add the huge number of settings you can tweak and the best-looking one is usually just the luckiest.</p></aside>
   <p><strong>You're short a risk premium, not long an edge.</strong> Selling options harvests the volatility risk premium: collect small premiums most of the time, pay out rarely and large. That is a real premium — but it's <em>compensation for bearing tail risk</em>, not free alpha. In a short backtest the tail event may simply not have landed yet, so the strategy looks like steady income with a high Sharpe that badly understates the true risk. The 2018 vol spike, March 2020, any single bad gap — one of those eats years of premium.</p>
   <p><strong>The search space is enormous.</strong> Strike, delta, days-to-expiry, underlying, entry filter, stop-loss, roll rule, position size — each is a knob. A grid over them is hundreds or thousands of trials, and the configuration that backtests best is very often the luckiest, not the most robust. Without counting those trials, your "optimized" short-put system is a textbook multiple-testing mirage.</p>
   <div class="pull">A smooth premium-selling curve isn't evidence of skill. It's what short volatility looks like — until it isn't.</div>
 
   <h2 id="evidence">What the long-run evidence says</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The uncomfortable track record: over the long run, popular 'income' strategies like put-writing and covered calls have mostly done worse than simply holding the index, with drawdowns just as bad. It doesn't mean yours can't be the exception — it means the bar is high, and you have to test honestly to know.</p></aside>
   <p>The benchmark that honest research keeps coming back to is unflattering for "income" selling: broad put-writing and covered-call indices have historically <strong>underperformed simply holding the index</strong>, with similar or larger drawdowns. You sold your upside at a poor price and kept the downside.</p>
   <div class="stats">
     <div class="stat"><b>8.3%</b><span>illustrative annualized return of a systematic put-writing / covered-call "income" approach in one honest study&hellip;</span></div>
@@ -92,6 +94,7 @@
   <p>That doesn't mean <em>no</em> options strategy adds value — it means the bar is "beats buy-and-hold, net of costs, out-of-sample, through a vol spike," and most income systems fail it. The only way to know whether yours is the exception is to test it like a skeptic would. (More in the <a href="/learn">free course's strategy graveyard</a>.)</p>
 
   <h2 id="signs">Red flags specific to options strategies</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>A quick gut-check: if your test period never hit a market crash, if your returns don't subtract real trading costs, or if the edge only works at one exact setting, those are classic signs you're looking at luck, not a durable edge.</p></aside>
   <ul class="signs">
     <li><b>Your out-of-sample window is all bull market.</b> If the sealed test never spans a volatility spike, it can't tell you what you most need to know.</li>
     <li><b>Returns are gross.</b> Options spreads, commissions, assignment and slippage are brutal on high-frequency premium selling. Gross-profitable, net-dead is the norm here.</li>
@@ -101,6 +104,7 @@
   </ul>
 
   <h2 id="audit">How to audit an options strategy honestly</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>How to test one fairly: feed in your returns after all costs, honestly count every variant you tried, and make sure the hidden test stretch includes a scary market period — not just a calm bull run. If the edge only survives before costs, or only in calm times, it isn't real.</p></aside>
   <p>OverfitGuard is framework-agnostic: it takes your strategy's <strong>return series</strong> and never sees your broker, data feed or option-selection logic. Export your net returns and:</p>
   <ol style="line-height:1.7">
     <li><strong>Feed net-of-cost returns</strong> — include spread, commission, slippage and assignment. If the edge only exists gross, it doesn't exist.</li>

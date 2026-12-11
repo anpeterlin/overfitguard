@@ -95,6 +95,7 @@
   </div>
 
   <h2 id="psr">Probabilistic Sharpe Ratio (PSR)</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Before worrying about how many strategies you tried, this asks a simpler question: given how choppy and how short your track record is, how sure can we even be that your Sharpe score is above zero? A longer, smoother record makes the answer more certain.</p></aside>
   <p>The Sharpe estimate <span class="mono">SR&#770; = r&#772;/s</span> is noisy, and the noise is worse under skew and fat tails. The variance of the estimator (Mertens 2002; Lo 2002) is:</p>
   <div class="math-wrap"><div class="eq"><span class="lbl">Var&#770;(SR&#770;) =</span> <span class="frac"><span>1 &minus; &gamma;&#770;<sub>3</sub>&middot;SR&#770; + <span class="frac" style="font-size:.9em"><span>&gamma;&#770;<sub>4</sub> &minus; 1</span><span>4</span></span>&middot;SR&#770;<sup>2</sup></span><span>n &minus; 1</span></span></div></div>
   <p>where <span class="mono">&gamma;&#770;<sub>3</sub></span>, <span class="mono">&gamma;&#770;<sub>4</sub></span> are sample skewness and (non-excess) kurtosis. Then the Probabilistic Sharpe Ratio is the probability the <em>true</em> Sharpe exceeds a threshold <span class="mono">SR*</span>, accounting for track-record length, skew and tails:</p>
@@ -102,18 +103,22 @@
   <p>At <span class="mono">SR* = 0</span> it's "probability the edge beats nothing." The usual bar is 0.95.</p>
 
   <h2 id="dsr">Deflated Sharpe Ratio (DSR)</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This is the heart of it. The best-looking of many tries is inflated by luck, so instead of asking 'is your score above zero?' it asks 'is it above what the luckiest of N worthless tries would have scored?' The more versions you tried, the higher that bar climbs.</p></aside>
   <p>PSR against zero isn't enough: if you try <span class="mono">N</span> worthless strategies, the best one looks good by luck. The DSR (Bailey &amp; López de Prado 2014) measures PSR against the <strong>expected maximum</strong> Sharpe of <span class="mono">N</span> truly worthless strategies instead of against zero:</p>
   <div class="math-wrap"><div class="eq"><span class="lbl">SR*<sub>N</sub> = &radic;<span class="rt">Var&#770;(SR&#770;)</span></span> &middot; <span style="font-size:1.3em">[</span>(1&minus;&gamma;)&middot;&Phi;<sup>&minus;1</sup>(1 &minus; <span class="frac" style="font-size:.9em"><span>1</span><span>N</span></span>) + &gamma;&middot;&Phi;<sup>&minus;1</sup>(1 &minus; <span class="frac" style="font-size:.9em"><span>1</span><span>N&middot;e</span></span>)<span style="font-size:1.3em">]</span></div></div>
   <p>where <span class="mono">&gamma;</span> is the Euler–Mascheroni constant. The more configurations you tried (<span class="mono">N</span>), the higher the bar. The tool reports <span class="mono">PSR(SR*<sub>N</sub>)</span> as the DSR. <strong>Want to feel how the bar moves?</strong> The <a href="/tools/deflated-sharpe-ratio-calculator">free Deflated Sharpe Ratio calculator</a> computes this from a Sharpe, a trial count and a sample length — no upload, no install.</p>
   <div class="note warn"><strong>Key approximation, stated plainly.</strong> The exact DSR scales <span class="mono">SR*<sub>N</sub></span> by the <em>cross-sectional variance of the N trial Sharpes</em>. From a single return series that dispersion is unobservable, so OverfitGuard substitutes the strategy's own estimator variance <span class="mono">Var&#770;(SR&#770;)</span> as the proxy. Under the null of independent, equal-length trials this proxy <span class="mono">&asymp; 1/(n&minus;1)</span> matches the true dispersion, and Monte-Carlo confirms the calibration (below). It is <strong>least accurate when the N trials are highly correlated</strong> (e.g. a fine parameter grid), where it tends to <em>over</em>-penalize. When you have the actual candidate series, prefer the Reality Check <span class="mono">screen()</span>, which uses their real cross-correlation.</div>
 
   <h2 id="holdout">Sealed out-of-sample holdout</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>A strategy can still be tuned to one lucky stretch of history. So the tool hides the last third of your record, judges the strategy on the earlier part, then checks how much of the edge survives in the hidden part. A real edge keeps most of it; a mirage fades.</p></aside>
   <p>Deflation addresses multiplicity but not regime-fitting, so the tool also splits the series chronologically — the last <strong>35%</strong> sealed as a holdout (each side clamped to &ge; 30 periods) — and reports the in-sample vs out-of-sample Sharpe and the <strong>retention ratio</strong> (how much of the in-sample edge survives). You are responsible for having chosen the strategy on the training portion only; the sealed tail is the check that you didn't fit the whole record.</p>
 
   <h2 id="kfold">K-fold cross-validation of the out-of-sample Sharpe</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>One hidden slice can be lucky or unlucky by chance, so the tool also cuts your history into five chunks and checks the edge shows up in every chunk, not just on average. A genuine edge works across all periods; a fake one is usually strong early and dead later.</p></aside>
   <p>A single tail holdout is noisy, so the tool also splits the series into <span class="mono">k</span> <strong>contiguous</strong> folds (default 5) and reports each fold's annualized Sharpe, the mean / min / std, the fraction of folds that are positive, and a strict <span class="mono">consistent</span> flag — <strong>every</strong> fold positive. A genuine edge is positive across <em>all</em> sub-periods; a front-loaded mirage shows the decay (a late fold near zero or negative) a single holdout can miss. An optional <code>embargo</code> trims periods from each fold boundary to blunt autocorrelation bleed — the returns-series analogue of purging in López de Prado's purged k-fold (an adaptation: there is no model training here, so purging reduces to the boundary embargo).</p>
 
   <h2 id="ladder">The verdict ladder</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This is the decision tree the tool walks, top to bottom, to land on one plain verdict. The worst sign — the edge dying on unseen data — is checked first, so a mirage gets caught before anything flatters it. LIKELY_REAL means 'you've earned the right to believe it,' not 'go trade this.'</p></aside>
   <p>Tested in this order, so a mirage that dies out-of-sample is caught before anything else:</p>
   <div class="tscroll"><table class="data">
     <tr><th>#</th><th>Verdict</th><th>Condition</th></tr>
@@ -127,9 +132,11 @@
   <p><span class="pill real">LIKELY_REAL</span> is the only verdict that can be turned into a signed <a href="/web/">Verified Report</a>. It means "you have earned the right to believe it" — <em>not</em> "trade this."</p>
 
   <h2 id="reality">White's Reality Check (<code>screen</code>)</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>When you can hand over the results of every version you tried, not just the winner, this is the most honest test: it counts your tries for you, so a too-low number can't fool it. It reshuffles your data thousands of times and asks, 'would the best of this many random tries look as good as your winner?'</p></aside>
   <p>When you have the return series of <em>every</em> candidate, the multi-strategy screener asks whether the <strong>best</strong> is genuinely good or the luckiest of many (Sullivan, Timmermann &amp; White 1999; White 2000). The statistic is <span class="mono">&radic;n&middot;r&#772;<sub>best</sub></span>; the null distribution comes from a <strong>circular moving-block bootstrap</strong> (default block 20) centered on the observed means, and the p-value is <span class="mono">(#{v* &ge; v<sub>obs</sub>} + 1)/(B + 1)</span>. Because it <em>counts the trials for you</em> from the real candidate series, it cannot be fooled by an optimistic <code>n_trials</code> — which is why it's the right tool for a correlated grid search. (It tests each candidate's mean vs. <strong>zero</strong>, not vs. a benchmark; screen excess-over-benchmark returns if you want the latter.) <strong>New to the method?</strong> The <a href="/whites-reality-check">plain-English explainer</a> walks through the bootstrap, the statistic and when to use it instead of the Deflated Sharpe Ratio.</p>
 
   <h2 id="calibration">Calibration evidence</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>'Calibrated' means the tool was run on 20,000 made-up strategies with no real edge at all, to confirm it only cries 'real' about 5% of the time by accident — the honest error rate it aims for. In short, proof it isn't rubber-stamping noise.</p></aside>
   <p>Monte-Carlo over <strong>20,000 pure-noise</strong> (zero-edge) series, <span class="mono">n = 2000</span>. You can re-run it: <code>python examples/calibration_stress_test.py</code>.</p>
   <div class="stats">
     <div class="stat"><b>~4.8%</b><span><span class="mono">P(DSR &ge; 0.95 | noise, N=1)</span> — the intended ~5% false-positive bar.</span></div>
@@ -139,6 +146,7 @@
   </div>
 
   <h2 id="limits">Limitations — read before trusting a verdict</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>No test is magic. In plain terms, here is what this one can and can't do — most importantly: 'inconclusive' is a normal, honest answer (not a failure), and the tool is only as honest as the trial count you give it.</p></aside>
   <ul>
     <li><strong><span class="pill mid" style="font-size:10px">INCONCLUSIVE</span> is common and is not "fake."</strong> Holding a low false-positive line costs power: a genuine but modest edge over a short record will often read inconclusive. More data is the cure, not a lower bar.</li>
     <li><strong>Under-reporting <code>n_trials</code> weakens deflation.</strong> If a strategy was mined from many configs but you pass <code>n_trials=1</code>, the sealed holdout is the only backstop, and it catches only ~half of such mirages. Be honest with <code>n_trials</code> — or let the Reality Check count them for you.</li>
@@ -149,6 +157,7 @@
   </ul>
 
   <h2 id="literature">The literature</h2>
+  <aside class="plain plain-sm" aria-label="In plain English"><p class="plain-h">In plain English</p><p>These are the original academic papers the tool is built on, for anyone who wants to check the math against the source. You don't need to read any of them to use the tool.</p></aside>
   <p>OverfitGuard sits in a well-established line of work on multiple testing and backtest overfitting. The intuition every quant knows — <em>a newly "discovered" factor needs a t-stat well above the usual 2.0 because hundreds have been tried</em> — is exactly what deflation formalizes.</p>
   <ul class="refs">
     <li>Bailey, D. H., &amp; López de Prado, M. (2014). <a href="https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551"><em>The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting, and Non-Normality.</em></a> <em>Journal of Portfolio Management.</em> — the DSR implemented here.</li>
