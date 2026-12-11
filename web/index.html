@@ -586,8 +586,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // ---- number cleaner: tolerates %, $ £ € ¥ ₹, thousands separators, (accounting) negatives, unicode minus/dashes, leading + ----
   function cleanNum(s){
     if(s==null) return NaN;
-    s = String(s).trim();
+    s = String(s).replace(/^[\uFEFF\u200B]+/, '').trim();
     if(!s) return NaN;
+    if(s.length >= 2 && s.charCodeAt(0) === 34 && s.charCodeAt(s.length - 1) === 34){ s = s.slice(1, -1).replace(/""/g, '"').trim(); if(!s) return NaN; }   // unwrap a "quoted" cell
     var pct = /%\s*$/.test(s);
     var paren = /^\(.*\)$/.test(s);          // (123) = accounting negative
     if(paren) s = s.slice(1, -1);
@@ -602,43 +603,60 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(paren) v = -Math.abs(v);
     return pct ? v / 100 : v;
   }
+  function looksLikeDate(s){
+    s = String(s).trim();
+    return /^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(s) ||
+           /^\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}/.test(s) ||
+           /^\d{1,2}[-\/\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s) ||
+           /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-\/\s]?\d/i.test(s) ||
+           /^\d{8}$/.test(s) ||
+           /^\d{4}[-\s]?q[1-4]$/i.test(s);
+  }
+  // Split one CSV/TSV line, respecting "double quotes" for comma/semicolon (so a quoted "$1,234.56" survives).
+  function splitLine(line, delim){
+    if(delim !== ',' && delim !== ';') return line.split(delim);
+    var out = [], cur = '', q = false;
+    for(var i=0;i<line.length;i++){
+      var ch = line[i];
+      if(q){ if(ch === '"'){ if(line[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += ch; }
+      else { if(ch === '"') q = true; else if(ch === delim){ out.push(cur); cur=''; } else cur += ch; }
+    }
+    out.push(cur); return out;
+  }
   // Pick the delimiter that splits most lines into the SAME field count > 1; else single-column (whitespace).
   function chooseDelim(lines){
-    var cands = ['\t', ',', ';'], sample = lines.slice(0, Math.min(lines.length, 25));
-    // If most lines are themselves a single clean number (e.g. "$1,000.00", "0.40%"), it's one column — never split on a thousands comma.
+    var sample = lines.slice(0, Math.min(lines.length, 25));
     var singles = sample.filter(function(l){ return isFinite(cleanNum(l)); }).length;
     if(singles >= Math.ceil(sample.length * 0.8)) return null;
+    var cands = ['\t', ',', ';'];
     for(var d = 0; d < cands.length; d++){
-      var counts = sample.map(function(l){ return l.split(cands[d]).length; });
+      var counts = sample.map(function(l){ return splitLine(l, cands[d]).length; });
       var mode = counts.slice().sort(function(a, b){ return b - a; })[0];
       var same = counts.filter(function(c){ return c === mode; }).length;
       if(mode >= 2 && same >= Math.ceil(sample.length * 0.6)) return cands[d];
     }
     return null;
   }
-  // ---- robust returns parser (numbers, or a CSV/TSV column; header + date column + messy spreadsheet formats tolerated) ----
+  // Column choice is derived from the DATA rows (not the header), so a multi-word header like "Daily Return" can't desync it.
   function parseReturns(text){
-    var lines = text.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length; });
+    var lines = text.split(/\r?\n/).map(function(s){ return s.replace(/^[﻿​]+/, '').trim(); }).filter(function(s){ return s.length; });
     if(!lines.length) return [];
     var delim = chooseDelim(lines);
-    function cells(l){ return delim ? l.split(delim) : l.split(/\s+/); }
-    var rows = lines.map(function(l){ return cells(l).map(function(c){ return c.trim(); }); });
-    var header = null, start = 0;
-    var firstNumeric = rows[0].every(function(c){ return c === '' || isFinite(cleanNum(c)); });
-    if(!firstNumeric){ header = rows[0].map(function(c){ return c.toLowerCase(); }); start = 1; }
-    var ncol = 0; rows.forEach(function(r){ if(r.length > ncol) ncol = r.length; });
+    function cells(l){ if(delim) return splitLine(l, delim).map(function(c){ return c.trim(); }); var lt=l.trim(); if(lt.length>=2 && lt.charCodeAt(0)===34 && lt.charCodeAt(lt.length-1)===34) return [lt]; return lt.split(/\s+/).map(function(c){ return c.trim(); }); }
+    var rows = lines.map(cells);
+    var isHeader = rows[0].some(function(c){ return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); });
+    var header = isHeader ? rows[0].map(function(c){ return c.toLowerCase(); }) : null;
+    var start = isHeader ? 1 : 0;
+    if(start >= rows.length) return [];
+    var data = rows.slice(start);
+    var ncol = 0; data.forEach(function(r){ if(r.length > ncol) ncol = r.length; });
+    function numericRatio(c){ var ok=0, tot=0; for(var j=0;j<data.length;j++){ var v=data[j][c]; if(v!==undefined && v!==''){ tot++; if(isFinite(cleanNum(v))) ok++; } } return tot ? ok/tot : 0; }
     var col = -1;
-    if(header){ for(var i=0;i<header.length;i++){ if(/return|\bret\b|pnl|pct|percent|profit|p&l|p\/l|gain|change/.test(header[i])){ col = i; break; } } }
-    if(col < 0){
-      for(var c = ncol - 1; c >= 0; c--){
-        var ok = 0, tot = 0;
-        for(var j = start; j < rows.length; j++){ var v = rows[j][c]; if(v !== undefined && v !== ''){ tot++; if(isFinite(cleanNum(v))) ok++; } }
-        if(tot > 0 && ok / tot > 0.8){ col = c; break; }
-      }
-    }
+    if(header){ for(var i=0;i<header.length && i<ncol;i++){ if(/return|\bret\b|pnl|pct|percent|profit|p&l|p\/l|gain|change/.test(header[i]) && numericRatio(i) > 0.8){ col = i; break; } } }
+    if(col < 0){ for(var c = ncol - 1; c >= 0; c--){ if(numericRatio(c) > 0.8){ col = c; break; } } }
     if(col < 0) col = ncol - 1;
     var out = [];
-    for(var k = start; k < rows.length; k++){ var x = cleanNum(rows[k][col]); if(isFinite(x)) out.push(x); }
+    for(var k = 0; k < data.length; k++){ var x = cleanNum(data[k][col]); if(isFinite(x)) out.push(x); }
     return out;
   }
 

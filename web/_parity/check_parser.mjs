@@ -26,10 +26,8 @@ function extractFn(name) {
 }
 
 const bundle =
-  extractFn("cleanNum") + "\n" +
-  extractFn("chooseDelim") + "\n" +
-  extractFn("parseReturns") + "\n" +
-  "return { cleanNum, chooseDelim, parseReturns };";
+  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns"].map(extractFn).join("\n") +
+  "\nreturn { cleanNum, chooseDelim, parseReturns };";
 // eslint-disable-next-line no-new-func
 const { cleanNum, parseReturns } = new Function(bundle)();
 
@@ -44,8 +42,26 @@ test("cleanNum tolerates messy spreadsheet formats", () => {
   assert.ok(Math.abs(cleanNum("0,50") - 0.5) < 1e-12, "non-grouped lone comma = decimal");
   assert.ok(Math.abs(cleanNum("−0.3") - -0.3) < 1e-12, "unicode minus");
   assert.equal(cleanNum("+0.2"), 0.2);
+  assert.equal(cleanNum('"0.004"'), 0.004, "quoted cell unwrapped");
+  assert.equal(cleanNum('"$1,234.56"'), 1234.56, "quoted currency+thousands");
+  assert.equal(cleanNum("﻿0.004"), 0.004, "BOM stripped");
   assert.ok(Number.isNaN(cleanNum("abc")));
   assert.ok(Number.isNaN(cleanNum("")));
+});
+
+test("parseReturns survives the real-world shapes the fuzzer exercised", () => {
+  // multi-word header on a single column (used to desync the column index -> 0 parsed)
+  assert.deepEqual(parseReturns("Daily Return\n0.004\n-0.002\n0.006"), [0.004, -0.002, 0.006]);
+  // a date row with NO header must not be eaten as a header
+  assert.deepEqual(parseReturns("2020-01-01,0.004\n2020-01-02,-0.002\n2020-01-03,0.006"), [0.004, -0.002, 0.006]);
+  // a YYYYMMDD date column (whitespace separated) must still split, not concatenate
+  assert.deepEqual(parseReturns("20200101 0.004\n20200102 -0.002\n20200103 0.006"), [0.004, -0.002, 0.006]);
+  // quoted thousands in a multi-column CSV (how Excel/Sheets export comma-containing fields)
+  assert.deepEqual(parseReturns('date,balance\n2020-01-01,"1,000.00"\n2020-01-02,"1,004.00"'), [1000, 1004]);
+  // BOM on the first value
+  assert.deepEqual(parseReturns("﻿0.004\n-0.002\n0.006"), [0.004, -0.002, 0.006]);
+  // a P&L-style header synonym
+  assert.deepEqual(parseReturns("Net P&L\n0.01\n-0.02"), [0.01, -0.02]);
 });
 
 test("parseReturns reads a single $ equity column without mis-splitting on thousands commas", () => {
