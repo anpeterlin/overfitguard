@@ -20,7 +20,10 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"TechArticle","@id":"https://www.overfitguard.com/faq#article","headline":"OverfitGuard FAQ — the hard questions, answered","description":"Straight answers to the objections a quant or allocator raises: can you game the Deflated Sharpe, does it survive fat tails and autocorrelation, what the signature proves and doesn't, what can still fool it, and why INCONCLUSIVE is honest.","url":"https://www.overfitguard.com/faq","inLanguage":"en","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","logo":{"@type":"ImageObject","url":"https://www.overfitguard.com/logo.png"}}},
-{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"FAQ","item":"https://www.overfitguard.com/faq"}]}
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"FAQ","item":"https://www.overfitguard.com/faq"}]},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/faq#faqpage","mainEntity":[
+{"@type":"Question","name":"What do I need to run an audit — what data or files?","acceptedAnswer":{"@type":"Answer","text":"Only one thing is required: your strategy's returns — the percentage gain or loss for each period (each day, week or month) as a list of numbers, for example 0.004 for +0.4%. Paste them one per line or upload a CSV or spreadsheet column. Most backtesting tools, a spreadsheet or a broker export can produce them, and if you only have an equity curve the returns are its period-to-period percentage changes. Two optional inputs make the verdict more honest: how many configurations you tried (so the Deflated Sharpe Ratio can discount for luck — a built-in estimator helps if you are unsure) and your return frequency (daily, weekly or monthly, used to annualize). You do not need an account, any upload, your broker login, your strategy's code, or any personal data — the audit runs entirely in your browser. Issuing a signed Verified Report is the one opt-in step that sends your returns once to be re-run and signed server-side; they are not stored."}}
+]}
 ]}
 </script>
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
@@ -69,6 +72,7 @@
   <div class="toc">
     <h2>Questions</h2>
     <ol>
+      <li><a href="#need">What do I need to run an audit — what data or files?</a></li>
       <li><a href="#standard">Isn't out-of-sample testing already standard? What does this add?</a></li>
       <li><a href="#validate-screen">When do I use <code>validate</code> vs <code>screen</code>?</a></li>
       <li><a href="#game-dsr">Can't I game the Deflated Sharpe by lowballing the trial count?</a></li>
@@ -90,6 +94,14 @@
   </div>
 
   <div class="grp">What it does</div>
+
+  <h3 class="q" id="need">What do I need to run an audit — what data or files?</h3>
+  <div class="a">
+    <p><strong>Only one thing is required: your strategy's returns</strong> — the percentage gain or loss for each period (each day, week, or month) as a list of numbers (e.g. <code>0.004</code> for +0.4%). Paste them one per line, or upload a CSV / spreadsheet column. Most backtesting tools (QuantConnect, Backtrader), a spreadsheet, or a broker export can produce them; if all you have is an equity curve, the returns are its period-to-period percentage changes.</p>
+    <p>Two optional inputs make the verdict more honest: <strong>how many configurations you tried</strong> (so the Deflated Sharpe can discount for luck — there's a built-in estimator if you're unsure) and <strong>your return frequency</strong> (daily, weekly, or monthly, to annualize the Sharpe).</p>
+    <p>You <strong>do not need</strong> an account, any upload, your broker login, your strategy's code or rules, or any personal data — the audit runs entirely in your browser. Issuing a signed <strong>Verified Report</strong> is the one opt-in step that sends your returns once to be re-run and signed server-side; they're <strong>not stored</strong>.</p>
+    <p class="seealso">Ready? <a href="/web/">Open the app →</a> The input page repeats this checklist right above the box.</p>
+  </div>
 
   <h3 class="q" id="standard">Isn't out-of-sample testing already standard? What does this add?</h3>
   <div class="a">
