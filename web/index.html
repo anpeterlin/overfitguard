@@ -267,7 +267,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 
   <aside class="plain" aria-label="What you need to run an audit" style="margin-top:4px">
     <p class="plain-h">What you'll need to run an audit</p>
-    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine, and if you paste account balances or prices the tool offers to convert them to returns for you.</p>
+    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine; you can upload an <b>Excel, Google Sheets, Smartsheet or Numbers</b> file directly (it's read in your browser, never uploaded to us); and if your numbers are account balances or prices, the tool offers to convert them to returns for you.</p>
     <p style="margin-top:9px"><b>Two optional inputs make the verdict more honest:</b></p>
     <ul style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.6">
       <li><b>How many versions you tried</b> (the configurations / trial count) — so the tool can discount for luck. Not sure of the number? Use the built-in estimator under the input.</li>
@@ -289,7 +289,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 ...
 
 or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
-        <div class="filewrap">or upload a file (CSV / TXT / TSV — for Excel or Google Sheets, copy the column and paste it above): <input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,.xls" aria-label="Upload a CSV or text file of strategy returns"></div>
+        <div class="filewrap">or upload a file — <b>Excel, Google Sheets, Smartsheet, Numbers</b> (.xlsx / .xls / .ods), CSV or TXT: <input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods,.numbers" aria-label="Upload a spreadsheet, CSV or text file of strategy returns"></div>
 
         <div class="row">
           <div class="field">
@@ -438,7 +438,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 2020-01-02,0.0011,-0.0021,0.0004
 2020-01-03,-0.0043,0.0009,0.0018
 ..."></textarea>
-        <div class="filewrap">or upload: <input type="file" id="screenFile" accept=".csv,.txt,.tsv" aria-label="Upload a CSV of candidate strategies to screen"></div>
+        <div class="filewrap">or upload a spreadsheet (Excel / Sheets / Smartsheet / .ods), CSV or TXT: <input type="file" id="screenFile" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods,.numbers" aria-label="Upload a spreadsheet or CSV of candidate strategies to screen"></div>
         <div class="row">
           <div class="field"><label for="boot">Bootstraps</label><input type="number" id="boot" min="200" step="100" value="1000"><div class="hint">More = steadier p-value.</div></div>
           <div class="field"><label for="block">Block length</label><input type="number" id="block" min="1" step="1" value="20"><div class="hint">Preserves autocorrelation.</div></div>
@@ -996,24 +996,62 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('samplePass').addEventListener('click', function(){ loadPassingSample(); run(); });
   $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; });
   $('download').addEventListener('click', download);
+  // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
+  //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
+  function isSpreadsheet(name){ return /\.(xlsx|xlsm|xlsb|xls|ods|fods|numbers)$/i.test(name || ''); }
+  function loadXLSX(ok, fail){
+    if(window.XLSX) return ok();
+    if(window._xlsxQ){ window._xlsxQ.push([ok, fail]); return; }
+    window._xlsxQ = [[ok, fail]];
+    var s = document.createElement('script'); s.src = '/web/vendor/xlsx.full.min.js'; s.async = true;
+    s.onload  = function(){ var q = window._xlsxQ || []; window._xlsxQ = null; q.forEach(function(p){ p[0](); }); };
+    s.onerror = function(){ var q = window._xlsxQ || []; window._xlsxQ = null; q.forEach(function(p){ if(p[1]) p[1](); }); };
+    document.head.appendChild(s);
+  }
+  function workbookToCsv(bytes){
+    var wb = XLSX.read(bytes, { type:'array' });
+    var first = null;
+    for(var i=0; i<wb.SheetNames.length; i++){
+      var csv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[i]], { blankrows:false });
+      if(first === null && csv.trim()) first = csv;
+      if(parseReturns(csv).length >= 2) return csv;   // the first sheet that actually holds a returns column (skips cover/README sheets)
+    }
+    return first || '';
+  }
+  function loadFileInto(targetId, file){
+    var busy = (targetId === 'data') ? $('inputNotice') : null;
+    function clear(){ if(targetId === 'data'){ hideNotice(); $('err').style.display = 'none'; } }
+    if(isSpreadsheet(file.name)){
+      if(busy){ busy.className = 'inote'; busy.textContent = 'Reading your spreadsheet…'; busy.style.display = 'block'; }
+      var fr = new FileReader();
+      fr.onload = function(ev){
+        loadXLSX(function(){
+          try{
+            var csv = workbookToCsv(new Uint8Array(ev.target.result));
+            clear();
+            if(!csv.trim()){ showErr('That spreadsheet looked empty — make sure it has a column of returns, or paste the column directly.'); return; }
+            $(targetId).value = csv;
+          }catch(err){ clear(); showErr("Couldn't read that spreadsheet. Save the sheet with your returns as CSV, or paste the column directly."); }
+        }, function(){ clear(); showErr("Couldn't load the spreadsheet reader (check your connection). You can save the file as CSV and upload that, or paste the column."); });
+      };
+      fr.readAsArrayBuffer(file);
+      return;
+    }
+    var r = new FileReader();
+    r.onload = function(ev){
+      var txt = ev.target.result || '';
+      if(txt.indexOf('\u0000') >= 0 || txt.slice(0, 4) === 'PK\u0003\u0004'){
+        showErr("That file doesn't look like plain text. If it's a spreadsheet, give it a .xlsx or .csv name and re-upload, or paste the column.");
+        return;
+      }
+      $(targetId).value = txt; clear();
+    };
+    r.readAsText(file);
+  }
   $('file').addEventListener('change', function(e){
     var f = e.target.files[0]; if(!f) return;
-    var name = (f.name || '').toLowerCase();
-    if(/\.(xlsx|xls|xlsm|numbers)$/.test(name)){
-      showErr("Excel / Numbers files can't be read directly yet. Open the file, select your returns column, Copy, and paste it into the box above — or use File → Save As → CSV and upload that.");
-      e.target.value = ''; return;
-    }
-    var reader = new FileReader();
-    reader.onload = function(ev){
-      var txt = ev.target.result || '';
-      if(txt.indexOf('\u0000') >= 0 || txt.slice(0, 4) === 'PK\u0003\u0004'){   // null bytes / zip (xlsx) signature = binary, not text
-        showErr("That file doesn't look like plain text. If it's a spreadsheet, paste your returns column into the box above, or save it as CSV first.");
-        e.target.value = ''; return;
-      }
-      $('data').value = txt;
-      hideNotice(); $('err').style.display = 'none';
-    };
-    reader.readAsText(f);
+    loadFileInto('data', f);
+    e.target.value = '';   // allow re-uploading the same file
   });
 
   /* =====================  PRO  (accounts + server-verified entitlement)  ===================== */
@@ -1410,8 +1448,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('runScreen').addEventListener('click', runScreen);
   $('sampleScreen').addEventListener('click', loadScreenSample);
   $('screenFile').addEventListener('change', function(e){
-    var f=e.target.files[0]; if(!f) return; var reader=new FileReader();
-    reader.onload=function(ev){ $('screenData').value=ev.target.result; }; reader.readAsText(f);
+    var f=e.target.files[0]; if(!f) return;
+    loadFileInto('screenData', f);
+    e.target.value='';
   });
 
   // ---- saved history (Pro) — cloud-synced for signed-in users, with a localStorage cache fallback ----
