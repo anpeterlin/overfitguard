@@ -133,6 +133,23 @@ p{margin:0}
   text-transform:uppercase; color:var(--accent); margin:0 0 18px;
 }
 .mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+/* "what you'll need" — concrete data examples */
+.needs .nx-grid{display:grid; grid-template-columns:1fr; gap:16px; margin:22px 0 0}
+@media(min-width:760px){ .needs .nx-grid{grid-template-columns:1fr 1fr} }
+.nx{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px 20px 18px; display:flex; flex-direction:column; gap:11px}
+.nx .nx-k{font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--accent-bright)}
+.nx h3{font-size:16px; margin:0}
+.nx p{font-size:14.5px; color:var(--muted); margin:0; line-height:1.55}
+.nx .samp{font-family:var(--mono); font-size:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px 14px; white-space:pre; overflow-x:auto; line-height:1.7; color:var(--ink); font-variant-numeric:tabular-nums; margin-top:2px}
+.nx .samp .hd{color:var(--muted)}
+.nx .samp .pos{color:var(--accent-bright)}
+.nx .samp .neg{color:#c0392b}
+@media(prefers-color-scheme:dark){ :root:not([data-theme="light"]) .nx .samp .neg{color:#ff8a7a} }
+:root[data-theme="dark"] .nx .samp .neg{color:#ff8a7a}
+.needs .nx-foot{margin:18px 0 0; font-size:14.5px; color:var(--muted); max-width:70ch; line-height:1.6}
+.needs .nx-no{display:flex; flex-wrap:wrap; gap:8px 10px; margin:12px 0 0; padding:0; list-style:none}
+.needs .nx-no li{font-family:var(--mono); font-size:12px; color:var(--muted); background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:5px 12px}
+.needs .nx-no li::before{content:"✕\00a0"; color:var(--accent-bright)}
 
 /* ---------- header ---------- */
 header{
@@ -351,6 +368,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
       <a class="nav-hide" href="/methods">Methods</a>
       <a class="nav-hide" href="/for-allocators">For allocators</a>
       <a class="nav-hide" href="#idea">The idea</a>
+      <a class="nav-hide" href="#data">What you need</a>
       <a class="nav-hide" href="#defenses">Defenses</a>
       <a class="nav-hide" href="#proof">Proof</a>
       <a class="nav-hide" href="#verified">Verified</a>
@@ -370,6 +388,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   <div class="mobile-menu" id="mobileMenu">
     <div class="mm-in">
       <a href="/how-to-use">How to use</a>
+      <a href="#data">What you need</a>
       <a href="/methods">Methods</a>
       <a href="/learn">Learn</a>
       <a href="/faq">FAQ</a>
@@ -642,6 +661,47 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   </section>
 
   <!-- get started -->
+  <section id="data" class="needs">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Before you start</p>
+        <h2>All you need is a list of your returns.</h2>
+      </div>
+      <aside class="plain" aria-label="In plain English" style="margin:0">
+        <p class="plain-h">In plain English</p>
+        <p>You need one thing: the gain or loss your strategy made each period &mdash; each day, week, or month &mdash; written as a list of numbers. That&rsquo;s it. If all you have is a running account balance or an equity curve, bring that instead and the tool turns it into returns for you. No code, no broker login, no account.</p>
+      </aside>
+      <div class="nx-grid">
+        <div class="nx">
+          <span class="nx-k">Shape 1 &middot; one number per line</span>
+          <h3>A plain list of returns</h3>
+          <p>Each line is one period. <span class="mono">0.0011</span> means +0.11%, <span class="mono">-0.0043</span> means &minus;0.43%. Paste it straight into the box.</p>
+          <div class="samp" aria-label="Example: five returns, one per line"><span class="pos">0.0011</span>
+<span class="neg">-0.0043</span>
+<span class="pos">0.0021</span>
+<span class="pos">0.0008</span>
+<span class="neg">-0.0015</span></div>
+        </div>
+        <div class="nx">
+          <span class="nx-k">Shape 2 &middot; a spreadsheet or CSV</span>
+          <h3>A column of returns (a date column is fine)</h3>
+          <p>Upload an Excel, Google&nbsp;Sheets, Smartsheet, Numbers or CSV file &mdash; or an MT4/MT5 <span class="mono">.htm</span> statement. The tool finds the returns column on its own; a date column is optional and ignored.</p>
+          <div class="samp" aria-label="Example: a CSV with a date column and a return column"><span class="hd">date,return</span>
+2024-01-02,<span class="pos">0.0011</span>
+2024-01-03,<span class="neg">-0.0043</span>
+2024-01-04,<span class="pos">0.0021</span>
+2024-01-05,<span class="pos">0.0008</span></div>
+        </div>
+      </div>
+      <p class="nx-foot"><b>Percent signs, dollars, and balances all work too.</b> Values like <span class="mono">0.4%</span>, <span class="mono">$1,250</span>, or an account balance such as <span class="mono">10,420</span> are understood &mdash; the tool always asks before converting, so you stay in control. Aim for <b>at least ~60 periods</b> (about three months of daily returns) so the statistics have something to work with.</p>
+      <p class="nx-foot" style="margin-top:14px"><b>What you don&rsquo;t need:</b></p>
+      <ul class="nx-no">
+        <li>an account</li><li>your strategy&rsquo;s code or rules</li><li>your broker login</li><li>any upload to our servers</li><li>a finance or math background</li>
+      </ul>
+      <p class="nx-foot" style="margin-top:16px"><a href="/how-to-use">See the full step-by-step guide &rarr;</a> &nbsp;&middot;&nbsp; <a href="web/">open the app and click &ldquo;Load a sample&rdquo; to watch it work first &rarr;</a></p>
+    </div>
+  </section>
+
   <section id="start">
     <div class="wrap">
       <div class="sec-head">

@@ -61,6 +61,15 @@
   .step p{margin:9px 0}
   .step .where{font-size:13.5px;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;margin:10px 0}
   .step .where b{color:var(--ink)}
+  /* "what it looks like" example */
+  .eg{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0 2px}
+  @media(min-width:620px){ .eg{grid-template-columns:1fr 1fr} }
+  .eg .egc{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:13px 14px}
+  .eg .egt{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent-bright);margin:0 0 8px}
+  .eg pre{font-family:var(--mono);font-size:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;margin:0;overflow-x:auto;line-height:1.7;color:var(--ink);font-variant-numeric:tabular-nums}
+  .eg pre .hd{color:var(--muted)}
+  .eg pre .pos{color:var(--accent-bright)}
+  .eg pre .neg{color:var(--mirage)}
   /* verdict guide */
   .vguide{display:grid;gap:10px;margin:18px 0}
   .vcard{border:1px solid var(--line);border-left-width:4px;border-radius:12px;background:var(--surface);padding:13px 16px;box-shadow:var(--shadow)}
@@ -147,6 +156,26 @@
   <div class="step" id="step1">
     <div class="sh"><span class="n">1</span><h2>Get your strategy's returns</h2></div>
     <p>A <strong>return</strong> is simply how much your strategy made or lost in one period, as a percentage written as a decimal: <code>0.004</code> means +0.4%, and <code>-0.012</code> means &minus;1.2%. You need a <strong>list</strong> of them — one per day, week, or month of your backtest.</p>
+    <p style="margin-bottom:4px">Here is exactly what that looks like — either shape works:</p>
+    <div class="eg">
+      <div class="egc">
+        <p class="egt">Just paste a list</p>
+        <pre><span class="pos">0.0011</span>
+<span class="neg">-0.0043</span>
+<span class="pos">0.0021</span>
+<span class="pos">0.0008</span>
+<span class="neg">-0.0015</span></pre>
+      </div>
+      <div class="egc">
+        <p class="egt">Or a CSV / spreadsheet column</p>
+<pre><span class="hd">date,return</span>
+2024-01-02,<span class="pos">0.0011</span>
+2024-01-03,<span class="neg">-0.0043</span>
+2024-01-04,<span class="pos">0.0021</span>
+2024-01-05,<span class="pos">0.0008</span></pre>
+      </div>
+    </div>
+    <p style="font-size:13.5px;color:var(--muted);margin:4px 0 0">A date column is optional and ignored — the tool finds the returns on its own. Percent signs (<code>0.4%</code>), dollar amounts (<code>$1,250</code>), and account balances all work too; it asks before converting anything. Aim for <b>~60 periods or more</b> so the statistics mean something.</p>
     <div class="where"><b>Where to get them:</b> most backtesting tools (QuantConnect, Backtrader), a spreadsheet, or your broker's export can hand you a returns or daily-performance column. <b>Only have an equity curve</b> (a running account balance)? The returns are just the percentage change from each point to the next.</div>
     <p>That's the one thing you truly need. You do <strong>not</strong> need an account, your broker login, or your strategy's secret code — only the column of numbers.</p>
   </div>
