@@ -71,6 +71,7 @@
 
   <div class="toc">
     <div class="jump">
+      <a href="#returns">Returns</a>
       <a href="#sharpe">Sharpe ratio</a>
       <a href="#in-out-sample">In-sample / out-of-sample</a>
       <a href="#holdout">Holdout</a>
@@ -94,6 +95,30 @@
       <a href="#fingerprint">Key fingerprint</a>
     </div>
   </div>
+
+  <div class="grp">The input</div>
+
+  <dl class="term" id="returns">
+    <dt>Returns / return series</dt>
+    <dd>The one thing the audit needs: your strategy's gain or loss for each period (each day, week, or month), in chronological order, written as decimals — <span class="mono">0.004</span> is +0.4%, <span class="mono">-0.012</span> is &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet column (a date column is optional and ignored); percent signs, dollar P&amp;L, account-balance/equity curves and MT4/MT5 <span class="mono">.htm</span> statements are accepted and converted on request. Every statistic below is computed from this one series — on <strong>net-of-cost</strong> returns only.
+      <div class="eg" style="margin-top:11px">
+        <div class="egc">
+          <p class="egt">A plain list</p>
+<pre><span class="pos">0.0011</span>
+<span class="neg">-0.0043</span>
+<span class="pos">0.0021</span>
+<span class="pos">0.0008</span></pre>
+        </div>
+        <div class="egc">
+          <p class="egt">A CSV / spreadsheet column</p>
+<pre><span class="hd">date,return</span>
+2024-01-02,<span class="pos">0.0011</span>
+2024-01-03,<span class="neg">-0.0043</span>
+2024-01-04,<span class="pos">0.0021</span></pre>
+        </div>
+      </div>
+      <span class="more">How to get them: the <a href="/how-to-use">how-to guide</a> or the <a href="/faq#need">FAQ</a>.</span></dd>
+  </dl>
 
   <div class="grp">The measurement</div>
 
