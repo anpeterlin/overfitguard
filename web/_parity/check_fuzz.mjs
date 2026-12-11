@@ -15,8 +15,8 @@ const XLSX = require(join(repo, "web", "vendor", "xlsx.full.min.js"));
 const src = readFileSync(join(repo, "web", "index.html"), "utf8");
 function extractFn(n) { const i = src.indexOf("function " + n + "("); let k = src.indexOf("{", i), d = 0; for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) { k++; break; } } } return src.slice(i, k); }
 const P = new Function("XLSX",
-  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns", "analyzeInput", "levelsToReturns", "workbookToCsv"].map(extractFn).join("\n") +
-  "\nreturn { parseReturns, analyzeInput, levelsToReturns, workbookToCsv };")(XLSX);
+  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns", "analyzeInput", "levelsToReturns", "dollarToReturns", "sheetsToCsv", "workbookToCsv", "htmlToCsv"].map(extractFn).join("\n") +
+  "\nreturn { parseReturns, analyzeInput, levelsToReturns, dollarToReturns, workbookToCsv, htmlToCsv };")(XLSX);
 
 let seed = 1234567;
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
@@ -69,6 +69,46 @@ test("fuzz: equity curves are detected and convert back to the ground-truth retu
     else if (!approx(P.levelsToReturns(parsed), truth, tol)) fails.push(`convert off start=${start}`);
   }
   assert.equal(fails.length, 0, "levels cases failed:\n" + fails.slice(0, 8).join("\n"));
+});
+
+test("fuzz: cumulative 'growth of $1' curves are detected and convert back to returns", () => {
+  let fails = [];
+  for (let t = 0; t < 300; t++) {
+    const n = ri(60, 200), truth = genReturns(n);
+    let g = 1, cum = [g]; for (const r of truth) { g *= (1 + r); cum.push(g); }
+    const text = cum.map((x) => x.toFixed(6)).join("\n");
+    const parsed = P.parseReturns(text), info = P.analyzeInput(parsed);
+    if (info.kind !== "cumulative" && info.kind !== "levels") fails.push(`not detected (kind=${info.kind})`);
+    else if (!approx(P.levelsToReturns(parsed), truth, 1e-5)) fails.push("convert off");
+  }
+  assert.equal(fails.length, 0, "cumulative cases failed:\n" + fails.slice(0, 6).join("\n"));
+});
+
+test("fuzz: dollar P&L amounts are detected and convert via a starting capital", () => {
+  let fails = [];
+  for (let t = 0; t < 300; t++) {
+    const n = ri(60, 200), capital = pick([5000, 10000, 50000, 100000]);
+    const pnl = [], truth = []; let eq = capital;
+    for (let i = 0; i < n; i++) { const d = +((rnd() - 0.48) * capital * 0.03).toFixed(2); pnl.push(d); truth.push(d / eq); eq += d; }
+    const parsed = P.parseReturns(pnl.join("\n")), info = P.analyzeInput(parsed);
+    if (info.kind !== "dollar") fails.push(`not detected (kind=${info.kind}) capital=${capital}`);
+    else if (!approx(P.dollarToReturns(parsed, capital), truth, 1e-9)) fails.push("convert off");
+  }
+  assert.equal(fails.length, 0, "dollar cases failed:\n" + fails.slice(0, 6).join("\n"));
+});
+
+test("fuzz: MT4/MT5-style .htm statements parse via SheetJS", () => {
+  let fails = [];
+  for (let t = 0; t < 40; t++) {
+    const n = ri(60, 150), truth = genReturns(n);
+    let rows = "<html><body><table><tr><th>Ticket</th><th>Close Time</th><th>Profit</th><th>Balance</th></tr>";
+    let bal = 10000; for (let i = 0; i < n; i++) { const d = (truth[i] * bal).toFixed(2); bal += +d; rows += `<tr><td>${i}</td><td>${dateStr(i)}</td><td>${d}</td><td>${bal.toFixed(2)}</td></tr>`; }
+    rows += "</table></body></html>";
+    const csv = P.htmlToCsv(rows), parsed = P.parseReturns(csv);
+    if (parsed.length < n - 1) fails.push(`got ${parsed.length}/${n}`);           // picks Profit (dollar) or Balance (levels) column
+    else if (!["dollar", "levels"].includes(P.analyzeInput(parsed).kind)) fails.push(`kind=${P.analyzeInput(parsed).kind}`);
+  }
+  assert.equal(fails.length, 0, "htm cases failed:\n" + fails.slice(0, 6).join("\n"));
 });
 
 test("fuzz: native workbooks (.xlsx/.ods/.xls) always recover the return column", () => {
