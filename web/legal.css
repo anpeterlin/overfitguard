@@ -65,3 +65,12 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
 .plain p:first-of-type{margin-top:0}
 .plain.plain-sm{padding:11px 14px;margin:14px 0;border-radius:11px}
 .plain.plain-sm p{font-size:13.5px}
+/* "what your data looks like" — concrete worked example (shared) */
+.eg{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0 4px}
+@media(min-width:620px){ .eg{grid-template-columns:1fr 1fr} }
+.eg .egc{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:13px 14px}
+.eg .egt{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--accent-bright);margin:0 0 8px}
+.eg pre{font-family:var(--mono);font-size:13px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 13px;margin:0;overflow-x:auto;line-height:1.7;color:var(--ink);font-variant-numeric:tabular-nums}
+.eg pre .hd{color:var(--muted)}
+.eg pre .pos{color:var(--accent-bright)}
+.eg pre .neg{color:var(--mirage)}

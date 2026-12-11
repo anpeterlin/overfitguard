@@ -99,6 +99,26 @@
   <h3 class="q" id="need">What do I need to run an audit — what data or files?</h3>
   <div class="a">
     <p><strong>Only one thing is required: your strategy's returns</strong> — the percentage gain or loss for each period (each day, week, or month) as a list of numbers (e.g. <code>0.004</code> for +0.4%). Paste them one per line, or upload a CSV / spreadsheet column. Most backtesting tools (QuantConnect, Backtrader), a spreadsheet, or a broker export can produce them; if all you have is an equity curve, the returns are its period-to-period percentage changes.</p>
+    <p style="margin-bottom:4px">Here is exactly what that looks like — either shape works:</p>
+    <div class="eg">
+      <div class="egc">
+        <p class="egt">Just paste a list</p>
+<pre><span class="pos">0.0011</span>
+<span class="neg">-0.0043</span>
+<span class="pos">0.0021</span>
+<span class="pos">0.0008</span>
+<span class="neg">-0.0015</span></pre>
+      </div>
+      <div class="egc">
+        <p class="egt">Or a CSV / spreadsheet column</p>
+<pre><span class="hd">date,return</span>
+2024-01-02,<span class="pos">0.0011</span>
+2024-01-03,<span class="neg">-0.0043</span>
+2024-01-04,<span class="pos">0.0021</span>
+2024-01-05,<span class="pos">0.0008</span></pre>
+      </div>
+    </div>
+    <p>A date column is optional and ignored — the tool finds the returns on its own. Percent signs (<code>0.4%</code>), dollar amounts (<code>$1,250</code>), account balances, and MT4/MT5 <code>.htm</code> statements all work too; it asks before converting anything. Aim for <strong>~60 periods or more</strong> so the statistics mean something.</p>
     <p>Two optional inputs make the verdict more honest: <strong>how many configurations you tried</strong> (so the Deflated Sharpe can discount for luck — there's a built-in estimator if you're unsure) and <strong>your return frequency</strong> (daily, weekly, or monthly, to annualize the Sharpe).</p>
     <p>You <strong>do not need</strong> an account, any upload, your broker login, your strategy's code or rules, or any personal data — the audit runs entirely in your browser. Issuing a signed <strong>Verified Report</strong> is the one opt-in step that sends your returns once to be re-run and signed server-side; they're <strong>not stored</strong>.</p>
     <p class="seealso">Ready? <a href="/web/">Open the app →</a> The input page repeats this checklist right above the box.</p>
