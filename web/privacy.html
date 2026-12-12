@@ -23,7 +23,7 @@
 <main class="wrap legal">
   <div class="eyebrow">Legal</div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: November 29, 2026</p>
+  <p class="updated">Last updated: December 12, 2026</p>
 
   <p class="lead">This policy explains what OverfitGuard — the service operated by Overfitguard, LLC, a Texas limited liability company (“we”, “us”) — collects, why, and what choices you have. The short version: the free audit runs entirely in your browser, and we collect only what we need to sign you in, process payments, and keep the Service working.</p>
 
@@ -34,10 +34,12 @@
     <ol>
       <li><a href="#collect">What we collect</a></li>
       <li><a href="#use">How we use it</a></li>
-      <li><a href="#providers">Service providers</a></li>
+      <li><a href="#basis">Legal bases (EEA/UK)</a></li>
+      <li><a href="#share">How we share information</a></li>
       <li><a href="#cookies">Cookies &amp; analytics</a></li>
       <li><a href="#retention">Data retention</a></li>
       <li><a href="#rights">Your choices &amp; rights</a></li>
+      <li><a href="#regional">Regional rights (California, EEA/UK)</a></li>
       <li><a href="#security">Security</a></li>
       <li><a href="#children">Children</a></li>
       <li><a href="#intl">International users</a></li>
@@ -57,7 +59,7 @@
     <li><strong>Diagnostic error reports</strong> — if something goes wrong in the app, we record a limited error report to help us fix it. This may include the error message and technical details, the page URL, your browser type, and — if you are signed in — your email address, so we can correlate and resolve the issue. It never includes the strategy returns you analyze. These reports are retained only as long as needed to diagnose and fix problems.</li>
     <li><strong>Verified Report submissions (opt-in, Pro)</strong> — if you choose to issue a Verified Report, your return series is transmitted once to our server so we can re-run the audit and sign the result. We process it in memory to compute and sign the attestation and then discard it; we do <strong>not</strong> store the raw returns. What we retain is only the attestation: the verdict, a few summary metrics, an opaque SHA-256 fingerprint of the sealed hold-out, the signature, and your account email (so you can see your own issued reports).</li>
   </ul>
-  <p>Outside of the opt-in Verified Report flow described above, we do <strong>not</strong> collect the strategy returns you analyze — that computation happens only in your browser.</p>
+  <p>Outside of the opt-in Verified Report flow described above, we do <strong>not</strong> collect the strategy returns you analyze — that computation happens only in your browser. We do not knowingly collect sensitive personal information, and you should not submit it.</p>
 
   <h2 id="use">2. How we use it</h2>
   <ul>
@@ -69,45 +71,57 @@
   </ul>
   <p>We do not sell your personal information, and we do not use it for third-party advertising.</p>
 
-  <h2 id="providers">3. Service providers</h2>
-  <p>We rely on a small set of reputable providers that process data on our behalf:</p>
+  <h2 id="basis">3. Legal bases for processing (EEA/UK)</h2>
+  <p>If you are in the European Economic Area or the United Kingdom, we process your personal data on the following legal bases: <strong>performance of a contract</strong> (to provide the Service, authenticate you, and process payments); <strong>our legitimate interests</strong> (to secure, debug, prevent abuse of, and improve the Service, balanced against your rights and freedoms); <strong>compliance with a legal obligation</strong> (such as tax and accounting record-keeping); and <strong>your consent</strong> where required, which you may withdraw at any time without affecting prior processing.</p>
+
+  <h2 id="share">4. How we share information</h2>
+  <p>We share personal information only as described here. We do <strong>not</strong> sell your personal information, and we do not “share” it for cross-context behavioral advertising, as those terms are defined under California law.</p>
   <ul>
-    <li><strong>Stripe</strong> — payment processing and subscription billing.</li>
-    <li><strong>Supabase</strong> — authentication and storage of your email and entitlement status.</li>
-    <li><strong>Resend</strong> — delivery of our transactional emails.</li>
-    <li><strong>Vercel</strong> — hosting and privacy-friendly, cookieless web analytics.</li>
-    <li><strong>Cloudflare</strong> — DNS and network services.</li>
+    <li><strong>Service providers (sub-processors)</strong> that process data on our behalf, each only as needed to deliver its service and under its own privacy and security commitments:
+      <ul>
+        <li><strong>Stripe</strong> — payment processing and subscription billing.</li>
+        <li><strong>Supabase</strong> — authentication and storage of your email and entitlement status.</li>
+        <li><strong>Resend</strong> — delivery of our transactional emails.</li>
+        <li><strong>Vercel</strong> — hosting and privacy-friendly, cookieless web analytics.</li>
+        <li><strong>Cloudflare</strong> — DNS and network services.</li>
+      </ul>
+    </li>
+    <li><strong>Legal and safety</strong> — we may disclose information if we believe in good faith that doing so is required by law, regulation, legal process, or an enforceable governmental request, or is necessary to protect the rights, property, or safety of OverfitGuard, our users, or the public, or to enforce our Terms or investigate potential violations.</li>
+    <li><strong>Business transfers</strong> — if we are involved in a merger, acquisition, financing, reorganization, or sale of assets, personal information may be transferred as part of that transaction; we will require the recipient to honor this policy or will notify you of any material change.</li>
   </ul>
-  <p>Each provider processes data only as needed to deliver its service and under its own privacy and security commitments.</p>
 
-  <h2 id="cookies">4. Cookies &amp; analytics</h2>
-  <p>We aim to be low-tracking. Our analytics (Vercel Web Analytics) are <strong>cookieless</strong> and collect aggregate metrics without third-party advertising cookies or cross-site tracking. To keep you signed in, we store a session token in your browser’s <span class="mono">localStorage</span> — this stays on your device and is not an advertising cookie. You can clear it by signing out or clearing your browser storage.</p>
+  <h2 id="cookies">5. Cookies &amp; analytics</h2>
+  <p>We aim to be low-tracking. Our analytics (Vercel Web Analytics) are <strong>cookieless</strong> and collect aggregate metrics without third-party advertising cookies or cross-site tracking. To keep you signed in, we store a session token in your browser’s <span class="mono">localStorage</span> — this stays on your device and is not an advertising cookie. You can clear it by signing out or clearing your browser storage. Because we do not perform cross-site tracking, our practices are consistent with a “Do Not Track” preference; we do not separately respond to DNT browser signals.</p>
 
-  <h2 id="retention">5. Data retention</h2>
+  <h2 id="retention">6. Data retention</h2>
   <p>We keep your account and entitlement data for as long as your account is active and as needed to provide the Service, and afterward only as long as necessary for legitimate business or legal purposes (for example, Stripe retains payment records to meet financial and tax obligations). You can ask us to delete your account data as described below.</p>
 
-  <h2 id="rights">6. Your choices &amp; rights</h2>
+  <h2 id="rights">7. Your choices &amp; rights</h2>
   <p>You can:</p>
   <ul>
     <li>Access or update your billing details and cancel your subscription from the “manage billing” portal in the app;</li>
     <li>Request a copy of, correction of, or deletion of the personal data we hold about you by emailing <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>;</li>
     <li>Stop receiving transactional emails by closing your account (note: these emails are necessary to operate the Service while your account is open).</li>
   </ul>
-  <p>Depending on where you live, you may have additional rights under laws such as the GDPR or the CCPA. We honor applicable rights requests; contact us to exercise them.</p>
+  <p>We verify a rights request by reference to the email address on your account, and we will not discriminate against you for exercising any privacy right.</p>
 
-  <h2 id="security">7. Security</h2>
+  <h2 id="regional">8. Regional privacy rights</h2>
+  <p><strong>California (CCPA/CPRA).</strong> California residents have the right to know and access the personal information we have collected, to request its deletion, and to request its correction, and the right not to receive discriminatory treatment for exercising these rights. In the preceding 12 months we have collected the categories described in “What we collect” (identifiers such as your email; commercial/subscription information; and internet or network activity such as logs and cookieless analytics), used them for the purposes in “How we use it,” and disclosed them only to the service providers listed above. <strong>We do not sell or share personal information</strong> (as the CPRA defines those terms), and we do not use sensitive personal information for purposes that would trigger a right to limit. You may use an authorized agent to submit a request.</p>
+  <p><strong>EEA / UK (GDPR).</strong> If you are in the EEA or UK, you have the rights of access, rectification, erasure, restriction of processing, data portability, and objection, and the right to lodge a complaint with your local supervisory authority. Where we rely on consent, you may withdraw it at any time. For the legal bases we rely on, see section 3.</p>
+
+  <h2 id="security">9. Security</h2>
   <p>We use industry-standard measures to protect your data, including encryption in transit (HTTPS), scoped access to our systems, and reputable infrastructure providers. No method of transmission or storage is perfectly secure, so we cannot guarantee absolute security, but we work to protect your information and to limit what we collect in the first place.</p>
 
-  <h2 id="children">8. Children</h2>
+  <h2 id="children">10. Children</h2>
   <p>The Service is not directed to children and is intended only for users 18 and older. We do not knowingly collect personal information from children. If you believe a child has provided us information, contact us and we will delete it.</p>
 
-  <h2 id="intl">9. International users</h2>
-  <p>We operate from the United States, and our providers may process and store data in the United States and other countries. By using the Service, you understand that your information may be transferred to and processed in jurisdictions that may have different data-protection rules than your own.</p>
+  <h2 id="intl">11. International users</h2>
+  <p>We operate from the United States, and our providers may process and store data in the United States and other countries. By using the Service, you understand that your information may be transferred to and processed in jurisdictions that may have different data-protection rules than your own; where required, such transfers are made under appropriate safeguards.</p>
 
-  <h2 id="changes">10. Changes to this policy</h2>
+  <h2 id="changes">12. Changes to this policy</h2>
   <p>We may update this policy from time to time. We will revise the “Last updated” date above and, where appropriate, provide additional notice. Your continued use of the Service after changes take effect constitutes acceptance.</p>
 
-  <h2 id="contact">11. Contact</h2>
+  <h2 id="contact">13. Contact</h2>
   <p>Questions or requests about your privacy? Email <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
 </main>
 
@@ -118,6 +132,7 @@
     <a href="terms.html">Terms</a>
     <a href="privacy.html">Privacy</a>
     <a href="refund.html">Refunds</a>
+    <a href="/sitemap">Sitemap</a>
     <a href="mailto:support@overfitguard.com">Contact</a>
     <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
   </div>
