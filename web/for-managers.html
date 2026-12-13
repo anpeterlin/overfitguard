@@ -63,6 +63,25 @@
   details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
   details.q[open] summary::after{content:"\2212"}
   details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+  /* request-a-call form */
+  .reqcall{border:1px solid var(--line-strong); border-radius:14px; background:var(--surface); padding:22px 22px 18px; margin:26px 0; box-shadow:var(--shadow); scroll-margin-top:20px}
+  .reqcall h2{margin:0 0 6px}
+  .reqlead{font-size:14.5px; color:var(--muted); margin:0 0 14px; max-width:60ch}
+  .reqcal{font-size:14px; margin:0 0 14px}
+  #leadForm .fgrid{display:grid; grid-template-columns:1fr; gap:12px}
+  @media(min-width:620px){ #leadForm .fgrid{grid-template-columns:1fr 1fr} }
+  #leadForm label{display:flex; flex-direction:column; gap:5px; font-size:13px; font-weight:600; color:var(--ink)}
+  #leadForm label.full{margin-top:12px}
+  #leadForm .req{color:var(--mirage)}
+  #leadForm input, #leadForm select, #leadForm textarea{font:inherit; font-size:14px; font-weight:400; padding:9px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface-2); color:var(--ink)}
+  #leadForm input:focus, #leadForm select:focus, #leadForm textarea:focus{outline:2px solid var(--accent); outline-offset:1px; border-color:var(--accent)}
+  #leadForm textarea{resize:vertical}
+  .reqactions{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:16px}
+  .reqactions .btn{border:none; cursor:pointer}
+  .reqactions .btn[disabled]{opacity:.6; cursor:default}
+  .reqmsg{font-size:14px}
+  .reqmsg.ok{color:var(--real)} .reqmsg.err{color:var(--mirage)}
+  .reqfine{font-size:12.5px; color:var(--muted); margin:12px 0 0}
 </style>
 </head>
 <body>
@@ -85,8 +104,7 @@
   <p class="lead2">Allocators discount a backtest on sight, and an emerging manager rarely has the long <em>live</em> record that would answer them. A <strong>Verified Report</strong> gives you a third option: an independent, cryptographically signed attestation that your strategy cleared a <strong>sealed out-of-sample audit</strong> — one an allocator can verify themselves in about a minute, <strong>without you revealing your returns or your rules.</strong></p>
 
   <div class="cta">
-    <!-- OWNER: replace the mailto below with your scheduling link (e.g. Calendly) when ready. -->
-    <a class="btn btn-primary" id="mgrBookCall" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20book%20a%20call">Book a call →</a>
+    <a class="btn btn-primary" id="mgrBookCall" href="#request">Book a call →</a>
     <a class="btn btn-ghost" id="mgrSample" href="/examples/sample_report.html">See a sample Verified Report</a>
     <a class="btn btn-ghost" id="mgrAudit" href="/web/">Run the free audit</a>
   </div>
@@ -146,7 +164,7 @@
     <p>The in-browser audit is <strong>free</strong> and private — use it to check your own strategy as often as you like. You pay only when you issue a signed <strong>Verified Report</strong> to share with an allocator.</p>
     <p class="plan"><strong>$1,500</strong> per Verified Report &mdash; a fraction of a GIPS verification, and a rounding error against your raise. <strong>Founding-cohort price: $750</strong> for the first 20 managers. Running multiple strategies, or want ongoing <strong>re-attestation</strong> as your live record lengthens? <strong>Annual plans</strong> are available &mdash; book a call.</p>
     <div class="cta" style="margin-top:14px">
-      <a class="btn btn-primary" id="mgrBookCall2" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20pricing%20%26%20a%20call">Book a call for pricing →</a>
+      <a class="btn btn-primary" id="mgrBookCall2" href="#request">Book a call for pricing →</a>
     </div>
   </div>
 
@@ -164,9 +182,51 @@
   <details class="q"><summary>Is a Verified Report GIPS compliance?</summary><div class="a">No, and it's not a substitute. GIPS standardizes how performance is calculated and presented firm-wide; a Verified Report answers a narrower, different question — is the edge overfit? They're complementary. See <a href="/prove-track-record-without-gips">proving a track record without GIPS</a>.</div></details>
 
   <div class="cta">
-    <a class="btn btn-primary" id="mgrBookCall3" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20book%20a%20call">Book a call →</a>
+    <a class="btn btn-primary" id="mgrBookCall3" href="#request">Book a call →</a>
     <a class="btn btn-ghost" id="mgrAudit2" href="/web/">Run the free audit</a>
   </div>
+
+  <section id="request" class="reqcall">
+    <h2>Request a call</h2>
+    <p class="reqlead">Tell us a little about your strategy and your raise and we'll be in touch, usually within one business day. The free audit needs none of this — these details just make a first call useful.</p>
+    <!-- OWNER: once you have a Calendly / Cal.com URL, uncomment the next line and set href="<your URL>":
+    <p class="reqcal">Prefer to pick a time now? <a id="mgrCal" href="PASTE_SCHEDULING_URL">Grab a slot on the calendar →</a></p>
+    -->
+    <form id="leadForm" novalidate>
+      <div class="fgrid">
+        <label>Your name<input name="name" type="text" autocomplete="name" maxlength="120"></label>
+        <label><span>Work email <span class="req" aria-hidden="true">*</span></span><input name="email" type="email" autocomplete="email" required maxlength="320"></label>
+        <label>Firm / fund<input name="firm" type="text" autocomplete="organization" maxlength="200"></label>
+        <label>Strategy (optional)<input name="strategy" type="text" maxlength="120" placeholder="e.g. systematic futures, equity stat-arb"></label>
+        <label>AUM / stage
+          <select name="aum_stage">
+            <option value="">Prefer not to say</option>
+            <option value="pre_launch">Pre-launch</option>
+            <option value="under_5m">Under $5M</option>
+            <option value="5m_25m">$5M–$25M</option>
+            <option value="25m_100m">$25M–$100M</option>
+            <option value="over_100m">$100M+</option>
+          </select>
+        </label>
+        <label>Timeline to raise
+          <select name="timeline">
+            <option value="">—</option>
+            <option value="raising_now">Raising now</option>
+            <option value="3_6_months">Next 3–6 months</option>
+            <option value="6_12_months">6–12 months</option>
+            <option value="exploring">Just exploring</option>
+          </select>
+        </label>
+      </div>
+      <label class="full">Anything else? (optional)<textarea name="notes" rows="3" maxlength="2000"></textarea></label>
+      <div aria-hidden="true" style="position:absolute; left:-9999px; top:-9999px; height:0; width:0; overflow:hidden"><label>Company website<input name="company_website" type="text" tabindex="-1" autocomplete="off"></label></div>
+      <div class="reqactions">
+        <button type="submit" id="leadSubmit" class="btn btn-primary">Request a call →</button>
+        <span id="leadMsg" class="reqmsg" role="status" aria-live="polite"></span>
+      </div>
+      <p class="reqfine">By submitting, you agree we may contact you about your inquiry. We use these details only to respond and manage it — see our <a href="/web/privacy.html">privacy policy</a>. Your strategy data is never requested here.</p>
+    </form>
+  </section>
 
   <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool, not an investment adviser. Nothing here is legal, compliance, or investment advice, and a Verified Report does not establish compliance with any marketing or performance-advertising rule; confirm your own regulatory obligations independently.</em></p>
 </main>
@@ -204,6 +264,46 @@
       var el = document.getElementById(id);
       if(el){ el.addEventListener('click', function(){ track(map[id], {src:'for-managers'}); }); }
     });
+
+    // Request-a-call form: qualify + capture the lead via /api/lead, with inline feedback.
+    var form = document.getElementById('leadForm');
+    if(form){
+      var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      form.addEventListener('submit', function(e){
+        e.preventDefault();
+        var btn = document.getElementById('leadSubmit');
+        var msg = document.getElementById('leadMsg');
+        var payload = {};
+        new FormData(form).forEach(function(v, k){ payload[k] = v; });
+        payload.source = 'for-managers';
+        payload.page_url = location.pathname;
+        var email = (payload.email || '').trim();
+        if(!EMAIL.test(email)){ msg.className = 'reqmsg err'; msg.textContent = 'Please enter a valid work email.'; return; }
+        var original = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Sending…'; msg.className = 'reqmsg'; msg.textContent = '';
+        fetch('/api/lead', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(payload) })
+          .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return { ok:r.ok, j:j }; }); })
+          .then(function(res){
+            if(res.ok && res.j && res.j.ok){
+              form.reset();
+              msg.className = 'reqmsg ok'; msg.textContent = 'Thanks — we’ll be in touch shortly.';
+              btn.textContent = 'Sent ✓';
+              track('manager_lead_submit', { aum: payload.aum_stage || '', timeline: payload.timeline || '' });
+            } else {
+              var err = res.j && res.j.error;
+              msg.className = 'reqmsg err';
+              msg.textContent = err === 'invalid_email'
+                ? 'Please enter a valid work email.'
+                : 'Something went wrong — email support@overfitguard.com and we’ll sort it out.';
+              btn.disabled = false; btn.textContent = original;
+            }
+          })
+          .catch(function(){
+            msg.className = 'reqmsg err'; msg.textContent = 'Network error — please try again, or email support@overfitguard.com.';
+            btn.disabled = false; btn.textContent = original;
+          });
+      });
+    }
   })();
 </script>
 </body>
