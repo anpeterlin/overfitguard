@@ -3,6 +3,19 @@
 // server-side only). No runtime deps. Mirrors _lib/errorlog.mjs: a strict field allow-list with
 // length caps, a honeypot for bots, and a reliable DB write as the source of truth. Email
 // notification (api/lead.mjs) is best-effort and never blocks the write.
+//
+// Required table (applied in production as migrations `create_leads_table` +
+// `grant_service_role_on_leads`):
+//   create table public.leads (
+//     id uuid primary key default gen_random_uuid(),
+//     created_at timestamptz not null default now(),
+//     name text, email text not null, firm text, strategy text, aum_stage text,
+//     timeline text, notes text, source text, page_url text, user_agent text
+//   );
+//   alter table public.leads enable row level security;   -- no public policies
+//   grant select, insert, update, delete on table public.leads to service_role;
+// The GRANT is REQUIRED: this Supabase project does not auto-grant Data API privileges on new
+// tables, so without it every insert fails (PostgREST 401/403) and the form returns store_failed.
 
 const MAX = {
   name: 120, email: 320, firm: 200, strategy: 120, aum_stage: 80,

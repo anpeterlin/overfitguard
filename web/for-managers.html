@@ -54,6 +54,15 @@
   .price h3{margin:0 0 6px; font-size:16px}
   .price p{margin:7px 0 0; font-size:14.5px; color:var(--muted); line-height:1.6}
   .price .plan{font-family:var(--mono); font-size:14px; color:var(--ink); margin-top:10px}
+  .tiers{display:grid; grid-template-columns:1fr; gap:12px; margin:14px 0 4px}
+  @media(min-width:680px){ .tiers{grid-template-columns:1fr 1.35fr} }
+  .tier{border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:14px 16px}
+  .tier.hi{border-color:var(--accent); background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+  .tier .tn{font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--accent-bright); margin:0}
+  .tier .tp{font-size:15px; color:var(--ink); margin:6px 0 0}
+  .tier .tp .muted{color:var(--muted); font-size:13px}
+  .tier p{font-size:14px}
+  .tier ul{margin:8px 0 0; padding-left:18px; font-size:14px; color:var(--ink)} .tier li{margin:5px 0}
   .trust{display:flex; gap:14px; align-items:flex-start; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:15px 17px; margin:20px 0}
   .trust .k{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--accent-bright); font-weight:700; margin:0 0 5px}
   .trust p{margin:0; font-size:14px; color:var(--muted); line-height:1.6}
@@ -160,9 +169,26 @@
 
   <h2 id="pricing">What it costs</h2>
   <div class="price">
-    <h3>Free to find the truth. Pay only to prove it.</h3>
-    <p>The in-browser audit is <strong>free</strong> and private — use it to check your own strategy as often as you like. You pay only when you issue a signed <strong>Verified Report</strong> to share with an allocator.</p>
-    <p class="plan"><strong>$1,500</strong> per Verified Report &mdash; a fraction of a GIPS verification, and a rounding error against your raise. <strong>Founding-cohort price: $750</strong> for the first 20 managers. Running multiple strategies, or want ongoing <strong>re-attestation</strong> as your live record lengthens? <strong>Annual plans</strong> are available &mdash; book a call.</p>
+    <h3>Free to find the truth. Self-serve or done-with-you to prove it.</h3>
+    <p>The in-browser audit is <strong>free</strong> and private — check your own strategy as often as you like. You pay only to prove it to someone else.</p>
+    <div class="tiers">
+      <div class="tier">
+        <p class="tn">Self-serve · Pro</p>
+        <p class="tp"><strong>$149</strong> / year</p>
+        <p>Issue your own signed Verified Reports from any passing audit, as often as you like. Best if you're comfortable presenting it to allocators yourself.</p>
+      </div>
+      <div class="tier hi">
+        <p class="tn">Done-with-you · Manager Verification</p>
+        <p class="tp"><strong>$1,500</strong> per engagement &nbsp;·&nbsp; <strong>founding cohort $750</strong> <span class="muted">(first 20 managers)</span></p>
+        <ul>
+          <li>A 30-minute review of your submission <em>before</em> you issue</li>
+          <li>A search-grid review, so the "strategies tried" figure behind your report is documented and defensible — the first question a sharp allocator asks</li>
+          <li>An allocator-ready one-page packet for your DDQ or data room</li>
+          <li>12 months of Pro included — re-attest as your live record grows</li>
+        </ul>
+      </div>
+    </div>
+    <p class="plan">Either way, a fraction of a GIPS verification and a rounding error against your raise. Running several strategies or a team? Ask about annual plans.</p>
     <div class="cta" style="margin-top:14px">
       <a class="btn btn-primary" id="mgrBookCall2" href="#request">Book a call for pricing →</a>
     </div>
