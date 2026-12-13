@@ -33,12 +33,18 @@ export default async function handler(req, res, deps = {}) {
   if (decision.error) return res.status(400).json({ error: decision.error });
 
   const url = env.SUPABASE_URL, serviceKey = env.SUPABASE_SERVICE_KEY;
-  if (!url || !serviceKey) return res.status(503).json({ error: 'not_configured' });
+  if (!url || !serviceKey) {
+    console.error('[lead] not configured: SUPABASE_URL / SUPABASE_SERVICE_KEY missing');
+    return res.status(503).json({ error: 'not_configured' });
+  }
 
   try {
     const insert = deps.insert || insertLead;
     await insert({ url, serviceKey, row: decision.row });
-  } catch {
+  } catch (e) {
+    // Log loudly: a silent failure here means real prospects see an error and we never know.
+    // (No PII in the log line — only the error message, e.g. "supabase insert failed: 401".)
+    console.error('[lead] store failed:', e && e.message ? e.message : String(e));
     return res.status(502).json({ error: 'store_failed' });           // let the client retry
   }
 
