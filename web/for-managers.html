@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For emerging &amp; systematic managers — prove your edge to allocators | OverfitGuard</title>
+<meta name="description" content="Allocators discount a backtest on sight and you can't reveal your IP. A Verified Report is an independent, signed, verifiable attestation that your strategy survived a sealed out-of-sample audit — a credibility signal you can drop into your DDQ or data room without exposing how the strategy works.">
+<link rel="canonical" href="https://www.overfitguard.com/for-managers">
+<meta property="og:type" content="article">
+<meta property="og:title" content="For managers — prove your edge to allocators, without revealing it">
+<meta property="og:description" content="An independent, signed, verifiable attestation that your strategy survived a sealed out-of-sample audit — for your DDQ or data room, without exposing your IP.">
+<meta property="og:url" content="https://www.overfitguard.com/for-managers">
+<meta property="og:image" content="https://www.overfitguard.com/web/verify-og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="For managers — prove your edge to allocators">
+<meta name="twitter:description" content="A signed, independently-verifiable proof your edge isn't overfit — for your DDQ or data room, without revealing your strategy.">
+<meta name="twitter:image" content="https://www.overfitguard.com/web/verify-og.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"TechArticle","@id":"https://www.overfitguard.com/for-managers#article","headline":"For emerging & systematic managers — prove your edge to allocators","description":"How an emerging or systematic manager can answer the 'is this overfit?' objection with an independent, cryptographically signed attestation that a strategy survived a sealed out-of-sample audit — verifiable by an allocator without revealing the strategy.","url":"https://www.overfitguard.com/for-managers","inLanguage":"en","audience":{"@type":"Audience","audienceType":"Emerging and systematic fund managers, CTAs and separately-managed-account managers raising capital"},"author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","logo":{"@type":"ImageObject","url":"https://www.overfitguard.com/logo.png"}}},
+{"@type":"FAQPage","@id":"https://www.overfitguard.com/for-managers#faq","mainEntity":[
+{"@type":"Question","name":"Isn't a Verified Report just a signed backtest?","acceptedAnswer":{"@type":"Answer","text":"No — its power is the sealed out-of-sample holdout. A slice of your data is committed and fingerprinted before the verdict is computed, so the result cannot be the product of fitting that slice. The report attests that the strategy cleared that sealed test plus a multiple-testing correction, not that a backtest looked good."}},
+{"@type":"Question","name":"Do I have to reveal my strategy or my raw returns to issue one?","acceptedAnswer":{"@type":"Answer","text":"No. To issue a Verified Report your return series is sent once so the audit can be re-run and signed on the server, then it is discarded. Only a compact attestation is retained and published — the verdict, a few summary metrics, and an opaque fingerprint of the sealed holdout. Your trading rules are never shared, and your raw returns are not stored or published."}},
+{"@type":"Question","name":"Will an allocator actually trust it?","acceptedAnswer":{"@type":"Answer","text":"They don't have to take it on faith. A Verified Report is independently verifiable with open tools — the signature, the signing key, and an RFC 3161 timestamp can all be checked without an account and without trusting OverfitGuard — and every report appears in a public, tamper-evident transparency log. Point your allocator to the For allocators page, which walks them through verifying it in about a minute."}},
+{"@type":"Question","name":"Is a Verified Report GIPS compliance?","acceptedAnswer":{"@type":"Answer","text":"No, and it is not a substitute for GIPS. GIPS standardizes how performance is calculated and presented firm-wide; a Verified Report answers a narrower, different question — whether a strategy's edge is statistically robust out-of-sample rather than overfit. They are complementary."}}
+]},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"For managers","item":"https://www.overfitguard.com/for-managers"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  ol.steps{counter-reset:s; list-style:none; padding:0; margin:18px 0}
+  ol.steps>li{counter-increment:s; position:relative; padding:0 0 18px 48px; margin:0}
+  ol.steps>li::before{content:counter(s); position:absolute; left:0; top:0; width:30px; height:30px; border-radius:50%; background:var(--accent); color:var(--on-accent); font-family:var(--mono); font-weight:700; font-size:14px; display:grid; place-items:center}
+  ol.steps>li h3{margin:3px 0 4px; font-size:15.5px}
+  ol.steps>li p{margin:0; color:var(--muted); font-size:14.5px}
+  .prove{display:grid; grid-template-columns:1fr; gap:10px; margin:16px 0}
+  @media(min-width:640px){ .prove{grid-template-columns:1fr 1fr} }
+  .prove .box{border:1px solid var(--line); border-radius:12px; background:var(--surface); padding:14px 16px; box-shadow:var(--shadow)}
+  .prove .box.yes{border-left:3px solid var(--real)} .prove .box.no{border-left:3px solid var(--mirage)}
+  .prove .box h3{margin:0 0 8px; font-size:13px; font-family:var(--mono); letter-spacing:.04em; text-transform:uppercase}
+  .prove .box.yes h3{color:var(--real)} .prove .box.no h3{color:var(--mirage)}
+  .prove ul{margin:0; padding-left:18px; font-size:14px} .prove li{margin:6px 0; color:var(--ink)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:20px 0; font-size:17px; color:var(--ink); font-weight:600}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:26px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  .price{border:1px solid var(--line-strong); border-radius:14px; background:var(--surface); padding:20px 22px; margin:20px 0; box-shadow:var(--shadow)}
+  .price h3{margin:0 0 6px; font-size:16px}
+  .price p{margin:7px 0 0; font-size:14.5px; color:var(--muted); line-height:1.6}
+  .price .plan{font-family:var(--mono); font-size:14px; color:var(--ink); margin-top:10px}
+  .trust{display:flex; gap:14px; align-items:flex-start; border:1px solid var(--line); border-radius:12px; background:var(--surface-2); padding:15px 17px; margin:20px 0}
+  .trust .k{font-family:var(--mono); font-size:11px; letter-spacing:.07em; text-transform:uppercase; color:var(--accent-bright); font-weight:700; margin:0 0 5px}
+  .trust p{margin:0; font-size:14px; color:var(--muted); line-height:1.6}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav>
+    <a href="/">Home</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-managers" aria-current="page">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For emerging &amp; systematic managers</div>
+  <h1>Prove your edge is real — before an allocator assumes it isn't.</h1>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>If you're raising money, an investor's first instinct is that your great backtest is just luck or curve-fitting — and you can't win the argument by handing over your secret strategy. This page shows how to give them an independent, signed proof that your edge survived a tough out-of-sample test, which they can check themselves in about a minute, without you revealing how it works.</p></aside>
+  <p class="lead2">Allocators discount a backtest on sight, and an emerging manager rarely has the long <em>live</em> record that would answer them. A <strong>Verified Report</strong> gives you a third option: an independent, cryptographically signed attestation that your strategy cleared a <strong>sealed out-of-sample audit</strong> — one an allocator can verify themselves in about a minute, <strong>without you revealing your returns or your rules.</strong></p>
+
+  <div class="cta">
+    <!-- OWNER: replace the mailto below with your scheduling link (e.g. Calendly) when ready. -->
+    <a class="btn btn-primary" id="mgrBookCall" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20book%20a%20call">Book a call →</a>
+    <a class="btn btn-ghost" id="mgrSample" href="/examples/sample_report.html">See a sample Verified Report</a>
+    <a class="btn btn-ghost" id="mgrAudit" href="/web/">Run the free audit</a>
+  </div>
+
+  <div class="note">OverfitGuard is a research/due-diligence tool, not an investment adviser. A Verified Report is a statistical attestation about data you supply — not investment advice, not a performance guarantee, and not an endorsement of you or your fund. It is one credibility signal in your raise, not the whole of it.</div>
+
+  <h2 id="objection">The objection that screens you out</h2>
+  <p>A high Sharpe on a backtest is, to an experienced allocator, mostly <em>what you get for trying many times.</em> Sophisticated allocators openly discount hypothetical, backtested results and want evidence the edge holds on data the strategy never saw; industry surveys consistently find a large majority of investors subject emerging managers to <em>more</em> intensive diligence precisely because the track record is short. And you can't close the gap the obvious way — handing over your code or raw return history is handing over the IP you're raising on.</p>
+  <p>So the emerging manager is stuck at <em>"trust me, it's not overfit."</em> That sentence doesn't survive a diligence meeting. The job of a Verified Report is to replace it with something the allocator can <strong>check</strong>.</p>
+
+  <h2 id="what">What you hand the allocator</h2>
+  <p>When your strategy passes the audit, you issue a <strong>Verified Report</strong> in one click: a compact, cryptographically signed record — the verdict (<span class="mono">LIKELY_REAL</span>), a few summary metrics, an opaque fingerprint of the sealed holdout, an independent timestamp, and a signature. You share it as a link (<span class="mono">overfitguard.com/verify/…</span>) or a one-page report that drops straight into the <strong>track-record / validation section of your DDQ or data room.</strong> It exposes <strong>neither your raw returns nor your trading rules</strong> — only the attestation.</p>
+  <div class="cta">
+    <a class="btn btn-ghost" id="mgrSample2" href="/examples/sample_report.html">Sample report (passing)</a>
+    <a class="btn btn-ghost" href="/verify/og_71cabba03543bd06de5d8613f588b1d7">Verify a live one →</a>
+  </div>
+
+  <h2 id="trust">Why an allocator trusts it — and why you keep your IP</h2>
+  <p>The audit re-runs on our server from the series you submit, and <strong>only a passing result is ever signed.</strong> The allocator then verifies it <em>without trusting you or us:</em> they check the Ed25519 signature, confirm the signing key against a copy published outside our servers, and check an independent RFC&nbsp;3161 timestamp — all with open tools, no account required — and confirm the report appears in a public, tamper-evident <a href="/transparency">transparency log</a>. Your return series is used once to compute and sign the result and then <strong>discarded</strong> (see the <a href="/web/privacy.html">privacy policy</a>); your strategy logic is never transmitted at all. The full verifier walkthrough lives on the <a href="/for-allocators">For allocators</a> page — send it to your prospects.</p>
+
+  <h2 id="proves">What it proves — and what it doesn't</h2>
+  <p>Being precise here is a feature, not a weakness: it tells the allocator exactly where your <em>other</em> diligence materials carry the load, which is what a credible manager wants.</p>
+  <div class="prove">
+    <div class="box yes">
+      <h3>✓ Proven</h3>
+      <ul>
+        <li>The overfitting audit <strong>ran and was recomputed</strong> by OverfitGuard — not asserted by you.</li>
+        <li>The out-of-sample slice was <strong>sealed and fingerprinted</strong> before the verdict.</li>
+        <li>The report <strong>existed at a given time</strong> (independent timestamp) and can't be backdated.</li>
+        <li>Nothing was <strong>altered</strong> after signing, and the key is genuine.</li>
+      </ul>
+    </div>
+    <div class="box no">
+      <h3>✗ Not proven (bring these separately)</h3>
+      <ul>
+        <li>That the returns came from <strong>real trading</strong> — pair with administrator or broker statements.</li>
+        <li>That the number of <strong>configurations tried</strong> was honest — strongest when drawn from a disclosed search grid.</li>
+        <li>That the strategy is <strong>live, capacity-adequate, or durable.</strong></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="fit">How it fits your raise</h2>
+  <ol class="steps">
+    <li><h3>Run the free audit</h3><p>Paste or upload your returns at the <a href="/web/">app</a> and confirm a <span class="mono">LIKELY_REAL</span> verdict. It's free and runs in your browser.</p></li>
+    <li><h3>Issue the Verified Report</h3><p>One click on a passing audit produces the signed, shareable report.</p></li>
+    <li><h3>Put it in your DDQ / data room</h3><p>Drop the link or one-pager into the track-record / validation section, beside your performance exhibits.</p></li>
+    <li><h3>Pair it with the rest of the stack</h3><p>Third-party performance data (administrator / broker / managed-account platform), complete disclosure including losing periods, and your <a href="/tools/minimum-track-record-length-calculator">minimum track-record length</a> number. A Verified Report is <a href="/prove-track-record-without-gips">complementary to GIPS</a>, not a replacement.</p></li>
+    <li><h3>Answer the objection on the spot</h3><p>When diligence asks "did you just data-mine this?", you hand over something they can verify themselves — not another assertion.</p></li>
+  </ol>
+
+  <div class="pull">You can't manufacture a multi-year live record overnight. You can hand an allocator a signed, independently-checkable proof that your edge survived an out-of-sample audit — today, without revealing how it works.</div>
+
+  <h2 id="pricing">What it costs</h2>
+  <div class="price">
+    <h3>Free to find the truth. Pay only to prove it.</h3>
+    <p>The in-browser audit is <strong>free</strong> and private — use it to check your own strategy as often as you like. You pay only when you issue a signed <strong>Verified Report</strong> to share with an allocator.</p>
+    <p class="plan"><!-- OWNER: insert the per-report price anchor here once set (e.g. "$— per Verified Report · annual re-attestation $—"). -->Institutional pricing is <strong>per Verified Report</strong>, with optional <strong>annual re-attestation</strong> as your live record lengthens. For a quote and to see whether your track record is ready, book a call.</p>
+    <div class="cta" style="margin-top:14px">
+      <a class="btn btn-primary" id="mgrBookCall2" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20pricing%20%26%20a%20call">Book a call for pricing →</a>
+    </div>
+  </div>
+
+  <div class="trust">
+    <div>
+      <p class="k">Why trust the tool</p>
+      <p>Built and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive whose career is diligence, proof, and attestation. The audit engine is <strong>open source</strong> and implements <strong>peer-reviewed</strong> methods (Deflated Sharpe Ratio; a sealed out-of-sample holdout; White's Reality Check) — so you and your allocator can read the math rather than take anyone's word for it. Every signed report is listed in the public <a href="/transparency">transparency log</a>.</p>
+    </div>
+  </div>
+
+  <h2 id="faq">Frequently asked</h2>
+  <details class="q"><summary>Isn't this just a signed backtest?</summary><div class="a">No — its power is the sealed out-of-sample holdout. A slice of your data is committed and fingerprinted <em>before</em> the verdict is computed, so the result can't be the product of fitting that slice, and the audit also applies a multiple-testing correction for how many configurations you tried. It attests the edge cleared that sealed test — not that a backtest looked good.</div></details>
+  <details class="q"><summary>Do I have to reveal my strategy or my returns?</summary><div class="a">No. Your return series is sent once so the audit can be re-run and signed on the server, then discarded; only a compact attestation (verdict, a few metrics, an opaque holdout fingerprint, signature) is retained and published. Your trading rules are never transmitted, and your raw returns aren't stored or published.</div></details>
+  <details class="q"><summary>Will an allocator actually recognize and trust it?</summary><div class="a">They don't have to trust it on faith — it's independently verifiable with open tools (signature, key, timestamp), needs no account, and appears in a public transparency log. Send prospects to the <a href="/for-allocators">For allocators</a> page, which walks them through checking it in about a minute.</div></details>
+  <details class="q"><summary>Is a Verified Report GIPS compliance?</summary><div class="a">No, and it's not a substitute. GIPS standardizes how performance is calculated and presented firm-wide; a Verified Report answers a narrower, different question — is the edge overfit? They're complementary. See <a href="/prove-track-record-without-gips">proving a track record without GIPS</a>.</div></details>
+
+  <div class="cta">
+    <a class="btn btn-primary" id="mgrBookCall3" href="mailto:support@overfitguard.com?subject=OverfitGuard%20for%20managers%20%E2%80%94%20book%20a%20call">Book a call →</a>
+    <a class="btn btn-ghost" id="mgrAudit2" href="/web/">Run the free audit</a>
+  </div>
+
+  <p style="color:var(--muted); font-size:13.5px; margin-top:22px"><em>OverfitGuard is a research and due-diligence tool, not an investment adviser. Nothing here is legal, compliance, or investment advice, and a Verified Report does not establish compliance with any marketing or performance-advertising rule; confirm your own regulatory obligations independently.</em></p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to allocate. A Verified Report attests a statistical audit of issuer-supplied data — not that the returns are genuine or the strategy is live.</p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/prove-track-record-without-gips">Prove without GIPS</a>
+    <a href="/about">About</a>
+    <a href="/transparency">Transparency</a>
+    <a href="/web/terms.html">Terms</a>
+    <a href="/web/privacy.html">Privacy</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+<script defer src="/_vercel/insights/script.js"></script>
+<script>
+  // Phase-0 validation instrumentation: measure intent on this page's CTAs.
+  (function(){
+    function track(name, props){ try{ if(window.va){ window.va('event', props ? Object.assign({name:name}, props) : {name:name}); } }catch(_){ } }
+    var map = {
+      mgrBookCall:'manager_book_call', mgrBookCall2:'manager_book_call', mgrBookCall3:'manager_book_call',
+      mgrSample:'manager_view_sample', mgrSample2:'manager_view_sample',
+      mgrAudit:'manager_run_audit', mgrAudit2:'manager_run_audit'
+    };
+    Object.keys(map).forEach(function(id){
+      var el = document.getElementById(id);
+      if(el){ el.addEventListener('click', function(){ track(map[id], {src:'for-managers'}); }); }
+    });
+  })();
+</script>
+</body>
+</html>
