@@ -1,0 +1,49 @@
+// POST /api/lead — receive a "Request a call" submission from /for-managers and persist it to
+// Supabase, then (best-effort) email the owner. Public (no auth): prospects aren't signed in.
+// Hardened like /api/log-client-error: small body cap, strict field allow-list + length caps,
+// and a honeypot. Unlike the error logger, this returns a real success/failure to the client so
+// the form can confirm — a prospect needs to know their request went through.
+import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
+
+export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
+
+async function readJson(req) {
+  if (req.body != null && typeof req.body === 'object') return req.body; // platform pre-parsed
+  const chunks = [];
+  let total = 0;
+  for await (const c of req) {
+    total += c.length;
+    if (total > 16 * 1024) return null; // oversized — drop
+    chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return null; }
+}
+
+/**
+ * @param deps - test injection: { env, body, insert, notify } (all optional; production passes none).
+ */
+export default async function handler(req, res, deps = {}) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
+  const env = deps.env || process.env;
+  const raw = deps.body !== undefined ? deps.body : await readJson(req);
+  if (raw == null) return res.status(400).json({ error: 'bad_request' });
+
+  const decision = sanitizeLeadPayload(raw);
+  if (decision.spam) return res.status(200).json({ ok: true });       // silently accept bots
+  if (decision.error) return res.status(400).json({ error: decision.error });
+
+  const url = env.SUPABASE_URL, serviceKey = env.SUPABASE_SERVICE_KEY;
+  if (!url || !serviceKey) return res.status(503).json({ error: 'not_configured' });
+
+  try {
+    const insert = deps.insert || insertLead;
+    await insert({ url, serviceKey, row: decision.row });
+  } catch {
+    return res.status(502).json({ error: 'store_failed' });           // let the client retry
+  }
+
+  // Best-effort notification — must never fail the request.
+  try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
+
+  return res.status(200).json({ ok: true });
+}

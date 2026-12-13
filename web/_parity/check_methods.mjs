@@ -222,3 +222,34 @@ test("the /faq URL is wired and discoverable on-site", () => {
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/faq<\/loc>/, "sitemap must list /faq");
   assert.ok(read("index.html").includes('href="/faq"'), "homepage footer should link to /faq");
 });
+
+test("for-managers.html targets the ICP, wires the lead form, and is discoverable", () => {
+  assert.ok(existsSync(join(repo, "web/for-managers.html")), "web/for-managers.html missing");
+  const h = read("web/for-managers.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/for-managers"/);
+  assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
+  // the lead-capture form must post to the API, with an email field and a honeypot
+  assert.ok(/id="leadForm"/.test(h), "lead form missing");
+  assert.ok(h.includes("/api/lead"), "lead form must POST to /api/lead");
+  assert.ok(/name="email"/.test(h) && /name="company_website"/.test(h), "email field + honeypot required");
+  assert.ok(/id="request"/.test(h), "request-a-call section anchor missing");
+  // honest launch pricing present
+  assert.ok(/\$1,500/.test(h) && /\$750/.test(h), "launch pricing must be shown");
+  // careful compliance framing (no overclaim)
+  assert.ok(/not an investment adviser/i.test(h), "must state it is not an investment adviser");
+  assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
+  // wiring + discoverability
+  const vercel = JSON.parse(read("vercel.json"));
+  assert.ok(vercel.rewrites.some((r) => r.source === "/for-managers" && /for-managers\.html$/.test(r.destination)), "vercel /for-managers rewrite missing");
+  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-managers<\/loc>/, "sitemap must list /for-managers");
+  assert.ok((read("index.html").match(/href="\/for-managers"/g) || []).length >= 2, "homepage should link to /for-managers (nav + footer)");
+});
+
+test("the lead-capture API and lib exist with the hardened contract", () => {
+  assert.ok(existsSync(join(repo, "api/lead.mjs")), "api/lead.mjs missing");
+  assert.ok(existsSync(join(repo, "api/_lib/lead.mjs")), "api/_lib/lead.mjs missing");
+  const lib = read("api/_lib/lead.mjs");
+  assert.ok(/sanitizeLeadPayload/.test(lib) && /insertLead/.test(lib), "lib must export sanitize + insert");
+  assert.ok(/company_website|hp/.test(lib), "honeypot handling required");
+  assert.ok(/enable row level security|service-role|service key|serviceKey/i.test(lib), "must use the service-role/PostgREST pattern");
+});
