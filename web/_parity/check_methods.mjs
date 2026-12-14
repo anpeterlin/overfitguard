@@ -4,7 +4,7 @@
 // Run: node --test web/_parity/check_methods.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -252,4 +252,30 @@ test("the lead-capture API and lib exist with the hardened contract", () => {
   assert.ok(/sanitizeLeadPayload/.test(lib) && /insertLead/.test(lib), "lib must export sanitize + insert");
   assert.ok(/company_website|hp/.test(lib), "honeypot handling required");
   assert.ok(/enable row level security|service-role|service key|serviceKey/i.test(lib), "must use the service-role/PostgREST pattern");
+});
+
+test("the business mailing address is published consistently (legal contact, about, schema, every footer)", () => {
+  // One canonical string: a USPS-registered CMRA mailbox for Overfitguard, LLC (keeps the owner's home private).
+  const ADDR = "1710 Keller Parkway #2501";
+  for (const f of ["web/terms.html", "web/privacy.html"]) {
+    const h = read(f);
+    const contact = h.slice(h.indexOf('id="contact"'));
+    assert.ok(contact.includes(ADDR) && contact.includes("Keller, TX 76248"), `${f}: Contact section must give the postal address`);
+  }
+  assert.ok(read("web/about.html").includes(ADDR), "about page must state the mailing address");
+  // homepage Organization schema carries the legal name + PostalAddress
+  const home = read("index.html");
+  const ld = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const org = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "Organization");
+  assert.ok(org, "homepage Organization schema missing");
+  assert.equal(org.legalName, "Overfitguard, LLC");
+  assert.equal(org.address && org.address["@type"], "PostalAddress");
+  assert.equal(org.address.streetAddress, ADDR);
+  assert.ok(home.includes(ADDR), "homepage footer must carry the address");
+  // every site page footer carries the entity + address line
+  for (const f of readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html"))) {
+    const h = read(`web/${f}`);
+    if (!h.includes('<div class="links">')) continue;
+    assert.ok(h.includes(`Overfitguard, LLC &middot; ${ADDR}`), `web/${f}: footer entity/address line missing`);
+  }
 });
