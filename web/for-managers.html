@@ -215,6 +215,7 @@
   <section id="request" class="reqcall">
     <h2>Request a call</h2>
     <p class="reqlead">Tell us a little about your strategy and your raise and we'll be in touch, usually within one business day. The free audit needs none of this — these details just make a first call useful.</p>
+    <p class="reqcal">Prefer to talk now? Call <a id="mgrPhone" href="tel:+16824471212">(682) 447-1212</a>.</p>
     <!-- OWNER: once you have a Calendly / Cal.com URL, uncomment the next line and set href="<your URL>":
     <p class="reqcal">Prefer to pick a time now? <a id="mgrCal" href="PASTE_SCHEDULING_URL">Grab a slot on the calendar →</a></p>
     -->
@@ -260,7 +261,7 @@
 <footer><div class="wrap">
   <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
   <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to allocate. A Verified Report attests a statistical audit of issuer-supplied data — not that the returns are genuine or the strategy is live.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
   <div class="links">
     <a href="/web/">App</a>
     <a href="/methods">Methods</a>
@@ -285,7 +286,8 @@
     var map = {
       mgrBookCall:'manager_book_call', mgrBookCall2:'manager_book_call', mgrBookCall3:'manager_book_call',
       mgrSample:'manager_view_sample', mgrSample2:'manager_view_sample',
-      mgrAudit:'manager_run_audit', mgrAudit2:'manager_run_audit'
+      mgrAudit:'manager_run_audit', mgrAudit2:'manager_run_audit',
+      mgrPhone:'manager_phone_click'
     };
     Object.keys(map).forEach(function(id){
       var el = document.getElementById(id);
