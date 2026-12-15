@@ -279,3 +279,34 @@ test("the business mailing address is published consistently (legal contact, abo
     assert.ok(h.includes(`Overfitguard, LLC &middot; ${ADDR}`), `web/${f}: footer entity/address line missing`);
   }
 });
+
+test("the business phone number is published consistently and clickable", () => {
+  // One canonical business line (not the owner's personal number). Display + tel: forms must stay in sync.
+  const DISPLAY = "(682) 447-1212", TEL = 'href="tel:+16824471212"';
+  for (const f of ["web/terms.html", "web/privacy.html"]) {
+    const contact = read(f).slice(read(f).indexOf('id="contact"'));
+    assert.ok(contact.includes(DISPLAY) && contact.includes(TEL), `${f}: Contact section must give the business phone`);
+  }
+  assert.ok(read("web/about.html").includes(TEL), "about page must give the business phone");
+  assert.ok(read("web/for-managers.html").includes('id="mgrPhone" href="tel:+16824471212"'), "for-managers must offer the phone line");
+  const home = read("index.html");
+  const ld = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const org = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "Organization");
+  assert.equal(org.telephone, "+1-682-447-1212");
+  assert.ok(home.includes(TEL), "homepage footer must carry the phone");
+  for (const f of readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html"))) {
+    const h = read(`web/${f}`);
+    if (!h.includes('<div class="links">')) continue;
+    assert.ok(h.includes(`Keller, TX 76248 &middot; <a ${TEL}>${DISPLAY}</a>`), `web/${f}: footer phone missing`);
+  }
+  // the owner's personal number and home address must never appear on the public site
+  for (const f of ["index.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)]) {
+    assert.ok(!/PRIVATE-PHONE|PRIVATE-STREET|PRIVATE-CITY/i.test(read(f)), `${f}: personal phone/home address must not be published`);
+  }
+});
+
+test("terms route service of process to the registered agent, not the mailbox", () => {
+  const contact = read("web/terms.html").slice(read("web/terms.html").indexOf('id="contact"'));
+  assert.ok(/registered agent/i.test(contact) && /Texas Secretary of State/.test(contact), "Terms must direct service of process to the registered agent of record");
+  assert.ok(/not an address for service of process/.test(contact), "Terms must say the mailbox is not for service of process");
+});
