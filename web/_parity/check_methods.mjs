@@ -305,6 +305,29 @@ test("the business phone number is published consistently and clickable", () => 
   }
 });
 
+test("manager samples: the real signed Verified Report and the allocator packet are linked and honest", () => {
+  const data = JSON.parse(read("examples/data/sample_attestation.json"));
+  const id = data.attestation.id;
+  const vr = read("examples/sample_verified_report.html");
+  const pk = read("examples/sample_allocator_packet.html");
+  // the sample Verified Report is the app's own renderer over the real signed record
+  assert.ok(vr.includes(data.signature) && vr.includes(id), "sample Verified Report must carry the real signature + id");
+  assert.ok(vr.includes(`/verify/${id}`), "sample Verified Report must link to its live verify page");
+  // the packet's numbers come from the signed record; illustrative parts are labelled
+  assert.ok(pk.includes(id) && pk.includes(data.attestation.commitment), "packet must cite the signed id + holdout commitment");
+  assert.ok(pk.includes(`>${data.attestation.metrics.n_trials}</td>`), "packet grid total must equal the signed n_trials");
+  assert.ok(/illustrative/i.test(pk) && /<strong>Sample\.<\/strong>/.test(pk), "packet must label itself a sample with illustrative fund/grid");
+  assert.ok(/not an investment adviser/.test(pk) && /not GIPS compliance/.test(pk), "packet must carry the adviser + GIPS disclaimers");
+  for (const h of [vr, pk]) assert.ok(h.includes('name="robots" content="noindex"'), "sample documents must be noindex");
+  // /for-managers points its sample buttons at the real artifact, not the CLI audit printout
+  const fm = read("web/for-managers.html");
+  assert.ok(fm.includes('id="mgrSample" href="/examples/sample_verified_report.html"'), "hero sample must open the signed Verified Report");
+  assert.ok(fm.includes('id="mgrPacket" href="/examples/sample_allocator_packet.html"'), "what-you-hand section must link the packet");
+  assert.ok(fm.includes('id="mgrPacket2" href="/examples/sample_allocator_packet.html"'), "pricing tier must link the packet sample");
+  assert.ok(fm.includes(`/verify/${id}`), "live verify link must be the same attestation the samples use");
+  assert.ok(/mgrPacket:'manager_view_packet'/.test(fm), "packet views must be tracked");
+});
+
 test("terms route service of process to the registered agent, not the mailbox", () => {
   const contact = read("web/terms.html").slice(read("web/terms.html").indexOf('id="contact"'));
   assert.ok(/registered agent/i.test(contact) && /Texas Secretary of State/.test(contact), "Terms must direct service of process to the registered agent of record");
