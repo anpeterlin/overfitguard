@@ -333,3 +333,18 @@ test("terms route service of process to the registered agent, not the mailbox", 
   assert.ok(/registered agent/i.test(contact) && /Texas Secretary of State/.test(contact), "Terms must direct service of process to the registered agent of record");
   assert.ok(/not an address for service of process/.test(contact), "Terms must say the mailbox is not for service of process");
 });
+
+test("homepage hero offers managers a direct path to /for-managers", () => {
+  const home = read("index.html");
+  const hero = home.slice(0, home.indexOf('id="proof"'));
+  assert.ok(/id="homeMgr" href="\/for-managers"/.test(hero), "hero must link raising-capital visitors to /for-managers");
+  assert.ok(/name:"home_to_managers"/.test(home), "the hero manager link must be tracked");
+});
+
+test("homepage desktop nav is lean and names both audiences", () => {
+  const home = read("index.html");
+  const nav = home.slice(home.indexOf("<nav>"), home.indexOf("</nav>"));
+  const desktop = [...nav.matchAll(/class="nav-hide" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(desktop.includes("/for-managers") && desktop.includes("/for-allocators"), "desktop nav must link both audiences");
+  assert.ok(desktop.length <= 7, `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
+});
