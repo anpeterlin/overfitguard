@@ -114,7 +114,7 @@
 
   <div class="cta">
     <a class="btn btn-primary" id="mgrBookCall" href="#request">Book a call →</a>
-    <a class="btn btn-ghost" id="mgrSample" href="/examples/sample_report.html">See a sample Verified Report</a>
+    <a class="btn btn-ghost" id="mgrSample" href="/examples/sample_verified_report.html">See a sample Verified Report</a>
     <a class="btn btn-ghost" id="mgrAudit" href="/web/">Run the free audit</a>
   </div>
 
@@ -127,7 +127,8 @@
   <h2 id="what">What you hand the allocator</h2>
   <p>When your strategy passes the audit, you issue a <strong>Verified Report</strong> in one click: a compact, cryptographically signed record — the verdict (<span class="mono">LIKELY_REAL</span>), a few summary metrics, an opaque fingerprint of the sealed holdout, an independent timestamp, and a signature. You share it as a link (<span class="mono">overfitguard.com/verify/…</span>) or a one-page report that drops straight into the <strong>track-record / validation section of your DDQ or data room.</strong> It exposes <strong>neither your raw returns nor your trading rules</strong> — only the attestation.</p>
   <div class="cta">
-    <a class="btn btn-ghost" id="mgrSample2" href="/examples/sample_report.html">Sample report (passing)</a>
+    <a class="btn btn-ghost" id="mgrSample2" href="/examples/sample_verified_report.html">Sample Verified Report</a>
+    <a class="btn btn-ghost" id="mgrPacket" href="/examples/sample_allocator_packet.html">Sample allocator packet</a>
     <a class="btn btn-ghost" href="/verify/og_71cabba03543bd06de5d8613f588b1d7">Verify a live one →</a>
   </div>
 
@@ -183,7 +184,7 @@
         <ul>
           <li>A 30-minute review of your submission <em>before</em> you issue</li>
           <li>A search-grid review, so the "strategies tried" figure behind your report is documented and defensible — the first question a sharp allocator asks</li>
-          <li>An allocator-ready one-page packet for your DDQ or data room</li>
+          <li>An allocator-ready packet for your DDQ or data room: the verdict in plain English, your reviewed search grid, a 60-second verification guide and suggested DDQ answer language (<a id="mgrPacket2" href="/examples/sample_allocator_packet.html">see a sample</a>)</li>
           <li>12 months of Pro included — re-attest as your live record grows</li>
         </ul>
       </div>
@@ -286,6 +287,7 @@
     var map = {
       mgrBookCall:'manager_book_call', mgrBookCall2:'manager_book_call', mgrBookCall3:'manager_book_call',
       mgrSample:'manager_view_sample', mgrSample2:'manager_view_sample',
+      mgrPacket:'manager_view_packet', mgrPacket2:'manager_view_packet',
       mgrAudit:'manager_run_audit', mgrAudit2:'manager_run_audit',
       mgrPhone:'manager_phone_click'
     };
