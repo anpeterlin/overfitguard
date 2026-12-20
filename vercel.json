@@ -24,5 +24,35 @@
     { "source": "/walk-forward-analysis", "destination": "/web/walk-forward-analysis.html" },
     { "source": "/options-strategy-backtest-overfitting", "destination": "/web/options-strategy-backtest-overfitting.html" },
     { "source": "/prove-track-record-without-gips", "destination": "/web/prove-track-record-without-gips.html" }
+  ],
+  "redirects": [
+    { "source": "/methods/", "destination": "/methods", "permanent": true },
+    { "source": "/for-allocators/", "destination": "/for-allocators", "permanent": true },
+    { "source": "/for-managers/", "destination": "/for-managers", "permanent": true },
+    { "source": "/learn/", "destination": "/learn", "permanent": true },
+    { "source": "/how-to-use/", "destination": "/how-to-use", "permanent": true },
+    { "source": "/faq/", "destination": "/faq", "permanent": true },
+    { "source": "/glossary/", "destination": "/glossary", "permanent": true },
+    { "source": "/about/", "destination": "/about", "permanent": true },
+    { "source": "/transparency/", "destination": "/transparency", "permanent": true },
+    { "source": "/security/", "destination": "/security", "permanent": true },
+    { "source": "/sitemap/", "destination": "/sitemap", "permanent": true },
+    { "source": "/tools/deflated-sharpe-ratio-calculator/", "destination": "/tools/deflated-sharpe-ratio-calculator", "permanent": true },
+    { "source": "/is-my-backtest-overfit/", "destination": "/is-my-backtest-overfit", "permanent": true },
+    { "source": "/tools/minimum-track-record-length-calculator/", "destination": "/tools/minimum-track-record-length-calculator", "permanent": true },
+    { "source": "/whites-reality-check/", "destination": "/whites-reality-check", "permanent": true },
+    { "source": "/probability-of-backtest-overfitting/", "destination": "/probability-of-backtest-overfitting", "permanent": true },
+    { "source": "/walk-forward-analysis/", "destination": "/walk-forward-analysis", "permanent": true },
+    { "source": "/options-strategy-backtest-overfitting/", "destination": "/options-strategy-backtest-overfitting", "permanent": true },
+    { "source": "/prove-track-record-without-gips/", "destination": "/prove-track-record-without-gips", "permanent": true }
+  ],
+  "headers": [
+    { "source": "/(.*)", "headers": [
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+      { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" },
+      { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+      { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+    ] }
   ]
 }
