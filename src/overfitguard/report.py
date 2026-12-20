@@ -41,7 +41,7 @@ h1{font-size:19px;margin:0 0 2px}.sub{color:#57606a;font-size:13px;margin:0 0 22
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{text-align:left;padding:9px 4px;border-bottom:1px solid #eaeef2;font-size:14px}
 th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
-.foot{margin-top:22px;color:#8b949e;font-size:12px}
+.foot{margin-top:22px;color:#6e7781;font-size:12px}
 .disc{margin-top:22px;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;
  background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5}
 .kfold{margin-top:22px;border-top:1px solid #eaeef2;padding-top:16px}
@@ -50,12 +50,13 @@ th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .fold{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;padding:4px 9px;border-radius:6px;color:#fff}
 .fold.pos{background:#1a7f37}.fold.neg{background:#cf222e}
 .kf-sum{color:#57606a;font-size:13px;margin:10px 0 4px}
-.kf-verdict{font-size:14px;font-weight:600;margin:0}
+.kf-verdict{font-size:14px;font-weight:600;margin:0}.kf-verdict.ok{color:#1a7f37}.kf-verdict.bad{color:#cf222e}
 .brand{display:flex;align-items:center;gap:9px;margin:0 0 2px}
 .brand svg{width:22px;height:22px;display:block;flex:none}.brand h1{margin:0}
 @media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}
  .card{background:#161b22;border-color:#30363d}.sub,th,.foot,.kfold h2,.kf-sum{color:#8b949e}
- td,th,.kfold{border-color:#21262d}.disc{background:#0d1117;border-color:#30363d;color:#8b949e}}
+ td,th,.kfold{border-color:#21262d}.disc{background:#0d1117;border-color:#30363d;color:#8b949e}
+ .kf-verdict.ok{color:#3fb950}.kf-verdict.bad{color:#ff7b72}}
 @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .wrap{margin:0;max-width:none;padding:0}.card{border:none;box-shadow:none;border-radius:0;padding:6px 2px}
  .verdict,.fold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -81,15 +82,15 @@ def _page(title: str, verdict: str, rows: str, foot: str, extra: str = "") -> st
     color = _VERDICT_COLOR.get(verdict, "#57606a")
     plain = _VERDICT_PLAIN.get(verdict, "")
     return (
-        f"<!doctype html><html><head><meta charset='utf-8'>"
+        f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
         f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>{html.escape(title)}</title><style>{_CSS}</style></head><body><div class='wrap'>"
+        f"<title>{html.escape(title)}</title><style>{_CSS}</style></head><body><main class='wrap'>"
         f"<div class='card'><div class='brand'>{_LOGO}<h1>OverfitGuard</h1></div>"
         f"<p class='sub'>{html.escape(title)}</p>"
         f"<span class='verdict' style='background:{color}'>{html.escape(verdict)}</span>"
         f"<p class='plain'>{html.escape(plain)}</p>"
         f"<table>{rows}</table>{extra}<p class='disc'>{_DISCLAIMER}</p>"
-        f"<p class='foot'>{html.escape(foot)}</p></div></div></body></html>"
+        f"<p class='foot'>{html.escape(foot)}</p></div></main></body></html>"
     )
 
 
@@ -103,13 +104,13 @@ def _kfold_block(kf: Any) -> str:
     consistent = kf.consistent
     verdict = ("CONSISTENT — the edge is positive in every sub-period." if consistent
                else "NOT consistent — the edge is absent or negative in at least one sub-period.")
-    color = "#1a7f37" if consistent else "#cf222e"
+    cls = "ok" if consistent else "bad"
     return (
         f"<div class='kfold'><h2>K-fold out-of-sample cross-validation ({kf.k} folds)</h2>"
         f"<div class='folds'>{chips}</div>"
         f"<p class='kf-sum'>mean {kf.mean_sharpe:.2f} · min {kf.min_sharpe:.2f} · "
         f"positive in {kf.frac_folds_positive * 100:.0f}% of folds</p>"
-        f"<p class='kf-verdict' style='color:{color}'>{html.escape(verdict)}</p></div>"
+        f"<p class='kf-verdict {cls}'>{html.escape(verdict)}</p></div>"
     )
 
 
