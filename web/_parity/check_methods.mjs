@@ -373,3 +373,16 @@ test("for-managers pricing: each tier has its own action", () => {
   assert.ok(!/Book a call for pricing/.test(fm), "price is published; the call CTA must not say 'for pricing'");
   assert.ok(/mgrGetPro:'manager_get_pro'/.test(fm), "Get Pro clicks must be tracked");
 });
+
+test("Manager Verification: refund terms published, referenced by Terms, surfaced on the offer", () => {
+  const rf = read("web/refund.html");
+  const sec = rf.slice(rf.indexOf('id="manager-verification"'));
+  assert.ok(rf.includes('id="manager-verification"'), "refund policy needs the engagement section");
+  assert.ok(/Before your review call/.test(sec) && /does not pass the audit/.test(sec) && /14 days of your review call/.test(sec), "all three refund cases must be stated");
+  assert.ok(/Verified Report has been issued[\s\S]*non-refundable/.test(sec), "post-issuance non-refundability must be stated");
+  assert.ok(read("web/terms.html").includes('href="refund.html#manager-verification"'), "Terms must route one-time services to the refund section");
+  const fm = read("web/for-managers.html");
+  assert.ok(fm.includes('id="mgrRefundTerms" href="/web/refund.html#manager-verification"'), "offer must link the refund terms");
+  assert.ok(fm.includes('id="mgrReserve" href="https://buy.stripe.com/'), "offer must have the direct founding-seat checkout");
+  assert.ok(/mgrReserve:'manager_reserve_seat'/.test(fm), "seat reservations must be tracked");
+});
