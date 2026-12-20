@@ -33,8 +33,8 @@
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
-  --faint:#6b7682; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#b3771a;
-  --on-accent:#fbf6ee; --real:#1a7f37; --mirage:#c83520; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
+  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#7f520f;
+  --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
   /* AA-safe verdict-pill fills: white text passes contrast in BOTH themes, so these are NOT overridden in dark mode */
   --pill-green:#157f3c; --pill-red:#c3362a; --pill-amber:#946511; --pill-gray:#5b6773;
   --sans:"Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -43,12 +43,12 @@
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
   --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
-  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+  --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }}
 :root[data-theme="dark"]{
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
   --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
-  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+  --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
 body{margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased}
@@ -225,6 +225,9 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   .planpick .save{font-family:var(--mono); font-size:11px; color:var(--real); border:1px solid var(--real); border-radius:999px; padding:1px 7px; margin-left:4px; white-space:nowrap}
   /* Mobile: 16px inputs prevent iOS Safari from zooming in on focus (hurts the audit + sign-in path). */
   @media (max-width:560px){ textarea, input[type=number], input[type=email], select, .keybox input{ font-size:16px } }
+
+/* WCAG 1.4.1: links inside running text must not rely on colour alone */
+p a:not([class*="btn"]), li div a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
 </style>
 </head>
 <body>
@@ -810,7 +813,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // ---- downloadable self-contained report ----
   function reportHtml(res, kf){
     var v = VERDICTS[res.verdict] || { color:'#8b949e', label:res.verdict, blurb:'' };
-    var color = res.verdict==='LIKELY_REAL' ? '#1a7f37' : (res.verdict==='FAILS_OUT_OF_SAMPLE'||res.verdict==='LIKELY_OVERFIT') ? '#cf222e' : res.verdict==='INSUFFICIENT_DATA' ? '#8b949e' : '#b3771a';
+    var color = res.verdict==='LIKELY_REAL' ? '#1a7f37' : (res.verdict==='FAILS_OUT_OF_SAMPLE'||res.verdict==='LIKELY_OVERFIT') ? '#cf222e' : res.verdict==='INSUFFICIENT_DATA' ? '#8b949e' : '#8f5609';
     function row(k,val){ return '<tr><td>'+k+'</td><td class="n">'+val+'</td></tr>'; }
     return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"+
       "<title>OverfitGuard report</title><style>:root{color-scheme:light dark}"+

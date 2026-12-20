@@ -75,14 +75,15 @@
   --surface-2:#f6f8fa;
   --ink:#141a21;
   --muted:#5b6773;
-  --faint:#6b7682;
+  --faint:#5d6874;
   --line:#d6dde4;
   --line-strong:#c2ccd5;
   --accent:#8f5609;         /* amber, darkened for AA contrast on the light ground */
-  --accent-bright:#b3771a;
+  --accent-bright:#7f520f;
   --on-accent:#fbf6ee;
-  --real:#1a7f37;
-  --mirage:#c83520;
+  --on-status:#fff;
+  --real:#15692d;
+  --mirage:#a32a18;
   --grid:rgba(20,26,33,.05);
   --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
   --sans: "Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -101,6 +102,7 @@
     --accent:#e2a13c;
     --accent-bright:#f0b256;
     --on-accent:#120d05;
+    --on-status:#0d1014;
     --real:#3fb950;
     --mirage:#f0553f;
     --grid:rgba(231,235,240,.055);
@@ -119,6 +121,7 @@
   --accent:#e2a13c;
   --accent-bright:#f0b256;
   --on-accent:#120d05;
+  --on-status:#0d1014;
   --real:#3fb950;
   --mirage:#f0553f;
   --grid:rgba(231,235,240,.055);
@@ -259,7 +262,7 @@ canvas#curve{display:block; width:100%; height:340px}
   position:absolute; top:52px; right:22px; opacity:0; transform:translateY(-4px) scale(.96);
   transition:opacity .5s ease, transform .5s cubic-bezier(.2,.9,.3,1.2);
   font-family:var(--mono); font-size:12.5px; font-weight:700; letter-spacing:.04em;
-  color:#fff; background:var(--mirage); padding:7px 12px; border-radius:999px;
+  color:var(--on-status,#fff); background:var(--mirage); padding:7px 12px; border-radius:999px;
   box-shadow:0 6px 20px -6px color-mix(in srgb,var(--mirage) 60%,transparent);
 }
 .verdict-chip.show{opacity:1; transform:translateY(0) scale(1)}
@@ -298,7 +301,7 @@ h2{font-size:clamp(24px,3.2vw,32px)}
   transition:border-color .15s ease, transform .1s ease;
 }
 .report:hover{border-color:var(--line-strong); transform:translateY(-2px)}
-.vd{align-self:flex-start; font-family:var(--mono); font-size:12px; font-weight:700; letter-spacing:.03em; padding:6px 11px; border-radius:999px; color:#fff}
+.vd{align-self:flex-start; font-family:var(--mono); font-size:12px; font-weight:700; letter-spacing:.03em; padding:6px 11px; border-radius:999px; color:var(--on-status,#fff)}
 .vd.fail{background:var(--mirage)} .vd.real{background:var(--real)}
 .report h3{font-size:18px}
 .report p{color:var(--muted); font-size:15px; line-height:1.55}
@@ -368,6 +371,9 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .price-card li:before{content:"▸"; position:absolute; left:0; color:var(--accent)}
 .price-card li b{color:var(--ink)}
 .price-card .btn{margin-top:auto; align-self:flex-start}
+
+/* WCAG 1.4.1: links inside running text must not rely on colour alone */
+p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
 </style>
 </head>
 <body>
@@ -551,7 +557,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
       @media(max-width:760px){#verified .vr-split{grid-template-columns:1fr}}
       #verified .vr-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);padding:22px 24px}
       #verified .vr-badge{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
-      #verified .vr-mark{flex:0 0 auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--real);color:#fff;font-size:20px;font-weight:800}
+      #verified .vr-mark{flex:0 0 auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--real);color:var(--on-status,#fff);font-size:20px;font-weight:800}
       #verified .vr-badge b{font-size:16px} #verified .vr-badge span{display:block;color:var(--muted);font-size:12.5px}
       #verified .vr-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-family:var(--mono);font-size:12.5px;border-bottom:1px solid var(--line)}
       #verified .vr-row:last-child{border-bottom:none}
@@ -723,7 +729,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
       <div class="start-grid">
         <div class="terminal" aria-label="example terminal session">
           <div class="t-h"><i></i><i></i><i></i></div>
-<pre><span class="c"># judge one strategy — be honest about how many you tried</span>
+<pre tabindex="0" aria-label="Python install and usage example"><span class="c"># judge one strategy — be honest about how many you tried</span>
 $ overfitguard validate returns.csv <span class="a">--trials 500</span>
 
 VERDICT: <span class="r">FAILS_OUT_OF_SAMPLE</span>
