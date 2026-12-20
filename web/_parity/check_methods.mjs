@@ -420,3 +420,17 @@ test("for-managers FAQ answers fail / data / timing; for-allocators offers a fee
   assert.ok(fa.includes('id="allocCal" href="https://calendar.app.google/'), "allocator feedback call link missing");
   assert.ok(fa.includes("/_vercel/insights/script.js") && /allocator_book_call/.test(fa), "allocator page must be measured");
 });
+
+test("every site page footer links to /for-managers", () => {
+  for (const f of readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html"))) {
+    const m = read(`web/${f}`).match(/<div class="links">([\s\S]*?)<\/div>/);
+    if (!m) continue;
+    assert.ok(/href="\/for-managers"/.test(m[1]), `web/${f}: footer must link For managers`);
+  }
+});
+
+test("calculators route raising-capital visitors to /for-managers", () => {
+  for (const f of ["web/dsr-calculator.html", "web/mintrl-calculator.html"]) {
+    assert.ok(/<aside id="calcMgr"[\s\S]*?href="\/for-managers"/.test(read(f)), `${f}: manager CTA missing`);
+  }
+});
