@@ -74,3 +74,12 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
 .eg pre .hd{color:var(--muted)}
 .eg pre .pos{color:var(--accent-bright)}
 .eg pre .neg{color:var(--mirage)}
+
+/* Phones: the top nav wraps under the brand instead of pushing the page wider than the screen
+   (it overflowed to ~550px at 390px wide). Not sticky here, so the taller header doesn't eat the screen. */
+@media (max-width:640px){
+  header{position:static}
+  .bar{height:auto; flex-wrap:wrap; padding:10px 16px 6px; gap:2px 12px}
+  nav{margin-left:0; width:100%; flex-wrap:wrap; gap:0 2px}
+  nav a{font-size:12px; padding:6px 8px}
+}

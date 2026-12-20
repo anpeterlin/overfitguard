@@ -17,6 +17,8 @@ const PAGES = {
   "index.html": "og-card.png",
   "web/index.html": "web/og.png",
   "web/verify.html": "web/verify-og.png",
+  // /for-managers is pasted into LinkedIn outreach: it needs its own card, not the per-report verify card.
+  "web/for-managers.html": "web/managers-og.png",
 };
 
 for (const [page, imgPath] of Object.entries(PAGES)) {

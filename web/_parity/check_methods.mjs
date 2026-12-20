@@ -359,3 +359,10 @@ test("for-managers: every 'Book a call' opens the live Google booking page", () 
   assert.ok(/mgrCal:'manager_book_call'/.test(fm), "calendar link clicks must be tracked");
   assert.ok(fm.includes('id="leadForm"'), "the request-a-call form stays as the alternative");
 });
+
+test("shared content-page nav wraps on phones instead of overflowing the screen", () => {
+  const css = read("web/legal.css");
+  const m = css.match(/@media \(max-width:640px\)\{([\s\S]*?)\n\}/);
+  assert.ok(m, "legal.css needs a phone breakpoint for the header");
+  assert.ok(/nav\{[^}]*flex-wrap:wrap/.test(m[1]) && /\.bar\{[^}]*flex-wrap:wrap/.test(m[1]), "nav and bar must wrap on phones");
+});
