@@ -366,3 +366,10 @@ test("shared content-page nav wraps on phones instead of overflowing the screen"
   assert.ok(m, "legal.css needs a phone breakpoint for the header");
   assert.ok(/nav\{[^}]*flex-wrap:wrap/.test(m[1]) && /\.bar\{[^}]*flex-wrap:wrap/.test(m[1]), "nav and bar must wrap on phones");
 });
+
+test("for-managers pricing: each tier has its own action", () => {
+  const fm = read("web/for-managers.html");
+  assert.ok(fm.includes('id="mgrGetPro" href="/web/?signin=1#pro"'), "Pro tier needs a direct Get Pro button");
+  assert.ok(!/Book a call for pricing/.test(fm), "price is published; the call CTA must not say 'for pricing'");
+  assert.ok(/mgrGetPro:'manager_get_pro'/.test(fm), "Get Pro clicks must be tracked");
+});
