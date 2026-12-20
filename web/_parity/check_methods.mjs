@@ -465,3 +465,34 @@ test("status badges use --on-status (dark text in dark mode), in-text links are 
   assert.ok(/<pre tabindex="0"/.test(home), "scrollable <pre> must be keyboard-focusable");
   assert.ok(/\.pill\{[^}]*color:var\(--on-status/.test(read("web/dsr-calculator.html")), "DSR verdict pill must use --on-status");
 });
+
+test("branded 404 page routes lost visitors to the app, managers and allocators", () => {
+  const h = read("404.html");
+  assert.match(h, /<meta name="robots" content="noindex">/);
+  for (const id of ['id="nf-app" href="/web/"', 'id="nf-mgr" href="/for-managers"', 'id="nf-verify" href="/for-allocators"']) assert.ok(h.includes(id), `404 missing ${id}`);
+  assert.ok(h.includes('href="/web/legal.css"'), "404 must use absolute asset paths");
+});
+
+test("sample reports are not dead ends", () => {
+  for (const f of ["examples/mirage_report.html", "examples/sample_report.html"]) {
+    const h = read(f);
+    assert.ok(h.includes("<html lang='en'>") && h.includes("name='description'"), `${f}: lang/description`);
+    assert.ok(h.includes("id='sampleAudit' href='/web/'") && h.includes("id='sampleMgr' href='/for-managers'"), `${f}: exit links`);
+  }
+});
+
+test("vercel.json: security headers and trailing-slash redirects for every clean URL", () => {
+  const v = JSON.parse(read("vercel.json"));
+  const hdr = Object.fromEntries(v.headers.find((h) => h.source === "/(.*)").headers.map((h) => [h.key, h.value]));
+  assert.equal(hdr["X-Content-Type-Options"], "nosniff");
+  assert.match(hdr["Content-Security-Policy"], /frame-ancestors 'self'/);
+  assert.ok(hdr["Referrer-Policy"] && hdr["Permissions-Policy"] && hdr["X-Frame-Options"]);
+  const redir = new Set(v.redirects.map((r) => r.source));
+  for (const r of v.rewrites.filter((r) => !r.source.includes(":"))) assert.ok(redir.has(r.source + "/"), `missing ${r.source}/ redirect`);
+});
+
+test("app and legal pages declare canonical URLs", () => {
+  for (const [f, u] of [["web/index.html", "/web/"], ["web/terms.html", "/web/terms.html"], ["web/privacy.html", "/web/privacy.html"], ["web/refund.html", "/web/refund.html"]]) {
+    assert.ok(read(f).includes(`<link rel="canonical" href="https://www.overfitguard.com${u}">`), `${f}: canonical`);
+  }
+});
