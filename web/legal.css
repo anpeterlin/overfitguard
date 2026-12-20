@@ -3,20 +3,20 @@
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
-  --faint:#6b7682; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#b3771a;
-  --on-accent:#fbf6ee; --real:#1a7f37; --mirage:#c83520; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
+  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#7f520f;
+  --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
   --sans:"Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --mono:ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
   --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
-  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+  --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }}
 :root[data-theme="dark"]{
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
   --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
-  --on-accent:#120d05; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
+  --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
 body{margin:0; background:var(--ground); color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.6; -webkit-font-smoothing:antialiased}
@@ -83,3 +83,6 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
   nav{margin-left:0; width:100%; flex-wrap:wrap; gap:0 2px}
   nav a{font-size:12px; padding:6px 8px}
 }
+
+/* WCAG 1.4.1: links inside running text must not rely on colour alone */
+p a:not([class*="btn"]), li a:not([class*="btn"]), td a, dd a, aside a:not([class*="btn"]), .note a{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}

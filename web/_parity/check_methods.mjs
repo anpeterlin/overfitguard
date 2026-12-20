@@ -434,3 +434,34 @@ test("calculators route raising-capital visitors to /for-managers", () => {
     assert.ok(/<aside id="calcMgr"[\s\S]*?href="\/for-managers"/.test(read(f)), `${f}: manager CTA missing`);
   }
 });
+
+// WCAG 2 AA contrast guard (axe-core found these failing on production; fixed Dec 2026).
+const lum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test("light-theme text tokens meet 4.5:1 on every light surface (WCAG AA)", () => {
+  const surfaces = ["#ffffff", "#eef1f4", "#f6f8fa", "#f7f3ee", "#ede4d8"];
+  for (const f of ["web/legal.css", "web/index.html", "index.html"]) {
+    const light = read(f).split(/prefers-color-scheme:\s*dark/)[0];
+    for (const tok of ["faint", "muted", "accent", "accent-bright", "real", "mirage"]) {
+      const m = light.match(new RegExp(`--${tok}:\\s*(#[0-9a-fA-F]{6})`));
+      assert.ok(m, `${f}: --${tok} missing`);
+      for (const s of surfaces) assert.ok(ratio(m[1], s) >= 4.5, `${f}: --${tok} ${m[1]} on ${s} = ${ratio(m[1], s).toFixed(2)} < 4.5`);
+    }
+  }
+});
+
+test("status badges use --on-status (dark text in dark mode), in-text links are underlined, code block is focusable", () => {
+  for (const f of ["web/legal.css", "web/index.html", "index.html"]) {
+    const s = read(f);
+    assert.ok(/--on-status:\s*#0d1014/.test(s), `${f}: dark --on-status missing`);
+    assert.ok(/p a:not\(\[class\*="btn"\]\)[^{]*\{text-decoration:underline/.test(s), `${f}: in-text link underline rule missing`);
+  }
+  const home = read("index.html");
+  assert.ok(!/\.vd\{[^}]*color:#fff/.test(home) && !/\.verdict-chip\{[^}]*color:#fff/.test(home), "homepage badges must not hard-code white text");
+  assert.ok(/<pre tabindex="0"/.test(home), "scrollable <pre> must be keyboard-focusable");
+  assert.ok(/\.pill\{[^}]*color:var\(--on-status/.test(read("web/dsr-calculator.html")), "DSR verdict pill must use --on-status");
+});
