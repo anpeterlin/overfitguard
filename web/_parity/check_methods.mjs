@@ -348,3 +348,14 @@ test("homepage desktop nav is lean and names both audiences", () => {
   assert.ok(desktop.includes("/for-managers") && desktop.includes("/for-allocators"), "desktop nav must link both audiences");
   assert.ok(desktop.length <= 7, `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
 });
+
+test("for-managers: every 'Book a call' opens the live Google booking page", () => {
+  const fm = read("web/for-managers.html");
+  const U = "https://calendar.app.google/BarfK8eE8mcvN4Yu9";
+  for (const id of ["mgrBookCall", "mgrBookCall2", "mgrBookCall3", "mgrCal"]) {
+    assert.ok(fm.includes(`id="${id}" href="${U}" target="_blank" rel="noopener"`), `${id} must open the booking page in a new tab`);
+  }
+  assert.ok(!/PASTE_SCHEDULING_URL/.test(fm), "no placeholder scheduling URL may remain");
+  assert.ok(/mgrCal:'manager_book_call'/.test(fm), "calendar link clicks must be tracked");
+  assert.ok(fm.includes('id="leadForm"'), "the request-a-call form stays as the alternative");
+});
