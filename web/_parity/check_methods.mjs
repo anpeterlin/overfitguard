@@ -407,3 +407,16 @@ test("graveyard results carry the 'not a verdict on your implementation' framing
     assert.ok(/textbook/.test(m[0]) && /implementation/.test(m[0]) && /href="\/for-managers"/.test(m[0]), `${f}: note must frame textbook versions and link managers`);
   }
 });
+
+test("for-managers FAQ answers fail / data / timing; for-allocators offers a feedback call", () => {
+  const fm = read("web/for-managers.html");
+  for (const q of ["What if my strategy doesn't pass?", "What do I need to provide?", "How long does it take?"]) {
+    assert.ok(fm.includes(`<summary>${q}</summary>`), `visible FAQ missing: ${q}`);
+  }
+  const ld = [...fm.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const faq = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "FAQPage");
+  assert.equal(faq.mainEntity.length, 7, "FAQPage schema must mirror the 7 visible questions");
+  const fa = read("web/for-allocators.html");
+  assert.ok(fa.includes('id="allocCal" href="https://calendar.app.google/'), "allocator feedback call link missing");
+  assert.ok(fa.includes("/_vercel/insights/script.js") && /allocator_book_call/.test(fa), "allocator page must be measured");
+});
