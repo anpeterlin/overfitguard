@@ -386,3 +386,15 @@ test("Manager Verification: refund terms published, referenced by Terms, surface
   assert.ok(fm.includes('id="mgrReserve" href="https://buy.stripe.com/'), "offer must have the direct founding-seat checkout");
   assert.ok(/mgrReserve:'manager_reserve_seat'/.test(fm), "seat reservations must be tracked");
 });
+
+test("pricing copy only sells what exists; homepage pricing names the manager offer", () => {
+  const home = read("index.html"), app = read("web/index.html");
+  // SSO, shared workspace and API/CI are not built: they may appear only as roadmap items
+  for (const [f, h] of [["index.html", home], ["web/index.html", app]]) {
+    for (const m of h.matchAll(/[^.<>]*\bSSO\b[^.<>]*/g)) {
+      assert.ok(/roadmap/i.test(m[0]), `${f}: SSO mentioned as a current feature: "${m[0].trim()}"`);
+    }
+  }
+  const pricing = home.slice(home.indexOf('id="pricing"'), home.indexOf("</section>", home.indexOf('id="pricing"')));
+  assert.ok(/id="homeMgrPricing" href="\/for-managers"/.test(pricing) && /\$750/.test(pricing), "homepage pricing must surface Manager Verification");
+});
