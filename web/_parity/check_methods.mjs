@@ -398,3 +398,12 @@ test("pricing copy only sells what exists; homepage pricing names the manager of
   const pricing = home.slice(home.indexOf('id="pricing"'), home.indexOf("</section>", home.indexOf('id="pricing"')));
   assert.ok(/id="homeMgrPricing" href="\/for-managers"/.test(pricing) && /\$750/.test(pricing), "homepage pricing must surface Manager Verification");
 });
+
+test("graveyard results carry the 'not a verdict on your implementation' framing + manager path", () => {
+  for (const f of ["index.html", "web/learn.html"]) {
+    const h = read(f);
+    const m = h.match(/<p id="graveNote"[\s\S]*?<\/p>/);
+    assert.ok(m, `${f}: graveyard framing note missing`);
+    assert.ok(/textbook/.test(m[0]) && /implementation/.test(m[0]) && /href="\/for-managers"/.test(m[0]), `${f}: note must frame textbook versions and link managers`);
+  }
+});
