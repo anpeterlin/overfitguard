@@ -496,3 +496,14 @@ test("app and legal pages declare canonical URLs", () => {
     assert.ok(read(f).includes(`<link rel="canonical" href="https://www.overfitguard.com${u}">`), `${f}: canonical`);
   }
 });
+
+test("app: quick-start actions sit right under the headline (mobile visitors reach the tool on screen one)", () => {
+  const h = read("web/index.html");
+  const h1 = h.indexOf("<h1>Is your backtest a real edge, or a mirage?</h1>");
+  const q = h.indexOf('<div class="quick" id="quickStart">');
+  assert.ok(h1 > 0 && q > h1 && q - h1 < 200, "quick-start row must directly follow the h1");
+  assert.ok(h.includes('id="quickSample"') && h.includes('id="quickPaste" href="#data"'), "quick-start buttons");
+  assert.ok(/track\('quick_sample'\)/.test(h) && /track\('quick_paste'\)/.test(h), "quick-start buttons are measured");
+  assert.ok(h.includes('<details class="need" id="needBox">'), "'What you'll need' box is collapsible");
+  assert.ok(/nav a\{white-space:nowrap\}/.test(h) && /nav a\{white-space:nowrap\}/.test(read("web/legal.css")), "nav labels never break mid-phrase");
+});
