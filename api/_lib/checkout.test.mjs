@@ -117,3 +117,32 @@ test('team plan maps to the team price and tier', async () => {
   assert.equal(calls[0].priceId, 'price_team');
   assert.equal(calls[0].plan, 'team');
 });
+
+// ---- return-URL origin allowlist: a forged Origin must not turn Stripe into an open redirect ----
+import { baseUrlFrom, isOwnOrigin } from './baseurl.mjs';
+
+test('baseurl: only our own hosts are honored as the Stripe return origin', () => {
+  for (const ok of ['https://www.overfitguard.com', 'https://overfitguard.com', 'https://WWW.overfitguard.com/',
+    'https://overfitguard-git-claude-x-over-fit-guard.vercel.app', 'https://overfitguard-abc123-over-fit-guard.vercel.app',
+    'http://localhost:3000', 'http://127.0.0.1:8099']) assert.equal(isOwnOrigin(ok), true, ok);
+  for (const bad of ['https://evil.example', 'https://overfitguard.com.evil.example', 'https://evil-overfitguard.com',
+    'http://www.overfitguard.com', 'https://x.vercel.app', 'https://evil-over-fit-guard.vercel.app.evil.example',
+    'javascript:alert(1)', '', null, undefined]) assert.equal(isOwnOrigin(bad), false, String(bad));
+  assert.equal(baseUrlFrom({ headers: { origin: 'https://evil.example' } }, {}), 'https://www.overfitguard.com');
+  assert.equal(baseUrlFrom({ headers: { origin: 'https://evil.example' } }, { APP_URL: 'https://overfitguard.com/' }), 'https://overfitguard.com');
+  assert.equal(baseUrlFrom({ headers: {} }, { APP_URL: 'javascript:alert(1)' }), 'https://www.overfitguard.com');
+  assert.equal(baseUrlFrom({ headers: { origin: 'https://overfitguard.com' } }, {}), 'https://overfitguard.com');
+});
+
+test('pay-first checkout with a forged Origin still returns the buyer to overfitguard.com', async () => {
+  const { calls, createSession } = captureSession();
+  const res = mockRes();
+  await handler(
+    { method: 'POST', headers: { origin: 'https://evil.example' }, body: { email: 'buyer@fund.com' } },
+    res,
+    { env: ENV, createSession },
+  );
+  assert.equal(res.statusCode, 200);
+  assert.match(calls[0].successUrl, /^https:\/\/www\.overfitguard\.com\/web\/\?checkout=success/);
+  assert.match(calls[0].cancelUrl, /^https:\/\/www\.overfitguard\.com\/web\/\?checkout=cancel$/);
+});
