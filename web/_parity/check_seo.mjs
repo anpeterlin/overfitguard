@@ -4,7 +4,7 @@
 // Run: node --test web/_parity/check_seo.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, statSync } from "node:fs";
+import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -161,5 +161,19 @@ test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
     // the primary node must carry an absolute canonical url matching the page
     const main = graph.find((n) => typeof n.url === "string");
     assert.ok(main && /^https:\/\/www\.overfitguard\.com\//.test(main.url), `${f} JSON-LD main node needs an absolute url`);
+  }
+});
+
+test("indexable pages: titles fit in search results (<=65 chars) and descriptions aren't truncated (<=160)", () => {
+  const un = (x) => x.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const files = ["index.html", ...readdirSync(join(repo, "web")).filter((f) => f.endsWith(".html")).map((f) => "web/" + f)];
+  for (const f of files) {
+    const s = readFileSync(join(repo, f), "utf8");
+    if (s.includes("noindex")) continue;
+    const t = un(s.match(/<title>([\s\S]*?)<\/title>/)[1]);
+    const d = un((s.match(/<meta name="description" content="([^"]*)"/) || [, ""])[1]);
+    assert.ok(t.length <= 65, `${f}: title ${t.length} chars`);
+    assert.ok(d.length >= 70 && d.length <= 160, `${f}: description ${d.length} chars`);
+    for (const tag of ['property="og:title"', 'property="og:image"', 'name="twitter:card"']) assert.ok(s.includes(tag), `${f}: missing ${tag}`);
   }
 });

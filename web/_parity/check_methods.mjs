@@ -521,3 +521,9 @@ test("for-managers: the Book-a-call CTA row sits directly under the h1 (above th
   const h1 = h.indexOf("<h1>"), cta = h.indexOf('<div class="cta">'), book = h.indexOf('id="mgrBookCall"'), aside = h.indexOf('<aside class="plain"');
   assert.ok(h1 > 0 && cta > h1 && book > cta && cta < aside, "CTA row must precede the plain-English box");
 });
+
+test("verify page: a failed lookup tells the allocator what to do next", () => {
+  const h = read("web/verify.html");
+  assert.ok(h.includes("This link looks incomplete") && h.includes("ask the sender for the original"), "not-found guidance");
+  assert.ok(/Signature invalid[^)]*support@overfitguard\.com/.test(h), "invalid-signature escalation path");
+});
