@@ -98,7 +98,8 @@ input[type=number], select{width:100%; font-family:var(--mono); font-size:14px; 
 input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-offset:1px}
 .hint{font-family:var(--mono); font-size:11px; color:var(--faint); margin-top:5px; line-height:1.4}
 .actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px; align-items:center}
-.btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; border:1px solid transparent; cursor:pointer; transition:background .15s, border-color .15s}
+.btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; border:1px solid transparent; cursor:pointer; transition:background .15s, border-color .15s; display:inline-block; line-height:1.35; text-align:center; max-width:100%}
+.btn:hover{text-decoration:none}
 .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{background:var(--accent-bright)}
 .btn-ghost{background:transparent; color:var(--ink); border-color:var(--line-strong)} .btn-ghost:hover{background:var(--surface-2)}
 .linklike{font-family:var(--mono); font-size:13px; color:var(--muted); background:none; border:0; cursor:pointer; padding:6px}
@@ -412,7 +413,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         </ul>
         <p class="sub">The free audit above is fully functional and always will be. Pro adds what a fund actually needs when it's raising or reporting: <b>third-party-verifiable proof</b> you tested honestly — not just another number you computed yourself.</p>
         <div class="planpick" role="radiogroup" aria-label="Choose a Pro plan">
-          <label class="po"><input type="radio" name="plan" value="pro_annual" checked> <span><b>Annual</b> — $149/year <span class="save">2 months free</span></span></label>
+          <label class="po"><input type="radio" name="plan" value="pro_annual" checked> <span><b>Annual</b> — $149/year <span class="save">save 35%</span></span></label>
           <label class="po"><input type="radio" name="plan" value="pro_monthly"> <span><b>Monthly</b> — $19/month</span></label>
         </div>
         <p class="sub" style="margin-top:8px;font-size:12.5px">Running a team or fund? <a href="mailto:support@overfitguard.com?subject=OverfitGuard%20Team%20plan">Team plan — $999/year, named seats →</a></p>
