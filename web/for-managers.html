@@ -320,6 +320,8 @@
               msg.className = 'reqmsg err';
               msg.textContent = err === 'invalid_email'
                 ? 'Please enter a valid work email.'
+                : err === 'rate_limited'
+                ? 'We already have your request — we’ll be in touch shortly. Anything urgent: support@overfitguard.com.'
                 : 'Something went wrong — email support@overfitguard.com and we’ll sort it out.';
               btn.disabled = false; btn.textContent = original;
             }
