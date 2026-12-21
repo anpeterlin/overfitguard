@@ -92,7 +92,7 @@ test('log-client-error handler: empty/unconfigured/failing never throw, always 2
   // insert throws → still 204 (reporting must never surface a failure)
   const throwRes = mockRes();
   await logHandler({ method: 'POST', headers: {} }, throwRes, {
-    env, insert: async () => { throw new Error('db down'); }, body: { message: 'boom' },
+    env, count: async () => 0, insert: async () => { throw new Error('db down'); }, body: { message: 'boom' },
   });
   assert.equal(throwRes.statusCode, 204);
 });

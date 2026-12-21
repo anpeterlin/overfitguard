@@ -4,6 +4,7 @@
 // and a honeypot. Unlike the error logger, this returns a real success/failure to the client so
 // the form can confirm — a prospect needs to know their request went through.
 import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
+import { countRecent, leadDecision } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
 
@@ -20,7 +21,7 @@ async function readJson(req) {
 }
 
 /**
- * @param deps - test injection: { env, body, insert, notify } (all optional; production passes none).
+ * @param deps - test injection: { env, body, insert, notify, count } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
@@ -38,6 +39,15 @@ export default async function handler(req, res, deps = {}) {
     return res.status(503).json({ error: 'not_configured' });
   }
 
+  // Abuse ceiling (see _lib/ratelimit.mjs). Fails open: a lookup failure never blocks a prospect.
+  const count = deps.count || countRecent;
+  const [sameEmail, total] = await Promise.all([
+    count({ url, serviceKey, table: 'leads', minutes: 60, eq: { email: decision.row.email } }),
+    count({ url, serviceKey, table: 'leads', minutes: 60 }),
+  ]);
+  const limit = leadDecision({ sameEmail, total });
+  if (!limit.allow) return res.status(429).json({ error: 'rate_limited' });
+
   try {
     const insert = deps.insert || insertLead;
     await insert({ url, serviceKey, row: decision.row });
@@ -49,7 +59,9 @@ export default async function handler(req, res, deps = {}) {
   }
 
   // Best-effort notification — must never fail the request.
-  try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
+  if (limit.notify) {
+    try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
+  }
 
   return res.status(200).json({ ok: true });
 }

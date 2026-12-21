@@ -153,7 +153,7 @@ test('handler: happy path inserts, notifies, returns 200', async () => {
   await handler({ method: 'POST' }, res, {
     env: ENV,
     body: { email: 'a@b.com', firm: 'QC', aum_stage: '5m_25m' },
-    insert: async ({ row }) => { insertedRow = row; },
+    count: async () => 0, insert: async ({ row }) => { insertedRow = row; },
     notify: async () => { notified = true; },
   });
   assert.equal(res.statusCode, 200);
@@ -167,7 +167,7 @@ test('handler: store failure => 502 (client can retry)', async () => {
   const res = mkRes();
   await handler({ method: 'POST' }, res, {
     env: ENV, body: { email: 'a@b.com' },
-    insert: async () => { throw new Error('db down'); },
+    count: async () => 0, insert: async () => { throw new Error('db down'); },
   });
   assert.equal(res.statusCode, 502);
   assert.equal(res.body.error, 'store_failed');
@@ -177,7 +177,7 @@ test('handler: a notify failure does not fail the request', async () => {
   const res = mkRes();
   await handler({ method: 'POST' }, res, {
     env: ENV, body: { email: 'a@b.com' },
-    insert: async () => {},
+    count: async () => 0, insert: async () => {},
     notify: async () => { throw new Error('email down'); },
   });
   assert.equal(res.statusCode, 200);
