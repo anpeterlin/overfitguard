@@ -274,13 +274,19 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
   fetch('/api/verify?id=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } })
     .then(function(r){ return r.json().then(function(j){ return { ok:r.ok, status:r.status, j:j }; }); })
     .then(function(res){
-      if (res.status === 404){ setStatus('bad','✗','Attestation not found','No OverfitGuard attestation exists for this id.'); return; }
+      if (res.status === 404){
+        var wellFormed = /^og_[0-9a-f]{32}$/i.test(id);
+        setStatus('bad','✗', wellFormed ? 'Attestation not found' : 'This link looks incomplete',
+          (wellFormed ? 'No OverfitGuard attestation exists for this id. ' : 'A genuine report id is og_ followed by 32 letters and digits, and this one isn’t. ')
+          + 'Check that the whole link was copied, or ask the sender for the original. If it still fails, don’t rely on the report, and email support@overfitguard.com so we can look into it.');
+        return;
+      }
       if (!res.ok){ setStatus('bad','✗','Could not verify','Please try again in a moment.'); return; }
       var data = res.j;
       if (data.valid){
         setStatus('ok','✓','Verified by OverfitGuard','The signature is valid — this attestation is genuine and unaltered.');
       } else {
-        setStatus('bad','✗','Signature invalid','This record did not verify against OverfitGuard’s key. Do not trust it.');
+        setStatus('bad','✗','Signature invalid','This record did not verify against OverfitGuard’s key. Do not trust it, and please email support@overfitguard.com so we can investigate.');
       }
       render(data);
     })
