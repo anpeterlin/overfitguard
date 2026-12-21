@@ -478,7 +478,16 @@ test("sample reports are not dead ends", () => {
     const h = read(f);
     assert.ok(h.includes("<html lang='en'>") && h.includes("name='description'"), `${f}: lang/description`);
     assert.ok(h.includes("id='sampleAudit' href='/web/'") && h.includes("id='sampleMgr' href='/for-managers'"), `${f}: exit links`);
+    assert.ok(h.includes("@media print{#sampleNav{display:none}}"), `${f}: site links must not print on the report`);
   }
+});
+
+test("transparency log: the Report link is visible without side-scrolling on a phone", () => {
+  const h = read("web/transparency.html");
+  assert.match(h, /<thead><tr><th>#<\/th><th>Report<\/th>/, "Report must be the second column");
+  assert.match(h, /class="tscroll" tabindex="0" role="region" aria-label="[^"]+"/, "scroll region must be keyboard-reachable and labelled");
+  const row = h.slice(h.indexOf("'<td class=\"mono\">'+e.seq"), h.indexOf("shortHex(e.leaf)"));
+  assert.ok(row.indexOf('href="/verify/') < row.indexOf("fmtDate(e.issued_at)"), "row cells must follow the header order");
 });
 
 test("vercel.json: security headers and trailing-slash redirects for every clean URL", () => {
