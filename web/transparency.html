@@ -31,7 +31,7 @@
   .kv div{font-size:13.5px}
   .kv .k{font-family:var(--mono); font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--faint); display:block}
   .kv .v{font-family:var(--mono); color:var(--ink); word-break:break-all}
-  .tscroll{overflow-x:auto; -webkit-overflow-scrolling:touch; margin:16px 0; max-width:100%}
+  .tscroll{overflow-x:auto; outline-offset:2px; -webkit-overflow-scrolling:touch; margin:16px 0; max-width:100%}
   table.log{width:100%; border-collapse:collapse; font-size:13.5px}
   table.log th, table.log td{text-align:left; padding:8px 11px; border-bottom:1px solid var(--line); vertical-align:top; white-space:nowrap}
   table.log td, table.log th{min-width:4.5em}
@@ -76,8 +76,8 @@
   <p class="muted" style="font-size:13px">Cross-check the signing key against the copy published <strong>outside our servers</strong>: <a id="keysrc" href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json"><code>.well-known/attest-keys.json</code></a>. A mismatch means a substituted key.</p>
 
   <h2>The log</h2>
-  <div class="tscroll"><table class="log" id="logtbl">
-    <thead><tr><th>#</th><th>Issued</th><th>Verdict</th><th>Subject (asserted)</th><th>Report</th><th>Leaf (SHA-256)</th></tr></thead>
+  <div class="tscroll" tabindex="0" role="region" aria-label="Transparency log entries (scrolls sideways on small screens)"><table class="log" id="logtbl">
+    <thead><tr><th>#</th><th>Report</th><th>Verdict</th><th>Issued</th><th>Subject (asserted)</th><th>Leaf (SHA-256)</th></tr></thead>
     <tbody id="rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
   </table></div>
 
@@ -167,10 +167,10 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
         var vp = e.verdict==='LIKELY_REAL' ? '<span class="pill real">LIKELY_REAL</span>' : esc(e.verdict);
         return '<tr>'
           + '<td class="mono">'+e.seq+'</td>'
-          + '<td class="mono">'+fmtDate(e.issued_at)+'</td>'
-          + '<td>'+vp+'</td>'
-          + '<td>'+(e.subject?esc(e.subject):'<span class="muted">—</span>')+'</td>'
           + '<td><a href="/verify/'+esc(e.id)+'">'+esc(e.id.slice(0,12))+'…</a></td>'
+          + '<td>'+vp+'</td>'
+          + '<td class="mono">'+fmtDate(e.issued_at)+'</td>'
+          + '<td>'+(e.subject?esc(e.subject):'<span class="muted">—</span>')+'</td>'
           + '<td class="mono" title="'+esc(e.leaf)+'">'+shortHex(e.leaf)+'</td>'
           + '</tr>';
       }).join('') : '<tr><td colspan="6" class="muted">No reports issued yet — only the genesis head.</td></tr>';

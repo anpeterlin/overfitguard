@@ -5,15 +5,10 @@
 // the authenticated email means a user can only ever manage their own billing — never someone else's.
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { createPortalSession, findStripeCustomerIdByEmail } from './_lib/stripe.mjs';
+import { baseUrlFrom } from './_lib/baseurl.mjs';
 
-// Where the portal returns the user to. Prefer the request Origin (works on any deploy / preview
-// URL), fall back to APP_URL, then the production domain. The app itself lives at /web/.
-function baseUrlFrom(req, env) {
-  const origin = req.headers?.origin || req.headers?.Origin;
-  if (origin && /^https?:\/\//.test(origin)) return origin.replace(/\/+$/, '');
-  if (env.APP_URL) return env.APP_URL.replace(/\/+$/, '');
-  return 'https://www.overfitguard.com';
-}
+// Return URLs come from baseUrlFrom(), which honors the Origin header only for our own hosts
+// (otherwise a forged Origin would turn Stripe into an open redirect). See _lib/baseurl.mjs.
 
 /**
  * @param deps - test injection: { env, verify, findCustomer, createPortal } (all optional).
