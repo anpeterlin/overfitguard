@@ -39,6 +39,13 @@
   .prove .box.yes h3{color:var(--real)} .prove .box.no h3{color:var(--mirage)}
   .prove ul{margin:0; padding-left:18px; font-size:14px} .prove li{margin:6px 0; color:var(--ink)}
   code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .vbox{margin:18px 0 22px; padding:14px 16px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface)}
+  .vbox label{display:block; font-size:14.5px; margin-bottom:8px}
+  .vrow{display:flex; gap:8px; flex-wrap:wrap}
+  .vrow input{flex:1 1 220px; min-width:0; font-family:var(--mono); font-size:14px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:9px; background:var(--surface-2); color:var(--ink)}
+  .vrow .btn{border:none; cursor:pointer}
+  .vmsg{margin:8px 0 0; font-size:13.5px; color:var(--mirage); min-height:0}
+  .vmsg:empty{display:none}
   .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:26px 0 8px}
   .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
   .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
@@ -63,6 +70,11 @@
 <main class="wrap legal">
   <div class="eyebrow">For allocators &amp; LPs</div>
   <h1>A manager handed you a Verified Report. Here's how to trust it.</h1>
+  <form id="allocVerify" class="vbox" novalidate>
+    <label for="allocId"><strong>Have a report?</strong> Paste its link or report id to check it now.</label>
+    <div class="vrow"><input id="allocId" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="overfitguard.com/verify/og_… or og_…"><button class="btn btn-primary" type="submit">Verify &rarr;</button></div>
+    <p class="vmsg" id="allocMsg" role="alert"></p>
+  </form>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page is for someone who's been handed a strategy's results by a manager and has to decide whether to believe them. It explains what a signed 'Verified Report' actually proves, what it doesn't, and how to confirm it's genuine without trusting the person who gave it to you.</p></aside>
   <p class="lead2">An OverfitGuard <strong>Verified Report</strong> is a cryptographically signed attestation that a trading strategy cleared a <strong>sealed out-of-sample audit</strong>. It's designed so <em>you</em> — the person deciding whether to allocate — can confirm it yourself in about a minute, <strong>without an OverfitGuard account and without taking our word for anything.</strong> This page is the neutral explanation: what it proves, what it doesn't, and exactly how to check.</p>
 
@@ -146,6 +158,7 @@
     <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
   </div>
 </div></footer>
+<script>(function(){var f=document.getElementById("allocVerify");if(!f)return;f.addEventListener("submit",function(e){e.preventDefault();var v=(document.getElementById("allocId").value||"").trim(),m=v.match(/og_[0-9a-f]{32}/i),msg=document.getElementById("allocMsg");try{window.va&&window.va("event",{name:"allocator_verify_lookup",found:m?"yes":"no"});}catch(_){}if(m){location.href="/verify/"+m[0].toLowerCase();}else{msg.textContent=v?"That doesn't contain a report id. A genuine id is og_ followed by 32 letters and digits; check the whole link was copied, or ask the manager for it.":"Paste the report link or id first.";}});})();</script>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};(function(){var a=document.getElementById("allocCal");if(a)a.addEventListener("click",function(){try{window.va("event",{name:"allocator_book_call"})}catch(e){}});})();</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
