@@ -2,6 +2,11 @@
 // Supabase `client_errors` table via PostgREST (service-role key, server-side only). No runtime deps.
 // The browser reporter never sends the user's audit input; this sanitizer is a second line of defense
 // that keeps only a known set of short, non-sensitive fields.
+//
+// The read-side helper `public.recent_client_errors()` is SECURITY DEFINER, so its EXECUTE grant is
+// the only thing keeping it private. Migration `revoke_recent_client_errors_public` (Dec 2026) revoked
+// it from PUBLIC/anon/authenticated and granted it to service_role only: Postgres grants EXECUTE to
+// PUBLIC by default, which had made it callable with the site's publishable key.
 
 const MAX = { message: 2000, stack: 8000, context: 200, page_url: 500, user_agent: 400, email: 320, release: 80 };
 

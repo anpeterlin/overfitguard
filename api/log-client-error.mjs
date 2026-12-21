@@ -4,6 +4,7 @@
 // at the client — error reporting must never itself break the page — so it always answers 204.
 // Only the service-role key touches the table; the browser can't write to it directly.
 import { insertClientError, sanitizeErrorPayload } from './_lib/errorlog.mjs';
+import { countRecent, CLIENT_ERROR_LIMIT } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
 
@@ -20,7 +21,7 @@ async function readJson(req) {
 }
 
 /**
- * @param deps - test injection: { env, body, insert } (all optional; production passes none).
+ * @param deps - test injection: { env, body, insert, count } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
@@ -31,6 +32,9 @@ export default async function handler(req, res, deps = {}) {
     if (!row) return res.status(204).end(); // nothing useful — accept silently
     const url = env.SUPABASE_URL, serviceKey = env.SUPABASE_SERVICE_KEY;
     if (url && serviceKey) {
+      // Flood ceiling: drop silently past the limit (null = lookup failed = proceed).
+      const n = await (deps.count || countRecent)({ url, serviceKey, table: 'client_errors', minutes: 10 });
+      if (n != null && n >= CLIENT_ERROR_LIMIT.per10Min) return res.status(204).end();
       const insert = deps.insert || insertClientError;
       await insert({ url, serviceKey, row });
     }
