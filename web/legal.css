@@ -86,3 +86,4 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
 
 /* WCAG 1.4.1: links inside running text must not rely on colour alone */
 p a:not([class*="btn"]), li a:not([class*="btn"]), td a, dd a, aside a:not([class*="btn"]), .note a{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
+nav a{white-space:nowrap}
