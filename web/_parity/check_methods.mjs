@@ -527,3 +527,11 @@ test("verify page: a failed lookup tells the allocator what to do next", () => {
   assert.ok(h.includes("This link looks incomplete") && h.includes("ask the sender for the original"), "not-found guidance");
   assert.ok(/Signature invalid[^)]*support@overfitguard\.com/.test(h), "invalid-signature escalation path");
 });
+
+test("for-allocators: a paste-a-link verify box sits under the h1 and routes to /verify/<id>", () => {
+  const h = read("web/for-allocators.html");
+  const h1 = h.indexOf("<h1>"), box = h.indexOf('<form id="allocVerify"'), aside = h.indexOf('<aside class="plain"');
+  assert.ok(h1 > 0 && box > h1 && box < aside, "verify box must directly follow the h1");
+  assert.ok(h.includes('<label for="allocId">') && /og_\[0-9a-f\]\{32\}/.test(h) && h.includes('location.href="/verify/"'), "lookup parses the id and navigates");
+  assert.ok(h.includes("allocator_verify_lookup"), "lookup is measured");
+});
