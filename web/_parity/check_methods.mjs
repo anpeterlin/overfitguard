@@ -507,3 +507,17 @@ test("app: quick-start actions sit right under the headline (mobile visitors rea
   assert.ok(h.includes('<details class="need" id="needBox">'), "'What you'll need' box is collapsible");
   assert.ok(/nav a\{white-space:nowrap\}/.test(h) && /nav a\{white-space:nowrap\}/.test(read("web/legal.css")), "nav labels never break mid-phrase");
 });
+
+test("pricing: the annual-plan badge states the real saving; anchors styled as buttons are block-level", () => {
+  const h = read("web/index.html");
+  const annual = 149, monthly = 19, pct = Math.round((1 - annual / (monthly * 12)) * 100);
+  assert.ok(h.includes(`<span class="save">save ${pct}%</span>`), `annual badge must say save ${pct}%`);
+  assert.ok(!/months free/i.test(h), "no 'months free' claim");
+  assert.ok(/\.btn\{[^}]*display:inline-block/.test(h) && /\.btn\{display:inline-block/.test(read("web/legal.css")), ".btn must be inline-block");
+});
+
+test("for-managers: the Book-a-call CTA row sits directly under the h1 (above the fold on phones)", () => {
+  const h = read("web/for-managers.html");
+  const h1 = h.indexOf("<h1>"), cta = h.indexOf('<div class="cta">'), book = h.indexOf('id="mgrBookCall"'), aside = h.indexOf('<aside class="plain"');
+  assert.ok(h1 > 0 && cta > h1 && book > cta && cta < aside, "CTA row must precede the plain-English box");
+});
