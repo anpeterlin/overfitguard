@@ -11,7 +11,7 @@ import {
   ATTESTATION_VERSION, attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
   makeAttestationId, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv,
 } from './_lib/attest.mjs';
-import { recomputeForAttestation } from './_lib/recompute.mjs';
+import { checkPeriod, IssueError, recomputeForAttestation } from './_lib/recompute.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 
 function baseUrl(env) {
@@ -68,7 +68,8 @@ export default async function handler(req, res, deps = {}) {
     let facts;
     try {
       facts = recompute(body.returns, { nTrials: body.n_trials, ppy: body.ppy });
-    } catch {
+    } catch (e) {
+      if (e instanceof IssueError) return res.status(400).json({ error: e.message });
       return res.status(400).json({ error: 'a valid return series is required to issue a Verified Report' });
     }
     if (!isAttestableVerdict(facts.verdict)) {
@@ -81,6 +82,12 @@ export default async function handler(req, res, deps = {}) {
     // Issuer-asserted identity/dates: bound into the signature (so they can't be altered after the
     // fact) but NOT verified by us — the record's `asserted` block + `scope` statement say exactly that.
     const asserted = sanitizeAsserted(body);
+
+    try {
+      checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year });
+    } catch (e) {
+      return res.status(400).json({ error: e.message });
+    }
 
     const id = makeAttestationId();
     const issued_at = (deps.now ? new Date(deps.now) : new Date()).toISOString();
@@ -110,6 +117,7 @@ export default async function handler(req, res, deps = {}) {
         id, email, verdict: record.verdict,
         dsr: record.metrics.dsr, in_sharpe: record.metrics.in_sharpe, oos_sharpe: record.metrics.oos_sharpe,
         n_periods: record.metrics.n_periods, n_trials: record.metrics.n_trials,
+        periods_per_year: record.metrics.periods_per_year,
         commitment: record.commitment, signature, key_id: record.key_id, issued_at, canonical,
         v: record.v,
         subject: asserted ? asserted.subject : null,
@@ -125,6 +133,7 @@ export default async function handler(req, res, deps = {}) {
     return res.status(200).json({
       id, attestation: record, signature, verify_url: `${baseUrl(env)}/verify/${id}`,
       timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null,
+      sealed_data: facts.sealed ?? null,   // the issuer's only copy; we don't keep one
     });
   }
 

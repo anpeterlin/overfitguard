@@ -20,7 +20,7 @@
 // No runtime dependencies — Node's built-in `crypto` does Ed25519 and SHA-256.
 import crypto from 'node:crypto';
 
-export const ATTESTATION_VERSION = 2;
+export const ATTESTATION_VERSION = 3;   // 3 = states periods_per_year, which every Sharpe depends on
 
 // The scope/disclaimer bound into the signed bytes, per version. APPEND-ONLY: never edit a published
 // version's text — if the wording must change, add a new version and leave old ones intact, so every
@@ -33,6 +33,14 @@ export const SCOPE_BY_VERSION = {
     + '"asserted" are supplied by the issuer and are not independently verified. OverfitGuard expresses '
     + 'no opinion, rating, endorsement, or investment advice, and intends no reliance by any allocator, '
     + 'investor, or other third party, who must independently verify the underlying track record.',
+  3: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation '
+    + '(Deflated Sharpe Ratio with a sealed out-of-sample holdout) on a return series the issuer '
+    + 'submitted, and obtained the stated results. Sharpe ratios are annualized at the stated periods per '
+    + 'year. It does not verify that the returns are genuine, that any named strategy or fund exists, or '
+    + 'that the figures reflect real trading; the return frequency, the number of strategies tried and '
+    + 'fields under "asserted" are supplied by the issuer and are not independently verified. OverfitGuard '
+    + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
+    + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
 };
 export function scopeForVersion(v) {
   return SCOPE_BY_VERSION[v] || null;
@@ -139,6 +147,7 @@ export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metric
     issued_at,
     key_id,
   };
+  if (v >= 3) rec.metrics.periods_per_year = metrics.periods_per_year ?? null;
   const block = assertedBlock(asserted);
   if (block) rec.asserted = block;
   const scope = scopeForVersion(v);
@@ -159,7 +168,7 @@ export function recordFromRow(row = {}) {
     verdict: row.verdict,
     metrics: {
       dsr: row.dsr, in_sharpe: row.in_sharpe, oos_sharpe: row.oos_sharpe,
-      n_periods: row.n_periods, n_trials: row.n_trials,
+      n_periods: row.n_periods, n_trials: row.n_trials, periods_per_year: row.periods_per_year,
     },
     commitment: row.commitment,
     asserted,
@@ -277,7 +286,7 @@ export function keyFingerprintsFromEnv(env = process.env) {
 
 const SELECT_COLS = 'id,created_at,verdict,dsr,in_sharpe,oos_sharpe,n_periods,n_trials,'
   + 'commitment,signature,key_id,issued_at,canonical,v,subject,period_start,period_end,'
-  + 'timestamp,timestamp_tsa';
+  + 'timestamp,timestamp_tsa,periods_per_year';
 
 export class MemoryAttestationStore {
   constructor() { this.byId = new Map(); this.byEmail = new Map(); }
@@ -306,6 +315,7 @@ export class MemoryAttestationStore {
  *     commitment text not null, signature text not null, key_id text not null,
  *     issued_at timestamptz not null, canonical text,
  *     v integer not null default 1,              -- attestation version (2 = scope + asserted block)
+ *     periods_per_year integer,                  -- from v3
  *     subject text, period_start date, period_end date);  -- issuer-asserted, unverified
  */
 export class SupabaseAttestationStore {

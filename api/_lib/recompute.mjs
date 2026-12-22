@@ -20,12 +20,28 @@ function pyRound(x) {
 
 const HOLDOUT_FRAC = 0.35;        // engine default (web/overfitguard.js validate())
 const MAX_POINTS = 200000;        // guard against oversized payloads
+// The annualization factor multiplies every signed Sharpe, so it can't be whatever the caller sends.
+export const FREQUENCIES = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
+
+/** An input problem the issuer can fix; its message is shown to them. */
+export class IssueError extends Error {}
+
+/** Do the dates the issuer states fit the number of returns at this frequency? Throws IssueError if not. */
+export function checkPeriod({ start, end, n, ppy }) {
+  if (!start || !end) return;
+  const years = (Date.parse(end) - Date.parse(start)) / (365.25 * 86400000);
+  const ratio = n / Math.max(1, years * ppy);
+  if (ratio >= 0.6 && ratio <= 1.6) return;                    // holidays, partial months, 365-day markets
+  throw new IssueError(`Those dates span about ${years.toFixed(1)} years, which doesn't fit ${n} ${FREQUENCIES[ppy]} returns. `
+    + 'Check the return frequency and the track record dates.');
+}
 
 /**
  * Re-run the audit and derive the signable facts from the raw returns.
  * @param {number[]} returns
  * @param {{nTrials?:number, ppy?:number}} opts
- * @returns {{verdict:string, metrics:object, commitment:string}}
+ * @returns {{verdict:string, metrics:object, commitment:string, sealed:string}} `sealed` is the exact text the
+ *          commitment is the SHA-256 of. It goes back to the issuer once, to reveal later; never store it.
  * @throws if the returns are missing/invalid/too large.
  */
 export function recomputeForAttestation(returns, opts = {}) {
@@ -35,7 +51,8 @@ export function recomputeForAttestation(returns, opts = {}) {
   if (nums.some((x) => !isFinite(x))) throw new Error('returns must be finite numbers');
 
   const nTrials = Math.max(1, Math.floor(Number(opts.nTrials) || 1));
-  const ppy = Number(opts.ppy) || 252;
+  const ppy = Number(opts.ppy);
+  if (!FREQUENCIES[ppy]) throw new IssueError('Choose daily, weekly or monthly as the return frequency.');
 
   const res = OG.validate(nums, { nTrials, periodsPerYear: ppy });
 
@@ -45,9 +62,8 @@ export function recomputeForAttestation(returns, opts = {}) {
   let split = pyRound(n * (1 - HOLDOUT_FRAC));
   split = Math.min(Math.max(split, 30), n - 30);
   const oos = nums.slice(split);
-  const commitment = crypto.createHash('sha256')
-    .update(JSON.stringify({ oos, split, n, ppy }))
-    .digest('hex');
+  const sealed = JSON.stringify({ oos, split, n, ppy });
+  const commitment = crypto.createHash('sha256').update(sealed).digest('hex');
 
   return {
     verdict: res.verdict,
@@ -57,7 +73,9 @@ export function recomputeForAttestation(returns, opts = {}) {
       oos_sharpe: res.outOfSampleSharpe,
       n_periods: res.nPeriods,
       n_trials: res.nTrials,
+      periods_per_year: ppy,
     },
     commitment,
+    sealed,
   };
 }

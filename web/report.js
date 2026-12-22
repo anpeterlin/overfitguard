@@ -19,6 +19,7 @@
   function num(x, dp) { return (x == null || !isFinite(Number(x))) ? '—' : Number(x).toFixed(dp == null ? 2 : dp); }
   function int(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.trunc(Number(x)).toLocaleString('en-US'); }
   function dsrPct(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.min(99.9, Number(x) * 100).toFixed(1) + '%'; }
+  var FREQ = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
   function utc(iso) { try { return new Date(iso).toUTCString(); } catch (e) { return esc(iso); } }
 
   /**
@@ -44,7 +45,7 @@
     if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
     var disc = a.scope
       ? esc(a.scope)
-      : 'This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard’s sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
+      : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
 
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
       + '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -89,9 +90,9 @@
       + '<div class="metrics">'
       + cell('Verdict', '<span class="pill">' + esc(a.verdict || '—') + '</span>')
       + cell('P(SR &gt; deflated null)', dsrPct(m.dsr))
-      + cell('Out-of-sample Sharpe', num(m.oos_sharpe))
-      + cell('In-sample Sharpe', num(m.in_sharpe))
-      + cell('Periods', int(m.n_periods))
+      + cell('Out-of-sample Sharpe, annualized', num(m.oos_sharpe))
+      + cell('In-sample Sharpe, annualized', num(m.in_sharpe))
+      + cell('Returns', int(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : ''))
       + cell('Strategies tried', int(m.n_trials))
       + '</div>'
       + '<div class="split">'

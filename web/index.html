@@ -197,12 +197,13 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .attest-out .ao-sub{color:var(--muted); font-size:13px; margin:4px 0 10px}
 .attest-out .ao-link{display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-family:var(--mono); font-size:12.5px; word-break:break-all}
 .attest-out .ao-link a{color:var(--accent)}
-.attest-out .ao-actions{margin-top:12px}
+.attest-out .ao-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:12px}
 .attest-list{display:grid; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
 .attest-list .a-row{background:var(--surface); padding:11px 15px; display:flex; align-items:center; gap:12px; font-family:var(--mono); font-size:13px}
 .attest-list .a-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px; background:var(--pill-green)}
 .attest-list .a-meta{color:var(--muted)}
-.attest-list .a-link{margin-left:auto; color:var(--accent)}
+.attest-list .a-dl{margin-left:auto}
+.attest-list .a-link{ color:var(--accent)}
 .attest-list .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
 @media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,#attestCard,.attest-out,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
   .topbanner{display:none;padding:12px 18px;text-align:center;font-weight:600;font-size:14px;line-height:1.45}
@@ -733,6 +734,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       lastReturns = returns; lastPpy = ppy;
       if(info.kind!=='bigpct') addCashNote(res, returns, trials, ppy);
       render(res, kf);
+      fillDates(read);
       showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
@@ -748,6 +750,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(less.verdict==='LIKELY_REAL') return;
     res.notes.push('Do these returns include interest on cash? Interest is not skill. With 4% a year taken off, the verdict becomes '
       + ((VERDICTS[less.verdict]||{}).label || less.verdict) + '. Subtract what your cash actually earned and run it again.');
+  }
+  // Offer the file's own dates for the signed report. Never overwrite dates the user typed.
+  var autoDates = { attStart:'', attEnd:'' };
+  function fillDates(read){
+    var full = /^\d{4}-\d{2}-\d{2}$/, ok = full.test(read.from||'') && full.test(read.to||'');
+    [['attStart', read.from], ['attEnd', read.to]].forEach(function(p){
+      var el = $(p[0]); if(el.value !== autoDates[p[0]]) return;
+      el.value = autoDates[p[0]] = ok ? p[1] : '';
+    });
   }
   function showRead(msg, warn){ var e=$('readNote'); e.textContent=msg||''; e.className = warn ? 'inote' : 'sub readnote'; e.style.display = msg ? 'block' : 'none'; }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }
@@ -855,6 +866,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function issueReport(){
     var btn = $('issueReport'); if(!btn || !lastResult) return;
     if(!(isPro() && attestSignedIn())){ showBanner('Sign in to a Pro account to issue a Verified Report.', 'warn'); return; }
+    // A signed report is permanent, so don't sign what we already know was read ambiguously.
+    var why = lastRead && (lastRead.order==='unsorted' ? 'The dates in your file are not in order. Sort it by date and run the audit again before issuing.'
+      : lastRead.tradeLog ? 'This file looks like a list of trades. Total your results by day, week or month, then run the audit again before issuing.'
+      : (lastRead.ppy && lastRead.ppy!==lastPpy) ? 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.' : '');
+    if(why){ showBanner(why, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Issuing…';
     // Send the returns ONCE so OverfitGuard can re-run the audit server-side and sign what it checked
     // (the server derives the verdict, metrics, and commitment itself — the client can't forge a pass).
@@ -897,6 +913,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   }
 
+  // The sealed part of the returns, exactly as fingerprinted. The issuer's only copy: we don't store it.
+  function downloadSealed(resp){
+    var url = URL.createObjectURL(new Blob([resp.sealed_data], { type:'application/json' })), a = document.createElement('a');
+    a.href = url; a.download = 'overfitguard-sealed-data-' + resp.id + '.json'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+
   // The success panel under the result: the verify link + copy + download the signed report.
   function showAttestOut(resp){
     var el = $('attestOut'); if(!el) return;
@@ -906,9 +929,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + '<p class="ao-sub">Anyone can confirm this report is genuine at the link below — no account needed.</p>'
       + '<div class="ao-link"><a href="'+esc(vu)+'" target="_blank" rel="noopener">'+esc(vu)+'</a>'
       + '<button class="linklike" id="copyVerify">copy link</button></div>'
-      + '<div class="ao-actions"><button class="btn btn-primary" id="dlVerified">Download signed report</button></div>';
+      + '<div class="ao-actions"><button class="btn btn-primary" id="dlVerified">Download signed report</button>'
+      + (resp.sealed_data ? '<button class="btn btn-ghost" id="dlSealed">Save sealed data</button>' : '') + '</div>'
+      + (resp.sealed_data ? '<p class="ao-sub" style="margin-top:10px"><b>Save your sealed data now. We don\u2019t keep a copy.</b> If an allocator asks to see the returns behind this report, that file is how they confirm it. It contains about the last 35% of your returns, so share it only with people you choose.</p>' : '');
     el.style.display = 'block';
     var dl = $('dlVerified'); if(dl) dl.addEventListener('click', function(){ downloadVerifiedReport(resp); });
+    var ds = $('dlSealed'); if(ds) ds.addEventListener('click', function(){ downloadSealed(resp); ds.textContent='Saved \u2713'; });
     var cp = $('copyVerify'); if(cp) cp.addEventListener('click', function(){
       try{ navigator.clipboard.writeText(vu).then(function(){ cp.textContent='copied ✓'; setTimeout(function(){ cp.textContent='copy link'; },1500); }); }catch(e){}
     });
@@ -977,8 +1003,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var when = a.issued_at ? new Date(a.issued_at).toISOString().slice(0,10) : '';
         return '<div class="a-row"><span class="a-v">'+esc(a.verdict||'—')+'</span>'
           + '<span class="a-meta">'+esc(when)+' · '+esc((a.id||'').slice(0,14))+'…</span>'
+          + '<button type="button" class="linklike a-dl" data-id="'+esc(a.id||'')+'" aria-label="Download report '+esc((a.id||'').slice(0,14))+'">download</button>'
           + '<a class="a-link" href="'+esc(vu)+'" target="_blank" rel="noopener">verify →</a></div>';
       }).join('');
+      Array.prototype.forEach.call(el.querySelectorAll('.a-dl'), function(b){ b.addEventListener('click', function(){
+        var id = b.getAttribute('data-id'), base = (window.OG_CONFIG||{}).API_BASE || '';
+        fetch(base + '/api/verify?id=' + encodeURIComponent(id)).then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.json(); }).then(function(j){
+          var row = rows.filter(function(r){ return r.id===id; })[0] || {};
+          downloadVerifiedReport({ id:id, attestation:j.attestation, signature:j.signature, verify_url:row.verify_url, timestamp:j.timestamp, timestamp_tsa:j.timestamp_tsa });
+        }).catch(function(){ showBanner('Could not download that report. Please try again.', 'warn'); });
+      }); });
     }).catch(function(){ el.innerHTML=''; });
   }
 
