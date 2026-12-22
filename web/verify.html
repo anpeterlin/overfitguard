@@ -76,7 +76,7 @@
   <div class="eyebrow">Verified Report</div>
   <h1>Attestation</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page checks a single OverfitGuard 'Verified Report.' If the report is genuine and hasn't been altered, the check confirms it and shows what was verified; if anyone tampered with it, the check fails.</p></aside>
-  <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — evaluated on a held-out segment that is fingerprinted in the attestation, so the result is not in-sample overfitting and the tested data can't be swapped after the fact. This page re-checks the signature for you.</p>
+  <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — evaluated on a held-out segment that is fingerprinted in the attestation, so the tested data can't be swapped after the fact. This page re-checks the signature for you.</p>
 
   <div id="status" class="status pending" role="status" aria-live="polite">
     <div class="mark" id="statusMark">…</div>
@@ -113,7 +113,14 @@
       <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer to reveal the sealed series and recompute the <span class="mono">holdout commitment</span> — it must match the value above.</div>
     </div>
 
-    <div class="note">This attestation certifies only that, at the issue time above, the strategy passed OverfitGuard's sealed out-of-sample test — i.e. the result is not in-sample overfitting. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The <span class="mono">holdout commitment</span> is a SHA-256 fingerprint of the sealed out-of-sample data; the report's holder can reveal that data to you so you can recompute the hash and confirm it matches. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
+    <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The <span class="mono">holdout commitment</span> is a SHA-256 fingerprint of the sealed out-of-sample data; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
+
+    <section id="sealedCheck" aria-labelledby="sealedH" style="border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:15px 18px;margin:18px 0">
+      <h2 id="sealedH" style="font-size:16px;margin:0 0 6px">Check the sealed data</h2>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 10px">Ask the manager for the sealed data file they saved when this report was issued. Choose it here to confirm it is exactly the data behind the out-of-sample result. The file stays on your computer.</p>
+      <input type="file" id="sealedFile" accept=".json,application/json" aria-label="Sealed data file">
+      <div id="sealedMsg" role="status" aria-live="polite" style="margin-top:10px;font-size:14px;line-height:1.55"></div>
+    </section>
 
     <details class="indep">
       <summary>Verify this independently</summary>
@@ -204,16 +211,18 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     return q || (seg && seg !== 'verify.html' ? seg : null);
   }
 
+  var FREQ = { 252:'daily', 52:'weekly', 12:'monthly' }, shown = null;
   function render(data){
+    shown = data.valid ? data.attestation : null;
     var a = data.attestation || {};
     var m = a.metrics || {};
     // headline metrics
     var dsrPct = (m.dsr==null || !isFinite(m.dsr)) ? null : Math.min(99.9, m.dsr*100);
     $('metrics').innerHTML =
       cell('P(SR > deflated null)', dsrPct==null?'—':fmtNum(dsrPct,1)+'%') +
-      cell('Out-of-sample Sharpe', fmtNum(m.oos_sharpe)) +
-      cell('In-sample Sharpe', fmtNum(m.in_sharpe)) +
-      cell('Periods', fmtInt(m.n_periods)) +
+      cell('Out-of-sample Sharpe, annualized', fmtNum(m.oos_sharpe)) +
+      cell('In-sample Sharpe, annualized', fmtNum(m.in_sharpe)) +
+      cell('Returns', fmtInt(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : '')) +
       cell('Strategies tried', fmtInt(m.n_trials));
 
     var vp = $('verdictPill');
@@ -265,6 +274,24 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
   }
   function cell(k, v){ return '<div class="cell"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>'; }
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // The commitment is the SHA-256 of the sealed data file, byte for byte.
+  $('sealedFile').addEventListener('change', function(e){
+    var f = e.target.files[0], out = $('sealedMsg'); if(!f) return;
+    function say(ok, t){ out.style.color = ok ? 'var(--ok)' : 'var(--bad)'; out.textContent = t; }
+    if(!shown || !shown.commitment || !(window.crypto && crypto.subtle)){ say(false, 'This file can’t be checked here.'); return; }
+    f.arrayBuffer().then(function(buf){
+      return crypto.subtle.digest('SHA-256', buf).then(function(h){
+        var hex = Array.prototype.map.call(new Uint8Array(h), function(b){ return ('0'+b.toString(16)).slice(-2); }).join('');
+        if(hex !== shown.commitment){ say(false, '✗ No match. This is not the data the report was computed from, or the file was changed after it was saved. Ask the manager for the original file.'); return; }
+        var d = {}; try{ d = JSON.parse(new TextDecoder().decode(buf)); }catch(_){}
+        var r = d.oos || [];
+        say(true, '✓ Match. These ' + r.length.toLocaleString() + ' ' + (FREQ[d.ppy] ? FREQ[d.ppy] + ' ' : '') + 'returns are exactly the sealed data behind this report. They are the last '
+          + r.length.toLocaleString() + ' of ' + Number(d.n).toLocaleString() + ' in the record. Next, compare them with statements from the fund’s administrator or broker.');
+      });
+    }).catch(function(){ say(false, 'That file couldn’t be read.'); });
+    e.target.value = '';
+  });
 
   var id = readId();
   if (!id){

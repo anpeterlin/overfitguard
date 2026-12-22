@@ -44,17 +44,17 @@ test('sign/verify round-trips; any tamper fails', () => {
   assert.equal(verifyRecord(rec, sig, other), false);                                        // wrong key
 });
 
-test('attestationRecord carries no email, a v2 scope, and reconstructs from a row', () => {
-  const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
+test('attestationRecord carries no email, a scope, and reconstructs from a row', () => {
+  const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
   assert.equal(rec.v, ATTESTATION_VERSION);
-  assert.equal(ATTESTATION_VERSION, 2);
+  assert.equal(ATTESTATION_VERSION, 3);
   assert.equal('email' in rec, false);
-  assert.equal(rec.scope, scopeForVersion(2));                       // scope is bound into the record
+  assert.equal(rec.scope, scopeForVersion(3));                       // scope is bound into the record
   assert.ok(/does not verify that the returns are genuine/.test(rec.scope));
   assert.equal('asserted' in rec, false);                            // none supplied → omitted
-  assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe']);
-  // A v2 row reconstructs identically (used for display + as the verify fallback).
-  assert.deepEqual(recordFromRow({ v: 2, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+  assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe', 'periods_per_year']);
+  // A row reconstructs identically (used for display + as the verify fallback).
+  assert.deepEqual(recordFromRow({ v: 3, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
 });
 
 test('legacy v1 rows reconstruct WITHOUT a scope (backward compatible)', () => {
@@ -89,7 +89,7 @@ test('asserted identity/dates are bound into the signature (tamper fails) and ar
   assert.equal(verifyRecord({ ...rec, asserted: { ...rec.asserted, period_end: '2025-06-30' } }, sig, pub), false);
   // A row with identity/date columns reconstructs the same signed record.
   assert.deepEqual(
-    recordFromRow({ v: 2, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
+    recordFromRow({ v: 3, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
     rec,
   );
 });
@@ -172,7 +172,7 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
   const signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' };
   const store = new MemoryAttestationStore();
-  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: 1200, n_trials: 150 }, commitment: HEX64 });
+  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: 1500, n_trials: 150, periods_per_year: 252 }, commitment: HEX64 });
   const res = mockRes();
   await attestHandler(
     { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' },
@@ -184,12 +184,12 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
   assert.ok(res.body.attestation.scope.includes('not independently verified'));
-  assert.equal(res.body.attestation.v, 2);
+  assert.equal(res.body.attestation.v, 3);
   assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
   const stored = await store.getById(res.body.id);
   assert.equal(stored.subject, 'Acme Capital — Momentum');
   assert.equal(stored.period_start, '2019-01-01');
-  assert.equal(stored.v, 2);
+  assert.equal(stored.v, 3);
 });
 
 test('handler POST: attaches an RFC 3161 timestamp when available, and is best-effort when not', async () => {
@@ -285,4 +285,41 @@ test('handler: 405 for other methods', async () => {
   const res = mockRes();
   await attestHandler({ method: 'PUT', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store: new MemoryAttestationStore(), verify });
   assert.equal(res.statusCode, 405);
+});
+
+// ---- the whole paid flow, with the real recompute ----
+const edgeSeries = (n) => { let a = 5; const u = () => (a = (a * 16807) % 2147483647) / 2147483647; return Array.from({ length: n }, () => 0.012 + 0.02 * (u() + u() + u() - 1.5)); };
+async function issue(body) {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
+  const store = new MemoryAttestationStore(), res = mockRes();
+  await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body }, res,
+    { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer: { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' }, requestTimestamp: async () => null });
+  return { res, store, pub: crypto.createPublicKey(publicKeyPem) };
+}
+
+test('the signed Sharpe cannot be inflated through the return frequency, and the report states it', async () => {
+  const returns = edgeSeries(84);
+  for (const ppy of [1e6, 365, 0, -12, '1e9', null, undefined]) {
+    const { res, store } = await issue({ returns, n_trials: 1, ppy });
+    assert.equal(res.statusCode, 400, String(ppy)); assert.match(res.body.error, /daily, weekly or monthly/); assert.equal(store.byId.size, 0);
+  }
+  const { res, store, pub } = await issue({ returns, n_trials: 1, ppy: 12 });
+  assert.equal(res.statusCode, 200); assert.equal(res.body.attestation.metrics.periods_per_year, 12);
+  assert.ok(verifyRecord(res.body.attestation, res.body.signature, pub));
+  const row = await store.getById(res.body.id);
+  assert.deepEqual(recordFromRow(row), res.body.attestation);
+});
+
+test('stated dates must fit the number of returns: seven years of monthly data cannot pass as daily', async () => {
+  const dates = { period_start: '2018-01-31', period_end: '2024-12-31' }, returns = edgeSeries(84);
+  const wrong = (await issue({ returns, n_trials: 1, ppy: 252, ...dates })).res;
+  assert.equal(wrong.statusCode, 400); assert.match(wrong.body.error, /6\.9 years.*84 daily returns/);
+  assert.equal((await issue({ returns, n_trials: 1, ppy: 12, ...dates })).res.statusCode, 200);
+});
+
+test('the sealed data goes to the issuer once, hashes to the commitment, and is never stored', async () => {
+  const { res, store } = await issue({ returns: edgeSeries(84), n_trials: 1, ppy: 12 });
+  assert.equal(crypto.createHash('sha256').update(res.body.sealed_data).digest('hex'), res.body.attestation.commitment);
+  assert.equal(JSON.parse(res.body.sealed_data).oos.length, 30);
+  assert.ok(!JSON.stringify(await store.getById(res.body.id)).includes(String(JSON.parse(res.body.sealed_data).oos[0])));
 });
