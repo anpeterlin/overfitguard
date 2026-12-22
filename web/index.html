@@ -600,7 +600,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     INCONCLUSIVE:           { color:'var(--pill-amber)', label:'INCONCLUSIVE',           blurb:"Out-of-sample is positive, but the record is too short or the Sharpe too modest to prove real for the number of trials you ran. Promising, not proven — collect more track record." },
     FAILS_OUT_OF_SAMPLE:    { color:'var(--pill-red)', label:'FAILS OUT-OF-SAMPLE',    blurb:"The edge vanishes or reverses on data the search never saw. This is the classic data-mined mirage — do not trade it." },
     LIKELY_OVERFIT:         { color:'var(--pill-red)', label:'LIKELY OVERFIT',         blurb:"A search this wide would throw up a Sharpe this good by luck alone. The deflated probability that the edge is real is low." },
-    INSUFFICIENT_DATA:      { color:'var(--pill-gray)',  label:'INSUFFICIENT DATA',      blurb:"Need at least 60 periods to say anything honest. Add more of your return history and try again." }
+    INSUFFICIENT_DATA:      { color:'var(--pill-gray)',  label:'INSUFFICIENT DATA',      blurb:"The test needs at least 60 returns. Weekly or daily returns for the same period are usually enough to get there." }
   };
 
   // ---- input reading lives in ingest.js: number cleaning, column choice, date order, fund tables ----
