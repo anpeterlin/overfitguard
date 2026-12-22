@@ -368,7 +368,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <div class="field"><label for="attStart">Track record from</label><input type="date" id="attStart"></div>
             <div class="field"><label for="attEnd">to</label><input type="date" id="attEnd"></div>
           </div>
-          <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report.</div>
+          <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report. <b>Reports are public and permanent.</b> The report, with any name and dates you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
         </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">✓ This passed — now turn it into proof you can show</div>
@@ -494,7 +494,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b faq">
       <details>
         <summary>Is my data private?</summary>
-        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We only ever keep your email and plan status, so you can sign in and so Pro unlocks. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="privacy.html">Privacy Policy</a>.</div>
+        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="privacy.html">Privacy Policy</a>.</div>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
@@ -1412,6 +1412,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   function doSignOut(){
     if(!window.OGAuth){ ENT={pro:false,plan:'free',status:null,email:null}; paintPro(); return; }
+    // The next person to sign in on this computer must not see this account's audits.
+    try{ localStorage.removeItem('og-history'); }catch(e){}
+    renderHistoryRows([]);
     OGAuth.signOut().then(function(){ ENT={pro:false,plan:'free',status:null,email:null}; showProNote(''); paintPro(); });
   }
   $('signOutFree').addEventListener('click', doSignOut);

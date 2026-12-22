@@ -544,3 +544,18 @@ test("for-allocators: a paste-a-link verify box sits under the h1 and routes to 
   assert.ok(h.includes('<label for="allocId">') && /og_\[0-9a-f\]\{32\}/.test(h) && h.includes('location.href="/verify/"'), "lookup parses the id and navigates");
   assert.ok(h.includes("allocator_verify_lookup"), "lookup is measured");
 });
+
+test("privacy policy and app say what the site really does with people's data", () => {
+  const p = read("web/privacy.html"), app = read("web/index.html");
+  for (const part of ["public and permanent", "Saved audit history", "<strong>Google</strong>", "timestamping service", "after 90 days", "which verdict an audit returned"]) assert.ok(p.includes(part), `privacy policy omits: ${part}`);
+  assert.doesNotMatch(app, /only ever keep your email/);
+  assert.match(app, /Reports are public and permanent/, "say so where the fund name is typed");
+  const at = app.indexOf("function doSignOut()"), out = app.slice(at, app.indexOf("$('signOutFree').addEventListener", at));
+  assert.ok(out.includes("removeItem('og-history')"), "signing out must clear the previous account's audits");
+});
+
+test("the Sharpe calculator does not claim more than one statistic can show", () => {
+  const h = read("web/dsr-calculator.html");
+  assert.doesNotMatch(h, /'LIKELY REAL'|likely a real edge/);
+  assert.match(h, /CLEARS THE BAR/);
+});

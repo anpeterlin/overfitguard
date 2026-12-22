@@ -71,7 +71,7 @@
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The 'Sharpe ratio' is a popular score for how good a strategy looks. But if you tried many versions, the best score is inflated — the more you tried, the luckier your winner probably is. This calculator deflates that score for how many versions you tested and tells you the chance your strategy is genuinely good rather than lucky. Enter your Sharpe, how long your track record is, and how many versions you tried.</p></aside>
   <p class="updated">How much of your Sharpe survives once you account for how many strategies you tried?</p>
 
-  <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> is the probability that a strategy's true Sharpe ratio is positive <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual threshold for "likely a real edge"; well below it, the result is probably a product of selection, not skill.</p>
+  <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> is the probability that a strategy's true Sharpe ratio is positive <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual bar: at that point luck alone is an unlikely explanation. Well below it, the result is probably a product of selection, not skill.</p>
 
   <div class="calc">
     <div class="grid">
@@ -167,13 +167,13 @@
     $('dsrVal').textContent = pct.toFixed(1) + '%';
     $('barFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
     var v = $('verdict');
-    if(dsr >= 0.95){ v.textContent = 'LIKELY REAL'; v.className = 'pill real'; }
-    else if(dsr >= 0.5){ v.textContent = 'INCONCLUSIVE'; v.className = 'pill mid'; }
-    else { v.textContent = 'LIKELY OVERFIT'; v.className = 'pill bad'; }
+    if(dsr >= 0.95){ v.textContent = 'CLEARS THE BAR'; v.className = 'pill real'; }
+    else if(dsr >= 0.5){ v.textContent = 'NOT PROVEN'; v.className = 'pill mid'; }
+    else { v.textContent = 'LIKELY LUCK'; v.className = 'pill bad'; }
     var srStar = out.srStarAnnual;
     $('explain').innerHTML = 'After trying <b>' + N + '</b> ' + (N === 1 ? 'strategy' : 'strategies') +
       ', a Sharpe of <b>' + (isFinite(sr)?sr:0) + '</b> had to clear a deflated bar of about <b>' + srStar.toFixed(2) + '</b> to be meaningful. '
-      + (dsr >= 0.95 ? 'It clears it — this is likely a real edge for the trials tried.'
+      + (dsr >= 0.95 ? 'It clears it, so luck alone is an unlikely explanation. This checks one number, though: run your returns through the <a href="/web/">free audit</a> to see whether the edge also holds on data the search never saw.'
          : dsr >= 0.5 ? 'It is in the honest middle — promising, but not proven. More data or fewer trials would help.'
          : 'It falls short — this result is most likely a product of the search, not a durable edge.');
     if(!computedOnce){ computedOnce = true; track('dsr_calc_used'); }
