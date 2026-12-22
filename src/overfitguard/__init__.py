@@ -44,4 +44,4 @@ __all__ = [
     "deflated_sharpe_ratio",
     "probabilistic_sharpe_ratio",
 ]
-__version__ = "0.3.2"
+__version__ = "0.4.0"
