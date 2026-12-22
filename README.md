@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/overfitguard)](https://pypi.org/project/overfitguard/)
 [![CI](https://github.com/anpeterlin/overfitguard/actions/workflows/ci.yml/badge.svg)](https://github.com/anpeterlin/overfitguard/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/pypi/pyversions/overfitguard)](https://pypi.org/project/overfitguard/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/anpeterlin/overfitguard/blob/main/LICENSE)
 
 **An honest reality-check for trading strategies.** Before you risk a dollar on a backtest, answer the
 one question that actually matters: *is this a real edge, or did I fool myself?*
@@ -12,7 +12,7 @@ Search hard enough over historical data and you will **always** find something t
 in-sample — by pure luck. OverfitGuard applies the discipline that separates a real edge from a
 data-mined mirage, and it **refuses to bless anything that can't survive it**:
 
-- **Deflated Sharpe Ratio** *(Bailey & López de Prado, 2014)* — penalises your Sharpe for how many
+- **Deflated Sharpe Ratio** *(Bailey & López de Prado, 2014)* — penalizes your Sharpe for how many
   strategies you tried, how long your track record is, and how fat-tailed your returns are.
 - **Sealed out-of-sample holdout** — the "does it still work on data it has never seen" test that
   catches regime-fitting the deflation math can't.
@@ -74,8 +74,8 @@ overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
 `--html` writes a self-contained, theme-aware report you can open in any browser or hand to a client.
-See two real outputs without installing anything: a **[caught mirage](examples/mirage_report.html)**
-(`FAILS_OUT_OF_SAMPLE`) and a **[genuine edge](examples/sample_report.html)** (`LIKELY_REAL`) — proof
+See two real outputs without installing anything: a **[caught mirage](https://github.com/anpeterlin/overfitguard/blob/main/examples/mirage_report.html)**
+(`FAILS_OUT_OF_SAMPLE`) and a **[genuine edge](https://github.com/anpeterlin/overfitguard/blob/main/examples/sample_report.html)** (`LIKELY_REAL`) — proof
 the verdict swings both ways. Regenerate them with `--trials 500` (mirage) and `--trials 300` (genuine
 edge) on the matching `*_returns.csv`.
 
@@ -101,16 +101,16 @@ sealed holdout is there to catch the decay anyway.
 
 ## Learn the ideas — the companion course
 
-**[Fooled by Backtests](course/README.md)** is a short, free course that teaches these defenses *by
+**[Fooled by Backtests](https://github.com/anpeterlin/overfitguard/blob/main/course/README.md)** is a short, free course that teaches these defenses *by
 using this tool* on real data — including a research program that rigorously tested a dozen strategy
 families and found buy-and-hold beat essentially all of them. It ends with **[hands-on
-labs](course/labs/README.md)**: manufacture a mirage and watch it get caught, screen 250 candidates for
+labs](https://github.com/anpeterlin/overfitguard/blob/main/course/labs/README.md)**: manufacture a mirage and watch it get caught, screen 250 candidates for
 the one real edge, and — the capstone — **audit your own strategy in one command.**
 
 ## Limitations & how to read the verdict
 
 OverfitGuard is deliberately a **skeptic**. Understand these before you use it (the full treatment,
-with formulas and calibration evidence, is in **[docs/METHODS.md](docs/METHODS.md)**):
+with formulas and calibration evidence, is in **[docs/METHODS.md](https://github.com/anpeterlin/overfitguard/blob/main/docs/METHODS.md)**):
 
 - **`INCONCLUSIVE` is common, and it does *not* mean "fake."** The engine is tuned for a low
   false-positive rate (≈5% at the 95% bar, confirmed by Monte-Carlo calibration), which costs it
@@ -123,6 +123,10 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](docs/METHODS.m
 - **`screen()` tests each candidate's mean return against zero (cash), not against a benchmark.** It
   answers "does the best of these have positive expected return beyond luck?" — not "does it beat
   buy-and-hold." Bring your own benchmark by screening excess-over-benchmark returns.
+- **Smoothed or overlapping returns are adjusted for.** When each period partly carries over into the next,
+  the record holds less independent evidence than its length suggests; `validate` widens the uncertainty
+  accordingly (Lo 2002) and says so.
+- **Audit returns in excess of cash.** Interest earned on cash looks like a small, steady edge.
 - **Approximations, stated plainly:** the deflation's multiplicity bar uses the strategy's own Sharpe
   estimator variance as a proxy for the dispersion of your trial Sharpes; and the default out-of-sample
   check is a *single* 35% holdout, which is itself noisy — for a more robust read, cross-validate across
@@ -137,7 +141,7 @@ overfitguard/
   pyproject.toml            # pip-installable, exposes the `overfitguard` CLI
   index.html                # self-contained landing page (GitHub Pages front door)
   src/overfitguard/         # core.py · screen.py · report.py · cli.py
-  tests/                    # 27 tests (core, screener, CLI)
+  tests/                    # core, screener, CLI, and parity with the browser engine
   examples/                 # quickstart.py + two sample HTML reports (a catch and a pass)
   course/                   # "Fooled by Backtests" — 5 chapters + hands-on labs + capstone
   docs/METHODS.md           # the maths, calibration evidence, and limitations in full
