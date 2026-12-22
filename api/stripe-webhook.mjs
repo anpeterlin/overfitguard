@@ -3,6 +3,7 @@
 // stores the answer (see _lib/entitlements.mjs for why the event itself is not trusted). bodyParser is disabled so we read the exact raw bytes the signature was computed over.
 import { entitlementFromStripeEvent, verifyStripeSignature } from './_lib/stripe.mjs';
 import { addMonths, INCLUDED_PRO_MONTHS, lookupEntitlement, subjectFromEvent } from './_lib/entitlements.mjs';
+import { announceSale } from './_lib/sale.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 
 export const config = { api: { bodyParser: false } };
@@ -14,7 +15,7 @@ async function readRawBody(req) {
 }
 
 /**
- * @param deps - test injection: { env, store, rawBody, lookup, wait } (all optional; production passes none).
+ * @param deps - test injection: { env, store, rawBody, lookup, wait, announce } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
@@ -30,6 +31,9 @@ export default async function handler(req, res, deps = {}) {
 
   let event;
   try { event = JSON.parse(raw); } catch { return res.status(400).json({ error: 'invalid json' }); }
+
+  // Tell the owner, and welcome a Manager Verification buyer. Never throws: access must not depend on email.
+  await (deps.announce || announceSale)({ env, event });
 
   const subject = subjectFromEvent(event);
   if (!subject) return res.status(200).json({ ok: true, ignored: true });
