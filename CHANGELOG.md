@@ -6,13 +6,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Changed
-- **`validate` adjusts for autocorrelated returns.** Smoothed or overlapping returns hold less independent
-  evidence than their count suggests. When lag-1 autocorrelation is positive and significant, the variance
-  of the Sharpe estimate is widened by (1+rho)/(1-rho) (Lo 2002) and a note says so. Zero-edge series with
-  autocorrelation 0.4 used to pass about 9% of the time; now under 5%. Independent returns are unaffected.
-- The CLI reads newest-first CSVs oldest first.
-
 ### Added
 - **Web app accounts + server-verified Pro.** The browser app now signs in with Supabase (email
   magic-link or 6-digit code) and gates Pro on `GET /api/entitlement`, replacing the bypassable
@@ -33,6 +26,20 @@ All notable changes to this project are documented here. The format is based on
   `/api/entitlement` endpoint. No runtime dependencies; full local test suite
   (`node --test api/_lib/backend.test.mjs`) plus a CI job. Activates on setting the Tier-0 env vars
   (see `BACKEND.md` / `.env.example`) — no code change needed. Not shipped in the pip package.
+
+## [0.4.0] — 2026-12-21
+
+### Changed
+- **`validate` adjusts for autocorrelated returns.** Smoothed or overlapping returns hold less independent
+  evidence than their count suggests. When lag-1 autocorrelation is positive and significant, the variance
+  of the Sharpe estimate is widened by (1+rho)/(1-rho) (Lo 2002) and a note says so. Zero-edge series with
+  autocorrelation 0.4 used to pass about 9% of the time; now under 5%. Independent returns are unaffected.
+- The CLI reads newest-first CSVs oldest first.
+
+### Added
+- `overfitguard demo`: a real verdict on built-in data, no files needed.
+- HTML reports carry a "not financial advice" statement and read correctly in dark mode and to screen readers.
+- A test that this library and the browser engine at overfitguard.com give the same verdicts and figures.
 
 ## [0.3.2] — 2026-07-13
 

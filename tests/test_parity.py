@@ -26,7 +26,7 @@ def _smoothed(rng, n, rho, mu):
     return x + mu
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+@pytest.mark.skipif(shutil.which("node") is None or not ENGINE.exists(), reason="needs node and the web/ engine")
 def test_python_and_browser_engines_agree():
     rng = np.random.default_rng(5)
     cases = [{"r": _smoothed(rng, int(rng.integers(60, 900)), rho, float(rng.uniform(-0.001, 0.004))).tolist(),
