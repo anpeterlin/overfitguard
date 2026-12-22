@@ -17,7 +17,8 @@ export default async function handler(req, res, deps = {}) {
   if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
 
   const store = deps.store || storeFromEnv(env);
-  const ent = await store.get(payload.email);
+  let ent;
+  try { ent = await store.get(payload.email); } catch { return res.status(503).json({ error: 'temporarily unavailable' }); }
   return res.status(200).json({
     email: payload.email,
     pro: !!(ent && ent.pro),

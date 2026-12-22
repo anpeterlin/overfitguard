@@ -176,7 +176,7 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
       }).join('') : '<tr><td colspan="6" class="muted">No reports issued yet — only the genesis head.</td></tr>';
     })
     .catch(function(){
-      setStatus('bad','✗','Could not load the log','A network error prevented loading /api/transparency. Please retry in a moment.');
+      setStatus('wait','?','We couldn’t load the log just now','This is not a failed check: our service or your connection didn’t respond. Please refresh in a minute.');
       $('rows').innerHTML = '<tr><td colspan="6" class="muted">Could not load.</td></tr>';
     });
 })();

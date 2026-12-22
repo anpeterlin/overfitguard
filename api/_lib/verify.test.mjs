@@ -101,14 +101,26 @@ test('verify: a tampered signature reports valid:false but still returns the rec
   assert.equal(res.body.attestation.id, id);
 });
 
-test('verify: an unknown key_id cannot be validated (valid:false)', async () => {
+test('verify: an outage is never reported as "not found" or "invalid"', async () => {
+  const { store, env, id } = fixture();
+  const down = { getById: async () => { throw new Error('db down'); } };
+  for (const deps of [{ env, store: down }, { env }]) {   // database down; database not configured
+    const headers = {}, res = mockRes(); res.setHeader = (k, v) => { headers[k] = v; };
+    await verifyHandler({ method: 'GET', query: { id } }, res, deps);
+    assert.equal(res.statusCode, 503);
+    assert.ok(!('valid' in res.body));
+    assert.equal(headers['Cache-Control'], 'no-store');
+  }
+  assert.ok(store);
+});
+
+test('verify: an unknown key_id is our configuration problem, never a verdict', async () => {
   const { store, env, id } = fixture();
   store.byId.get(id).key_id = 'k_unknown';
   const res = mockRes();
   await verifyHandler({ method: 'GET', query: { id } }, res, { env, store });
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.valid, false);
-  assert.equal(res.body.public_key, null);
+  assert.equal(res.statusCode, 503);
+  assert.ok(!('valid' in res.body));
 });
 
 test('verify: reads id from the query string of req.url when req.query is absent', async () => {

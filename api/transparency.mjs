@@ -7,7 +7,7 @@
 // the log is genuinely ours and anchor it for later comparison). See web/transparency.html for the
 // human page and the verify-it-yourself recipe.
 import {
-  attestationStoreFromEnv, publicKeyFingerprint, publicKeysFromEnv, signingKeyFromEnv,
+  attestationStoreConfigured, attestationStoreFromEnv, publicKeyFingerprint, publicKeysFromEnv, signingKeyFromEnv,
 } from './_lib/attest.mjs';
 import { buildLog, checkpointRecord, signCheckpoint } from './_lib/transparency.mjs';
 
@@ -27,9 +27,15 @@ export default async function handler(req, res, deps = {}) {
   const method = (req.method || 'GET').toUpperCase();
   if (method !== 'GET') return res.status(405).json({ error: 'method not allowed' });
 
+  // An outage must never read as an answer: signing an empty log would be signed proof that we erased it.
+  const unavailable = () => {
+    if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
+    return res.status(503).json({ error: 'temporarily unavailable' });
+  };
+  if (!deps.store && !attestationStoreConfigured(env)) return unavailable();
   const store = deps.store || attestationStoreFromEnv(env);
-  let rows = [];
-  try { rows = await store.listAll(MAX_ENTRIES + 1); } catch { rows = []; }
+  let rows;
+  try { rows = await store.listAll(MAX_ENTRIES + 1); } catch { return unavailable(); }
   const truncated = rows.length > MAX_ENTRIES;
   if (truncated) rows = rows.slice(0, MAX_ENTRIES);
 

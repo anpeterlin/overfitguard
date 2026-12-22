@@ -75,3 +75,50 @@ test("gate: Pro only when the server says so; free otherwise", () => {
   assert.equal(g.email, "a@b.com");
   assert.equal(gate({ pro: false, plan: "free" }).pro, false);
 });
+
+// ---- outages: "we can't check" must never turn into "free plan", "no reports" or a sign-out ----
+const { OGAuth } = require("../auth.js");
+function browser({ session, respond }) {
+  const mem = { "og-session": session ? JSON.stringify(session) : null };
+  globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } };
+  globalThis.fetch = async (url) => { const r = respond(String(url)); if (r === "offline") throw new TypeError("Failed to fetch"); return { ok: r[0] < 400, status: r[0], json: async () => r[1] || {} }; };
+  return mem;
+}
+const live = { access_token: "a", refresh_token: "r", expires_at: Math.floor(Date.now() / 1000) + 3600, email: "m@fund.com" };
+const stale = { ...live, expires_at: 1 };
+
+test("a server outage is reported as unavailable, not as the free plan", async () => {
+  for (const r of [[503], [500], "offline"]) {
+    browser({ session: live, respond: () => r });
+    const g = await OGAuth.getEntitlement();
+    assert.equal(g.unavailable, true, String(r)); assert.equal(g.pro, false);
+  }
+  browser({ session: live, respond: () => [200, { pro: false, plan: "free" }] });
+  assert.ok(!(await OGAuth.getEntitlement()).unavailable);
+});
+
+test("only a real refusal signs the customer out when a session renews", async () => {
+  for (const r of [[503], [429], "offline"]) {
+    const mem = browser({ session: stale, respond: () => r });
+    assert.equal((await OGAuth.getEntitlement()).unavailable, true, String(r));
+    assert.ok(mem["og-session"], `${r}: session must survive`);
+  }
+  const mem = browser({ session: stale, respond: () => [400, { error: "invalid_grant" }] });
+  assert.ok(!(await OGAuth.getEntitlement()).unavailable);
+  assert.ok(!mem["og-session"]);
+});
+
+test("the issued-reports list fails loudly instead of looking empty", async () => {
+  browser({ session: live, respond: () => [503] });
+  await assert.rejects(() => OGAuth.attestList());
+  browser({ session: live, respond: () => [200, { attestations: [] }] });
+  assert.deepEqual(await OGAuth.attestList(), []);
+});
+
+test("an expired sign-in link is remembered so the page can explain it", () => {
+  browser({ session: null, respond: () => [200] });
+  globalThis.history = { replaceState() {} };
+  globalThis.location = { hash: "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid", pathname: "/web/", search: "" };
+  assert.equal(OGAuth.handleRedirect(), false);
+  assert.equal(OGAuth.linkError, "otp_expired");
+});
