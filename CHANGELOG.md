@@ -6,12 +6,6 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-### Changed
-- **`screen` holds its 5% line on short records.** The block length now defaults to the cube root of the
-  number of periods instead of a fixed 20, and a candidate's resampled spread can't fall below its own
-  standard error. On 84 months of pure noise it called the best of 10 significant 10-13% of the time; now
-  about 4%. Pass `block=` to choose your own.
-
 ### Added
 - **Web app accounts + server-verified Pro.** The browser app now signs in with Supabase (email
   magic-link or 6-digit code) and gates Pro on `GET /api/entitlement`, replacing the bypassable
@@ -32,6 +26,14 @@ All notable changes to this project are documented here. The format is based on
   `/api/entitlement` endpoint. No runtime dependencies; full local test suite
   (`node --test api/_lib/backend.test.mjs`) plus a CI job. Activates on setting the Tier-0 env vars
   (see `BACKEND.md` / `.env.example`) — no code change needed. Not shipped in the pip package.
+
+## [0.4.1] — 2026-12-21
+
+### Changed
+- **`screen` holds its 5% line on short records.** The block length now defaults to the cube root of the
+  number of periods instead of a fixed 20, and a candidate's resampled spread can't fall below its own
+  standard error. On 84 months of pure noise it called the best of 10 significant 10-13% of the time; now
+  about 4%. Pass `block=` to choose your own.
 
 ## [0.4.0] — 2026-12-21
 
