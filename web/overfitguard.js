@@ -127,6 +127,22 @@
     return (1.0 - skew * sr + ((kurt - 1.0) / 4.0) * sr * sr) / (n - 1);
   }
 
+  // Returns that carry over from one period to the next (smoothed or infrequently priced funds,
+  // overlapping windows) hold less independent evidence than their count suggests. For an AR(1) series
+  // the variance of the mean, and so of the Sharpe estimate, grows by (1+rho)/(1-rho) (Lo 2002).
+  // Applied only when the lag-1 autocorrelation is positive and significant (one-sided 5%); 1 otherwise.
+  function autocorrelationInflation(returns) {
+    var r = clean(returns), n = r.length;
+    if (n < 3) return { rho: 0, factor: 1 };
+    if (r.every(function (x) { return x === r[0]; })) return { rho: 0, factor: 1 };   // flat: rounding noise only
+    var m = mean(r), num = 0, den = 0;
+    for (var i = 0; i < n; i++) { var d = r[i] - m; den += d * d; if (i) num += d * (r[i - 1] - m); }
+    var rho = den > 0 ? num / den : 0;
+    if (!(rho > 1.645 / Math.sqrt(n))) return { rho: rho, factor: 1 };
+    var c = Math.min(rho, 0.95);
+    return { rho: rho, factor: (1 + c) / (1 - c) };
+  }
+
   function expectedMaxSharpe(nTrials, srSd) {
     if (nTrials <= 1) return 0;
     var cap = 1.0 - 1e-15;
@@ -135,14 +151,14 @@
     return srSd * ((1.0 - EULER_GAMMA) * z1 + EULER_GAMMA * z2);
   }
 
-  function deflatedSharpeRatio(returns, nTrials, ppy) {
+  function deflatedSharpeRatio(returns, nTrials, ppy, varianceInflation) {
     ppy = ppy || TRADING_DAYS;
     var r = clean(returns), n = r.length;
     if (n < 3) return 0;
     var srPp = perPeriodSharpe(r);
     var skew = pandasSkew(r);
     var kurt = pandasKurtExcess(r) + 3.0;
-    var vr = srEstimatorVariance(srPp, n, skew, kurt);
+    var vr = srEstimatorVariance(srPp, n, skew, kurt) * (varianceInflation || 1);
     if (!isFinite(vr) || vr <= 0) return 0;
     var srStarPp = expectedMaxSharpe(Math.max(Math.trunc(nTrials), 1), Math.sqrt(vr));
     return normCdf((srPp - srStarPp) / Math.sqrt(vr));
@@ -246,7 +262,12 @@
     split = Math.min(Math.max(split, 30), r.length - 30);
     var isR = r.slice(0, split), oosR = r.slice(split);
 
-    var dsr = deflatedSharpeRatio(r, nTrials, ppy);
+    var ac = autocorrelationInflation(r);
+    var dsr = deflatedSharpeRatio(r, nTrials, ppy, ac.factor);
+    if (ac.factor > 1) {
+      notes.push("Each period's return partly carries over into the next (autocorrelation " + ac.rho.toFixed(2)
+        + "), so this record holds less independent evidence than its length suggests. The confidence is adjusted for that.");
+    }
     var fullSr = annualizedSharpe(r, ppy);
     var isSr = annualizedSharpe(isR, ppy);
     var oosSr = annualizedSharpe(oosR, ppy);
@@ -420,6 +441,7 @@
     minTrackRecordLength: minTrackRecordLength,
     probabilisticSharpeRatio: probabilisticSharpeRatio,
     annualizedSharpe: annualizedSharpe,
+    autocorrelationInflation: autocorrelationInflation,
     normCdf: normCdf,
     normInvCdf: normInvCdf,
     pandasSkew: pandasSkew,

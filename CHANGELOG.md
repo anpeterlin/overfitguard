@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- **`validate` adjusts for autocorrelated returns.** Smoothed or overlapping returns hold less independent
+  evidence than their count suggests. When lag-1 autocorrelation is positive and significant, the variance
+  of the Sharpe estimate is widened by (1+rho)/(1-rho) (Lo 2002) and a note says so. Zero-edge series with
+  autocorrelation 0.4 used to pass about 9% of the time; now under 5%. Independent returns are unaffected.
+- The CLI reads newest-first CSVs oldest first.
+
 ### Added
 - **Web app accounts + server-verified Pro.** The browser app now signs in with Supabase (email
   magic-link or 6-digit code) and gates Pro on `GET /api/entitlement`, replacing the bypassable

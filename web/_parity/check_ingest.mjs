@@ -100,3 +100,16 @@ test("the demo's trial count never carries over to the visitor's own data", () =
   assert.ok(html.includes("dropSampleTrials(); loadFileInto('data', f);"), "upload");
   assert.ok(html.includes("$('gridApply').addEventListener('click', function(){ sampleTrials=false;"), "an estimate is the visitor's own number");
 });
+
+test("a pass that depends on interest on cash is flagged; a clear pass is not", () => {
+  const html = readFileSync(join(repo, "web", "index.html"), "utf8"), i = html.indexOf("function addCashNote(");
+  const body = html.slice(i, html.indexOf("function showRead("));
+  const addCashNote = new Function("OverfitGuard", "VERDICTS", body + "\nreturn addCashNote;")(OverfitGuard, { INCONCLUSIVE: { label: "INCONCLUSIVE" } });
+  // 5% a year of interest and a skill-free, market-neutral book: steady noise, 84 months
+  let s = 3; const u = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const noise = Array.from({ length: 84 }, () => 0.012 * (u() + u() + u() + u() - 2)), m = noise.reduce((a, b) => a + b) / 84;
+  const run = (mu) => { const r = noise.map((x) => x - m + mu), res = OverfitGuard.validate(r, { nTrials: 1, periodsPerYear: 12 }); addCashNote(res, r, 1, 12); return res; };
+  const cash = run(0.05 / 12), skill = run(0.2 / 12);
+  assert.equal(cash.verdict, "LIKELY_REAL"); assert.ok(cash.notes.some((n) => n.includes("interest on cash")), cash.notes.join("|"));
+  assert.equal(skill.verdict, "LIKELY_REAL"); assert.ok(!skill.notes.some((n) => n.includes("interest on cash")));
+});
