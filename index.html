@@ -516,7 +516,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
         <a class="report" href="examples/sample_report.html">
           <span class="vd real">LIKELY_REAL</span>
           <h3>A genuine edge</h3>
-          <p>Survives deflation for the trials tried and holds up out-of-sample — the tool isn't just a naysayer. (Calibration is <a href="/methods#calibration">measured over 20,000 noise paths</a>, not two examples.)</p>
+          <p>Survives deflation for the trials tried and holds up out-of-sample — the tool isn't just a naysayer.</p>
           <div class="metrics">
             <div><span class="k">In-sample</span><span class="v up">2.40</span></div>
             <div><span class="k">Out-of-sample</span><span class="v ok">1.87</span></div>
@@ -525,7 +525,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
           <span class="open">Open the report →</span>
         </a>
       </div>
-      <p class="repro">Both regenerate from one command: <code>overfitguard validate returns.csv --trials 500 --html report.html</code></p>
+      <p class="repro">Reproduce them yourself: download the <a href="/examples/mirage_returns.csv" download>mirage</a> (<code>--trials 500</code>) or the <a href="/examples/sample_returns.csv" download>genuine edge</a> (<code>--trials 300</code>), then run <code>overfitguard validate mirage_returns.csv --trials 500 --html report.html</code><br>Two examples prove nothing on their own: the calibration is <a href="/methods#calibration">measured over 20,000 noise paths</a>.</p>
 
       <div class="calib" style="margin-top:26px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); padding:22px 24px">
         <p class="eyebrow" style="margin:0 0 6px">The calibration, in one number</p>
@@ -598,7 +598,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
       <div style="margin-top:28px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:0 12px 12px 0;background:var(--surface-2);padding:16px 20px;max-width:none">
         <p style="margin:0 0 8px;font-weight:700">What it proves — and what it doesn't.</p>
         <p style="margin:0 0 8px;color:var(--muted);font-size:14.5px">A Verified Report proves the audit <b>ran</b>, the holdout was <b>sealed</b>, the verdict was <b>recomputed on our server</b> (you can't hand-edit it), it was <b>independently timestamped</b>, and nothing was <b>altered</b> after signing — all checkable with no OverfitGuard account.</p>
-        <p style="margin:0;color:var(--muted);font-size:14.5px">It does <b>not</b> prove the returns came from real trading, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live — the return series is supplied by the issuer, and a signature can't vouch for data it never witnessed. The <b>holdout commitment</b> is the bridge: the holder can reveal the sealed series so you recompute the hash and confirm it's exactly what was tested. We'd rather you know the line than find it.</p>
+        <p style="margin:0;color:var(--muted);font-size:14.5px">It does <b>not</b> prove the returns came from real trading, that the manager hadn't already seen or tuned on the held-out period, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live — the return series is supplied by the issuer, and a signature can't vouch for data it never witnessed. The <b>holdout commitment</b> is the bridge: the holder can reveal the sealed series so you recompute the hash and confirm it's exactly what was tested. We'd rather you know the line than find it.</p>
       </div>
     </div>
   </section>
@@ -673,7 +673,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
         <div class="row"><span>Put-writing (VRP)</span><span>underperforms</span></div>
         <div class="row"><span>9,308-signal search</span><span>0 survived</span></div>
         <div class="row win"><span>Buy &amp; hold the index</span><span>still standing</span></div>
-        <p id="graveNote" style="margin:12px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)">Simple, textbook versions of each family, tested on public data: not a verdict on any manager's own implementation. Run one of these families? Allocators have read this research too. <a href="/for-managers">Show them yours is different →</a></p>
+        <p id="graveNote" style="margin:0;padding:12px 18px 14px;font-size:12.5px;line-height:1.5;color:var(--muted)">Simple, textbook versions of each family, tested on public data: not a verdict on any manager's own implementation. Run one of these families? Allocators have read this research too. <a href="/for-managers">Show them yours is different →</a></p>
       </div>
     </div>
   </section>

@@ -595,7 +595,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   // ---- verdict presentation ----
   var VERDICTS = {
-    LIKELY_REAL:            { color:'var(--pill-green)', label:'LIKELY REAL',            blurb:"Survives the multiplicity penalty for the trials you tried, and holds up on data it never saw. The strongest result the tool gives — still, stress it before you risk money." },
+    LIKELY_REAL:            { color:'var(--pill-green)', label:'LIKELY REAL',            blurb:"Survives the multiplicity penalty for the trials you tried, and holds up on the held-out final stretch of your record. The strongest result the tool gives, as long as you didn't tune the strategy on that stretch. Still, stress it before you risk money." },
     SURVIVES_DEFLATION_BUT_DECAYS_OOS:{ color:'var(--pill-amber)', label:'SURVIVES, BUT DECAYS', blurb:"Statistically significant after deflation, but the edge shrinks out-of-sample. Treat with caution — it may be partly fitted." },
     INCONCLUSIVE:           { color:'var(--pill-amber)', label:'INCONCLUSIVE',           blurb:"Out-of-sample is positive, but the record is too short or the Sharpe too modest to prove real for the number of trials you ran. Promising, not proven — collect more track record." },
     FAILS_OUT_OF_SAMPLE:    { color:'var(--pill-red)', label:'FAILS OUT-OF-SAMPLE',    blurb:"The edge vanishes or reverses on data the search never saw. This is the classic data-mined mirage — do not trade it." },

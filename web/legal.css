@@ -33,6 +33,7 @@ nav a{font-family:var(--mono); font-size:13px; color:var(--muted); padding:8px 1
 nav a:hover{color:var(--ink); background:var(--surface-2); text-decoration:none}
 
 main{padding:40px 0 20px}
+main.wrap{padding:36px 20px 20px}  /* .wrap alone would zero the top padding */
 .eyebrow{font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:.13em; text-transform:uppercase; color:var(--accent)}
 h1{font-size:clamp(26px,4vw,36px); letter-spacing:-.02em; font-weight:800; line-height:1.12; margin:10px 0 6px}
 .updated{font-family:var(--mono); font-size:12.5px; color:var(--faint); margin:0 0 28px}
