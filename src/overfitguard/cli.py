@@ -11,12 +11,24 @@ from __future__ import annotations
 
 import argparse
 import sys
+import warnings
 
 import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
 from overfitguard.report import html_report
 from overfitguard.screen import screen
+
+
+def _oldest_first(df: pd.DataFrame, path: str) -> pd.DataFrame:
+    """Put a newest-first export in date order: the holdout is the END of the series."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        dates = pd.to_datetime(df.index.astype(str), errors="coerce")
+    if len(dates) > 1 and not dates.isna().any() and dates.is_monotonic_decreasing and dates[0] != dates[-1]:
+        print(f"note: {path} lists the newest date first; reading it oldest first.", file=sys.stderr)
+        return df.iloc[::-1]
+    return df
 
 
 def _read_csv(path: str) -> pd.DataFrame:
@@ -33,7 +45,7 @@ def _read_csv(path: str) -> pd.DataFrame:
     if (not pd.api.types.is_numeric_dtype(df[first])
             or "date" in str(first).lower()
             or str(first).startswith("Unnamed")):
-        df = df.set_index(first)
+        df = _oldest_first(df.set_index(first), path)
     numeric = df.apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all")
     if numeric.shape[1] == 0:
         raise SystemExit(f"No numeric return column found in {path}.")

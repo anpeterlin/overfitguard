@@ -1,6 +1,6 @@
 // Deterministic Monte-Carlo guard for the upload/parse pipeline. Generates ~1,500 seeded, randomized
 // real-world inputs (messy number formats, delimiters, quotes, headers, dates, BOM, equity curves, and
-// native .xlsx/.ods workbooks) and asserts the REAL parser from web/index.html recovers the ground-truth
+// native .xlsx/.ods workbooks) and asserts the REAL parser from web/ingest.js recovers the ground-truth
 // returns every time (or correctly flags an equity curve). Run: node --test web/_parity/check_fuzz.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,9 +14,10 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const XLSX = require(join(repo, "web", "vendor", "xlsx.full.min.js"));
 const src = readFileSync(join(repo, "web", "index.html"), "utf8");
 function extractFn(n) { const i = src.indexOf("function " + n + "("); let k = src.indexOf("{", i), d = 0; for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) { k++; break; } } } return src.slice(i, k); }
-const P = new Function("XLSX",
-  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns", "analyzeInput", "levelsToReturns", "dollarToReturns", "sheetsToCsv", "workbookToCsv", "htmlToCsv"].map(extractFn).join("\n") +
-  "\nreturn { parseReturns, analyzeInput, levelsToReturns, dollarToReturns, workbookToCsv, htmlToCsv };")(XLSX);
+const { parseReturns } = require(join(repo, "web", "ingest.js"));
+const P = new Function("XLSX", "parseReturns",
+  ["analyzeInput", "levelsToReturns", "dollarToReturns", "sheetsToCsv", "workbookToCsv", "htmlToCsv"].map(extractFn).join("\n") +
+  "\nreturn { parseReturns, analyzeInput, levelsToReturns, dollarToReturns, workbookToCsv, htmlToCsv };")(XLSX, parseReturns);
 
 let seed = 1234567;
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
