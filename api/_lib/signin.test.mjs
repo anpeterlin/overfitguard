@@ -31,6 +31,7 @@ test('sends one email whose link goes to our own site and carries the token afte
     assert.ok(part.includes(`https://www.overfitguard.com/web/#signin=${HASH}`)); assert.ok(part.includes('123456'));
     assert.doesNotMatch(part, /supabase|evil/);
   }
+  assert.equal(mail.subject, '123456 is your OverfitGuard sign-in code');   // unique, so Gmail doesn't thread it
   assert.equal(rows[0].table, 'signin_requests');
   assert.deepEqual(Object.keys(rows[0].row), ['email_hash']);        // never the address itself
   assert.doesNotMatch(JSON.stringify(rows), /fund\.com/);
