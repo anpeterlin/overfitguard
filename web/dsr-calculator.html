@@ -104,7 +104,7 @@
   <p>where <span class="mono">Φ</span> is the standard normal CDF and <span class="mono">γ ≈ 0.5772</span> is the Euler–Mascheroni constant. The full derivation, assumptions, and where this approximation is least accurate (highly correlated grid searches) are on the <a href="/methods#dsr">methods page</a> — and this calculator runs the exact same engine as the OverfitGuard audit, so the numbers match.</p>
 
   <h2>A worked example</h2>
-  <p>Say your daily strategy shows an annualized Sharpe of <strong>2.0</strong> over <strong>1,000 days</strong>, and you tried <strong>100</strong> configurations to find it. Plug those in above: the deflated bar <span class="mono">SR*</span> is far higher than zero, and the DSR lands well under 0.95 — a Sharpe of 2.0 is <em>not</em> remarkable as the best of 100 tries. Now set N to 1 (a single honest hypothesis) and watch the DSR jump. Same Sharpe, completely different meaning — that's the point.</p>
+  <p>Say your daily strategy shows an annualized Sharpe of <strong>2.0</strong> over <strong>1,000 days</strong>, and you tried <strong>100</strong> configurations to find it. Plug those in above: the deflated bar <span class="mono">SR*</span> is about 1.28 rather than zero, and the DSR comes out near 92%, short of the 95% bar. A Sharpe of 2.0 is <em>not</em> conclusive as the best of 100 tries. Now set N to 1 (a single honest hypothesis) and watch the DSR jump. Same Sharpe, completely different meaning — that's the point.</p>
 
   <div class="cta">
     <a class="btn btn-primary" href="/web/">Run the full audit on your returns →</a>

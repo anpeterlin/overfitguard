@@ -47,3 +47,9 @@ test('recompute: rejects missing / non-finite / oversized input', () => {
   assert.throws(() => recomputeForAttestation([1, 2, Infinity, 3]));       // non-finite
   assert.throws(() => recomputeForAttestation(new Array(200001).fill(0.001))); // too large
 });
+
+test('a report is never signed with an assumed trial count', () => {
+  const r = Array.from({ length: 200 }, (_, i) => 0.002 + 0.004 * Math.sin(i * 1.7));
+  for (const nTrials of [undefined, null, '', 0, -5, 2.5, 'many', Infinity]) assert.throws(() => recomputeForAttestation(r, { nTrials, ppy: 252 }), /how many configurations/, String(nTrials));
+  assert.equal(recomputeForAttestation(r, { nTrials: 40, ppy: 252 }).metrics.n_trials, 40);
+});
