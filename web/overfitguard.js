@@ -354,7 +354,7 @@
     opts = opts || {};
     if (!candidates || typeof candidates !== "object") candidates = {};  // tolerate null/undefined/non-object
     var nBootstrap = opts.nBootstrap == null ? 1000 : opts.nBootstrap;
-    var block = Math.max(Math.trunc(opts.block == null ? 20 : opts.block), 1);
+    var block = opts.block == null ? null : Math.max(Math.trunc(opts.block), 1);   // null: chosen from n below
     var ppy = opts.periodsPerYear == null ? TRADING_DAYS : opts.periodsPerYear;
     var seed = (opts.seed == null ? 0 : opts.seed) >>> 0;
 
@@ -368,6 +368,7 @@
       if (ok) F.push(row);
     }
     var n = F.length;
+    if (block == null) block = Math.max(1, Math.round(Math.cbrt(n)));
     if (n < 60 || k < 1) {
       return { verdict: "INSUFFICIENT_DATA", bestName: "", realityCheckPValue: 1.0, bestMeanAnnual: 0,
         bestSharpeAnnual: 0, nCandidates: k, nPeriods: n, nBootstrap: nBootstrap, block: block };
@@ -381,15 +382,27 @@
     var best = 0; for (j = 1; j < k; j++) if (means[j] > means[best]) best = j;
     var vObs = Math.sqrt(n) * means[best];
 
-    var rnd = mulberry32(seed), ge = 0;
+    var rnd = mulberry32(seed), ge = 0, boot = new Float64Array(nBootstrap * k);
     for (var b = 0; b < nBootstrap; b++) {
       var idx = blockBootstrapIndex(n, block, rnd);
-      var vmax = -Infinity;
       for (j = 0; j < k; j++) {
         var s = 0; for (i = 0; i < n; i++) s += F[idx[i]][j];
-        var bm = s / n - means[j];
-        if (bm > vmax) vmax = bm;
+        boot[b * k + j] = s / n - means[j];
       }
+    }
+    // On short records a block bootstrap understates how much a mean can vary, which makes luck look
+    // significant. Never let a candidate's resampled spread fall below its own standard error.
+    var widen = new Array(k);
+    for (j = 0; j < k; j++) {
+      var bv = 0; for (b = 0; b < nBootstrap; b++) bv += boot[b * k + j] * boot[b * k + j];
+      bv /= nBootstrap;
+      var col = new Array(n); for (i = 0; i < n; i++) col[i] = F[i][j];
+      var se2 = stds[j] * stds[j] / n * autocorrelationInflation(col).factor;
+      widen[j] = bv > 0 ? Math.max(1, Math.sqrt(se2 / bv)) : 1;
+    }
+    for (b = 0; b < nBootstrap; b++) {
+      var vmax = -Infinity;
+      for (j = 0; j < k; j++) { var bm = boot[b * k + j] * widen[j]; if (bm > vmax) vmax = bm; }
       if (Math.sqrt(n) * vmax >= vObs) ge++;
     }
     var pValue = (ge + 1) / (nBootstrap + 1);

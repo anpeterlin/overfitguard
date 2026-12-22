@@ -459,7 +459,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="filewrap">or upload a spreadsheet (Excel / Sheets / Smartsheet / .ods), CSV or TXT: <input type="file" id="screenFile" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods,.fods,.numbers,.htm,.html" aria-label="Upload a spreadsheet or CSV of candidate strategies to screen"></div>
         <div class="row">
           <div class="field"><label for="boot">Bootstraps</label><input type="number" id="boot" min="200" step="100" value="1000"><div class="hint">More = steadier p-value.</div></div>
-          <div class="field"><label for="block">Block length</label><input type="number" id="block" min="1" step="1" value="20"><div class="hint">Preserves autocorrelation.</div></div>
+          <div class="field"><label for="block">Block length</label><input type="number" id="block" min="1" step="1" placeholder="Automatic"><div class="hint">Leave empty to fit it to your record.</div></div>
           <div class="field"><label for="sfreq">Frequency</label><select id="sfreq"><option value="252">Daily</option><option value="52">Weekly</option><option value="12">Monthly</option></select></div>
         </div>
         <div class="actions"><button class="btn btn-primary" id="runScreen">Run screener</button><button class="linklike" id="sampleScreen">Load sample</button></div>
@@ -1440,17 +1440,27 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('screenResult').style.display='block';
   }
 
+  var sfreqTouched = false;
+  $('sfreq').addEventListener('change', function(){ sfreqTouched = true; });
   function runScreen(){
     $('screenErr').style.display='none';
     var cols = parseCandidates($('screenData').value);
     var names = Object.keys(cols);
     if(names.length < 1){ showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
-    var block = Math.max(1, Math.floor(Number($('block').value)||20));
-    var ppy = Number($('sfreq').value)||252;
+    var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
+    var seen = parseInput($('screenData').value).ppy;
+    if(seen && !sfreqTouched) $('sfreq').value = String(seen);   // the dates say monthly/weekly/daily
+    var ppy = Number($('sfreq').value)||252, rows = cols[names[0]].length;
     var btn = $('runScreen'); btn.disabled=true; btn.textContent='Running…';
     setTimeout(function(){   // let the button repaint before the (synchronous) bootstrap
-      try{ renderScreen(OverfitGuard.screen(cols, { nBootstrap:boot, block:block, periodsPerYear:ppy })); }
+      try{
+        var res = OverfitGuard.screen(cols, { nBootstrap:boot, block:block, periodsPerYear:ppy });
+        renderScreen(res);
+        // Every candidate is compared over the same periods, so one late starter shortens the test for all.
+        var left = rows - res.nPeriods;
+        if(left > 0) $('sBlurb').textContent += ' ' + left.toLocaleString() + ' of ' + rows.toLocaleString() + ' rows were left out because at least one candidate had no number there.';
+      }
       catch(err){ if(window.OGReport) OGReport('screener', err); showScreenErr('Could not run the screener: '+err.message); }
       btn.disabled=false; btn.textContent='Run screener';
     }, 30);

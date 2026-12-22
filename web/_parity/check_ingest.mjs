@@ -113,3 +113,11 @@ test("a pass that depends on interest on cash is flagged; a clear pass is not", 
   assert.equal(cash.verdict, "LIKELY_REAL"); assert.ok(cash.notes.some((n) => n.includes("interest on cash")), cash.notes.join("|"));
   assert.equal(skill.verdict, "LIKELY_REAL"); assert.ok(!skill.notes.some((n) => n.includes("interest on cash")));
 });
+
+test("screener: luck stays under its 5% line on 84 months; a real edge is still found", () => {
+  let a = 9; const R = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const g = () => Math.sqrt(-2 * Math.log(R() || 1e-9)) * Math.cos(2 * Math.PI * R());
+  const hits = (edge) => { let c = 0; for (let t = 0; t < 200; t++) { const o = {}; for (let j = 0; j < 10; j++) o["c" + j] = Array.from({ length: 84 }, () => 0.01 * (g() + (j ? 0 : edge)));
+    const r = OverfitGuard.screen(o, { nBootstrap: 200, seed: t }); assert.equal(r.block, 4); if (r.verdict === "BEST_IS_SIGNIFICANT") c++; } return c / 200; };
+  assert.ok(hits(0) <= 0.08); assert.ok(hits(0.5) >= 0.85);
+});
