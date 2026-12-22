@@ -709,8 +709,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
   var _ogRanAsIs=false;
   // What was read from the file. Kept across "Convert to returns", which replaces the box with bare numbers.
-  var lastRead=null, carryRead=null, freqTouched=false;
+  var lastRead=null, carryRead=null, freqTouched=false, sampleTrials=false;
   $('freq').addEventListener('change', function(){ freqTouched=true; });
+  $('trials').addEventListener('input', function(){ sampleTrials=false; });
+  // The demo fills in its own trial count. Once the visitor brings their own data it must not penalize them.
+  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; } }
+  $('data').addEventListener('input', dropSampleTrials);
   function run(){
     $('err').style.display = 'none'; hideNotice();
     var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
@@ -746,7 +750,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var rnd = mulberry32(7), n = 800, cut = Math.floor(n*0.65), out = [];
     for(var i=0;i<n;i++){ var mu = i<cut ? 0.0012 : -0.0003; out.push((mu + 0.009*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 500;
+    $('trials').value = 500; sampleTrials=true;
     $('freq').value = '252'; freqTouched=false;
   }
   // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
@@ -756,7 +760,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var rnd = mulberry32(113), n = 1200, out = [];
     for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 6;
+    $('trials').value = 6; sampleTrials=true;
     $('freq').value = '252'; freqTouched=false;
   }
 
@@ -926,7 +930,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       recompute();
     }
     $('gridAdd').addEventListener('click', function(){ addRow(); });
-    $('gridApply').addEventListener('click', function(){
+    $('gridApply').addEventListener('click', function(){ sampleTrials=false;
       var t = $('gridHelp')._total || 1;
       $('trials').value = t;
       var tr = $('trials'); tr.style.transition = 'box-shadow .15s'; tr.style.boxShadow = '0 0 0 2px var(--accent)';
@@ -984,7 +988,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   });
   // Load the genuine-edge sample AND run it, so the passing verdict + Verified Report upsell land in one click.
   $('samplePass').addEventListener('click', function(){ loadPassingSample(); run(); });
-  $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; hideNotice(); freqTouched=false; });
+  $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; hideNotice(); freqTouched=false; dropSampleTrials(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
   //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
@@ -1043,7 +1047,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
   $('file').addEventListener('change', function(e){
     var f = e.target.files[0]; if(!f) return;
-    loadFileInto('data', f);
+    dropSampleTrials(); loadFileInto('data', f);
     e.target.value = '';   // allow re-uploading the same file
   });
 

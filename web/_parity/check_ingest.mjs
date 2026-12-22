@@ -92,3 +92,11 @@ test("the page states what it read, in words", () => {
 test("screener: dates and row numbers are not candidates; repeated names still count", () => {
   assert.deepEqual(Object.keys(I.parseCandidates(",date,a,a,b\n0,20240102,0.01,0.02,0.03\n1,20240103,0.02,0.01,0.01\n2,20240104,0.01,0.03,0.02")), ["a", "a (2)", "b"]);
 });
+
+test("the demo's trial count never carries over to the visitor's own data", () => {
+  const html = readFileSync(join(repo, "web", "index.html"), "utf8");
+  assert.equal(html.match(/sampleTrials=true;/g).length, 2, "both samples mark their trial count");
+  assert.ok(html.includes("$('data').addEventListener('input', dropSampleTrials)"), "paste");
+  assert.ok(html.includes("dropSampleTrials(); loadFileInto('data', f);"), "upload");
+  assert.ok(html.includes("$('gridApply').addEventListener('click', function(){ sampleTrials=false;"), "an estimate is the visitor's own number");
+});
