@@ -58,7 +58,8 @@ create table attestations (
   issued_at  timestamptz not null,
   canonical  text,                      -- the EXACT signed bytes; verification uses these, not the
                                         -- typed columns, so it's immune to DB float/timestamp round-trip
-  v integer not null default 1,         -- attestation version (2 = signed scope + optional asserted block)
+  periods_per_year integer,             -- 252 / 52 / 12; part of the signed record from v3
+  v integer not null default 1,         -- attestation version (2 = signed scope + optional asserted block; 3 = frequency)
   subject text,                         -- issuer-asserted strategy/fund name; NOT verified by us
   period_start date, period_end date,   -- issuer-asserted track-record dates; NOT verified by us
   timestamp text, timestamp_tsa text    -- base64 RFC 3161 token over sha256(canonical) + its TSA (best-effort)
