@@ -146,3 +146,14 @@ test('pay-first checkout with a forged Origin still returns the buyer to overfit
   assert.match(calls[0].successUrl, /^https:\/\/www\.overfitguard\.com\/web\/\?checkout=success/);
   assert.match(calls[0].cancelUrl, /^https:\/\/www\.overfitguard\.com\/web\/\?checkout=cancel$/);
 });
+
+test('someone who already has Pro is not sold a second subscription', async () => {
+  const buy = async (store) => {
+    const { calls, createSession } = captureSession(); const res = mockRes();
+    await handler({ method: 'POST', headers: {}, body: { email: 'Member@Fund.com' } }, res, { env: ENV, createSession, store });
+    return [res.statusCode, res.body.error, calls.length];
+  };
+  assert.deepEqual(await buy({ get: async (e) => ({ pro: e === 'member@fund.com' }) }), [409, 'already_pro', 0]);
+  assert.deepEqual(await buy({ get: async () => ({ pro: false }) }), [200, undefined, 1]);
+  assert.deepEqual(await buy({ get: async () => { throw new Error('db down'); } }), [200, undefined, 1]);   // never block a sale on our outage
+});

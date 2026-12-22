@@ -1151,7 +1151,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!window.OGAuth || !OGAuth.configured() || !OGAuth.getSession()){
       ENT = { pro:false, plan:'free', status:null, email:null }; paintPro(); return Promise.resolve();
     }
-    return OGAuth.getEntitlement().then(function(g){ ENT = g; paintPro(); })
+    return OGAuth.getEntitlement().then(function(g){
+        ENT = g; paintPro();
+        if(g.pro && g.status==='past_due') showBanner('Your last payment didn\u2019t go through. Pro still works while we retry it. Please update your card: Account, then Manage subscription & billing.', 'warn');
+      })
       .catch(function(){ ENT = { pro:false, plan:'free', status:null, email:null }; paintPro(); });
   }
 
@@ -1274,6 +1277,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         // Token expired / no session and no email yet — reveal the pay box to collect it.
         var pb=$('payBox'); if(pb){ pb.style.display='block'; }
         var pe=$('payEmail'); if(pe){ try{ pe.focus(); }catch(_){} }
+        return;
+      }
+      if(err && err.message==='already_pro'){
+        // Paying again would be a duplicate subscription. Nothing was charged; they only need to sign in.
+        if(OGAuth.getSession()){ showProNote('You already have Pro on this account, so there is nothing to pay.'); refreshEntitlement(); return; }
+        var sb=$('signinBox'); if(sb) sb.style.display='block';
+        if(email) $('email').value=email;
+        showProNote('This email already has Pro, so there is nothing to pay. Sign in with it and your Pro tools unlock here.');
+        try{ $('sendLink').focus(); }catch(_){}
         return;
       }
       var m = (err && err.message) || 'Could not start checkout.';

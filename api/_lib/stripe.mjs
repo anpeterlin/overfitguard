@@ -175,15 +175,17 @@ export async function findStripeCustomerIdByEmail(args = {}) {
   if (!secretKey) throw new Error('findStripeCustomerIdByEmail requires secretKey');
   if (!email) throw new Error('findStripeCustomerIdByEmail requires email');
   const fetchImpl = args.fetchImpl || globalThis.fetch;
-  const url = `https://api.stripe.com/v1/customers?email=${encodeURIComponent(String(email).toLowerCase())}&limit=1`;
+  const url = `https://api.stripe.com/v1/customers?email=${encodeURIComponent(String(email).toLowerCase())}&limit=100&expand[]=data.subscriptions`;
   const r = await fetchImpl(url, {
     method: 'GET',
     headers: { Authorization: `Bearer ${secretKey}` },
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body?.error?.message || `stripe customer lookup failed (${r.status})`);
-  const first = Array.isArray(body.data) ? body.data[0] : null;
-  return (first && first.id) || null;
+  // Each purchase can create its own customer. Open the one that holds a subscription, else the newest.
+  const all = Array.isArray(body.data) ? body.data : [];
+  const pick = all.find((c) => c.subscriptions?.data?.length) || all[0];
+  return (pick && pick.id) || null;
 }
 
 /**
