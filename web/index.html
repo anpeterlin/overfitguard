@@ -220,6 +220,8 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   .topbanner{display:none;position:sticky;top:58px;z-index:9;padding:12px 46px;text-align:center;font-weight:600;font-size:14px;line-height:1.45;border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
   .topbanner .tb-x{position:absolute;right:8px;top:6px;width:32px;height:32px;border:0;background:none;color:inherit;font-size:16px;cursor:pointer}
   #pro,#result,#attestCard{scroll-margin-top:130px}
+  .signin-dlg{max-width:380px;width:calc(100% - 32px);border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+  .signin-dlg::backdrop{background:rgba(13,16,20,.55)} .signin-dlg h2{margin:0 0 6px;font-size:20px} .signin-dlg p{margin:0 0 16px;color:var(--muted);font-size:15px} .signin-dlg .err{margin:12px 0 0;color:var(--mirage)} .sd-act{display:flex;gap:14px;align-items:center}
   .topbanner.show{display:block}
   .topbanner.success,.topbanner.ok{background:color-mix(in srgb,rgb(22,163,74) 14%,var(--ground));color:var(--ink)}
   .topbanner.info{background:color-mix(in srgb,rgb(37,99,235) 14%,var(--ground));color:var(--ink)}
@@ -258,6 +260,12 @@ nav a{white-space:nowrap}
 <body>
 
 <div id="topBanner" class="topbanner" role="status" aria-live="polite"></div>
+<dialog id="signinDlg" class="signin-dlg" aria-labelledby="sdTitle">
+  <h2 id="sdTitle">Finish signing in</h2>
+  <p>Press the button to sign in to OverfitGuard on this device.</p>
+  <div class="sd-act"><button class="btn btn-primary" id="sdGo" type="button">Sign in</button><button class="linklike" id="sdNo" type="button">Not now</button></div>
+  <p class="err" id="sdMsg" role="alert" style="display:block"></p>
+</dialog>
 
 <header>
   <div class="wrap bar">
@@ -443,7 +451,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="payEmail" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email for your receipt and Pro access">
             <button class="btn btn-primary" id="payGo">Continue to payment →</button>
           </div>
-          <p class="sub" style="margin-top:8px">Straight to secure payment (Stripe) — <b>no account needed first</b>. After you pay, we’ll email a one-click link to sign in with this address and unlock Pro.</p>
+          <p class="sub" style="margin-top:8px">Straight to secure payment (Stripe) — <b>no account needed first</b>. After you pay, we’ll email a link to sign in with this address and unlock Pro.</p>
         </div>
         <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
         <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
@@ -452,7 +460,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email address for your sign-in link">
             <button class="btn btn-ghost" id="sendLink">Email me a sign-in link</button>
           </div>
-          <p class="sub" style="margin-top:8px">We'll email you a secure one-click sign-in link — no password, nothing to type. Just open the email and click the link.</p>
+          <div class="keybox" id="codeBox" style="display:none;margin-top:10px">
+            <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" placeholder="Email code" aria-label="Sign-in code from the email">
+            <button class="btn btn-primary" id="codeGo">Sign in</button>
+          </div>
+          <p class="sub" style="margin-top:8px">No password. We email you a link and a code. Press the link, or type the code here if you read email on another device.</p>
         </div>
         <p class="sub" id="acctRow" style="display:none"></p>
         <p class="sub" id="proNote" style="display:none"></p>
@@ -519,7 +531,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>How do I sign in?</summary>
-        <div class="fa-a">Passwordless. Enter your email and we send a one-click sign-in link — nothing to remember, nothing to type.</div>
+        <div class="fa-a">No password. Enter your email and we send you a link and a code. Press the link, or type the code if you read email on another device.</div>
       </details>
       <details>
         <summary>Is this financial advice?</summary>
@@ -1271,10 +1283,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // the email they paid with); they just need to sign in with that email to unlock Pro in this browser.
     if(!(window.OGAuth && OGAuth.configured() && OGAuth.getSession())){
       var paid=''; try{ paid = localStorage.getItem('og-pay-email')||''; localStorage.removeItem('og-pay-email'); }catch(e){}
-      showBanner(paid ? '✓ Payment received — thank you! Check your email for a one-click link that unlocks your Pro tools.' : '✓ Payment received — thank you! One last step: sign in with the email you just paid with to unlock your Pro tools.', 'success');
+      showBanner(paid ? '✓ Payment received — thank you! Check your email for the sign-in link that unlocks your Pro tools.' : '✓ Payment received — thank you! One last step: sign in with the email you just paid with to unlock your Pro tools.', 'success');
       cleanCheckoutUrl(); toEmail();
       var sb=$('signinBox'); if(sb){ sb.style.display='block'; }
-      showProNote('Payment complete — Pro is active on your account. Enter the email you paid with and we’ll send a one-click link to sign in and unlock Pro here.');
+      showProNote('Payment complete — Pro is active on your account. Enter the email you paid with and we’ll send a link to sign in and unlock Pro here.');
       if(paid){ $('email').value = paid; $('sendLink').click(); }
       return true;
     }
@@ -1309,32 +1321,37 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // If we just returned from a magic-link email, capture the session from the URL, then verify.
     var justSignedIn=false;
     try{ justSignedIn = OGAuth.handleRedirect(); }catch(e){}
-    if(OGAuth.linkError && !OGAuth.getSession()){
-      track('signin_link_failed');
-      showBanner('That sign-in link has expired or was already used. Enter your email below and we\u2019ll send a new one.', 'warn');
-      showProNote('Each link works once. Some company email systems open links to scan them, which uses them up. If that keeps happening, email support@overfitguard.com and we\u2019ll help you sign in.');
-      $('signinBox').style.display='block'; paintPro(); toEmail(); return;
-    }
+    if(OGAuth.linkError && !OGAuth.getSession()){ paintPro(); linkFailed(); return; }
+    var link = OGAuth.takeLink();
+    if(link){ refreshEntitlement(); confirmSignIn(link); return; }
+    if(justSignedIn){ afterSignIn(); return; }
     // Returning from Stripe checkout runs its own entitlement refresh loop; otherwise refresh once.
-    if(!handleCheckoutReturn()){
-      refreshEntitlement().then(function(){
-        if(justSignedIn){
-          // Auto-resume checkout: if the visitor clicked "Get Pro" before signing in, take them
-          // straight to Stripe now instead of making them find and click "Get Pro" again.
-          var _intent = readCheckoutIntent();
-          if(_intent && !isPro()){
-            showBanner('✓ Signed in — taking you to checkout…', 'info');
-            scrollToPro();
-            startProCheckout(_intent.plan);
-            return;
-          }
-          clearCheckoutIntent();
-          var email = ENT.email || (OGAuth.currentEmail && OGAuth.currentEmail());
-          showBanner('✓ Signed in' + (email ? (' as ' + email) : '') + (isPro() ? ' · Pro' : ' · free plan'), isPro() ? 'success' : 'info');
-          scrollToPro();
-        }
-      });
-    }
+    if(!handleCheckoutReturn()) refreshEntitlement();
+  }
+
+  function linkFailed(){
+    track('signin_link_failed');
+    showBanner('That sign-in link has expired or was already used. Enter your email below and we\u2019ll send a new one.', 'warn');
+    $('signinBox').style.display='block'; toEmail();
+  }
+
+  function afterSignIn(){
+    return refreshEntitlement().then(function(){
+      if(ENT.unavailable) return;   // refreshEntitlement already said so
+      // Auto-resume checkout: if the visitor clicked "Get Pro" before signing in, take them
+      // straight to Stripe now instead of making them find and click "Get Pro" again.
+      var _intent = readCheckoutIntent();
+      if(_intent && !isPro()){
+        showBanner('✓ Signed in — taking you to checkout…', 'info');
+        scrollToPro();
+        startProCheckout(_intent.plan);
+        return;
+      }
+      clearCheckoutIntent();
+      var email = ENT.email || (OGAuth.currentEmail && OGAuth.currentEmail());
+      showBanner('✓ Signed in' + (email ? (' as ' + email) : '') + (isPro() ? ' · Pro' : ' · free plan'), isPro() ? 'success' : 'info');
+      scrollToPro();
+    });
   }
 
   // ---- sign-in handlers ----
@@ -1447,10 +1464,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var email = ($('email').value||'').trim();
     if(!/.+@.+\..+/.test(email)){ showProErr('Enter a valid email address.'); return; }
     var btn=$('sendLink'); btn.disabled=true; btn.textContent='Sending…';
-    OGAuth.sendLink(email).then(function(){
+    OGAuth.sendLink(email).then(function(sent){
       track('signin_link_sent');
       btn.disabled=false; btn.textContent='Email me a sign-in link';
-      showProNote('Sign-in link sent. Check your email for a message from OverfitGuard and click the link' + (wantsCheckout() ? ' — we’ll take you straight to checkout' : ' to finish') + '. It can take a minute, and check your spam folder too.');
+      $('codeBox').style.display = sent && sent.code ? '' : 'none';
+      showProNote((sent && sent.code ? 'Email sent. Press the link in it, or type its code above' : 'Sign-in link sent. Check your email for a message from OverfitGuard and click the link') + (wantsCheckout() ? ', and we’ll take you straight to checkout' : ' to finish') + '. It can take a minute, and check your spam folder too.');
     }).catch(function(err){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       var m=(err && err.message) || 'Could not send the sign-in email.';
@@ -1459,9 +1477,33 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       showProErr(m);
     });
   });
-  // Sign-in is a single magic link: the email contains a one-click link and nothing to type.
-  // There is no 6-digit code path — the email template emits only a link, so offering a code
-  // entry would promise something the email never contains.
+  $('codeGo').addEventListener('click', function(){
+    showProErr('');
+    var code=($('code').value||'').replace(/\s+/g,''), email=($('email').value||'').trim().toLowerCase(), btn=$('codeGo');
+    if(!/^\d{6,10}$/.test(code)){ showProErr('Type the code from the email. It is all digits.'); return; }
+    btn.disabled=true; btn.textContent='Signing in…';
+    OGAuth.verifyCode(email, code).then(function(){ $('code').value=''; $('codeBox').style.display='none'; showProNote(''); return afterSignIn(); })
+      .catch(function(e){ showProErr(e && e.refused ? 'That code didn\u2019t work. Use the newest email, or request a new one.' : 'We couldn\u2019t reach the sign-in service. Please try again in a minute.'); })
+      .then(function(){ btn.disabled=false; btn.textContent='Sign in'; });
+  });
+  $('code').addEventListener('keydown', function(e){ if(e.key==='Enter') $('codeGo').click(); });
+  $('email').addEventListener('keydown', function(e){ if(e.key==='Enter') $('sendLink').click(); });
+
+  // The email link lands here. A press of the button, not the visit, spends the link (mail scanners only visit).
+  function confirmSignIn(tokenHash){
+    var d=$('signinDlg'), go=$('sdGo'), msg=$('sdMsg');
+    if(d.showModal) d.showModal(); else d.setAttribute('open','');
+    var close=function(){ if(d.close) d.close(); else d.removeAttribute('open'); };
+    $('sdNo').onclick=function(){ OGAuth.dropLink(); close(); };
+    go.onclick=function(){
+      go.disabled=true; go.textContent='Signing in…'; msg.textContent='';
+      OGAuth.verifyLink(tokenHash).then(function(){ close(); return afterSignIn(); }).catch(function(e){
+        go.disabled=false; go.textContent='Sign in';
+        if(e && e.refused){ OGAuth.dropLink(); close(); linkFailed(); }
+        else msg.textContent='We couldn\u2019t reach the sign-in service. Your link is still good. Please try again in a minute.';
+      });
+    };
+  }
 
   // Manage billing (in-panel button, for users already scrolled to the Pro tool): same portal path.
   var manageBilling=$('manageBilling');
