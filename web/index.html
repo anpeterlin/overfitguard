@@ -69,8 +69,9 @@ nav{margin-left:auto; display:flex; align-items:center; gap:4px}
 nav a{font-family:var(--mono); font-size:13px; color:var(--muted); padding:8px 10px; border-radius:7px}
 nav a:hover{color:var(--ink); background:var(--surface-2); text-decoration:none}
 @media (max-width:430px){ .bar{gap:10px} nav{gap:1px} nav a{padding:7px 6px; font-size:12px} .nav-home{display:none} }
-@media (max-width:400px){ .nav-gh{display:none} }
-@media (max-width:350px){ .nav-how{display:none} }
+@media (max-width:440px){ .nav-gh{display:none} }
+@media (max-width:384px){ .bar{gap:5px} nav a{padding:7px 2px} nav{gap:4px} }
+@media (max-width:359px){ .nav-how{display:none} }
 .toggle{display:inline-grid; place-items:center; width:38px; height:34px; margin-left:4px; background:var(--surface); border:1px solid var(--line); border-radius:8px; color:var(--muted); cursor:pointer}
 .toggle:hover{color:var(--ink)} .toggle svg{width:16px;height:16px}
 .toggle .sun{display:none} .toggle .moon{display:block}
@@ -84,8 +85,8 @@ h1{font-size:clamp(26px,4vw,38px)}
 .privacy{display:inline-flex; align-items:center; gap:8px; margin-top:18px; font-family:var(--mono); font-size:12.5px; color:var(--muted); background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:7px 14px}
 .privacy b{color:var(--real)}
 
-.grid{display:grid; grid-template-columns:1fr; gap:20px; padding:26px 0 60px}
-@media (min-width:840px){ .grid{grid-template-columns:1fr 1fr; align-items:start} }
+.grid{display:grid; grid-template-columns:minmax(0,1fr); gap:20px; padding:26px 0 60px}
+@media (min-width:840px){ .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start} }
 .card{background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow)}
 .card-h{padding:14px 20px; border-bottom:1px solid var(--line); font-family:var(--mono); font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); display:flex; align-items:center; gap:9px}
 .card-b{padding:20px}
@@ -115,7 +116,7 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .gh-body{padding:11px}
 .gh-lead{font-size:12px; color:var(--muted); line-height:1.5; margin:0 0 11px}
 .gh-row{display:flex; gap:7px; align-items:center; margin-bottom:7px}
-.gh-row input.gh-name{flex:1; min-width:0; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 9px}
+.gh-row input.gh-name{flex:1; width:0; min-width:0; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 9px}
 .gh-row input.gh-name:focus, .gh-row input.gh-val:focus{outline:2px solid var(--accent); outline-offset:1px}
 .gh-row .gh-mult{font-family:var(--mono); font-size:13px; color:var(--faint)}
 .gh-row input.gh-val{width:66px; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 8px; text-align:center}
@@ -212,7 +213,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   .topbanner.info{background:rgba(37,99,235,.14);color:#2563eb}
   .topbanner.warn{background:rgba(234,88,12,.14);color:#ea580c}
   #navSignin.ispro{color:#16a34a;font-weight:700}
-  .acct-wrap{position:relative; display:inline-block}
+  .acct-wrap{position:relative; display:inline-flex; align-items:center}
   #navSignin::after{content:""; display:inline-block; width:0; height:0; margin-left:6px; vertical-align:middle; border-left:4px solid transparent; border-right:4px solid transparent; border-top:5px solid currentColor; opacity:0; transition:opacity .12s}
   .acct-wrap.signedin #navSignin::after{opacity:.65}
   .acct-menu{position:absolute; right:0; top:calc(100% + 10px); min-width:258px; background:var(--ground); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.30); padding:8px; z-index:30; display:none}
@@ -313,15 +314,6 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <label for="trials">Configurations you tried</label>
             <input type="number" id="trials" min="1" step="1" value="1">
             <div class="hint">Every parameter set you tested counts — including the ones you discarded. This is what the Deflated Sharpe penalizes for.</div>
-            <details id="gridHelp" class="gridhelp">
-              <summary>Not sure? Estimate it from your search grid</summary>
-              <div class="gh-body">
-                <p class="gh-lead">List each knob you tuned and how many values you tried for it. Trying every combination means the number of configurations is their product — that's your honest trial count.</p>
-                <div id="gridRows"></div>
-                <button type="button" class="linklike gh-add" id="gridAdd">+ add a parameter</button>
-                <div class="gh-total">= <b id="gridTotal">1</b> configurations<button type="button" class="btn btn-ghost gh-apply" id="gridApply">Use this number</button></div>
-              </div>
-            </details>
           </div>
           <div class="field">
             <label for="freq">Return frequency</label>
@@ -333,6 +325,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <div class="hint">Used to annualize the Sharpe.</div>
           </div>
         </div>
+        <details id="gridHelp" class="gridhelp">
+          <summary>Not sure? Estimate it from your search grid</summary>
+          <div class="gh-body">
+            <p class="gh-lead">List each knob you tuned and how many values you tried for it. Trying every combination means the number of configurations is their product — that's your honest trial count.</p>
+            <div id="gridRows"></div>
+            <button type="button" class="linklike gh-add" id="gridAdd">+ add a parameter</button>
+            <div class="gh-total">= <b id="gridTotal">1</b> configurations<button type="button" class="btn btn-ghost gh-apply" id="gridApply">Use this number</button></div>
+          </div>
+        </details>
 
         <div class="actions">
           <button class="btn btn-primary" id="run">Run audit</button>
@@ -730,13 +731,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var info = analyzeInput(returns);
     if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
     _ogRanAsIs=false;
-    var trials = Math.max(1, Math.floor(Number($('trials').value) || 1));
+    var trials = Number($('trials').value);
+    if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     if(read.ppy && !freqTouched) $('freq').value = String(read.ppy);   // the dates say monthly/weekly/daily
     var ppy = Number($('freq').value) || 252;
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
+      addTrialsNote(res, returns, trials, ppy);
       if(info.kind!=='bigpct') addCashNote(res, returns, trials, ppy);
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
@@ -755,6 +758,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(ppy===12) return have + 'You may not need a longer history: 60 is five years of months, but only about 14 months of weekly returns or three months of daily ones. If your administrator, broker or backtest can give you weekly or daily returns for the same period, upload those instead.';
     if(ppy===52) return have + 'You may not need a longer history: 60 daily returns is about three months. If you can get daily returns for the same period, upload those instead.';
     return have + 'That is about three months of trading days. Add more of your history and run it again.';
+  }
+  // A pass depends on the trial count the user typed (the box starts at 1). Say how much room it has.
+  function addTrialsNote(res, returns, trials, ppy){
+    if(res.verdict!=='LIKELY_REAL') return;
+    var passes = function(n){ return OverfitGuard.validate(returns, { nTrials: n, periodsPerYear: ppy }).verdict==='LIKELY_REAL'; };
+    var lo = trials, hi = trials*2, MAX = 1e6;
+    while(hi<=MAX && passes(hi)){ lo = hi; hi *= 2; }
+    if(hi>MAX){ if(trials===1) res.notes.push('You entered 1 configuration. This result would still pass if you had tried thousands.'); return; }
+    while(hi-lo>Math.max(1, lo*0.02)){ var mid = Math.floor((lo+hi)/2); if(passes(mid)) lo = mid; else hi = mid; }
+    var say = lo<20 ? String(lo) : 'about ' + Number(lo.toPrecision(2)).toLocaleString('en-US');
+    res.notes.push('This pass depends on your count of ' + trials.toLocaleString('en-US') + (trials===1 ? ' configuration' : ' configurations') + ' tried. '
+      + (lo===trials ? 'If you tried even one more, it would no longer pass.' : 'It holds up to ' + say + '; if you tried more than that, it would no longer pass.'));
   }
   // Interest earned on cash looks exactly like a small, very steady edge. If the pass depends on it, say so.
   function addCashNote(res, returns, trials, ppy){

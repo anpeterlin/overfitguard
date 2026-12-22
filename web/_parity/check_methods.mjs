@@ -628,3 +628,39 @@ test("the homepage's reproduce-it commands match the sample reports", () => {
     assert.match(h, new RegExp(`/examples/${name}_returns\\.csv"[^>]*>[^<]*</a> \\(<code>--trials ${trials}</code>`), name);
   }
 });
+
+test("every page's tags are properly closed (an unclosed box swallows the rest of the page)", () => {
+  const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
+  for (const f of HTML_PAGES) {
+    const s = page(f).replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style|textarea)\b[^>]*>[\s\S]*?<\/\1>/g, "");
+    const open = [];
+    for (const m of s.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/g)) {
+      const t = m[2].toLowerCase();
+      if (VOID.has(t) || m[3].endsWith("/")) continue;
+      if (!m[1]) open.push(t); else assert.equal(open.pop(), t, `${f}: </${t}> near "${s.slice(Math.max(0, m.index - 60), m.index)}"`);
+    }
+    assert.deepEqual(open, [], `${f}: never closed`);
+  }
+});
+
+test("the audit never assumes a trial count, and a pass says how many trials it survives", async () => {
+  const h = read("web/index.html"), OG = (await import("../overfitguard.js")).default;
+  assert.match(h, /if\(!\(trials>=1 && trials%1===0\)\)/);
+  const src = h.slice(h.indexOf("function addTrialsNote("), h.indexOf("// Interest earned on cash looks"));
+  const note = new Function("OverfitGuard", src + "\nreturn addTrialsNote;")(OG);
+  const csv = read("examples/sample_returns.csv").trim().split("\n").slice(1).map((l) => Number(l.split(",").pop()));
+  // short slice, so the pass has a finite limit
+  let checked = 0;
+  for (const len of [400, 700, 1000]) {
+    const r = csv.slice(0, len), res = OG.validate(r, { nTrials: 1, periodsPerYear: 252 });
+    if (res.verdict !== "LIKELY_REAL") continue;
+    const before = res.notes.length; note(res, r, 1, 252);
+    assert.equal(res.notes.length, before + 1);
+    const m = res.notes.at(-1).match(/holds up to (?:about )?([\d,]+);/);
+    if (!m) continue;
+    const n = Number(m[1].replace(/,/g, "")); checked++;
+    assert.equal(OG.validate(r, { nTrials: Math.floor(n * 0.93) || 1, periodsPerYear: 252 }).verdict, "LIKELY_REAL");
+    assert.notEqual(OG.validate(r, { nTrials: Math.ceil(n * 1.1) + 1, periodsPerYear: 252 }).verdict, "LIKELY_REAL");
+  }
+  assert.ok(checked >= 1, "no finite limit exercised");
+});

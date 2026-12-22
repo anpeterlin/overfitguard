@@ -50,7 +50,9 @@ export function recomputeForAttestation(returns, opts = {}) {
   const nums = returns.map(Number);
   if (nums.some((x) => !isFinite(x))) throw new Error('returns must be finite numbers');
 
-  const nTrials = Math.max(1, Math.floor(Number(opts.nTrials) || 1));
+  // The count is signed into the report. Never fill in 1 for a missing one: it is the most flattering value.
+  const nTrials = Number(opts.nTrials);
+  if (!(Number.isSafeInteger(nTrials) && nTrials >= 1)) throw new IssueError('Enter how many configurations you tried, as a whole number of 1 or more.');
   const ppy = Number(opts.ppy);
   if (!FREQUENCIES[ppy]) throw new IssueError('Choose daily, weekly or monthly as the return frequency.');
 
