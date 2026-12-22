@@ -122,3 +122,26 @@ test("an expired sign-in link is remembered so the page can explain it", () => {
   assert.equal(OGAuth.handleRedirect(), false);
   assert.equal(OGAuth.linkError, "otp_expired");
 });
+
+test("opening the emailed link spends nothing and hides the token; the button spends it", async () => {
+  const calls = [], T = "a1b2c3d4e5f6a1b2c3d4e5f6";
+  const mem = browser({ session: null, respond: (u) => { calls.push(u); return [200, { access_token: jwt({ email: "m@fund.com" }), refresh_token: "r", expires_in: 3600 }]; } });
+  const ss = {}; globalThis.sessionStorage = { getItem: (k) => ss[k] ?? null, setItem: (k, v) => { ss[k] = v; }, removeItem: (k) => { delete ss[k]; } };
+  let url = null; globalThis.history = { replaceState: (a, b, u) => { url = u; } };
+  globalThis.location = { hash: `#signin=${T}`, pathname: "/web/", search: "" };
+  assert.equal(OGAuth.handleRedirect(), false);
+  assert.equal(OGAuth.takeLink(), T);
+  assert.equal(url, "/web/"); assert.equal(calls.length, 0);
+  await OGAuth.verifyLink(T);
+  assert.equal(calls.length, 1); assert.ok(mem["og-session"]); assert.equal(ss["og-link"], undefined);
+  globalThis.location = { hash: "#signin=<script>", pathname: "/web/", search: "" };
+  assert.equal(OGAuth.takeLink(), null);
+});
+
+test("sign-in email: falls back to the provider if ours fails, never on a rate limit; a refusal differs from an outage", async () => {
+  const run = async (ours) => { const calls = []; browser({ session: null, respond: (u) => { calls.push(u); return u.includes("/api/signin") ? ours : [200]; } }); try { return [await OGAuth.sendLink("m@fund.com"), calls.length]; } catch (e) { return [e.message, calls.length]; } };
+  assert.deepEqual(await run([200]), [{ code: true }, 1]);
+  for (const down of [[502], [503], [404], "offline"]) assert.deepEqual(await run(down), [{ code: false }, 2], String(down));
+  assert.deepEqual(await run([429]), ["rate limit", 1]);
+  for (const [r, refused] of [[[403], true], [[500], false], [[429], false]]) { browser({ session: null, respond: () => r }); await assert.rejects(OGAuth.verifyCode("m@fund.com", "123 456"), (e) => e.refused === refused); }
+});

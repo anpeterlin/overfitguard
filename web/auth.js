@@ -141,8 +141,38 @@
       return captured;
     },
 
-    // Send a magic link (and, if the email template exposes {{ .Token }}, a 6-digit code) to `email`.
+    // Our emails link to /web/#signin=<token>. Opening the link does nothing by itself: mail scanners open links,
+    // and that must not use it up. The token leaves the address bar at once, before analytics loads.
+    takeLink: function () {
+      var KEY = "og-link", t = null;
+      try { t = sessionStorage.getItem(KEY); } catch (e) {}
+      var m = /^#signin=([A-Za-z0-9_-]{20,200})$/.exec((typeof location !== "undefined" && location.hash) || "");
+      if (m) {
+        t = m[1];
+        try { sessionStorage.setItem(KEY, t); } catch (e) {}   // survives a refresh, not the tab
+        try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
+      }
+      return t;
+    },
+    dropLink: function () { try { sessionStorage.removeItem("og-link"); } catch (e) {} },
+
+    // Email a sign-in link and code. Resolves to { code: true } when the email includes a code. If our own
+    // sender is unavailable, falls back to the auth provider's plain email so nobody is locked out.
     sendLink: function (email) {
+      var self = this;
+      return fetch((cfg().API_BASE || "") + "/api/signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ email: email }),
+      }).then(function (r) { return r.status; }, function () { return 0; }).then(function (status) {
+        if (status === 200) return { code: true };
+        if (status === 429) throw new Error("rate limit");
+        if (status === 400) throw new Error("Enter a valid email address.");
+        return self._sendProviderLink(email).then(function () { return { code: false }; });
+      });
+    },
+    // Send a magic link (and, if the email template exposes {{ .Token }}, a 6-digit code) to `email`.
+    _sendProviderLink: function (email) {
       var c = cfg();
       var redirect = (typeof location !== "undefined") ? (location.origin + location.pathname) : "";
       var url = c.SUPABASE_URL + "/auth/v1/otp" + (redirect ? "?redirect_to=" + encodeURIComponent(redirect) : "");
@@ -159,18 +189,15 @@
     },
 
     // Verify a 6-digit email OTP code and persist the resulting session.
-    verifyCode: function (email, code) {
+    verifyCode: function (email, code) { return this._verify({ type: "email", email: email, token: String(code).replace(/\s+/g, "") }); },
+    verifyLink: function (tokenHash) { return this._verify({ type: "email", token_hash: tokenHash }); },
+    // Rejects with err.refused = true when the link or code itself is no good (as opposed to an outage).
+    _verify: function (body) {
       var self = this;
-      var c = cfg();
-      return fetch(c.SUPABASE_URL + "/auth/v1/verify", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ type: "email", email: email, token: String(code).trim() }),
-      }).then(function (r) {
+      return fetch(cfg().SUPABASE_URL + "/auth/v1/verify", { method: "POST", headers: authHeaders(), body: JSON.stringify(body) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (!r.ok || !d.access_token) throw new Error(d.msg || d.error_description || "That code didn't verify. Check it and try again.");
-          self.saveSession(sessionFromTokens(d, nowSec()));
-          return true;
+          if (r.ok && d.access_token) { self.dropLink(); self.saveSession(sessionFromTokens(d, nowSec())); return true; }
+          var e = new Error("signin"); e.refused = r.status >= 400 && r.status < 500 && r.status !== 429; throw e;
         });
       });
     },
