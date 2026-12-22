@@ -135,3 +135,8 @@ falls back to in-memory (non-persistent) so you can run the functions locally.
   (email link / 6-digit code) and gates Pro on `GET /api/entitlement`, replacing the old client-side
   flag. It activates when `web/config.js` is filled in — see `web/AUTH_SETUP.md`. Until then the app
   runs in "accounts launching soon" mode (free audit works; Pro locked).
+
+## Retention
+
+`client_errors` rows are deleted after 90 days by the pg_cron job `purge-client-errors-90d` (migration
+`client_errors_90_day_retention`). The privacy policy states this period: change both together.
