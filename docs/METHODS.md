@@ -121,7 +121,9 @@ Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
   power: a genuine but modest edge over a short record will often read `INCONCLUSIVE`. More data is the
   cure, not a lower bar.
 - **Under-reporting `n_trials` weakens deflation.** If a strategy was mined from many configs but you
-  pass `n_trials=1`, the holdout is the only backstop, and it catches only ~half of such mirages — the
+  pass `n_trials=1`, the holdout is the only backstop. In simulation (best of 50 noise strategies, 500 days)
+  it stopped about 80% of such mirages when the search never touched the final 35%, but only about a third
+  when the winner was picked on the full record — the
   residual `LIKELY_REAL` rate is well above the nominal 5%. Be honest with `n_trials`.
 - **The multiplicity proxy** (above) can over-penalize correlated searches; use `screen()` there.
 - **Interest on cash counts as return.** The Sharpe is measured against zero: audit returns in excess of cash.

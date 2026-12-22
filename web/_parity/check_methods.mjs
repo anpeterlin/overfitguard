@@ -415,7 +415,7 @@ test("for-managers FAQ answers fail / data / timing; for-allocators offers a fee
   }
   const ld = [...fm.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   const faq = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "FAQPage");
-  assert.equal(faq.mainEntity.length, 7, "FAQPage schema must mirror the 7 visible questions");
+  assert.equal(faq.mainEntity.length, 8, "FAQPage schema must mirror the 8 visible questions");
   const fa = read("web/for-allocators.html");
   assert.ok(fa.includes('id="allocCal" href="https://calendar.app.google/'), "allocator feedback call link missing");
   assert.ok(fa.includes("/_vercel/insights/script.js") && /allocator_book_call/.test(fa), "allocator page must be measured");
@@ -559,4 +559,13 @@ test("the Sharpe calculator does not claim more than one statistic can show", ()
   const h = read("web/dsr-calculator.html");
   assert.doesNotMatch(h, /'LIKELY REAL'|likely a real edge/);
   assert.match(h, /CLEARS THE BAR/);
+});
+
+test("no page claims the manager never saw the holdout; short records get a way forward", () => {
+  const files = ["index.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
+  for (const f of files) assert.doesNotMatch(read(f), /can't be the product of fitting|never touched until judgment|which the search never touched|sealed before the result was seen|half of such mirages/, f);
+  for (const f of ["web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
+  const app = read("web/index.html"), src = app.slice(app.indexOf("function tooShort("), app.indexOf("// Interest earned on cash looks"));
+  const tooShort = new Function(src + "\nreturn tooShort;")();
+  assert.match(tooShort(36, 12), /36 monthly returns.*weekly or daily returns for the same period/); assert.match(tooShort(40, 252), /40 daily returns/);
 });
