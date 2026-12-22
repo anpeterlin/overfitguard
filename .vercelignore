@@ -1,0 +1,14 @@
+# Project files that visitors have no use for. The website is index.html, 404.html, web/, examples/,
+# .well-known/ and api/. Everything below stays on GitHub only.
+/.github
+/course
+/docs
+/src
+/tests
+/web/_parity
+/web/*.md
+/*.md
+/pyproject.toml
+/.env.example
+/examples/*.py
+/examples/*.cjs

@@ -299,9 +299,16 @@ test("the business phone number is published consistently and clickable", () => 
     if (!h.includes('<div class="links">')) continue;
     assert.ok(h.includes(`Keller, TX 76248 &middot; <a ${TEL}>${DISPLAY}</a>`), `web/${f}: footer phone missing`);
   }
-  // the owner's personal number and home address must never appear on the public site
-  for (const f of ["index.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)]) {
-    assert.ok(!/PRIVATE-PHONE|PRIVATE-STREET|PRIVATE-CITY/i.test(read(f)), `${f}: personal phone/home address must not be published`);
+  // Only the business phone, mailing address and company mailboxes may be published. This is an allowlist on
+  // purpose: a list of forbidden private details would itself publish them, since this repository is public.
+  const pages = ["index.html", "404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`),
+    ...readdirSync(join(repo, "examples")).filter((n) => n.endsWith(".html")).map((n) => `examples/${n}`)];
+  for (const f of pages) {
+    const h = read(f);
+    for (const m of h.matchAll(/(?:\+1[-. ]?)?\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b|tel:\+?\d+/g)) assert.equal(m[0].replace(/\D/g, "").slice(-10), "6824471212", `${f}: unapproved phone number`);
+    for (const m of h.matchAll(/\bTX,? (\d{5})/g)) assert.equal(m[1], "76248", `${f}: unapproved address`);
+    for (const m of h.matchAll(/\b\d{2,6} [A-Z][a-z]+(?: [A-Z][a-z]+)? (?:Dr|Drive|St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Blvd|Ct|Court|Pkwy|Parkway)\b/g)) assert.equal(m[0], "1710 Keller Parkway", `${f}: unapproved address`);
+    for (const m of h.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g)) assert.match(m[1], /^(overfitguard\.com|yourfund\.com|example\.com|fund\.com|[\d.]+)$/, `${f}: unapproved email address ${m[1]}`);
   }
 });
 
@@ -568,4 +575,13 @@ test("no page claims the manager never saw the holdout; short records get a way 
   const app = read("web/index.html"), src = app.slice(app.indexOf("function tooShort("), app.indexOf("// Interest earned on cash looks"));
   const tooShort = new Function(src + "\nreturn tooShort;")();
   assert.match(tooShort(36, 12), /36 monthly returns.*weekly or daily returns for the same period/); assert.match(tooShort(40, 252), /40 daily returns/);
+});
+
+test("the website doesn't serve internal project files", () => {
+  const ig = read(".vercelignore").split("\n");
+  for (const p of ["/docs", "/tests", "/src", "/course", "/.github", "/web/_parity", "/*.md"]) assert.ok(ig.includes(p), `.vercelignore must list ${p}`);
+  for (const p of ["/api", "/examples", "/.well-known", "/web"]) assert.ok(!ig.includes(p), `${p} must be served`);
+  // nothing on the site may link to a file it no longer serves
+  const pages = ["index.html", "404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)];
+  for (const f of pages) assert.doesNotMatch(read(f), /(href|src)="(\.\.)?\/?(docs|tests|src|course|web\/_parity)\/|(href|src)="\/?[A-Z]+\.md"/, f);
 });
