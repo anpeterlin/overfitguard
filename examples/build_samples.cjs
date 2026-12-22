@@ -58,7 +58,7 @@ const packet = `<!doctype html>
 <meta name="robots" content="noindex">
 <title>Sample allocator packet — OverfitGuard Manager Verification</title>
 <style>
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html,body{margin:0;background:#f4f6f8;color:#14181d;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .sample{max-width:820px;margin:18px auto 0;padding:10px 14px;border:1px solid #e2a13c;border-radius:10px;background:#fff8ec;color:#5c4100;font-size:13px}
 .sheet{max-width:820px;margin:14px auto 28px;background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:34px 40px;box-shadow:0 10px 30px -18px rgba(16,22,29,.4)}

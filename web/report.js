@@ -51,7 +51,7 @@
       + '<meta name="viewport" content="width=device-width, initial-scale=1">'
       + '<title>OverfitGuard Verified Report — ' + esc(a.id || '') + '</title>'
       + '<style>'
-      + '*{box-sizing:border-box}'
+      + '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'  // keep the seal and verdict in color with default print settings
       + 'html,body{margin:0;background:#f4f6f8;color:#14181d;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}'
       + '.sheet{max-width:760px;margin:24px auto;background:#fff;border:1px solid #e6e9ed;border-radius:14px;padding:34px 38px;box-shadow:0 10px 30px -18px rgba(16,22,29,.4)}'
       + '.top{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #14181d;padding-bottom:14px}'
@@ -72,7 +72,7 @@
       + '.kv .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f4}'
       + '.kv .row:last-child{border-bottom:none}'
       + '.kv .rk{flex:0 0 118px;color:#5b6773;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}'
-      + '.kv .rv{flex:1 1 auto;min-width:0;word-break:break-all;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}'
+      + '.kv .rv{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}'
       + '.verify{flex:0 0 auto;text-align:center;border:1px solid #e6e9ed;border-radius:12px;padding:12px}'
       + '.verify .lbl{font:700 11px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5b6773;margin-bottom:8px}'
       + '.verify .u{font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#1f6feb;word-break:break-all;margin-top:8px;max-width:160px}'

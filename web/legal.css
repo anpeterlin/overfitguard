@@ -90,3 +90,11 @@ p a:not([class*="btn"]), li a:not([class*="btn"]), td a, dd a, aside a:not([clas
 nav a{white-space:nowrap}
 /* anchors styled as buttons must wrap as one block on phones, never as a broken inline run */
 .btn{display:inline-block; line-height:1.35; text-align:center; max-width:100%}
+/* Paper is always light, whatever the screen theme, and badges keep their color when "background graphics" is off. */
+@media print{
+  :root:root:root{color-scheme:light;
+    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5;
+    --accent:#8f5609; --accent-bright:#7f520f; --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:none}
+  *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  header{position:static} header nav{display:none}
+}
