@@ -731,6 +731,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
+      if(info.kind!=='bigpct') addCashNote(res, returns, trials, ppy);
       render(res, kf);
       showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
@@ -739,6 +740,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(window.OGReport) OGReport('audit', err);
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
     }
+  }
+  // Interest earned on cash looks exactly like a small, very steady edge. If the pass depends on it, say so.
+  function addCashNote(res, returns, trials, ppy){
+    if(res.verdict!=='LIKELY_REAL') return;
+    var less = OverfitGuard.validate(returns.map(function(x){ return x - 0.04/ppy; }), { nTrials: trials, periodsPerYear: ppy });
+    if(less.verdict==='LIKELY_REAL') return;
+    res.notes.push('Do these returns include interest on cash? Interest is not skill. With 4% a year taken off, the verdict becomes '
+      + ((VERDICTS[less.verdict]||{}).label || less.verdict) + '. Subtract what your cash actually earned and run it again.');
   }
   function showRead(msg, warn){ var e=$('readNote'); e.textContent=msg||''; e.className = warn ? 'inote' : 'sub readnote'; e.style.display = msg ? 'block' : 'none'; }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }

@@ -79,6 +79,26 @@ def probabilistic_sharpe_ratio(
     return float(_NORM.cdf((sr_pp - sr_star_pp) / math.sqrt(var)))
 
 
+def autocorrelation_inflation(returns: pd.Series | np.ndarray) -> tuple[float, float]:
+    """(lag-1 autocorrelation, factor by which it inflates the variance of the Sharpe estimate).
+
+    Returns that carry over from one period to the next (smoothed or infrequently priced funds,
+    overlapping windows) hold less independent evidence than their count suggests. For an AR(1) series
+    the variance grows by (1+rho)/(1-rho) (Lo 2002). The factor is 1 unless the autocorrelation is
+    positive and significant (one-sided 5%).
+    """
+    r = _clean(returns)
+    if r.size < 3 or np.ptp(r) == 0:  # flat: only rounding noise
+        return 0.0, 1.0
+    d = r - r.mean()
+    den = float((d * d).sum())
+    rho = float((d[1:] * d[:-1]).sum()) / den if den > 0 else 0.0
+    if not rho > 1.645 / math.sqrt(r.size):
+        return rho, 1.0
+    c = min(rho, 0.95)
+    return rho, (1.0 + c) / (1.0 - c)
+
+
 def _expected_max_sharpe(n_trials: int, sr_estimator_sd: float) -> float:
     """Expected MAXIMUM per-period Sharpe from `n_trials` truly-worthless strategies (true Sharpe = 0).
     This is the bar a real edge must clear: if your best backtest isn't better than the best fluke a
@@ -95,13 +115,15 @@ def _expected_max_sharpe(n_trials: int, sr_estimator_sd: float) -> float:
 
 
 def deflated_sharpe_ratio(
-    returns: pd.Series | np.ndarray, n_trials: int, periods_per_year: int = _TRADING_DAYS
+    returns: pd.Series | np.ndarray, n_trials: int, periods_per_year: int = _TRADING_DAYS,
+    *, variance_inflation: float = 1.0,
 ) -> float:
     """Probability the strategy's Sharpe is real AFTER penalising for `n_trials` configurations tried.
 
     Deflated Sharpe = PSR measured against the expected-maximum Sharpe of `n_trials` worthless
     strategies, not against zero. The more you searched, the higher the bar. Returns a probability;
-    >= 0.95 means the edge survives the multiplicity you subjected it to.
+    >= 0.95 means the edge survives the multiplicity you subjected it to. `variance_inflation` widens
+    the estimator variance for autocorrelated returns (`validate` sets it; see autocorrelation_inflation).
     """
     r = _clean(returns)
     n = r.size
@@ -110,7 +132,7 @@ def deflated_sharpe_ratio(
     sr_pp = _per_period_sharpe(r)
     skew = float(pd.Series(r).skew())
     kurt = float(pd.Series(r).kurt()) + 3.0
-    var = _sr_estimator_variance(sr_pp, n, skew, kurt)
+    var = _sr_estimator_variance(sr_pp, n, skew, kurt) * variance_inflation
     if not math.isfinite(var) or var <= 0:
         return 0.0
     sr_star_pp = _expected_max_sharpe(max(int(n_trials), 1), math.sqrt(var))
@@ -191,7 +213,12 @@ def validate(
     split = min(max(split, 30), r.size - 30)
     is_r, oos_r = r[:split], r[split:]
 
-    dsr = deflated_sharpe_ratio(r, n_trials, periods_per_year)
+    rho, inflation = autocorrelation_inflation(r)
+    dsr = deflated_sharpe_ratio(r, n_trials, periods_per_year, variance_inflation=inflation)
+    if inflation > 1.0:
+        notes.append(f"Each period's return partly carries over into the next (autocorrelation {rho:.2f}), so "
+                     "this record holds less independent evidence than its length suggests. The confidence is "
+                     "adjusted for that.")
     full_sr = annualized_sharpe(r, periods_per_year)
     is_sr = annualized_sharpe(is_r, periods_per_year)
     oos_sr = annualized_sharpe(oos_r, periods_per_year)
