@@ -67,7 +67,8 @@ ${code ? `<p style="margin:24px 0 8px">Reading this on another device? Type this
 </td></tr></table>
 <p style="margin:16px 0 0;${font};font-size:12px;line-height:1.5;color:#5b6773">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248<br>Questions? Reply to this email.</p>
 </td></tr></table></body></html>`;
-  return { subject: 'Sign in to OverfitGuard', text, html };
+  // The code makes every subject different, so mail apps don't stack a new email under an old, dead one.
+  return { subject: code ? `${code} is your OverfitGuard sign-in code` : 'Sign in to OverfitGuard', text, html };
 }
 
 export async function sendSigninEmail({ key, to, link, code, fetchImpl = globalThis.fetch }) {

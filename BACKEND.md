@@ -138,5 +138,22 @@ falls back to in-memory (non-persistent) so you can run the functions locally.
 
 ## Retention
 
+### Sign-in email (`/api/signin`)
+
+`POST /api/signin {email}` asks Supabase for a one-time token (`admin/generate_link`, which sends nothing) and
+emails it through Resend. The link is `/web/#signin=<token>`; the page spends the token only when the visitor
+presses "Sign in", because corporate mail scanners open links. Any 5xx makes the browser fall back to Supabase's
+own magic-link email. Needs `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `RESEND_API_KEY`, and this table for limits:
+
+```sql
+create table signin_requests (id bigint generated always as identity primary key, created_at timestamptz not null default now(), email_hash text not null);
+alter table signin_requests enable row level security;
+revoke all on signin_requests from anon, authenticated;
+grant select, insert on signin_requests to service_role;   -- new tables get no grants by default here; without this every request 502s
+```
+
+Rows hold only a keyed hash of the address and are purged after 2 days (`purge-signin-requests-2d`). Keep click
+tracking off for the domain in Resend: it would rewrite the links.
+
 `client_errors` rows are deleted after 90 days by the pg_cron job `purge-client-errors-90d` (migration
 `client_errors_90_day_retention`). The privacy policy states this period: change both together.
