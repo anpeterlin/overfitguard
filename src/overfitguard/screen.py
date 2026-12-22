@@ -15,6 +15,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from overfitguard.core import autocorrelation_inflation
+
 _TRADING_DAYS = 252
 
 
@@ -63,7 +65,7 @@ def screen(
     candidates: pd.DataFrame | dict[str, pd.Series],
     *,
     n_bootstrap: int = 1000,
-    block: int = 20,
+    block: int | None = None,
     periods_per_year: int = _TRADING_DAYS,
     seed: int = 0,
 ) -> ScreenResult:
@@ -73,7 +75,8 @@ def screen(
         candidates: return series of EVERY candidate you tried — a DataFrame (columns = candidates) or a
             dict {name: returns}. Aligned on their common dates.
         n_bootstrap: bootstrap resamples for the null distribution of the best statistic.
-        block: moving-block length (periods) to preserve autocorrelation; ~1 for near-iid returns.
+        block: moving-block length (periods) to preserve autocorrelation. Default: the cube root of the
+            number of periods (4 for 84 months, 14 for ten years of days).
         periods_per_year: annualisation factor.
         seed: RNG seed for reproducibility.
 
@@ -84,6 +87,7 @@ def screen(
     df = pd.DataFrame(candidates).apply(pd.to_numeric, errors="coerce").dropna(how="any")
     F = df.to_numpy(dtype=float)
     n, k = F.shape
+    block = max(1, round(n ** (1 / 3))) if block is None else max(int(block), 1)
     if n < 60 or k < 1:
         return ScreenResult("INSUFFICIENT_DATA", "", 1.0, 0.0, 0.0, int(k), int(n), n_bootstrap, block)
 
@@ -94,14 +98,16 @@ def screen(
     v_obs = math.sqrt(n) * float(means[best])   # White's test statistic on the winner
 
     rng = np.random.default_rng(seed)
-    ge = 0
-    for _ in range(n_bootstrap):
-        idx = _block_bootstrap_index(n, max(int(block), 1), rng)
+    boot = np.empty((n_bootstrap, k))
+    for b in range(n_bootstrap):
         # Centre by the observed means to impose the null (no candidate has a true edge).
-        boot_means = F[idx].mean(axis=0) - means
-        v_star = math.sqrt(n) * float(np.max(boot_means))
-        if v_star >= v_obs:
-            ge += 1
+        boot[b] = F[_block_bootstrap_index(n, block, rng)].mean(axis=0) - means
+    # On short records a block bootstrap understates how much a mean can vary, which makes luck look
+    # significant. Never let a candidate's resampled spread fall below its own standard error.
+    boot_var = (boot ** 2).mean(axis=0)
+    se2 = stds ** 2 / n * np.array([autocorrelation_inflation(F[:, j])[1] for j in range(k)])
+    widen = np.sqrt(np.maximum(1.0, np.divide(se2, boot_var, out=np.ones(k), where=boot_var > 0)))
+    ge = int((math.sqrt(n) * (boot * widen).max(axis=1) >= v_obs).sum())
     p_value = (ge + 1) / (n_bootstrap + 1)      # +1: never report an impossible p=0
 
     # A constant (zero-range) best column has no risk-adjusted return; numpy leaves float noise in the

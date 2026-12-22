@@ -2,7 +2,7 @@
 Command-line interface: `overfitguard validate ...` and `overfitguard screen ...`.
 
     overfitguard validate returns.csv --trials 250 [--benchmark spy.csv] [--html out.html]
-    overfitguard screen candidates.csv [--bootstrap 2000] [--block 20] [--html out.html]
+    overfitguard screen candidates.csv [--bootstrap 2000] [--block N] [--html out.html]
 
 CSV format: `validate` reads the first (or a named) numeric column as the strategy's periodic returns;
 `screen` reads every numeric column as one candidate. A leading date column is used as the index if present.
@@ -94,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("screen", help="judge a WHOLE search (White's Reality Check)")
     s.add_argument("csv", help="CSV whose columns are the returns of every candidate you tried")
     s.add_argument("--bootstrap", type=int, default=1000, help="bootstrap resamples")
-    s.add_argument("--block", type=int, default=20, help="moving-block length (periods)")
+    s.add_argument("--block", type=int, default=None,
+                   help="moving-block length in periods (default: from record length)")
     s.add_argument("--periods", type=int, default=252, help="periods per year")
     s.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 

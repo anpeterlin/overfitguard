@@ -86,7 +86,7 @@ Tested in this order (so a mirage that dies out-of-sample is caught first):
 Given the return series of every candidate, `screen()` asks whether the *best* is genuinely good or the
 luckiest of many (Sullivan, Timmermann & White 1999; White 2000). The statistic is
 $\sqrt{n}\,\bar r_{\text{best}}$; the null distribution comes from a **circular moving-block bootstrap**
-(default block 20) centered on the observed means. The reported p-value is $(\#\{v^\* \ge v_{\text{obs}}\}+1)/(B+1)$.
+(block length: the cube root of the number of periods; resampled spread floored at each candidate's own standard error, so short records don't understate luck) centered on the observed means. The reported p-value is $(\#\{v^\* \ge v_{\text{obs}}\}+1)/(B+1)$.
 It counts the trials for you, so it cannot be fooled by an optimistic `n_trials`. Note it tests each
 candidate's mean return against **zero**, not against a benchmark — screen excess-over-benchmark returns
 if you want the latter. "Best" is the highest-mean candidate.
