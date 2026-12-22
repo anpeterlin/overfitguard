@@ -121,7 +121,7 @@ li{margin:3px 0}
     <tr><th>Measure</th><th>Value</th><th>What it tells you</th></tr>
     <tr><td>Configurations searched</td><td class="n">${m.n_trials}</td><td>The size of the search the result is penalized for. Documented by the search-grid disclosure below.</td></tr>
     <tr><td>In-sample Sharpe</td><td class="n">${m.in_sharpe.toFixed(2)}</td><td>Performance on the portion of the record the research could see.</td></tr>
-    <tr><td>Out-of-sample Sharpe (sealed)</td><td class="n">${m.oos_sharpe.toFixed(2)}</td><td>Performance on the final ${holdout.toLocaleString('en-US')} periods, which the search never touched.</td></tr>
+    <tr><td>Out-of-sample Sharpe (sealed)</td><td class="n">${m.oos_sharpe.toFixed(2)}</td><td>Performance on the final ${holdout.toLocaleString('en-US')} periods, judged on their own. The manager states whether research used this period.</td></tr>
     <tr><td>Deflated Sharpe probability</td><td class="n">${pct(m.dsr)}</td><td>Probability that the true Sharpe exceeds the best one would expect from ${m.n_trials} configurations with no edge at all (Bailey &amp; López de Prado, 2014).</td></tr>
     <tr><td>Return periods analysed</td><td class="n">${m.n_periods.toLocaleString('en-US')}</td><td>${(m.n_periods - holdout).toLocaleString('en-US')} in-sample + ${holdout.toLocaleString('en-US')} sealed out-of-sample.</td></tr>
   </table>
@@ -144,6 +144,7 @@ li{margin:3px 0}
       <li>The signing key is OverfitGuard's genuine key.</li>
     </ul></div>
     <div><ul class="no">
+      <li>That the manager hadn't already seen or tuned on the sealed period. Ask.</li>
       <li>That the returns came from real trading. Reconcile them to administrator or broker statements.</li>
       <li>That the strategy is live, has capacity, or will keep working.</li>
       <li>Anything about the manager's operations, risk controls or suitability.</li>
@@ -164,7 +165,7 @@ li{margin:3px 0}
   <h2>Suggested DDQ response (for the manager to adapt)</h2>
   <div class="ddq">
     <div class="q">Q: Describe how you guard against overfitting or data-mining in strategy research.</div>
-    <div>Every configuration we evaluated during research is recorded in a fixed search grid (${total} configurations for this strategy). Before presenting results, we submitted the strategy's return series to an independent overfitting audit by OverfitGuard. The audit penalizes the Sharpe ratio for the full number of configurations searched (Deflated Sharpe Ratio: ${pct(m.dsr)}) and evaluates performance on the final ${HOLDOUT_FRAC * 100}% of the record, which was sealed before the result was computed (out-of-sample Sharpe: ${m.oos_sharpe.toFixed(2)}). The signed attestation can be verified independently at ${esc(VERIFY_URL)}. We are happy to provide the sealed out-of-sample series so you can confirm it matches the attestation's holdout commitment.</div>
+    <div>Every configuration we evaluated during research is recorded in a fixed search grid (${total} configurations for this strategy). Before presenting results, we submitted the strategy's return series to an independent overfitting audit by OverfitGuard. The audit penalizes the Sharpe ratio for the full number of configurations searched (Deflated Sharpe Ratio: ${pct(m.dsr)}) and evaluates performance on the final ${HOLDOUT_FRAC * 100}% of the record, which was sealed before the result was computed (out-of-sample Sharpe: ${m.oos_sharpe.toFixed(2)}). The signed attestation can be verified independently at ${esc(VERIFY_URL)}. [State whether any part of that period was used in research.] We are happy to provide the sealed out-of-sample series so you can confirm it matches the attestation's holdout commitment.</div>
   </div>
 
   <div class="disc">OverfitGuard is a research and due-diligence tool, not an investment adviser. This packet and the attestation it summarizes are a statistical attestation about data supplied by the manager. They are not investment advice, a recommendation, a performance guarantee, or an endorsement of the manager or fund, and they are not GIPS compliance or verification. Fund identity, dates and research-process facts are manager-asserted. Diligence remains the allocator's responsibility.</div>

@@ -606,6 +606,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // ---- input reading lives in ingest.js: number cleaning, column choice, date order, fund tables ----
   var parseReturns = OGIngest.parseReturns, parseInput = OGIngest.parseInput, parseCandidates = OGIngest.parseCandidates;
 
+  function pctOf(x){ return isFinite(x) ? fmt(Math.min(99.9, x*100), 1)+'%' : '\u2014'; }
+  // Too few returns to score: show blanks, not zeros that read like a failing grade.
+  function unscored(res){ var r=Object.assign({}, res); ['deflatedSharpe','inSampleSharpe','outOfSampleSharpe','fullSharpe','oosRetention'].forEach(function(k){ r[k]=NaN; }); return r; }
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
   var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
 
@@ -622,14 +625,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
 
   function render(res, kf, skipScroll){
+    var scored = res;
+    if(res.verdict==='INSUFFICIENT_DATA'){ res = unscored(res); kf = null; }
     lastResult = res;
     lastKfold = kf || null;
     var v = VERDICTS[res.verdict] || { color:'var(--faint)', label:res.verdict, blurb:'' };
     var vd = $('verdict'); vd.textContent = v.label; vd.style.background = v.color;
     $('blurb').textContent = v.blurb;
-    var oosCls = res.outOfSampleSharpe > 0 ? 'pos' : 'neg';
+    var oosCls = res.outOfSampleSharpe > 0 ? 'pos' : isFinite(res.outOfSampleSharpe) ? 'neg' : '';
     var m = [
-      ['Deflated Sharpe — P(SR > deflated null)', fmt(Math.min(99.9,res.deflatedSharpe*100),1)+'%', res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
+      ['Deflated Sharpe — P(SR > deflated null)', pctOf(res.deflatedSharpe), res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
       ['Trials', String(res.nTrials), ''],
       ['In-sample Sharpe', fmt(res.inSampleSharpe), ''],
       ['Out-of-sample Sharpe', fmt(res.outOfSampleSharpe), oosCls],
@@ -642,7 +647,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('notes').innerHTML = (res.notes||[]).map(function(n){ return '<li>'+n.replace(/</g,'&lt;')+'</li>'; }).join('');
     $('kfold').innerHTML = kfoldHtml(lastKfold);
     $('result').style.display = 'block';
-    saveHistory(res);
+    saveHistory(scored);
     lastAttestation = null;
     var ao = $('attestOut'); if(ao){ ao.style.display='none'; ao.innerHTML=''; }
     updateIssueButton();
@@ -734,6 +739,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       lastReturns = returns; lastPpy = ppy;
       if(info.kind!=='bigpct') addCashNote(res, returns, trials, ppy);
       render(res, kf);
+      if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       fillDates(read);
       showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
@@ -742,6 +748,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(window.OGReport) OGReport('audit', err);
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
     }
+  }
+  // Most managers with a short record don't need more history, only finer-grained returns for the same period.
+  function tooShort(n, ppy){
+    var have = 'You have ' + n + ' ' + ({12:'monthly',52:'weekly'}[ppy]||'daily') + ' returns, and the test needs at least 60. ';
+    if(ppy===12) return have + 'You may not need a longer history: 60 is five years of months, but only about 14 months of weekly returns or three months of daily ones. If your administrator, broker or backtest can give you weekly or daily returns for the same period, upload those instead.';
+    if(ppy===52) return have + 'You may not need a longer history: 60 daily returns is about three months. If you can get daily returns for the same period, upload those instead.';
+    return have + 'That is about three months of trading days. Add more of your history and run it again.';
   }
   // Interest earned on cash looks exactly like a small, very steady edge. If the pass depends on it, say so.
   function addCashNote(res, returns, trials, ppy){
@@ -805,7 +818,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       "<div class='brand'><svg viewBox='0 0 32 32' aria-hidden='true'><rect x='4' y='4' width='24' height='24' rx='6' fill='#e2a13c'/><path d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='#120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg><h1>OverfitGuard</h1></div><p class='sub'>Strategy reality check</p>"+
       "<span class='vd' style='background:"+color+"'>"+res.verdict+"</span>"+
       "<p class='plain'>"+v.blurb+"</p><table>"+
-      row('Deflated Sharpe &mdash; P(SR &gt; deflated null)', fmt(Math.min(99.9,res.deflatedSharpe*100),1)+'%')+
+      row('Deflated Sharpe &mdash; P(SR &gt; deflated null)', pctOf(res.deflatedSharpe))+
       row('Trials you tried', res.nTrials)+
       row('Full-sample Sharpe', fmt(res.fullSharpe))+
       row('In-sample Sharpe', fmt(res.inSampleSharpe))+
