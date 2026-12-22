@@ -548,6 +548,7 @@ test("for-allocators: a paste-a-link verify box sits under the h1 and routes to 
 test("privacy policy and app say what the site really does with people's data", () => {
   const p = read("web/privacy.html"), app = read("web/index.html");
   for (const part of ["public and permanent", "Saved audit history", "<strong>Google</strong>", "timestamping service", "after 90 days", "which verdict an audit returned"]) assert.ok(p.includes(part), `privacy policy omits: ${part}`);
+  assert.match(read("web/terms.html").replace(/<[^>]+>/g, ""), /Issued Verified Reports are public, are listed in our public transparency log, and cannot be removed\./);
   assert.doesNotMatch(app, /only ever keep your email/);
   assert.match(app, /Reports are public and permanent/, "say so where the fund name is typed");
   const at = app.indexOf("function doSignOut()"), out = app.slice(at, app.indexOf("$('signOutFree').addEventListener", at));
