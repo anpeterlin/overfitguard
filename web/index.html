@@ -185,11 +185,12 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .pro-feats li{font-size:14.5px; color:var(--ink); display:flex; gap:10px} .pro-feats li span{color:var(--accent); font-family:var(--mono)}
 .keybox{margin-top:14px; display:flex; gap:10px; flex-wrap:wrap}
 .keybox input{flex:1; min-width:200px; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:9px 11px}
-.pro-head{display:flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); margin-bottom:14px}
-.pro-head b{color:var(--ink)} .pro-head .linklike{margin-left:auto}
+.pro-head{display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; font-size:14px; color:var(--muted); margin-bottom:14px}
+.pro-head b{color:var(--ink)} .pro-head .ph-t{flex:1 1 300px} .pro-head .mono{overflow-wrap:anywhere}
 .screen-result{margin-top:20px}
+.pro ul.metrics{gap:1px} .pro ul.metrics li{gap:3px} .pro ul.metrics .k{color:var(--faint)} .pro ul.metrics .v:not(.pos):not(.neg){color:var(--ink)} .pro ul.metrics .v.pos{color:var(--real)} .pro ul.metrics .v.neg{color:var(--mirage)}
 .history{display:grid; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
-.history .h-row{background:var(--surface); padding:11px 15px; display:flex; align-items:center; gap:12px; font-family:var(--mono); font-size:13px}
+.history .h-row{background:var(--surface); padding:11px 15px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-family:var(--mono); font-size:13px}
 .history .h-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px}
 .history .h-meta{color:var(--muted); margin-left:auto; font-variant-numeric:tabular-nums}
 .history .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
@@ -200,12 +201,20 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .attest-out .ao-link a{color:var(--accent)}
 .attest-out .ao-actions{display:flex; flex-wrap:wrap; gap:10px; margin-top:12px}
 .attest-list{display:grid; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
-.attest-list .a-row{background:var(--surface); padding:11px 15px; display:flex; align-items:center; gap:12px; font-family:var(--mono); font-size:13px}
+.attest-list .a-row{background:var(--surface); padding:11px 15px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; font-family:var(--mono); font-size:13px}
 .attest-list .a-v{font-weight:700; padding:3px 9px; border-radius:999px; color:#fff; font-size:11px; background:var(--pill-green)}
-.attest-list .a-meta{color:var(--muted)}
-.attest-list .a-dl{margin-left:auto}
+.attest-list .a-meta{color:var(--muted); flex:1 1 190px; min-width:0; overflow-wrap:anywhere} .attest-list .a-meta b{color:var(--ink)}
+.attest-list .a-dl{padding-left:0}
 .attest-list .a-link{ color:var(--accent)}
 .attest-list .empty{background:var(--surface); padding:16px; color:var(--faint); font-family:var(--mono); font-size:13px}
+/* Paper is always light, whatever the screen theme, and badges keep their color when "background graphics" is off. */
+@media print{
+  :root:root:root{color-scheme:light;
+    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5;
+    --accent:#8f5609; --accent-bright:#7f520f; --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:none}
+  *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  header{position:static} header nav{display:none}
+}
 @media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,#attestCard,.attest-out,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
   .topbanner{display:none;padding:12px 18px;text-align:center;font-weight:600;font-size:14px;line-height:1.45}
   .topbanner.show{display:block}
@@ -448,7 +457,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </div>
       <!-- unlocked: screener -->
       <div id="proUnlocked" style="display:none">
-        <div class="pro-head"><b>Search screener</b> — White's Reality Check across every candidate you tried
+        <div class="pro-head"><span class="ph-t"><b>Search screener</b> — White's Reality Check across every candidate you tried</span>
           <span id="proEmail" class="mono" style="color:var(--faint); font-size:12px"></span>
           <button class="linklike" id="manageBilling" title="Update your card, view invoices, or cancel">manage billing</button>
           <button class="linklike" id="deactivate" title="Sign out of this account">sign out</button></div>
@@ -844,10 +853,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var chips = kf.foldSharpes.map(function(s){ return "<span style='display:inline-block;padding:3px 8px;border-radius:6px;color:#fff;font-weight:600;margin:2px;font-variant-numeric:tabular-nums;background:"+(s>0?'#1a7f37':'#cf222e')+"'>"+fmt(s)+"</span>"; }).join('');
         return "<h2 style='font-size:14px;color:#57606a;margin:22px 0 8px'>K-fold out-of-sample cross-validation ("+kf.k+" folds)</h2>"+chips+
           "<p style='color:#57606a;font-size:13px;margin:10px 0 0'>mean "+fmt(kf.meanSharpe)+" · min "+fmt(kf.minSharpe)+" · positive in "+Math.round(kf.fracFoldsPositive*100)+"% of folds — "+(kf.consistent?'CONSISTENT':'NOT consistent')+"</p>";
-      })()+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
+      })()+((res.notes||[]).length ? "<h2 style='font-size:14px;color:#57606a;margin:22px 0 6px'>Read this with the result</h2><ul style='margin:0;padding-left:18px;font-size:13.5px'>"+res.notes.map(function(n){ return "<li style='margin:5px 0'>"+esc(n)+"</li>"; }).join('')+"</ul>" : '')+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
       "<b>Not financial advice.</b> A statistical estimate computed from the return series provided &mdash; not a prediction, recommendation, or guarantee of future results. A LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the reader's own.</p>"+
-      "<p class='foot'>"+res.nPeriods+" periods · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
-      "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated by OverfitGuard · overfitguard.com</p>"+
+      "<p class='foot'>"+res.nPeriods+" "+({252:'daily',52:'weekly',12:'monthly'}[lastPpy]||'')+" returns · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
+      "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated by OverfitGuard on "+new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})+" · overfitguard.com</p>"+
       "<button class='pbtn' onclick='window.print()'>Print / Save as PDF</button></div></div></body></html>";
   }
   function download(){
@@ -1030,7 +1039,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var a = r || {}; var vu = a.verify_url || '';
         var when = a.issued_at ? new Date(a.issued_at).toISOString().slice(0,10) : '';
         return '<div class="a-row"><span class="a-v">'+esc(a.verdict||'—')+'</span>'
-          + '<span class="a-meta">'+esc(when)+' · '+esc((a.id||'').slice(0,14))+'…</span>'
+          + '<span class="a-meta">'+(a.asserted&&a.asserted.subject?'<b>'+esc(a.asserted.subject)+'</b> · ':'')+esc(when)+' · '+esc((a.id||'').slice(0,14))+'…</span>'
           + '<button type="button" class="linklike a-dl" data-id="'+esc(a.id||'')+'" aria-label="Download report '+esc((a.id||'').slice(0,14))+'">download</button>'
           + '<a class="a-link" href="'+esc(vu)+'" target="_blank" rel="noopener">verify →</a></div>';
       }).join('');
@@ -1197,7 +1206,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     badge.textContent = pro ? '✓ Active' : '🔒 Locked';
     badge.className = 'pro-badge ' + (pro ? 'active' : 'locked');
     var email = (window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || ENT.email;
-    if(pro){ $('proEmail').textContent = email ? ('· ' + email) : ''; renderHistory(); renderAttestations(); }
+    if(pro){ $('proEmail').textContent = email || ''; renderHistory(); renderAttestations(); }
     if(typeof updateIssueButton === 'function') updateIssueButton();
     paintAccountRow(email);
     paintHeader();
@@ -1523,7 +1532,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // ---- saved history (Pro) — cloud-synced for signed-in users, with a localStorage cache fallback ----
   function histRow(res){
     return { verdict:res.verdict, dsr:res.deflatedSharpe, in_sharpe:res.inSampleSharpe,
-             oos_sharpe:res.outOfSampleSharpe, n_periods:res.nPeriods, n_trials:res.nTrials };
+             oos_sharpe:res.outOfSampleSharpe, n_periods:res.nPeriods, n_trials:res.nTrials, created_at:new Date().toISOString() };
   }
   function cacheHist(rows){ try{ localStorage.setItem('og-history', JSON.stringify((rows||[]).slice(0,25))); }catch(e){} }
   function readCache(){ try{ return JSON.parse(localStorage.getItem('og-history')||'[]'); }catch(e){ return []; } }
@@ -1551,8 +1560,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var col = { LIKELY_REAL:'var(--pill-green)', SURVIVES_DEFLATION_BUT_DECAYS_OOS:'var(--pill-amber)', INCONCLUSIVE:'var(--pill-amber)', FAILS_OUT_OF_SAMPLE:'var(--pill-red)', LIKELY_OVERFIT:'var(--pill-red)', INSUFFICIENT_DATA:'var(--pill-gray)' };
     el.innerHTML = h.map(function(r){
       var isv=(r.in_sharpe!=null?r.in_sharpe:r.is), oosv=(r.oos_sharpe!=null?r.oos_sharpe:r.oos),
-          np=(r.n_periods!=null?r.n_periods:r.np), tr=(r.n_trials!=null?r.n_trials:r.tr);
+          np=(r.n_periods!=null?r.n_periods:r.np), tr=(r.n_trials!=null?r.n_trials:r.tr), when;
       return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--pill-gray)')+'">'+String(r.verdict).replace(/_/g,' ')+'</span>'
+        + (isNaN(when=new Date(r.created_at||''))?'':'<span class="h-when">'+when.toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'</span>')
         + '<span class="h-meta">DSR '+fmt(Math.min(99.9,(r.dsr||0)*100),1)+'% · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+np+'p · '+tr+' trials</span></div>';
     }).join('');
   }
