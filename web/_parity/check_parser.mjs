@@ -1,4 +1,4 @@
-// Guards the browser input parser in web/index.html: it must tolerate the messy, real-world
+// Guards the browser input parser in web/ingest.js: it must tolerate the messy, real-world
 // formats people actually paste (percent signs, currency, thousands separators, accounting
 // negatives, unicode minus), pick the returns column out of a CSV, and read a single equity
 // column without mis-splitting on a thousands comma. These are silent-wrong-answer traps, so
@@ -8,28 +8,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const src = readFileSync(join(repo, "web", "index.html"), "utf8");
 
-// Pull a top-level `function name(...){...}` out of the page by brace-matching, so we can
-// exercise the real implementation rather than a copy that could drift.
-function extractFn(name) {
-  const i = src.indexOf("function " + name + "(");
-  assert.ok(i >= 0, `${name}() missing from web/index.html`);
-  let k = src.indexOf("{", i), depth = 0;
-  for (; k < src.length; k++) {
-    if (src[k] === "{") depth++;
-    else if (src[k] === "}") { depth--; if (depth === 0) { k++; break; } }
-  }
-  return src.slice(i, k);
-}
-
-const bundle =
-  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns"].map(extractFn).join("\n") +
-  "\nreturn { cleanNum, chooseDelim, parseReturns };";
-// eslint-disable-next-line no-new-func
-const { cleanNum, parseReturns } = new Function(bundle)();
+const { cleanNum, parseReturns } = createRequire(import.meta.url)(join(repo, "web", "ingest.js"));
 
 test("cleanNum tolerates messy spreadsheet formats", () => {
   assert.equal(cleanNum("0.004"), 0.004);

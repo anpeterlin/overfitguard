@@ -1,0 +1,102 @@
+// Real files people audit. Each case here once produced a confident verdict about the wrong numbers:
+// the wrong column, decimal mark, sign scale or date order. Run: node --test web/_parity/check_ingest.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
+const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const require = createRequire(import.meta.url);
+const I = require(join(repo, "web", "ingest.js"));
+const OverfitGuard = require(join(repo, "web", "overfitguard.js"));
+const near = (a, b) => { assert.equal(a.length, b.length, JSON.stringify(a)); a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${i}: ${x} vs ${b[i]}`)); };
+const col = (t) => { const r = I.parseInput(t); return [r.column, r.values]; };
+
+test("numbers: accounting percents, European decimals, currency", () => {
+  const cases = { "(0.40%)": -0.004, "($120.50)": -120.5, "$(120.50)": -120.5, "100.25-": -100.25, "0,004": 0.004, "-0,012": -0.012, "-0,4%": -0.004,
+    "1.234,56": 1234.56, "12.345.678,90": 12345678.9, "1,234.56": 1234.56, "1,234": 1234, "1'234.50": 1234.5, "EUR 12.50": 12.5 };
+  for (const [s, v] of Object.entries(cases)) near([I.cleanNum(s)], [v]);
+  for (const s of ["N/A", "-", "", "2024-01-02", "12.5k"]) assert.ok(Number.isNaN(I.cleanNum(s)), s);
+});
+
+test("European files: decimal comma is settled by the whole column, semicolon beats comma", () => {
+  near(I.parseReturns("0,004\n-0,012\n0,003"), [0.004, -0.012, 0.003]);
+  near(I.parseReturns("Datum;Return %\n01.02.2024;0,412\n02.02.2024;-1,250\n05.02.2024;0,30"), [0.412, -1.25, 0.3]);
+  near(I.parseReturns("Date;Balance\n01.02.2024;10.000,00\n02.02.2024;10.120,50"), [10000, 10120.5]);
+  near(I.parseReturns("1,000\n1,250\n1,100"), [1000, 1250, 1100]);      // no evidence of a decimal comma: thousands
+});
+
+test("newest-first files are put in date order, in every date style", () => {
+  const styles = [["2024-01-04", "2024-01-03", "2024-01-02"], ["1/31/24", "1/30/24", "1/29/24"], ["04/01/2024", "03/01/2024", "02/01/2024"],
+    ["31.01.2024", "30.01.2024", "29.01.2024"], ["Mar-24", "Feb-24", "Jan-24"], ["Mar 2024", "Feb 2024", "Jan 2024"], ["2024-03", "2024-02", "2024-01"],
+    ["Jan 4, 2024", "Jan 3, 2024", "Jan 2, 2024"], ["4-Jan-2024", "3-Jan-2024", "2-Jan-2024"], ["20240104", "20240103", "20240102"], ["2024.01.04 10:00", "2024.01.03 10:00", "2024.01.02 10:00"]];
+  for (const d of styles) {
+    const r = I.parseInput(`Date\tReturn\n${d[0]}\t0.03\n${d[1]}\t0.02\n${d[2]}\t0.01`);
+    assert.equal(r.order, "reversed", d[0]); near(r.values, [0.01, 0.02, 0.03]);
+  }
+  // day-first dates crossing a month end read as out of order month-first; the consistent reading wins
+  const dm = I.parseInput("Date,Return\n30/01/2024,0.01\n31/01/2024,0.02\n01/02/2024,0.03\n02/02/2024,0.04");
+  assert.equal(dm.order, "asc"); assert.equal(dm.from, "2024-01-30"); assert.equal(dm.to, "2024-02-02");
+  assert.equal(I.parseInput("Date,Return\n2024-01-04,0.03\n2024-01-02,0.02\n2024-01-03,0.01").order, "unsorted");
+  assert.equal(I.parseInput("0.01\n0.02\n0.03").order, null);
+});
+
+test("order matters: the same record gives the same verdict whichever way the file is sorted", () => {
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const day = (i) => new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+  const rows = Array.from({ length: 800 }, (_, i) => `${day(i)},${((i < 520 ? 0.0015 : -0.0006) + 0.018 * (rnd() - 0.5)).toFixed(6)}`);
+  const run = (r) => OverfitGuard.validate(I.parseReturns("Date,Return\n" + r.join("\n")), { nTrials: 1, periodsPerYear: 252 });
+  const up = run(rows), down = run([...rows].reverse());
+  assert.equal(down.verdict, up.verdict); assert.equal(down.outOfSampleSharpe, up.outOfSampleSharpe); assert.ok(up.outOfSampleSharpe < 0);
+});
+
+test("fund table: Year x Jan-Dec becomes a monthly series, yearly totals ignored", () => {
+  const H = "Year,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,YTD";
+  const y23 = "2023,,,,1.0%,2.0%,1.0%,0.5%,0.2%,(1.0%),0.4%,1.0%,0.8%,6.0%", y24 = "2024,1.1%,0.3%,-0.2%,,,,,,,,,,1.2%";
+  const want = [0.01, 0.02, 0.01, 0.005, 0.002, -0.01, 0.004, 0.01, 0.008, 0.011, 0.003, -0.002];
+  for (const t of [[H, y23, y24], ["My Fund LP", "Net performance", H, y24, y23], [H, y23, y24].map((l) => l.replace(/,/g, "\t"))]) {
+    const r = I.parseInput(t.join("\n"));
+    assert.equal(r.layout, "fund-table"); assert.equal(r.ppy, 12); near(r.values, want);
+  }
+  near(I.parseReturns([H, y23, y24].join("\n").replace(/,+/g, " ")), want);   // pasted with collapsed blanks
+});
+
+test("columns: the strategy's own net returns, never a benchmark, volume or trade count", () => {
+  assert.deepEqual(col("Date,Gross Return,Net Return\n2024-01-31,0.03,0.02\n2024-02-29,0.02,0.01"), ["Net Return", [0.02, 0.01]]);
+  assert.deepEqual(col("Date,Strategy,S&P 500\n2024-01-31,0.03,0.016\n2024-02-29,0.02,0.052"), ["Strategy", [0.03, 0.02]]);
+  assert.deepEqual(col("Date,Benchmark Return,Fund Return\n2024-01-31,0.03,0.016\n2024-02-29,0.02,0.052"), ["Fund Return", [0.016, 0.052]]);
+  assert.deepEqual(col("Date,Open,High,Low,Close,Adj Close,Volume\n2024-01-02,1,2,1,100,99,5000\n2024-01-03,1,2,1,101,100,4000"), ["Adj Close", [99, 100]]);
+  assert.deepEqual(col("Date,Balance,Trades\n2024-01-02,10100,3\n2024-01-03,10302,1"), ["Balance", [10100, 10302]]);
+  assert.deepEqual(col("Date,Daily Return,Cumulative Return\n2024-01-02,0.01,0.01\n2024-01-03,0.02,0.0302"), ["Daily Return", [0.01, 0.02]]);
+  assert.deepEqual(col("date,pnl,return_pct\n2024-01-02,100,0.01\n2024-01-03,200,0.02"), ["return_pct", [0.01, 0.02]]);
+  // title rows above the header, a total below the data
+  assert.deepEqual(col("My Fund LP\nPerformance report\n\nDate,Return,Benchmark\n2024-01-31,0.03,0.016\n2024-02-29,0.02,0.052\nTotal,0.05,0.07"), ["Return", [0.03, 0.02]]);
+});
+
+test("frequency comes from the dates; a list of trades is called out", () => {
+  const mk = (step, n = 12) => "Date,Return\n" + Array.from({ length: n }, (_, i) => new Date(Date.UTC(2023, step === "m" ? i : 0, step === "m" ? 28 : 2 + i * step)).toISOString().slice(0, 10) + ",0.01").join("\n");
+  assert.equal(I.parseInput(mk(1)).ppy, 252); assert.equal(I.parseInput(mk(7)).ppy, 52); assert.equal(I.parseInput(mk("m")).ppy, 12);
+  const trades = I.parseInput("Close Time,Profit\n2024.01.02 10:00,50\n2024.01.02 11:00,-20\n2024.01.03 09:00,30\n2024.01.03 12:00,30\n2024.01.04 12:00,10");
+  assert.ok(trades.tradeLog); assert.equal(trades.ppy, null);
+});
+
+test("the page states what it read, in words", () => {
+  const r = I.parseInput("Date,Net Return,S&P\nMar-24,0.03,0\nFeb-24,0.02,0\nJan-24,n/a,0\nDec-23,0.01,0");
+  const s = I.describe(r, 252);
+  for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first", "1 row had no number"]) assert.ok(s.includes(part), s);
+  const html = readFileSync(join(repo, "web", "index.html"), "utf8");
+  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, converted)") && html.includes('src="ingest.js"'));
+});
+
+test("screener: dates and row numbers are not candidates; repeated names still count", () => {
+  assert.deepEqual(Object.keys(I.parseCandidates(",date,a,a,b\n0,20240102,0.01,0.02,0.03\n1,20240103,0.02,0.01,0.01\n2,20240104,0.01,0.03,0.02")), ["a", "a (2)", "b"]);
+});
+
+test("the demo's trial count never carries over to the visitor's own data", () => {
+  const html = readFileSync(join(repo, "web", "index.html"), "utf8");
+  assert.equal(html.match(/sampleTrials=true;/g).length, 2, "both samples mark their trial count");
+  assert.ok(html.includes("$('data').addEventListener('input', dropSampleTrials)"), "paste");
+  assert.ok(html.includes("dropSampleTrials(); loadFileInto('data', f);"), "upload");
+  assert.ok(html.includes("$('gridApply').addEventListener('click', function(){ sampleTrials=false;"), "an estimate is the visitor's own number");
+});

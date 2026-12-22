@@ -53,6 +53,8 @@ jobs:
         run: node --test web/_parity/check_auth.mjs
       - name: QR encoder + Verified Report builder tests
         run: node --test web/_parity/check_qr.mjs
+      - name: Input reader (columns, decimals, date order, spreadsheets, fuzz)
+        run: node --test web/_parity/check_ingest.mjs web/_parity/check_parser.mjs web/_parity/check_fuzz.mjs web/_parity/check_xlsx.mjs
       - name: Search-grid estimator (n_trials) tests
         run: node --test web/_parity/check_grid.mjs
       - name: Social/link-preview card tests

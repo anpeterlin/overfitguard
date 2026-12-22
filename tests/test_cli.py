@@ -101,3 +101,15 @@ def test_main_screen_end_to_end_with_date_index(tmp_path, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     assert "Searched 20 candidates over 2600 periods" in out
+
+
+def test_newest_first_csv_is_read_oldest_first(tmp_path, capsys):
+    from overfitguard.cli import _read_csv
+
+    p = tmp_path / "desc.csv"
+    p.write_text("Date,Return\n2024-01-04,0.03\n2024-01-03,0.02\n2024-01-02,0.01\n")
+    assert _read_csv(str(p))["Return"].tolist() == [0.01, 0.02, 0.03]
+    assert "newest date first" in capsys.readouterr().err
+
+    p.write_text("Date,Return\n20240102,0.01\n20240103,0.02\n")
+    assert _read_csv(str(p))["Return"].tolist() == [0.01, 0.02]

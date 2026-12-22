@@ -31,6 +31,7 @@
 .inote{background:color-mix(in srgb,var(--accent) 8%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:10px;padding:11px 14px;margin:12px 0 0;font-size:13.5px;color:var(--ink);line-height:1.55}
 .inote .inote-act{margin-top:9px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .inote .btn{font-size:13px;padding:7px 13px}
+.readnote{margin:10px 0 0;font-size:13px;line-height:1.55;color:var(--muted)}
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
@@ -281,7 +282,7 @@ nav a{white-space:nowrap}
 
   <aside class="plain" aria-label="What you need to run an audit" style="margin-top:4px">
     <details class="need" id="needBox"><summary class="plain-h">What you'll need: just your returns. Details</summary>
-    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine; you can upload an <b>Excel, Google Sheets, Smartsheet or Numbers</b> file — or an <b>MT4/MT5 .htm statement</b> — directly (it's read in your browser, never uploaded to us); and if your numbers are account balances or prices, the tool offers to convert them to returns for you.</p>
+    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine; you can upload an <b>Excel, Google Sheets, Smartsheet or Numbers</b> file — or an <b>MT4/MT5 .htm statement</b> — directly (it's read in your browser, never uploaded to us); and if your numbers are account balances or prices, the tool offers to convert them to returns for you. A <b>year-by-month fund table</b> (Jan to Dec across the top) works as it is, and so does a file that lists the newest date first. Each result states what was read, so you can check it against your file.</p>
     <p style="margin-top:9px"><b>Two optional inputs make the verdict more honest:</b></p>
     <ul style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.6">
       <li><b>How many versions you tried</b> (the configurations / trial count) — so the tool can discount for luck. Not sure of the number? Use the built-in estimator under the input.</li>
@@ -350,6 +351,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted)">New to this? <a href="/how-to-use#verdicts">What do these results mean? →</a></p>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
+        <p class="sub readnote" id="readNote" style="display:none"></p>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
         <div id="kfold" class="kfold"></div>
@@ -530,6 +532,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 <script src="config.js"></script>
 <script src="auth.js"></script>
 <script src="overfitguard.js"></script>
+<script src="ingest.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="qr.js"></script>
 <script src="report.js"></script>
@@ -599,82 +602,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     INSUFFICIENT_DATA:      { color:'var(--pill-gray)',  label:'INSUFFICIENT DATA',      blurb:"Need at least 60 periods to say anything honest. Add more of your return history and try again." }
   };
 
-  // ---- number cleaner: tolerates %, $ £ € ¥ ₹, thousands separators, (accounting) negatives, unicode minus/dashes, leading + ----
-  function cleanNum(s){
-    if(s==null) return NaN;
-    s = String(s).replace(/^[\uFEFF\u200B]+/, '').trim();
-    if(!s) return NaN;
-    if(s.length >= 2 && s.charCodeAt(0) === 34 && s.charCodeAt(s.length - 1) === 34){ s = s.slice(1, -1).replace(/""/g, '"').trim(); if(!s) return NaN; }   // unwrap a "quoted" cell
-    var pct = /%\s*$/.test(s);
-    var paren = /^\(.*\)$/.test(s);          // (123) = accounting negative
-    if(paren) s = s.slice(1, -1);
-    s = s.replace(/[−‒–—]/g, '-')   // unicode minus / dashes -> '-'
-         .replace(/[%\s $£€¥₹]/g, '');             // strip %, spaces, currency
-    if(s.indexOf(',') >= 0 && s.indexOf('.') >= 0){ s = s.replace(/,/g, ''); }        // 1,234.56 -> 1234.56
-    else if(/^-?\d{1,3}(,\d{3})+$/.test(s)){ s = s.replace(/,/g, ''); }                // 1,000 / 1,234,567 -> thousands groups
-    else if(s.indexOf(',') >= 0){ s = s.replace(',', '.'); }                          // 0,50 (EU decimal) -> 0.50
-    s = s.replace(/^\+/, '');
-    var v = Number(s);
-    if(!isFinite(v)) return NaN;
-    if(paren) v = -Math.abs(v);
-    return pct ? v / 100 : v;
-  }
-  function looksLikeDate(s){
-    s = String(s).trim();
-    return /^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(s) ||
-           /^\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4}/.test(s) ||
-           /^\d{1,2}[-\/\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s) ||
-           /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[-\/\s]?\d/i.test(s) ||
-           /^\d{8}$/.test(s) ||
-           /^\d{4}[-\s]?q[1-4]$/i.test(s);
-  }
-  // Split one CSV/TSV line, respecting "double quotes" for comma/semicolon (so a quoted "$1,234.56" survives).
-  function splitLine(line, delim){
-    if(delim !== ',' && delim !== ';') return line.split(delim);
-    var out = [], cur = '', q = false;
-    for(var i=0;i<line.length;i++){
-      var ch = line[i];
-      if(q){ if(ch === '"'){ if(line[i+1] === '"'){ cur += '"'; i++; } else q = false; } else cur += ch; }
-      else { if(ch === '"') q = true; else if(ch === delim){ out.push(cur); cur=''; } else cur += ch; }
-    }
-    out.push(cur); return out;
-  }
-  // Pick the delimiter that splits most lines into the SAME field count > 1; else single-column (whitespace).
-  function chooseDelim(lines){
-    var sample = lines.slice(0, Math.min(lines.length, 25));
-    var singles = sample.filter(function(l){ return isFinite(cleanNum(l)); }).length;
-    if(singles >= Math.ceil(sample.length * 0.8)) return null;
-    var cands = ['\t', ',', ';'];
-    for(var d = 0; d < cands.length; d++){
-      var counts = sample.map(function(l){ return splitLine(l, cands[d]).length; });
-      var mode = counts.slice().sort(function(a, b){ return b - a; })[0];
-      var same = counts.filter(function(c){ return c === mode; }).length;
-      if(mode >= 2 && same >= Math.ceil(sample.length * 0.6)) return cands[d];
-    }
-    return null;
-  }
-  // Column choice is derived from the DATA rows (not the header), so a multi-word header like "Daily Return" can't desync it.
-  function parseReturns(text){
-    var lines = text.split(/\r?\n/).map(function(s){ return s.replace(/^[﻿​]+/, '').trim(); }).filter(function(s){ return s.length; });
-    if(!lines.length) return [];
-    var delim = chooseDelim(lines);
-    function cells(l){ if(delim) return splitLine(l, delim).map(function(c){ return c.trim(); }); var lt=l.trim(); if(lt.length>=2 && lt.charCodeAt(0)===34 && lt.charCodeAt(lt.length-1)===34) return [lt]; return lt.split(/\s+/).map(function(c){ return c.trim(); }); }
-    var rows = lines.map(cells);
-    var isHeader = rows[0].some(function(c){ return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); });
-    var header = isHeader ? rows[0].map(function(c){ return c.toLowerCase(); }) : null;
-    var start = isHeader ? 1 : 0;
-    if(start >= rows.length) return [];
-    var data = rows.slice(start);
-    var ncol = 0; data.forEach(function(r){ if(r.length > ncol) ncol = r.length; });
-    function numericRatio(c){ var ok=0, tot=0; for(var j=0;j<data.length;j++){ var v=data[j][c]; if(v!==undefined && v!==''){ tot++; if(isFinite(cleanNum(v))) ok++; } } return tot ? ok/tot : 0; }
-    var col = -1;
-    if(header){ for(var i=0;i<header.length && i<ncol;i++){ if(/return|\bret\b|pnl|pct|percent|profit|p&l|p\/l|gain|change/.test(header[i]) && numericRatio(i) > 0.8){ col = i; break; } } }
-    if(col < 0){ for(var c = ncol - 1; c >= 0; c--){ if(numericRatio(c) > 0.8){ col = c; break; } } }
-    if(col < 0) col = ncol - 1;
-    var out = [];
-    for(var k = 0; k < data.length; k++){ var x = cleanNum(data[k][col]); if(isFinite(x)) out.push(x); }
-    return out;
-  }
+  // ---- input reading lives in ingest.js: number cleaning, column choice, date order, fund tables ----
+  var parseReturns = OGIngest.parseReturns, parseInput = OGIngest.parseInput, parseCandidates = OGIngest.parseCandidates;
 
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
   var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
@@ -734,6 +663,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
+      showRead('');
       render(res, kf, true);                              // true = no scroll
       try{ sessionStorage.setItem('og-demoed','1'); }catch(e){}
     }catch(e){}
@@ -771,27 +701,38 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
     }
     el.innerHTML=html; el.style.display='block';
-    if($('noticeConvert')) $('noticeConvert').onclick=function(){ $('data').value=fmtBack(levelsToReturns(raw)); hideNotice(); run(); };
-    if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
+    if($('noticeConvert')) $('noticeConvert').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(levelsToReturns(raw)); hideNotice(); run(); };
+    if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } carryRead=lastRead; $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ _ogRanAsIs=true; hideNotice(); run(); };
-    if($('noticePct')) $('noticePct').onclick=function(){ $('data').value=fmtBack(raw.map(function(x){ return x/100; })); hideNotice(); run(); };
+    if($('noticePct')) $('noticePct').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(raw.map(function(x){ return x/100; })); hideNotice(); run(); };
     if($('noticeDismiss')) $('noticeDismiss').onclick=function(){ hideNotice(); };
   }
   var _ogRanAsIs=false;
+  // What was read from the file. Kept across "Convert to returns", which replaces the box with bare numbers.
+  var lastRead=null, carryRead=null, freqTouched=false, sampleTrials=false;
+  $('freq').addEventListener('change', function(){ freqTouched=true; });
+  $('trials').addEventListener('input', function(){ sampleTrials=false; });
+  // The demo fills in its own trial count. Once the visitor brings their own data it must not penalize them.
+  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; } }
+  $('data').addEventListener('input', dropSampleTrials);
   function run(){
     $('err').style.display = 'none'; hideNotice();
-    var returns = parseReturns($('data').value);
-    if(returns.length < 2){ showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
+    if(carryRead){ read = carryRead; read.values = returns; carryRead = null; }
+    lastRead = read;
+    if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
     var info = analyzeInput(returns);
-    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ showNotice(info.kind, returns); return; }   // stop and offer to convert
+    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
     _ogRanAsIs=false;
     var trials = Math.max(1, Math.floor(Number($('trials').value) || 1));
+    if(read.ppy && !freqTouched) $('freq').value = String(read.ppy);   // the dates say monthly/weekly/daily
     var ppy = Number($('freq').value) || 252;
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       render(res, kf);
+      showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -799,6 +740,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
     }
   }
+  function showRead(msg, warn){ var e=$('readNote'); e.textContent=msg||''; e.className = warn ? 'inote' : 'sub readnote'; e.style.display = msg ? 'block' : 'none'; }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }
 
   // ---- deterministic sample: a mirage (great in-sample, dead out-of-sample) ----
@@ -808,8 +750,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var rnd = mulberry32(7), n = 800, cut = Math.floor(n*0.65), out = [];
     for(var i=0;i<n;i++){ var mu = i<cut ? 0.0012 : -0.0003; out.push((mu + 0.009*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 500;
-    $('freq').value = '252';
+    $('trials').value = 500; sampleTrials=true;
+    $('freq').value = '252'; freqTouched=false;
   }
   // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
   // it scores LIKELY_REAL. Lets a visitor see a passing verdict (and the Verified Report path) in-app,
@@ -818,8 +760,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var rnd = mulberry32(113), n = 1200, out = [];
     for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 6;
-    $('freq').value = '252';
+    $('trials').value = 6; sampleTrials=true;
+    $('freq').value = '252'; freqTouched=false;
   }
 
   // ---- downloadable self-contained report ----
@@ -988,7 +930,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       recompute();
     }
     $('gridAdd').addEventListener('click', function(){ addRow(); });
-    $('gridApply').addEventListener('click', function(){
+    $('gridApply').addEventListener('click', function(){ sampleTrials=false;
       var t = $('gridHelp')._total || 1;
       $('trials').value = t;
       var tr = $('trials'); tr.style.transition = 'box-shadow .15s'; tr.style.boxShadow = '0 0 0 2px var(--accent)';
@@ -1046,7 +988,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   });
   // Load the genuine-edge sample AND run it, so the passing verdict + Verified Report upsell land in one click.
   $('samplePass').addEventListener('click', function(){ loadPassingSample(); run(); });
-  $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; });
+  $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; hideNotice(); freqTouched=false; dropSampleTrials(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
   //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
@@ -1105,7 +1047,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
   $('file').addEventListener('change', function(e){
     var f = e.target.files[0]; if(!f) return;
-    loadFileInto('data', f);
+    dropSampleTrials(); loadFileInto('data', f);
     e.target.value = '';   // allow re-uploading the same file
   });
 
@@ -1421,32 +1363,6 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('deactivate').addEventListener('click', doSignOut);
 
   // ---- screener (Pro) ----
-  function parseCandidates(text){
-    var lines = text.split(/\r?\n/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length; });
-    if(!lines.length) return {};
-    var delim = chooseDelim(lines);
-    function cells(l){ return delim?l.split(delim):l.split(/\s+/); }
-    var rows = lines.map(function(l){ return cells(l).map(function(c){ return c.trim(); }); });
-    var ncol = 0; rows.forEach(function(r){ if(r.length>ncol) ncol=r.length; });
-    var header = null, start = 0;
-    var firstNumeric = rows[0].every(function(c){ return c===''||isFinite(cleanNum(c)); });
-    if(!firstNumeric){ header = rows[0]; start = 1; }
-    var cols = {};
-    for(var c=0;c<ncol;c++){
-      var ok=0, tot=0, vals=[];
-      for(var i=start;i<rows.length;i++){
-        var v = rows[i][c];
-        if(v!==undefined && v!==''){ tot++; var num=cleanNum(v); if(isFinite(num)){ ok++; vals.push(num); } else vals.push(NaN); }
-        else vals.push(NaN);
-      }
-      if(tot>0 && ok/tot>0.8){
-        var name = (header && header[c]) ? header[c] : ('cfg_'+c);
-        cols[name] = vals;
-      }
-    }
-    return cols;
-  }
-
   function renderScreen(res){
     var v = res.verdict==='BEST_IS_SIGNIFICANT'
       ? { color:'var(--pill-green)', label:'BEST IS SIGNIFICANT', blurb:'The best candidate beats what a search this wide throws up by luck. It is distinguishable from the luckiest of '+res.nCandidates+' random tries.' }
