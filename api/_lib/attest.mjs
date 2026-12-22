@@ -38,8 +38,9 @@ export const SCOPE_BY_VERSION = {
     + 'submitted, and obtained the stated results. Sharpe ratios are annualized at the stated periods per '
     + 'year. It does not verify that the returns are genuine, that any named strategy or fund exists, or '
     + 'that the figures reflect real trading; the return frequency, the number of strategies tried and '
-    + 'fields under "asserted" are supplied by the issuer and are not independently verified. OverfitGuard '
-    + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
+    + 'fields under "asserted" are supplied by the issuer and are not independently verified. It does not '
+    + 'verify whether the issuer had already seen or used the held-out period when developing the strategy. '
+    + 'OverfitGuard expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
     + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
 };
 export function scopeForVersion(v) {

@@ -51,6 +51,9 @@ test('attestationRecord carries no email, a scope, and reconstructs from a row',
   assert.equal('email' in rec, false);
   assert.equal(rec.scope, scopeForVersion(3));                       // scope is bound into the record
   assert.ok(/does not verify that the returns are genuine/.test(rec.scope));
+  assert.ok(rec.scope.includes('It does not verify whether the issuer had already seen or used the held-out period when developing the strategy.'));
+  // Signed text is permanent: once any report carries a version's scope, change it only by adding a version.
+  assert.equal(crypto.createHash('sha256').update(scopeForVersion(2)).digest('hex').slice(0, 16), '361ee4f8dc5d8152');
   assert.equal('asserted' in rec, false);                            // none supplied → omitted
   assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe', 'periods_per_year']);
   // A row reconstructs identically (used for display + as the verify fallback).
