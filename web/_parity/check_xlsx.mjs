@@ -12,17 +12,7 @@ const require = createRequire(import.meta.url);
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const src = readFileSync(join(repo, "web", "index.html"), "utf8");
 
-// Extract the real browser parser so the test exercises the same column-detection the app uses.
-function extractFn(name) {
-  const i = src.indexOf("function " + name + "(");
-  assert.ok(i >= 0, `${name}() missing`);
-  let k = src.indexOf("{", i), d = 0;
-  for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) { k++; break; } } }
-  return src.slice(i, k);
-}
-const { parseReturns } = new Function(
-  ["cleanNum", "looksLikeDate", "splitLine", "chooseDelim", "parseReturns"].map(extractFn).join("\n") + "\nreturn { parseReturns };"
-)();
+const { parseReturns } = require(join(repo, "web", "ingest.js"));
 
 const xlsxPath = join(repo, "web", "vendor", "xlsx.full.min.js");
 
