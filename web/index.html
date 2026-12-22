@@ -216,11 +216,14 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
   header{position:static} header nav{display:none}
 }
 @media print{ header,footer,.intro .privacy,#pro .actions,.result-actions,.filewrap,#historyCard,#attestCard,.attest-out,.keybox,.topbanner{display:none!important} body{background:#fff} .card{box-shadow:none} }
-  .topbanner{display:none;padding:12px 18px;text-align:center;font-weight:600;font-size:14px;line-height:1.45}
+  /* pinned under the menu: the page scrolls to the relevant section, so a message at the top would never be seen */
+  .topbanner{display:none;position:sticky;top:58px;z-index:9;padding:12px 46px;text-align:center;font-weight:600;font-size:14px;line-height:1.45;border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+  .topbanner .tb-x{position:absolute;right:8px;top:6px;width:32px;height:32px;border:0;background:none;color:inherit;font-size:16px;cursor:pointer}
+  #pro,#result,#attestCard{scroll-margin-top:130px}
   .topbanner.show{display:block}
-  .topbanner.success{background:rgba(22,163,74,.14);color:#16a34a}
-  .topbanner.info{background:rgba(37,99,235,.14);color:#2563eb}
-  .topbanner.warn{background:rgba(234,88,12,.14);color:#ea580c}
+  .topbanner.success,.topbanner.ok{background:color-mix(in srgb,rgb(22,163,74) 14%,var(--ground));color:var(--ink)}
+  .topbanner.info{background:color-mix(in srgb,rgb(37,99,235) 14%,var(--ground));color:var(--ink)}
+  .topbanner.warn{background:color-mix(in srgb,rgb(234,88,12) 14%,var(--ground));color:var(--ink)}
   #navSignin.ispro{color:#16a34a;font-weight:700}
   .acct-wrap{position:relative; display:inline-flex; align-items:center}
   #navSignin::after{content:""; display:inline-block; width:0; height:0; margin-left:6px; vertical-align:middle; border-left:4px solid transparent; border-right:4px solid transparent; border-top:5px solid currentColor; opacity:0; transition:opacity .12s}
@@ -1147,6 +1150,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var b=$('topBanner'); if(!b) return;
     if(!msg){ b.className='topbanner'; b.textContent=''; return; }
     b.textContent=msg; b.className='topbanner show ' + (kind||'info');
+    var x=document.createElement('button'); x.type='button'; x.className='tb-x'; x.setAttribute('aria-label','Dismiss message'); x.textContent='\u2715';
+    x.addEventListener('click', function(){ showBanner(''); }); b.appendChild(x);
   }
   // Reflect the account state in the header so the user always knows where they stand.
   function paintHeader(){
@@ -1249,7 +1254,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   // After Stripe redirects back to /web/?checkout=success, the subscription webhook grants Pro
   // server-side — but it can land a beat after the redirect, so poll the entitlement a few times.
-  function scrollToPro(){ var p=$('pro'); if(p) p.scrollIntoView({ behavior:'smooth', block:'start' }); }
+  // After the page settles: the demo result is drawn at load and would cut the scroll short.
+  function scrollToPro(){ setTimeout(function(){ var p=$('pro'); if(p) p.scrollIntoView({ behavior:'smooth', block:'start' }); }, 80); }
+
+  function toEmail(){ setTimeout(function(){ var e=$('email'); e.scrollIntoView({ block:'center' }); try{ e.focus({ preventScroll:true }); }catch(_){} }, 80); }
 
   function handleCheckoutReturn(){
     if(/[?&]checkout=cancel\b/.test(location.search)){
@@ -1262,11 +1270,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // Pay-first: the buyer paid without a session. Entitlement is already granted server-side (keyed to
     // the email they paid with); they just need to sign in with that email to unlock Pro in this browser.
     if(!(window.OGAuth && OGAuth.configured() && OGAuth.getSession())){
-      showBanner('✓ Payment received — thank you! One last step: sign in with the email you just paid with to unlock your Pro tools.', 'success');
-      cleanCheckoutUrl(); scrollToPro();
+      var paid=''; try{ paid = localStorage.getItem('og-pay-email')||''; localStorage.removeItem('og-pay-email'); }catch(e){}
+      showBanner(paid ? '✓ Payment received — thank you! Check your email for a one-click link that unlocks your Pro tools.' : '✓ Payment received — thank you! One last step: sign in with the email you just paid with to unlock your Pro tools.', 'success');
+      cleanCheckoutUrl(); toEmail();
       var sb=$('signinBox'); if(sb){ sb.style.display='block'; }
       showProNote('Payment complete — Pro is active on your account. Enter the email you paid with and we’ll send a one-click link to sign in and unlock Pro here.');
-      var em1=$('email'); if(em1){ try{ em1.focus(); }catch(_){} }
+      if(paid){ $('email').value = paid; $('sendLink').click(); }
       return true;
     }
     showBanner('✓ Payment received — activating your Pro access…', 'info');
@@ -1304,7 +1313,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       track('signin_link_failed');
       showBanner('That sign-in link has expired or was already used. Enter your email below and we\u2019ll send a new one.', 'warn');
       showProNote('Each link works once. Some company email systems open links to scan them, which uses them up. If that keeps happening, email support@overfitguard.com and we\u2019ll help you sign in.');
-      $('signinBox').style.display='block'; scrollToPro(); paintPro(); return;
+      $('signinBox').style.display='block'; paintPro(); toEmail(); return;
     }
     // Returning from Stripe checkout runs its own entitlement refresh loop; otherwise refresh once.
     if(!handleCheckoutReturn()){
@@ -1402,6 +1411,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     showProErr('');
     var email=($('payEmail').value||'').trim();
     if(!/.+@.+\..+/.test(email)){ showProErr('Enter a valid email address to continue to payment.'); return; }
+    try{ localStorage.setItem('og-pay-email', email); }catch(e){}   // so we can send the sign-in link when they come back
     startProCheckout(selectedPlan(), email);
   });
   // Funnel: which upsell drove the Pro click (passing-verdict Verified Report vs failing-verdict Screener).
