@@ -46,15 +46,15 @@ export default async function handler(req, res, deps = {}) {
       }));
       return res.status(200).json({ attestations });
     } catch {
-      return res.status(200).json({ attestations: [] }); // degrade gracefully, never break the page
+      return res.status(503).json({ error: 'temporarily unavailable' }); // not an empty list: the reports still exist
     }
   }
 
   if (method === 'POST') {
     // Gate: issuance requires a paid entitlement.
     const entitlements = deps.entitlements || storeFromEnv(env);
-    let ent = null;
-    try { ent = await entitlements.get(email); } catch { ent = null; }
+    let ent;
+    try { ent = await entitlements.get(email); } catch { return res.status(503).json({ error: 'We couldn’t check your plan just now. Please try again in a minute.' }); }
     if (!ent || !ent.pro) return res.status(403).json({ error: 'a paid plan is required to issue a Verified Report' });
 
     let body = {};

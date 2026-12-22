@@ -365,8 +365,9 @@ export class SupabaseAttestationStore {
   }
 }
 
+export const attestationStoreConfigured = (env = process.env) => !!(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY);
 export function attestationStoreFromEnv(env = process.env) {
-  if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
+  if (attestationStoreConfigured(env)) {
     return new SupabaseAttestationStore({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY });
   }
   return new MemoryAttestationStore();

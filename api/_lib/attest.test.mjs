@@ -276,12 +276,12 @@ test('handler GET: lists the caller\'s attestations with verify_url + signature 
   assert.equal(res2.body.attestations.length, 0);
 });
 
-test('handler GET degrades to an empty list when the store throws', async () => {
+test('handler GET says it is unavailable, not empty, when the store throws', async () => {
   const store = { listByEmail: async () => { throw new Error('db down'); } };
   const res = mockRes();
   await attestHandler({ method: 'GET', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store, verify });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { attestations: [] });
+  assert.equal(res.statusCode, 503);
+  assert.ok(!('attestations' in res.body));
 });
 
 test('handler: 405 for other methods', async () => {

@@ -5,7 +5,7 @@
 // whether the signature is valid, and the public key + canonical bytes so a skeptic can re-verify
 // independently. No account needed; this is what an allocator / LP opens from the report's link.
 import {
-  attestationStoreFromEnv, canonicalJson, publicKeyFingerprint, publicKeysFromEnv,
+  attestationStoreConfigured, attestationStoreFromEnv, canonicalJson, publicKeyFingerprint, publicKeysFromEnv,
   publicKeyForKeyId, recordFromRow, verifyCanonical,
 } from './_lib/attest.mjs';
 import { sha256Hex } from './_lib/timestamp.mjs';
@@ -31,9 +31,15 @@ export default async function handler(req, res, deps = {}) {
     || null;
   if (!id) return res.status(400).json({ error: 'missing id' });
 
+  // An outage must never read as an answer: "we can't check" is not "it doesn't exist".
+  const unavailable = () => {
+    if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
+    return res.status(503).json({ error: 'temporarily unavailable' });
+  };
+  if (!deps.store && !attestationStoreConfigured(env)) return unavailable();
   const store = deps.store || attestationStoreFromEnv(env);
   let row = null;
-  try { row = await store.getById(String(id)); } catch { row = null; }
+  try { row = await store.getById(String(id)); } catch { return unavailable(); }
   if (!row) return res.status(404).json({ valid: false, error: 'attestation not found' });
 
   const record = recordFromRow(row);
@@ -41,7 +47,8 @@ export default async function handler(req, res, deps = {}) {
   // for any legacy row without them. This is immune to DB double/timestamp round-trip differences.
   const canonical = (row.canonical != null && row.canonical !== '') ? row.canonical : canonicalJson(record);
   const pubKey = publicKeyForKeyId(row.key_id, env);
-  const valid = !!pubKey && verifyCanonical(canonical, row.signature, pubKey);
+  if (!pubKey) return unavailable();   // only we write rows, so an unknown key is our configuration, not a forgery
+  const valid = verifyCanonical(canonical, row.signature, pubKey);
 
   const publicKeyPem = publicKeysFromEnv(env)[row.key_id] || null;
   return res.status(200).json({

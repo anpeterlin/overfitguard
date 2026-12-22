@@ -85,6 +85,7 @@
   }
 
   // Collapse a raw /api/entitlement response into the app's gate shape.
+  function unknownGate() { var g = gate(FREE); g.unavailable = true; return g; }
   function gate(entitlement) {
     var e = entitlement || {};
     return {
@@ -130,6 +131,7 @@
       var parsed = parseAuthHash(location.hash);
       if (!parsed) return false;
       var captured = false;
+      this.linkError = parsed.access_token ? null : (parsed.error_code || parsed.error || parsed.error_description || null);
       if (parsed.access_token) {
         var s = sessionFromTokens(parsed, nowSec());
         if (s) { this.saveSession(s); captured = true; }
@@ -184,12 +186,14 @@
         headers: authHeaders(),
         body: JSON.stringify({ refresh_token: s.refresh_token }),
       }).then(function (r) {
+        // Only a refusal ends the session. A server error or a dropped connection must not sign anyone out.
+        if (r.status >= 500 || r.status === 429) throw new Error("The sign-in service didn\u2019t respond. Please try again in a minute.");
         if (!r.ok) { self.clearSession(); return null; }
         return r.json().then(function (d) {
           if (!d.access_token) { self.clearSession(); return null; }
           return self.saveSession(sessionFromTokens(d, nowSec()));
         });
-      }).catch(function () { self.clearSession(); return null; });
+      });
     },
 
     signOut: function () {
@@ -205,7 +209,8 @@
     },
 
     // The gate. Returns { pro, plan, status, email }. Refreshes an expired token first, and retries
-    // once on a 401 (token rejected). Falls back to the free tier on any failure — never throws.
+    // once on a 401 (token rejected). Never throws. If the server can't answer, `unavailable` is set, so the
+    // app can say so instead of telling a paying customer they are on the free plan.
     getEntitlement: function () {
       var self = this;
       var s = this.getSession();
@@ -219,13 +224,13 @@
             return self.refresh().then(function (r2) {
               if (!r2 || !r2.access_token) return gate(FREE);
               return self._callEntitlement(r2.access_token).then(function (res2) {
-                return res2.ok ? gate(res2.body) : gate(FREE);
+                return res2.ok ? gate(res2.body) : (res2.status === 401 ? gate(FREE) : unknownGate());
               });
             });
           }
-          return res.ok ? gate(res.body) : gate(FREE);
+          return res.ok ? gate(res.body) : unknownGate();
         });
-      }).catch(function () { return gate(FREE); });
+      }).catch(function () { return unknownGate(); });
     },
 
     // ---- Saved history (Pro, cloud-synced). Non-critical: resolves empty/false on any failure,
@@ -269,7 +274,7 @@
       }).catch(function () { return null; });
     },
     attestIssue: function (payload) { return this._attestFetch("POST", payload); },
-    attestList: function () { return this._attestFetch("GET").then(function (b) { return (b && b.attestations) || []; }); },
+    attestList: function () { return this._attestFetch("GET").then(function (b) { if (!b || !b._ok) throw new Error("unavailable"); return b.attestations || []; }); },
 
     // Start a Stripe Checkout Session for the signed-in user and resolve to the redirect URL.
     // Refreshes an expired token first. Rejects with Error('not-signed-in') if there is no session,

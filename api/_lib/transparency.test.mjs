@@ -136,3 +136,15 @@ test('/api/transparency works with an empty store (count 0, stable head)', async
   assert.equal(res.body.count, 0);
   assert.equal(res.body.head, crypto.createHash('sha256').update(LOG_SEED).digest('hex')); // genesis head
 });
+
+test('an outage never signs an empty log (that would be signed proof we erased it)', async () => {
+  const { env } = fixture();
+  const down = { listAll: async () => { throw new Error('db down'); } };
+  for (const deps of [{ env, store: down }, { env }]) {   // database down; database not configured
+    const res = mockRes();
+    await transparencyHandler({ method: 'GET', headers: {} }, res, deps);
+    assert.equal(res.statusCode, 503);
+    assert.deepEqual(Object.keys(res.body), ['error']);
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+  }
+});
