@@ -23,5 +23,6 @@ export default async function handler(req, res, deps = {}) {
     pro: !!(ent && ent.pro),
     plan: (ent && ent.plan) || 'free',
     status: (ent && ent.status) || null,
+    pro_until: (ent && ent.pro_until) || null,
   });
 }

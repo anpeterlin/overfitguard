@@ -9,13 +9,14 @@
 //      (keyed on the webhook), never free access, and Stripe confirms it on its hosted page.
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { createCheckoutSession } from './_lib/stripe.mjs';
+import { storeFromEnv } from './_lib/store.mjs';
 import { baseUrlFrom } from './_lib/baseurl.mjs';
 
 // Return URLs come from baseUrlFrom(), which honors the Origin header only for our own hosts
 // (otherwise a forged Origin would turn Stripe into an open redirect). See _lib/baseurl.mjs.
 
 /**
- * @param deps - test injection: { env, verify, createSession } (all optional; production passes none).
+ * @param deps - test injection: { env, verify, createSession, store } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
@@ -57,6 +58,13 @@ export default async function handler(req, res, deps = {}) {
   const priceId = priceByPlan[plan] || env.STRIPE_PRICE_ID;
   const tier = plan === 'team' ? 'team' : 'pro';
   if (!secretKey || !priceId) return res.status(503).json({ error: 'checkout not configured' });
+
+  // Never sell a second subscription to someone who already has Pro (typically signed out, or on a new
+  // device). If the lookup itself fails, let them buy.
+  try {
+    const have = await (deps.store || storeFromEnv(env)).get(email);
+    if (have && have.pro) return res.status(409).json({ error: 'already_pro' });
+  } catch { /* checkout still works without it */ }
 
   const base = baseUrlFrom(req, env);
   const createSession = deps.createSession || createCheckoutSession;

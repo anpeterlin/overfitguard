@@ -271,7 +271,9 @@ test('findStripeCustomerIdByEmail: returns id when found, null when none, lowerc
   assert.equal(captured.opts.method, 'GET');
   assert.equal(captured.opts.headers.Authorization, 'Bearer sk_x');
   // email is lowercased and URL-encoded into the query (entitlements are keyed lowercase)
-  assert.match(captured.url, /\/v1\/customers\?email=member%40fund\.com&limit=1/);
+  assert.match(captured.url, /\/v1\/customers\?email=member%40fund\.com&/);
+  const two = async () => ({ ok: true, json: async () => ({ data: [{ id: 'cus_new', subscriptions: { data: [] } }, { id: 'cus_sub', subscriptions: { data: [{ id: 'sub_1' }] } }] }) });
+  assert.equal(await findStripeCustomerIdByEmail({ secretKey: 'sk_x', email: 'a@b.com', fetchImpl: two }), 'cus_sub');
 
   const emptyFetch = async () => ({ ok: true, json: async () => ({ data: [] }) });
   assert.equal(await findStripeCustomerIdByEmail({ secretKey: 'sk_x', email: 'nobody@x.com', fetchImpl: emptyFetch }), null);

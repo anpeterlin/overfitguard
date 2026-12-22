@@ -37,6 +37,7 @@ create table entitlements (
   pro        boolean not null default false,
   plan       text not null default 'free',
   status     text,
+  pro_until  timestamptz,               -- null = while subscribed; else access ends then
   updated_at timestamptz not null default now()
 );
 alter table entitlements enable row level security;   -- service-role key (server) bypasses RLS
