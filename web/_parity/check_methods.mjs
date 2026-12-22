@@ -569,9 +569,9 @@ test("the Sharpe calculator does not claim more than one statistic can show", ()
 });
 
 test("no page claims the manager never saw the holdout; short records get a way forward", () => {
-  const files = ["index.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
-  for (const f of files) assert.doesNotMatch(read(f), /can't be the product of fitting|never touched until judgment|which the search never touched|sealed before the result was seen|half of such mirages/, f);
-  for (const f of ["web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
+  const files = ["index.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/index.html", "web/how-to-use.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
+  for (const f of files) assert.doesNotMatch(read(f), /can(?:'t|not) be the product of fitting|on data it (?:never saw|had never seen)|surveys consistently find|never touched until judgment|which the search never touched|sealed before the result was seen|half of such mirages/, f);
+  for (const f of ["index.html", "web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
   const app = read("web/index.html"), src = app.slice(app.indexOf("function tooShort("), app.indexOf("// Interest earned on cash looks"));
   const tooShort = new Function(src + "\nreturn tooShort;")();
   assert.match(tooShort(36, 12), /36 monthly returns.*weekly or daily returns for the same period/); assert.match(tooShort(40, 252), /40 daily returns/);
@@ -584,4 +584,47 @@ test("the website doesn't serve internal project files", () => {
   // nothing on the site may link to a file it no longer serves
   const pages = ["index.html", "404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)];
   for (const f of pages) assert.doesNotMatch(read(f), /(href|src)="(\.\.)?\/?(docs|tests|src|course|web\/_parity)\/|(href|src)="\/?[A-Z]+\.md"/, f);
+});
+
+const HTML_PAGES = ["index.html", "404.html", ...["web", "examples"].flatMap(d =>
+  readdirSync(new URL(`../../${d}/`, import.meta.url)).filter(f => f.endsWith(".html")).map(f => `${d}/${f}`))];
+const page = f => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+const plainText = h => h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&mdash;/g, "—").replace(/&ndash;/g, "–")
+  .replace(/&ldquo;/g, "“").replace(/&rdquo;/g, "”").replace(/&lsquo;/g, "‘").replace(/&rsquo;/g, "’").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/&times;/g, "×").replace(/&rarr;/g, "→").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+test("no link sits inside another link (browsers tear the outer one apart)", () => {
+  for (const f of HTML_PAGES) {
+    const s = page(f).replace(/<script[\s\S]*?<\/script>/g, "").replace(/<!--[\s\S]*?-->/g, "");
+    let open = 0;
+    for (const m of s.matchAll(/<(\/?)a\b[^>]*>/g)) {
+      if (m[1]) open = Math.max(0, open - 1);
+      else { assert.equal(open, 0, `${f}: nested link ${m[0]}`); open++; }
+    }
+  }
+});
+
+test("FAQ answers given to search engines are the ones visitors see", () => {
+  let n = 0;
+  for (const f of HTML_PAGES) {
+    const s = page(f), seen = new Map();
+    for (const m of s.matchAll(/<summary[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) seen.set(plainText(m[1]), plainText(m[2]));
+    for (const m of s.matchAll(/<h3 class="q"[^>]*>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h[23]\b|<\/main>)/g)) seen.set(plainText(m[1]), plainText(m[2]));
+    for (const m of s.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) {
+      const j = JSON.parse(m[1]);
+      for (const g of j["@graph"] || [j]) if (g["@type"] === "FAQPage") for (const q of g.mainEntity) {
+        assert.ok(seen.has(q.name), `${f}: "${q.name}" is not on the page`);
+        assert.equal(plainText(q.acceptedAnswer.text), seen.get(q.name), `${f}: "${q.name}"`); n++;
+      }
+    }
+  }
+  assert.ok(n >= 30, `only ${n} questions compared`);
+});
+
+test("the homepage's reproduce-it commands match the sample reports", () => {
+  const h = page("index.html");
+  for (const [name, file] of [["mirage", "mirage_report"], ["sample", "sample_report"]]) {
+    const trials = plainText(page(`examples/${file}.html`)).match(/Trials you tried\s*([\d,]+)/)[1];
+    assert.match(h, new RegExp(`/examples/${name}_returns\\.csv"[^>]*>[^<]*</a> \\(<code>--trials ${trials}</code>`), name);
+  }
 });
