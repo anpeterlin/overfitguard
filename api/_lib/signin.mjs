@@ -2,6 +2,7 @@
 // its built-in email links straight to a single-use supabase.co URL that corporate mail scanners open (and
 // so use up) before the customer does. Ours links to overfitguard.com, where a button press spends the token.
 import crypto from 'node:crypto';
+import { ADDRESS, button, layout, sendEmail } from './email.mjs';
 
 const EMAIL_RE = /^[^\s@<>"',;:\\]+@[^\s@<>"',;:\\]+\.[^\s@<>"',;:\\]{2,}$/;
 export function cleanEmail(v) {
@@ -49,33 +50,18 @@ ${code}
 The link and code work once and expire soon.
 Didn't ask for this? You can ignore this email. Nobody can sign in without it, so please don't forward it.
 
-Overfitguard, LLC, 1710 Keller Parkway #2501, Keller, TX 76248
+${ADDRESS}
 Questions? Reply to this email.`;
-  const font = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Sign in to OverfitGuard</title></head>
-<body style="margin:0;padding:0;background:#eef1f4">
-<div style="display:none;max-height:0;overflow:hidden">Your sign-in link and code. They work once and expire soon.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef1f4"><tr><td align="center" style="padding:28px 14px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #d6dde4;border-radius:14px"><tr><td style="padding:28px 28px 24px;${font};color:#141a21;font-size:15px;line-height:1.55">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td valign="middle" style="font-size:0;line-height:0"><span style="display:inline-block;width:14px;height:14px;background:#e2a13c;border-radius:4px"></span></td><td style="padding-left:9px;${font};font-size:16px;font-weight:700;color:#141a21">OverfitGuard</td></tr></table>
-<h1 style="margin:22px 0 8px;font-size:21px;line-height:1.3;color:#141a21">Sign in to OverfitGuard</h1>
-<p style="margin:0 0 20px">Press the button, then confirm on our site.</p>
-<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#8f5609;border-radius:9px"><a href="${link}" style="display:inline-block;padding:13px 24px;${font};font-size:15px;font-weight:700;color:#ffffff;text-decoration:none">Sign in</a></td></tr></table>
+  const html = layout({
+    title: 'Sign in to OverfitGuard', preview: 'Your sign-in link and code. They work once and expire soon.',
+    body: `<p style="margin:0 0 20px">Press the button, then confirm on our site.</p>
+${button(link, 'Sign in')}
 ${code ? `<p style="margin:24px 0 8px">Reading this on another device? Type this code on the page where you asked to sign in:</p>
 <p style="margin:0;padding:12px 16px;background:#f6f8fa;border:1px solid #d6dde4;border-radius:9px;font-family:Menlo,Consolas,monospace;font-size:24px;font-weight:700;letter-spacing:5px;text-align:center;color:#141a21">${code}</p>` : ''}
-<p style="margin:22px 0 0;font-size:13px;color:#5b6773">The link and code work once and expire soon. Didn&#39;t ask for this? You can ignore this email. Nobody can sign in without it, so please don&#39;t forward it.</p>
-</td></tr></table>
-<p style="margin:16px 0 0;${font};font-size:12px;line-height:1.5;color:#5b6773">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248<br>Questions? Reply to this email.</p>
-</td></tr></table></body></html>`;
+<p style="margin:22px 0 0;font-size:13px;color:#5b6773">The link and code work once and expire soon. Didn&#39;t ask for this? You can ignore this email. Nobody can sign in without it, so please don&#39;t forward it.</p>`,
+  });
   // The code makes every subject different, so mail apps don't stack a new email under an old, dead one.
   return { subject: code ? `${code} is your OverfitGuard sign-in code` : 'Sign in to OverfitGuard', text, html };
 }
 
-export async function sendSigninEmail({ key, to, link, code, fetchImpl = globalThis.fetch }) {
-  const r = await fetchImpl('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: 'OverfitGuard <noreply@overfitguard.com>', to, reply_to: 'support@overfitguard.com', ...signinEmail({ link, code }) }),
-  });
-  if (!r.ok) throw new Error(`resend failed: ${r.status}`);
-}
+export const sendSigninEmail = ({ key, to, link, code, fetchImpl }) => sendEmail({ key, to, fetchImpl, ...signinEmail({ link, code }) });

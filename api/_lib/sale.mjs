@@ -1,0 +1,112 @@
+// What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
+// welcome email with the next steps. The checkout page promises contact within one business day.
+import { ADDRESS, button, escapeHtml, layout, sendEmail } from './email.mjs';
+
+export const BOOKING_URL = 'https://calendar.app.google/BarfK8eE8mcvN4Yu9';
+const SIGNIN_URL = 'https://www.overfitguard.com/web/?signin=1';
+const REFUND_URL = 'https://www.overfitguard.com/web/refund.html';
+const OWNER = 'support@overfitguard.com';
+const clean = (v, n = 120) => (v == null ? '' : String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n));
+
+/** A completed purchase, or null for every other event (including a checkout that hasn't been paid). */
+export function saleFromEvent(event) {
+  if (event?.type !== 'checkout.session.completed') return null;
+  const o = event.data?.object || {};
+  if (o.payment_status !== 'paid' && o.payment_status !== 'no_payment_required') return null;
+  const names = o.collected_information || {};
+  const offer = clean(o.metadata?.offer), cd = o.customer_details || {};
+  const verification = /^manager_verification/.test(offer);
+  return {
+    id: clean(o.id), verification,
+    what: verification ? 'Manager Verification' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
+    email: clean(cd.email || o.customer_email, 200),
+    name: clean(names.individual_name || cd.individual_name || cd.name),
+    firm: clean(names.business_name || cd.business_name),
+    amount: new Intl.NumberFormat('en-US', { style: 'currency', currency: (o.currency || 'usd').toUpperCase() }).format((o.amount_total || 0) / 100),
+    payment: clean(typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id),
+  };
+}
+
+export function ownerEmail(s) {
+  const who = s.firm || s.name || s.email || 'unknown buyer';
+  return {
+    subject: `New sale: ${s.what}, ${s.amount} (${who})`,
+    text: `${s.what}: ${s.amount}
+
+Name: ${s.name || 'not given'}
+Firm: ${s.firm || 'not given'}
+Email: ${s.email || 'not given'}
+
+${s.verification
+    ? `What to do: contact them within one business day. The checkout page promised that.
+They were just emailed your booking link, so check your calendar first: they may already have picked a time.
+Reply to this email to write to them.`
+    : 'Nothing to do. Their access turned on automatically.'}
+${s.payment ? `
+Payment in Stripe: https://dashboard.stripe.com/payments/${s.payment}` : ''}`.trim(),
+  };
+}
+
+export function welcomeEmail(s) {
+  const hello = s.name ? `Hello ${s.name},` : 'Hello,';
+  const ready = [
+    'Your returns after all costs, daily, weekly or monthly (at least 60 periods). Leave out interest earned on cash.',
+    'A short note of the settings you tried and the ranges you searched.',
+  ];
+  const text = `Your Manager Verification: next steps
+
+${hello}
+
+Thank you. Your payment of ${s.amount} is confirmed.
+
+1. Pick a time for your 30-minute review call:
+${BOOKING_URL}
+If no time suits you, we will email you within one business day to arrange one.
+
+2. Have these ready for the call:
+- ${ready.join('\n- ')}
+We never need your code, trading rules or positions.
+
+3. Sign in with this email address. Your 12 months of Pro is included:
+${SIGNIN_URL}
+
+Refunds: a full refund on request before your review call, or within 14 days after it if your strategy does not pass.
+${REFUND_URL}
+
+${ADDRESS}
+Questions? Reply to this email.`;
+  const h = (n, t) => `<p style="margin:24px 0 6px;font-weight:700">${n}. ${t}</p>`;
+  const link = (u, t) => `<a href="${u}" style="color:#8f5609">${t}</a>`;
+  const html = layout({
+    title: 'Your Manager Verification: next steps', preview: 'Payment confirmed. Pick a time for your review call.',
+    body: `<p style="margin:0 0 12px">${escapeHtml(hello)}</p>
+<p style="margin:0">Thank you. Your payment of ${escapeHtml(s.amount)} is confirmed.</p>
+${h(1, 'Pick a time for your 30-minute review call')}
+<div style="margin:10px 0 10px">${button(BOOKING_URL, 'Choose a time')}</div>
+<p style="margin:0;font-size:13px;color:#5b6773">If no time suits you, we will email you within one business day to arrange one.</p>
+${h(2, 'Have these ready for the call')}
+<ul style="margin:0;padding-left:20px">${ready.map((r) => `<li style="margin:0 0 6px">${r}</li>`).join('')}</ul>
+<p style="margin:6px 0 0;font-size:13px;color:#5b6773">We never need your code, trading rules or positions.</p>
+${h(3, 'Sign in')}
+<p style="margin:0">Your 12 months of Pro is included. ${link(SIGNIN_URL, 'Sign in')} with this email address.</p>
+<p style="margin:24px 0 0;font-size:13px;color:#5b6773">Refunds: a full refund on request before your review call, or within 14 days after it if your strategy does not pass. ${link(REFUND_URL, 'Refund policy')}.</p>`,
+  });
+  return { subject: 'Your Manager Verification: pick a time for your review call', text, html };
+}
+
+/** Never throws. Stripe repeats events, so each email is keyed to the purchase and goes out once. */
+export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  let sale = null;
+  try { sale = saleFromEvent(event); } catch { /* an odd payload must not block access */ }
+  if (!sale || !env.RESEND_API_KEY) return { sent: 0 };
+  const jobs = [{ to: env.LEAD_NOTIFY_EMAIL || OWNER, replyTo: sale.email || OWNER, idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) }];
+  if (sale.verification && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
+  const results = await Promise.all(jobs.map(async (job) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...job }); return true; }
+      catch (e) { if (attempt === 2) console.error('[sale]', job.idempotencyKey, e && e.message); else await wait(400 * (attempt + 1)); }
+    }
+    return false;
+  }));
+  return { sent: results.filter(Boolean).length };
+}
