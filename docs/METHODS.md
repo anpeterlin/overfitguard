@@ -97,12 +97,21 @@ A benchmark must be aligned to the strategy period-for-period. A benchmark short
 **skipped with a note** (it cannot be aligned to the holdout window); a longer one is aligned to the
 strategy's first $n$ periods (also noted). A benchmark is never silently ignored.
 
+## Autocorrelated returns
+
+Smoothed or infrequently priced returns, and returns over overlapping windows, carry over from one period
+to the next, so the record holds less independent evidence than its length suggests. When the lag-1
+autocorrelation $\rho$ is positive and significant ($\rho > 1.645/\sqrt n$), `validate` multiplies the
+variance of the Sharpe estimate by $(1+\rho)/(1-\rho)$, the AR(1) result in Lo (2002), and adds a note.
+`deflated_sharpe_ratio` on its own stays the textbook formula.
+
 ## Calibration evidence
 
 Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
 
-- $P(\text{DSR} \ge 0.95 \mid \text{noise}, N{=}1) \approx 4.8\%$ — the intended ~5% false-positive bar.
+- $P(\text{DSR} \ge 0.95 \mid \text{noise}, N{=}1) \approx 4.9\%$ — the intended ~5% false-positive bar.
 - Mined best-of-$N$ noise with an **honest** `n_trials=N`: `LIKELY_REAL` in ~0–0.3% of runs.
+- Smoothed zero-edge records (autocorrelation 0.4, 84 months): `LIKELY_REAL` in about 4% of runs.
 - The expected-maximum formula matches direct simulation to <2% relative error (tightening with $N$).
 - The Python library and the JavaScript engine agree to <10⁻⁷ on all non-degenerate inputs.
 
@@ -115,6 +124,9 @@ Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
   pass `n_trials=1`, the holdout is the only backstop, and it catches only ~half of such mirages — the
   residual `LIKELY_REAL` rate is well above the nominal 5%. Be honest with `n_trials`.
 - **The multiplicity proxy** (above) can over-penalize correlated searches; use `screen()` there.
+- **Interest on cash counts as return.** The Sharpe is measured against zero: audit returns in excess of cash.
+- **A loss that hasn't happened yet can't be measured.** Strategies that win small and rarely lose big can
+  look genuine until the first large loss is in the record.
 - **A single 35% holdout is noisy** — a genuine edge can miss it and a mirage can fluke it. Use
   `kfold_oos_sharpe(...)` (or `validate ... --kfold K`) to cross-validate across `K` contiguous
   sub-periods and see whether the edge is *consistent across time* (see below).

@@ -47,7 +47,7 @@
   .stats{display:flex; flex-wrap:wrap; gap:12px; margin:18px 0}
   .stat{flex:1 1 180px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; box-shadow:var(--shadow)}
   .stat b{display:block; font-size:24px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
-  .stat span{font-size:12.5px; color:var(--muted); line-height:1.45; display:block; margin-top:3px}
+  .stat>span{font-size:12.5px; color:var(--muted); line-height:1.45; display:block; margin-top:3px}
   .warn{border-left-color:var(--mirage)}
   code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
   .refs{font-size:14px; color:var(--muted)} .refs li{margin:9px 0}
@@ -117,7 +117,7 @@
 2024-01-05,<span class="pos">0.0008</span></pre>
     </div>
   </div>
-  <p>A date column is optional and ignored; the returns column is detected automatically. Percent signs, dollar P&amp;L, account-balance/equity curves, and MT4/MT5 <code>.htm</code> statements are accepted and converted on request. For the Reality Check (<code>screen</code>) you instead supply a <strong>matrix</strong> — one returns column per candidate you tried. Two optional scalars sharpen the verdict: the <strong>number of configurations tried</strong> (deflation term, §<a href="#dsr">DSR</a>) and the <strong>return frequency</strong> (annualization factor). For a step-by-step, non-technical walkthrough see the <a href="/how-to-use">how-to guide</a> or the <a href="/faq#need">FAQ</a>.</p>
+  <p>A date column is optional; if you include one, it sets the order and the frequency; the returns column is detected automatically. Percent signs, dollar P&amp;L, account-balance/equity curves, and MT4/MT5 <code>.htm</code> statements are accepted and converted on request. For the Reality Check (<code>screen</code>) you instead supply a <strong>matrix</strong> — one returns column per candidate you tried. Two optional scalars sharpen the verdict: the <strong>number of configurations tried</strong> (deflation term, §<a href="#dsr">DSR</a>) and the <strong>return frequency</strong> (annualization factor). For a step-by-step, non-technical walkthrough see the <a href="/how-to-use">how-to guide</a> or the <a href="/faq#need">FAQ</a>.</p>
 
   <h2 id="psr">Probabilistic Sharpe Ratio (PSR)</h2>
   <aside class="plain plain-sm" aria-label="In plain English, note 3"><p class="plain-h">In plain English</p><p>Before worrying about how many strategies you tried, this asks a simpler question: given how choppy and how short your track record is, how sure can we even be that your Sharpe score is above zero? A longer, smoother record makes the answer more certain.</p></aside>
@@ -164,8 +164,9 @@
   <aside class="plain plain-sm" aria-label="In plain English, note 9"><p class="plain-h">In plain English</p><p>'Calibrated' means the tool was run on 20,000 made-up strategies with no real edge at all, to confirm it only cries 'real' about 5% of the time by accident — the honest error rate it aims for. In short, proof it isn't rubber-stamping noise.</p></aside>
   <p>Monte-Carlo over <strong>20,000 pure-noise</strong> (zero-edge) series, <span class="mono">n = 2000</span>. You can re-run it: <code>python examples/calibration_stress_test.py</code>.</p>
   <div class="stats">
-    <div class="stat"><b>~4.8%</b><span><span class="mono">P(DSR &ge; 0.95 | noise, N=1)</span> — the intended ~5% false-positive bar.</span></div>
+    <div class="stat"><b>~4.9%</b><span><span class="mono">P(DSR &ge; 0.95 | noise, N=1)</span> — the intended ~5% false-positive bar.</span></div>
     <div class="stat"><b>0–0.3%</b><span><span class="pill real" style="font-size:10px">LIKELY_REAL</span> rate on mined best-of-N noise with an <em>honest</em> <span class="mono">n_trials=N</span>.</span></div>
+    <div class="stat"><b>~4%</b><span><span class="pill real" style="font-size:10px">LIKELY_REAL</span> rate on smoothed zero-edge records (autocorrelation 0.4, 84 months), after the <a href="/faq#autocorr">autocorrelation adjustment</a>.</span></div>
     <div class="stat"><b>&lt;2%</b><span>relative error of the expected-maximum formula vs. direct simulation (tighter as N grows).</span></div>
     <div class="stat"><b>&lt;10<sup>&minus;7</sup></b><span>agreement between the Python library and the JavaScript engine on all non-degenerate inputs.</span></div>
   </div>
@@ -177,6 +178,8 @@
     <li><strong>Under-reporting <code>n_trials</code> weakens deflation.</strong> If a strategy was mined from many configs but you pass <code>n_trials=1</code>, the sealed holdout is the only backstop, and it catches only ~half of such mirages. Be honest with <code>n_trials</code> — or let the Reality Check count them for you.</li>
     <li><strong>The multiplicity proxy can over-penalize correlated searches.</strong> On a fine parameter grid the effective number of independent trials is far below <span class="mono">N</span>; use <code>screen()</code> with the real candidate series there.</li>
     <li><strong>A single 35% holdout is noisy</strong> — a genuine edge can miss it and a mirage can fluke it. The k-fold check is there precisely to see whether the edge is <em>consistent across time</em>.</li>
+    <li><strong>Interest on cash counts as return.</strong> The Sharpe is measured against zero, so a fund that earns interest on its cash looks better than its strategy. Audit returns in excess of cash. The app warns you when a pass depends on it.</li>
+    <li><strong>A loss that hasn't happened yet can't be measured.</strong> A strategy that wins small and rarely loses big, such as option selling, can look genuine until the first large loss is in the record.</li>
     <li><strong>A Verified Report attests the computation, not the data.</strong> The returns are supplied by the issuer; the signature proves the audit ran, was sealed, and wasn't altered — it does not prove the returns came from real trading. See <a href="/web/">how Verified Reports work</a>.</li>
     <li><strong>This is research / due-diligence tooling, not financial advice.</strong> <span class="pill real" style="font-size:10px">LIKELY_REAL</span> is not a recommendation to trade.</li>
   </ul>
