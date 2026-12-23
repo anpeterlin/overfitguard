@@ -56,6 +56,9 @@ def _days(text: pd.Series) -> pd.DatetimeIndex | None:
             warnings.simplefilter("ignore")
             try:
                 when = pd.to_datetime(text, errors="coerce", dayfirst=day_first, utc=True)
+                if 0 < when.isna().sum() < len(text):  # pandas guessed one format from "May"
+                    when = pd.to_datetime(
+                        [pd.to_datetime(t, errors="coerce", dayfirst=day_first, utc=True) for t in text], utc=True)
             except (ValueError, OverflowError):
                 continue
         d = pd.DatetimeIndex(when).tz_localize(None)
@@ -206,7 +209,9 @@ def pick_column(frame: pd.DataFrame, column: str | None = None) -> str:
         if column not in frame.columns:
             raise SystemExit(f"Column {column!r} not found; available: {list(frame.columns)}")
         return column
-    return min(frame.columns, key=lambda c: _column_rank(str(c).lower().replace("_", " ")))   # ties: the first
+    rank = {c: _column_rank(str(c).lower().replace("_", " ")) for c in frame.columns}
+    best = [c for c in frame.columns if rank[c] == min(rank.values())]
+    return best[0] if rank[best[0]] < 9 else best[-1]     # names that say nothing: the last column, as on the website
 
 
 def kind_of(values: np.ndarray) -> str:

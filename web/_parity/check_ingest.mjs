@@ -169,3 +169,10 @@ test("screener: a date column in any form is never a candidate", () => {
   for (const [head, f] of [["ts", (i) => 1704067200 + i * 86400], ["Date", (i) => 45292 + Math.floor(i * 1.4)], ["Year", (i) => 2000 + ((i / 12) | 0)], ["Year,Month", (i) => `${2000 + ((i / 12) | 0)},${(i % 12) + 1}`], ["id", (i) => 500 - 2 * i]])
     assert.deepEqual(Object.keys(I.parseCandidates(head + ",A,B\n" + [...Array(60)].map((_, i) => `${f(i)},${small(i)},${small(i + 9)}`).join("\n"))), ["A", "B"], head);
 });
+
+test("two columns are never read as one number", () => {
+  for (const v of [["-0.00398", "20160131"], ["0.012", "3"], ["1.5", "250"]]) assert.ok(Number.isNaN(I.cleanNum(v.join(","))), v.join(","));
+  const r = I.parseInput("Return,Date\n" + [...Array(20)].map((_, i) => `${small(i)},201601${String(i + 1).padStart(2, "0")}`).join("\n"));
+  assert.deepEqual([r.column, r.values[3], r.from], ["Return", Number(small(3)), "2016-01-01"]);
+  near([I.cleanNum("12,34,567.50"), I.cleanNum("-1,234.5"), I.cleanNum("1.234.567,8")], [1234567.5, -1234.5, 1234567.8]);
+});

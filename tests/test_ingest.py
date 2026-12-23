@@ -28,6 +28,7 @@ FILES = {
     "unix, newest first": pd.DataFrame({"timestamp": UNIX, "Return": X}).iloc[::-1],
     "excel day numbers": pd.DataFrame({"Date": 45292 + np.arange(N), "Return": X}),
     "day first": pd.DataFrame({"Date": DAYS.strftime("%d/%m/%Y"), "Return": X}),
+    "starts in May": pd.DataFrame({"Date": pd.bdate_range("2023-05-01", periods=N).strftime("%d-%b-%Y"), "Return": X}),
     "year and month": pd.DataFrame({"Year": MONTHS.year, "Month": MONTHS.month, "Return": X}),
     "monthly, newest first": pd.DataFrame({"Date": MONTHS, "Return": X}).iloc[::-1],
     "months missing": pd.DataFrame({"Date": MONTHS, "Return": X}).drop(range(30, 36)),
