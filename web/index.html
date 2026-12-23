@@ -768,7 +768,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       fillDates(read);
-      showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || (read.ppy && read.ppy!==ppy));
+      showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -921,7 +921,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // A signed report is permanent, so don't sign what we already know was read ambiguously.
     var why = lastRead && (lastRead.order==='unsorted' ? 'The dates in your file are not in order. Sort it by date and run the audit again before issuing.'
       : lastRead.tradeLog ? 'This file looks like a list of trades. Total your results by day, week or month, then run the audit again before issuing.'
-      : (lastRead.ppy && lastRead.ppy!==lastPpy) ? 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.' : '');
+      : (lastRead.ppy && lastRead.ppy!==lastPpy) ? 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.'
+      : OGIngest.dateProblem(lastRead));
     if(why){ showBanner(why, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Issuing…';
     // Send the returns ONCE so OverfitGuard can re-run the audit server-side and sign what it checked

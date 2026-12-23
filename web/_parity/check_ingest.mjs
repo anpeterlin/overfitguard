@@ -121,3 +121,51 @@ test("screener: luck stays under its 5% line on 84 months; a real edge is still 
     const r = OverfitGuard.screen(o, { nBootstrap: 200, seed: t }); assert.equal(r.block, 4); if (r.verdict === "BEST_IS_SIGNIFICANT") c++; } return c / 200; };
   assert.ok(hits(0) <= 0.08); assert.ok(hits(0.5) >= 0.85);
 });
+
+// ---- holes in the record, and columns that are dates without looking like it ----
+const eom = (i) => new Date(Date.UTC(2020, i + 1, 0)).toISOString().slice(0, 10);
+const small = (i) => (Math.sin(i * 7.3) * 0.02).toFixed(4);
+const table = (dates, head = "Date,Return") => head + "\n" + dates.map((d, i) => d + "," + small(i)).join("\n");
+const five = [...Array(60)].map((_, i) => eom(i));
+
+test("dates: a complete record is clean; missing, repeated and future periods are named", () => {
+  assert.equal(I.dateProblem(I.parseInput(table(five))), "");
+  const cut = I.parseInput(table(five.filter((_, i) => i < 20 || i > 25)));
+  assert.equal(cut.missing, 6); assert.match(I.describe(cut, 12), /6 months are missing, starting after 2021-08-31/);
+  assert.equal(I.parseInput(table(five.filter((_, i) => i < 20 || i > 25).reverse())).missing, 6);      // newest first
+  assert.match(I.dateProblem(I.parseInput(table([...five.slice(0, 30), five[29], ...five.slice(30)]))), /1 month appears more than once/);
+  const ahead = [...Array(12)].map((_, i) => new Date(Date.UTC(new Date().getUTCFullYear() + 1, i + 3, 0)).toISOString().slice(0, 10));
+  assert.match(I.dateProblem(I.parseInput(table(ahead))), /in the future/);
+});
+
+test("dates: weekends and holidays are not gaps in daily data; a missing quarter is", () => {
+  const days = []; for (let t = Date.UTC(2023, 0, 2); days.length < 300; t += 864e5) { const w = new Date(t).getUTCDay(); if (w && w < 6) days.push(new Date(t).toISOString().slice(0, 10)); }
+  assert.equal(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 104)))), "");
+  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 163)))), /^About 6\d trading days are missing/);
+});
+
+test("dates: quarterly returns are never called monthly", () => {
+  const q = I.parseInput(table([...Array(24)].map((_, i) => `Q${(i % 4) + 1} ${2018 + (i >> 2)}`)));
+  assert.match(I.describe(q, 12), /^We read 24 returns from/); assert.match(I.describe(q, 12), /Your dates are quarterly/);
+});
+
+test("fund table: blank months count as missing only inside the record", () => {
+  const head = "Year,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,YTD", full = Array(12).fill("0.5%").join(",");
+  const of = (mid) => I.parseInput([head, "2020,,,,0.1%,0.2%,0.3%,0.1%,0.2%,0.3%,0.1%,0.2%,0.3%,2%", ...mid, "2023,0.4%,0.1%,,,,,,,,,,,0.5%"].join("\n")).missing;
+  assert.equal(of([`2021,${full},6%`, `2022,${full},6%`]), 0);
+  assert.equal(of([`2021,${full},6%`]), 12);
+  assert.equal(of([`2021,${full},6%`, "2022,0.5%,,,0.5%,0.5%,0.5%,0.5%,0.5%,0.5%,0.5%,0.5%,0.5%,5%"]), 2);
+});
+
+test("Excel day numbers, Unix timestamps, weekday names and year/month columns are read as dates", () => {
+  for (const [head, f] of [["Date,Return", (i) => 45292 + i], ["Timestamp,Return", (i) => 1704067200 + i * 86400], ["time,Return", (i) => 1704067200000 + i * 864e5], ["Date,Return", (i) => `"${new Date(Date.UTC(2024, 0, 1 + i)).toUTCString().slice(0, 16)}"`]]) {
+    const r = I.parseInput(table([...Array(40)].map((_, i) => f(39 - i)), head));
+    assert.deepEqual([r.order, r.from, r.ppy, r.values[0]], ["reversed", "2024-01-01", 252, Number(small(39))], head + f(0));
+  }
+  assert.equal(I.parseInput(table([...Array(40)].map((_, i) => `${2020 + ((i / 12) | 0)},${(i % 12) + 1}`), "Year,Month,Return")).ppy, 12);
+});
+
+test("screener: a date column in any form is never a candidate", () => {
+  for (const [head, f] of [["ts", (i) => 1704067200 + i * 86400], ["Date", (i) => 45292 + Math.floor(i * 1.4)], ["Year", (i) => 2000 + ((i / 12) | 0)], ["Year,Month", (i) => `${2000 + ((i / 12) | 0)},${(i % 12) + 1}`], ["id", (i) => 500 - 2 * i]])
+    assert.deepEqual(Object.keys(I.parseCandidates(head + ",A,B\n" + [...Array(60)].map((_, i) => `${f(i)},${small(i)},${small(i + 9)}`).join("\n"))), ["A", "B"], head);
+});

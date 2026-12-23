@@ -29,11 +29,18 @@ export class IssueError extends Error {}
 /** Do the dates the issuer states fit the number of returns at this frequency? Throws IssueError if not. */
 export function checkPeriod({ start, end, n, ppy }) {
   if (!start || !end) return;
+  if (Date.parse(end) > Date.now() + 31 * 86400000) throw new IssueError('The track record end date is in the future. Check the dates.');
+  if (ppy === 12) {      // months can be counted exactly, so a record with months left out is refused
+    const [a, b] = [new Date(start), new Date(end)], months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
+    if (Math.abs(n - months) <= 1) return;                     // the first or last month may be partial
+    throw new IssueError(`Those dates cover ${months} months, but there are ${n} monthly returns. `
+      + 'Include every month (enter 0 for a month with no trading), or correct the return frequency or the dates.');
+  }
   const years = (Date.parse(end) - Date.parse(start)) / (365.25 * 86400000);
   const ratio = n / Math.max(1, years * ppy);
-  if (ratio >= 0.6 && ratio <= 1.6) return;                    // holidays, partial months, 365-day markets
+  if (ratio >= 0.9 && ratio <= 1.6) return;                    // holidays, partial months, 365-day markets
   throw new IssueError(`Those dates span about ${years.toFixed(1)} years, which doesn't fit ${n} ${FREQUENCIES[ppy]} returns. `
-    + 'Check the return frequency and the track record dates.');
+    + 'Check the return frequency and the dates, and that no periods are left out.');
 }
 
 /**

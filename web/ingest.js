@@ -13,6 +13,7 @@
   var MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
   var MON = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
   var DAY = 86400000;
+  var WEEKDAY = /^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+(?=\S)/i;   // "Mon, 01 Jan 2024"
 
   // Tolerates %, currency, thousands separators, (accounting) and trailing-minus negatives, unicode
   // dashes. `euro` says the column uses a decimal comma, which settles cells like "1,234".
@@ -53,21 +54,23 @@
   }
 
   function looksLikeDate(s) {
-    s = String(s).trim();
+    s = String(s).trim().replace(WEEKDAY, '');
     return /^\d{4}[-\/.]\d{1,2}([-\/.]\d{1,2}|$)/.test(s) && !/^\d+\.\d+$/.test(s) ||
            /^\d{1,2}([-\/.])\d{1,2}\1\d{2,4}(\D|$)/.test(s) ||
            /^\d{1,2}[-\/]\d{4}$/.test(s) ||
            /^\d{1,2}[-\/\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(s) ||
            /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?[-\/\s]*\d/i.test(s) ||
            /^\d{8}$/.test(s) ||
-           /^\d{4}[-\s]?q[1-4]$/i.test(s);
+           /^\d{4}[-\s]?q[1-4]$/i.test(s) || /^q[1-4][-\s']*\d{4}$/i.test(s);
   }
 
   // Calendar day as ms (UTC), or NaN. dayFirst settles 03/04/2024.
   function parseDay(s, dayFirst) {
-    s = String(s == null ? '' : s).trim();
+    s = String(s == null ? '' : s).trim().replace(WEEKDAY, '');
     var m, y, mo, d = 1;
-    if ((m = /^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?!\d)/.exec(s))) { y = +m[1]; mo = +m[2]; d = +(m[3] || 1); }
+    if ((m = /^(\d{4})[-\s]?q([1-4])$/i.exec(s))) { y = +m[1]; mo = m[2] * 3; }
+    else if ((m = /^q([1-4])[-\s']*(\d{4})$/i.exec(s))) { y = +m[2]; mo = m[1] * 3; }
+    else if ((m = /^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?!\d)/.exec(s))) { y = +m[1]; mo = +m[2]; d = +(m[3] || 1); }
     else if ((m = /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
     else if ((m = /^(\d{1,2})([-\/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/.exec(s))) { y = +m[4]; mo = +(dayFirst ? m[3] : m[1]); d = +(dayFirst ? m[1] : m[3]); }
     else if ((m = /^(\d{1,2})[-\/](\d{4})$/.exec(s))) { y = +m[2]; mo = +m[1]; }
@@ -127,6 +130,48 @@
     return { rows: rows, delim: delim };
   }
 
+  // Dates that don't look like dates: Excel day numbers, Unix timestamps, and a year with or without a
+  // month in the next column. Returns { cols: the columns used, raw: one date string per row }, or null.
+  function hiddenDates(data, header, ncol) {
+    if (!header || ncol < 2) return null;
+    var find = function (re) { for (var i = 0; i < ncol; i++) if (re.test((header[i] || '').trim())) return i; return -1; };
+    var cells = function (c) { return data.map(function (r) { return String(r[c] == null ? '' : r[c]).trim(); }); };
+    var most = function (v, ok) { return v.length > 1 && v.filter(ok).length / v.length > 0.8; };
+    var yc = find(/^(year|yr)$/), mc = find(/^(month|mon|mo)$/);
+    if (yc >= 0 && most(cells(yc), function (v) { return /^(19|20)\d{2}$/.test(v); })) {
+      var ys = cells(yc);
+      if (mc < 0) return { cols: [yc], raw: ys.map(function (y) { return y + '-01'; }) };
+      return { cols: [yc, mc], raw: cells(mc).map(function (m, i) { return /^\d+$/.test(m) ? ys[i] + '-' + m : m + ' ' + ys[i]; }) };
+    }
+    for (var c = 0; c < ncol; c++) {
+      if (!/date|time|\bday\b|\bts\b/.test(header[c] || '') || columnRank(header[c]) < 9) continue;
+      var v = cells(c), kinds = [[20000, 80000, function (x) { return (Math.floor(x) - 25569) * DAY; }],
+        [3e8, 4e9, function (x) { return x * 1000; }], [3e11, 4e12, function (x) { return x; }]];
+      for (var k = 0; k < kinds.length; k++) {
+        var lo = kinds[k][0], hi = kinds[k][1], ms = kinds[k][2];
+        var ok = function (s) { return /^\d+(\.\d+)?$/.test(s) && +s >= lo && +s < hi; };
+        if (most(v, ok)) return { cols: [c], raw: v.map(function (s) { return ok(s) ? new Date(ms(+s)).toISOString().slice(0, 10) : ''; }) };
+      }
+    }
+    return null;
+  }
+
+  // What an honest record shouldn't have: stretches with no returns, periods listed twice, dates still to
+  // come. `days` ascends. Leaving out bad months flatters a record, so silence here would be a false clean bill.
+  function checkDates(info, days) {
+    var gaps = [], i;
+    for (i = 1; i < days.length; i++) gaps.push(Math.round((days[i] - days[i - 1]) / DAY));
+    var step = { 252: [0.5, 12, 1.4], 52: [4, 11, 7], 12: [15, 45, 30.44] }[info.ppy];   // [repeat below, gap above, days per period]
+    if (step) gaps.forEach(function (g, j) {
+      if (g < step[0]) info.repeats++;
+      else if (g > step[1]) {
+        info.missing += Math.max(1, Math.round(g / step[2]) - 1);
+        if (!info.gapAfter) info.gapAfter = new Date(days[j]).toISOString().slice(0, 10);
+      }
+    });
+    info.future = days.filter(function (d) { return d > Date.now() + 31 * DAY; }).length;   // a month-end label for the current month is fine
+  }
+
   // Fund-style performance table: Year | Jan ... Dec | YTD.
   function fundTable(rows, delim) {
     for (var h = 0; h < Math.min(rows.length, 25); h++) {
@@ -152,7 +197,16 @@
       var euro = isEuro(all), out = [];
       years.forEach(function (y) { byYear[y].forEach(function (v) { var x = cleanNum(v, euro); if (isFinite(x)) out.push(x); }); });
       if (out.length < 2) continue;
-      return { values: out, layout: 'fund-table', column: null, order: 'asc', from: years[0], to: years[years.length - 1], ppy: 12, repeated: repeated, tradeLog: false, skipped: 0 };
+      // Blank months before the first return or after the last are normal. In between, they are missing.
+      var missing = 0, first = +years[0], last = +years[years.length - 1];
+      for (var yr = first; yr <= last; yr++) {
+        var has = (byYear[yr] || []).slice(0, 12).map(function (v) { return isFinite(cleanNum(v, euro)); });
+        var lo = 0, hi = 12, n = has.filter(Boolean).length;
+        if (has.length === 12) { if (yr === first) lo = has.indexOf(true); if (yr === last) hi = has.lastIndexOf(true) + 1; }
+        else if (byYear[yr] && (yr === first || yr === last)) continue;    // blanks collapsed: can't tell which months
+        missing += hi - lo - n;
+      }
+      return { values: out, layout: 'fund-table', column: null, order: 'asc', from: years[0], to: years[years.length - 1], ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0 };
     }
     return null;
   }
@@ -174,7 +228,7 @@
   var SUMMARY_ROW = /^(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|sharpe|min|max)\b/i;
 
   function parseInput(text) {
-    var none = { values: [], layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0 };
+    var none = { values: [], layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
     var t = toRows(text), rows = t.rows;
     if (!rows.length) return none;
     var fund = fundTable(rows, t.delim);
@@ -202,9 +256,11 @@
     var dateCol = -1;
     for (var c = 0; c < ncol && dateCol < 0; c++) if (ncol > 1 && ratio(c, function (v) { return isFinite(parseDay(v, false)) || isFinite(parseDay(v, true)); }) > 0.8) dateCol = c;
 
+    var hidden = dateCol < 0 ? hiddenDates(data, header, ncol) : null, notReturns = hidden ? hidden.cols : [dateCol];
+
     var col = -1, best = Infinity;
     for (c = ncol - 1; c >= 0; c--) {
-      if (c === dateCol || ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.8) continue;
+      if (notReturns.indexOf(c) >= 0 || ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.8) continue;
       var rk = header ? columnRank(header[c]) : 9;
       if (rk < best || (rk === best && rk < 9)) { best = rk; col = c; }   // named columns: first match; unnamed: last column
     }
@@ -213,11 +269,11 @@
     var cells = column(col), euro = isEuro(cells), pts = [], skipped = 0;
     for (var k = 0; k < data.length; k++) {
       var x = cleanNum(cells[k], euro);
-      if (isFinite(x)) pts.push({ x: x, raw: dateCol >= 0 ? data[k][dateCol] : null });
+      if (isFinite(x)) pts.push({ x: x, raw: hidden ? hidden.raw[k] : dateCol >= 0 ? data[k][dateCol] : null });
       else skipped++;
     }
-    var info = { values: pts.map(function (p) { return p.x; }), layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped };
-    if (dateCol < 0 || pts.length < 2) return info;
+    var info = { values: pts.map(function (p) { return p.x; }), layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
+    if ((dateCol < 0 && !hidden) || pts.length < 2) return info;
 
     // Date order. Try month-first and day-first; keep the reading that runs in one direction.
     var readings = [false, true].map(function (dayFirst) {
@@ -239,8 +295,10 @@
     for (var g = 1; g < days.length; g++) { var gap = Math.round((days[g] - days[g - 1]) / DAY); if (gap === 0) same++; gaps.push(gap); }
     info.tradeLog = same / gaps.length > 0.1;
     if (gaps.length >= 4 && !info.tradeLog) {
-      var med = gaps.sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)];
+      var med = gaps.slice().sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)];
       info.ppy = med <= 4 ? 252 : med >= 6 && med <= 8 ? 52 : med >= 28 && med <= 31 ? 12 : null;
+      if (!info.ppy) info.spacing = med;   // days between returns, when that is none of the three we handle
+      checkDates(info, days);
     }
     return info;
   }
@@ -254,12 +312,15 @@
     if (!rows.length) return cols;
     var named = rows[0].some(function (c) { return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); });
     var data = rows.slice(named ? 1 : 0), ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
+    var hidden = hiddenDates(data, named ? rows[0].map(function (c) { return c.toLowerCase().replace(/_/g, ' '); }) : null, ncol);
     for (var c = 0; c < ncol; c++) {
       var cells = data.map(function (r) { return r[c]; }), filled = cells.filter(function (v) { return v !== undefined && v !== ''; });
       if (!filled.length || filled.filter(function (v) { return isFinite(parseDay(v, false)) || isFinite(parseDay(v, true)); }).length / filled.length > 0.8) continue;
       var euro = isEuro(cells), vals = cells.map(function (v) { return cleanNum(v, euro); });
       if (vals.filter(isFinite).length / filled.length <= 0.8) continue;
-      if (c === 0 && vals.length > 2 && vals.every(function (v, i) { return i === 0 || v - vals[i - 1] === 1; })) continue;
+      if (hidden && hidden.cols.indexOf(c) >= 0) continue;
+      // Whole numbers that only ever climb (or fall) are a row number or a timestamp, never returns.
+      if (c === 0 && vals.length > 2 && vals.every(function (v, i) { return v % 1 === 0 && (i === 0 || (v - vals[i - 1]) * (vals[1] - vals[0]) > 0); })) continue;
       var name = (named && rows[0][c]) || ('cfg_' + c), base = name, n = 2;
       while (Object.prototype.hasOwnProperty.call(cols, name)) name = base + ' (' + (n++) + ')';
       cols[name] = vals;
@@ -267,9 +328,22 @@
     return cols;
   }
 
+  // The one thing to fix first in the dates, or ''. A signed report is refused while this says anything.
+  function dateProblem(info) {
+    var unit = { 252: 'trading day', 52: 'week', 12: 'month' }[info.ppy], many = function (n, w) { return n.toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's'); };
+    if (info.missing) return (info.ppy === 252 ? 'About ' : '') + many(info.missing, unit) + (info.missing === 1 ? ' is' : ' are') + ' missing'
+      + (info.gapAfter ? (info.missing === 1 ? ' after ' : ', starting after ') + info.gapAfter : ' from the middle of your record') + '. Add the missing returns, or enter 0 for any ' + unit
+      + ' with no trading. Leaving periods out can make a record look better than it was.';
+    if (info.repeats) return many(info.repeats, unit) + (info.repeats === 1 ? ' appears' : ' appear') + ' more than once. Keep one return for each ' + unit + '.';
+    if (info.future) return many(info.future, 'date') + (info.future === 1 ? ' is' : ' are') + ' in the future. Check the dates, and leave out any projected returns.';
+    if (info.spacing) return 'Your dates are ' + (info.spacing >= 88 && info.spacing <= 93 ? 'quarterly' : info.spacing >= 360 && info.spacing <= 370 ? 'yearly' : 'about ' + many(info.spacing, 'day') + ' apart')
+      + '. This test needs one return per day, week or month, so the yearly figures below will be wrong.';
+    return '';
+  }
+
   // One sentence a person can check against their own file.
   function describe(info, ppy, converted) {
-    var freq = { 252: 'daily', 52: 'weekly', 12: 'monthly' }, f = freq[ppy] ? freq[ppy] + ' ' : '';
+    var freq = { 252: 'daily', 52: 'weekly', 12: 'monthly' }, f = freq[ppy] && !info.spacing ? freq[ppy] + ' ' : '';
     var s = 'We read ' + info.values.length.toLocaleString('en-US') + ' ' + f + 'returns';
     if (info.layout === 'fund-table') s += ' from your year-by-month table (' + info.from + ' to ' + info.to + '; yearly totals ignored)';
     else {
@@ -284,10 +358,12 @@
     if (info.tradeLog) s += ' Several rows share a date, so this looks like a list of trades. The Sharpe figures assume one row per period, so treat them as approximate, or total your results by day first.';
     if (info.repeated) s += ' Some years appear more than once; we used the first row for each.';
     if (info.skipped) s += ' ' + info.skipped + (info.skipped === 1 ? ' row had' : ' rows had') + ' no number and ' + (info.skipped === 1 ? 'was' : 'were') + ' skipped.';
+    var bad = dateProblem(info);
+    if (bad) s += ' ' + bad;
     if (info.ppy && ppy && info.ppy !== ppy) s += ' Your dates look ' + freq[info.ppy] + ', but the return frequency is set to ' + (freq[ppy] || ppy) + '.';
     return s;
   }
 
   return { cleanNum: cleanNum, looksLikeDate: looksLikeDate, parseDay: parseDay, splitLine: splitLine, chooseDelim: chooseDelim,
-    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe };
+    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem };
 });
