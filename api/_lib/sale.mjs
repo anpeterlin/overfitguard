@@ -1,6 +1,7 @@
 // What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
 // welcome email with the next steps. The checkout page promises contact within one business day.
 import { ADDRESS, button, escapeHtml, layout, sendEmail } from './email.mjs';
+import { confirmationEmail, termsOf } from './renewals.mjs';
 
 export const BOOKING_URL = 'https://calendar.app.google/BarfK8eE8mcvN4Yu9';
 const SIGNIN_URL = 'https://www.overfitguard.com/web/?signin=1';
@@ -23,6 +24,7 @@ export function saleFromEvent(event) {
     name: clean(names.individual_name || cd.individual_name || cd.name),
     firm: clean(names.business_name || cd.business_name),
     amount: new Intl.NumberFormat('en-US', { style: 'currency', currency: (o.currency || 'usd').toUpperCase() }).format((o.amount_total || 0) / 100),
+    subscription: clean(typeof o.subscription === 'string' ? o.subscription : o.subscription?.id),
     payment: clean(typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id),
   };
 }
@@ -94,6 +96,14 @@ ${h(3, 'Sign in')}
   return { subject: 'Your Manager Verification: pick a time for your review call', text, html };
 }
 
+async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }) {
+  const r = await fetchImpl(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } });
+  if (!r.ok) throw new Error(`stripe subscription failed: ${r.status}`);
+  const terms = termsOf(await r.json());
+  if (!terms) throw new Error('subscription has no readable terms');
+  return terms;
+}
+
 /** Never throws. Stripe repeats events, so each email is keyed to the purchase and goes out once. */
 export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let sale = null;
@@ -101,9 +111,13 @@ export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => 
   if (!sale || !env.RESEND_API_KEY) return { sent: 0 };
   const jobs = [{ to: env.LEAD_NOTIFY_EMAIL || OWNER, replyTo: sale.email || OWNER, idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) }];
   if (sale.verification && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
-  const results = await Promise.all(jobs.map(async (job) => {
+  if (sale.subscription && sale.email) {   // the renewal terms, in a form they can keep
+    jobs.push({ to: sale.email, idempotencyKey: `sale-terms-${sale.id}`,
+      make: async () => confirmationEmail({ paid: sale.amount, terms: await subscriptionTerms({ id: sale.subscription, secretKey: env.STRIPE_SECRET_KEY, fetchImpl }) }) });
+  }
+  const results = await Promise.all(jobs.map(async ({ make, ...job }) => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...job }); return true; }
+      try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...job, ...(make ? await make() : {}) }); return true; }
       catch (e) { if (attempt === 2) console.error('[sale]', job.idempotencyKey, e && e.message); else await wait(400 * (attempt + 1)); }
     }
     return false;
