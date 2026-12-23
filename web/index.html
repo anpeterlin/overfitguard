@@ -704,18 +704,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function levelsToReturns(v){ var out=[]; for(var i=1;i<v.length;i++){ if(v[i-1]!==0 && isFinite(v[i-1])) out.push(v[i]/v[i-1]-1); } return out; }
   function dollarToReturns(pnl, capital){ var out=[], eq=capital; for(var i=0;i<pnl.length;i++){ if(eq!==0 && isFinite(eq)) out.push(pnl[i]/eq); eq += pnl[i]; } return out; }
   function fmtBack(arr){ return arr.map(function(x){ return String(+x.toFixed(10)); }).join('\n'); }
-  function analyzeInput(v){
-    var n=v.length; if(n<3) return {kind:'ok'};
-    var pos=0, absv=[], mn=Infinity;
-    for(var i=0;i<n;i++){ if(v[i]>0) pos++; absv.push(Math.abs(v[i])); if(v[i]<mn) mn=v[i]; }
-    absv.sort(function(a,b){ return a-b; });
-    var med = absv[Math.floor(n/2)], posFrac = pos/n;
-    if(posFrac >= 0.98 && med > 1.5) return {kind:'levels'};                                // account balances / prices
-    if(posFrac >= 0.99 && med >= 0.5 && med <= 1.8 && mn > 0.2) return {kind:'cumulative'};  // growth-of-$1 / cumulative return curve
-    if(med > 5) return {kind:'dollar'};                                                      // absolute $ profit/loss amounts
-    if(med > 0.2) return {kind:'bigpct'};                                                    // returns typed as whole percents
-    return {kind:'ok'};
-  }
+  function analyzeInput(v){ return OGIngest.analyzeInput(v); }
   function hideNotice(){ var el=$('inputNotice'); if(el){ el.style.display='none'; el.innerHTML=''; } }
   function showNotice(kind, raw){
     var el=$('inputNotice'); if(!el) return; var html;
@@ -1555,6 +1544,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var cols = parseCandidates($('screenData').value);
     var names = Object.keys(cols);
     if(names.length < 1){ showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
+    var ready = OGIngest.candidatesAsReturns(cols);
+    if(ready.error){ $('screenResult').style.display='none'; showScreenErr(ready.error); return; }
+    cols = ready.cols;
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
     var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
     var seen = parseInput($('screenData').value).ppy;
@@ -1566,6 +1558,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var res = OverfitGuard.screen(cols, { nBootstrap:boot, block:block, periodsPerYear:ppy });
         renderScreen(res);
         // Every candidate is compared over the same periods, so one late starter shortens the test for all.
+        if(ready.note) $('sBlurb').textContent += ' ' + ready.note;
         var left = rows - res.nPeriods;
         if(left > 0) $('sBlurb').textContent += ' ' + left.toLocaleString() + ' of ' + rows.toLocaleString() + ' rows were left out because at least one candidate had no number there.';
       }

@@ -107,3 +107,24 @@ def test_unreadable_files_get_a_plain_message(tmp_path):
             read_table(str(p))
     with pytest.raises(SystemExit, match="File not found"):
         read_table(str(tmp_path / "nope.csv"))
+
+
+def test_screen_converts_equity_curves_before_judging_them(tmp_path, capsys):
+    rng = np.random.default_rng(8)
+    noise = pd.DataFrame(rng.normal(0, 0.01, (300, 10)), columns=[f"cfg_{i}" for i in range(10)])
+    days = pd.bdate_range("2023-01-02", periods=300)
+    p = tmp_path / "eq.csv"
+
+    def run(frame, *more):
+        frame.assign(Date=days).to_csv(p, index=False)
+        main(["screen", str(p), "--bootstrap", "200", *more])
+        return capsys.readouterr()
+
+    out, err = run(100_000 * (1 + noise).cumprod())
+    assert "NO_STRATEGY_BEATS_LUCK" in out and "over 299 periods" in out and "10 of 10 columns hold balances" in err
+    assert "BEST_IS_SIGNIFICANT" in run(100_000 * (1 + noise).cumprod(), "--as-is").out
+    out, err = run(noise.assign(Close=100 * (1 + noise.cfg_0).cumprod(), Volume=1e6))
+    assert "1 of 11 columns" in err and "Searched 11 candidates" in out
+    assert "read your numbers as percents" in run(noise * 100).err
+    with pytest.raises(SystemExit, match="money"):
+        run(noise * 100_000)

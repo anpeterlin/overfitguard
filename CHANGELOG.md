@@ -27,6 +27,14 @@ All notable changes to this project are documented here. The format is based on
   (`node --test api/_lib/backend.test.mjs`) plus a CI job. Activates on setting the Tier-0 env vars
   (see `BACKEND.md` / `.env.example`) — no code change needed. Not shipped in the pip package.
 
+## [0.5.1] — 2026-12-23
+
+### Fixed
+- **`overfitguard screen` on equity curves.** A file with one balance or price column per strategy was screened as if
+  the balances were returns, so ten random curves came back `BEST_IS_SIGNIFICANT`. Such columns are now converted to
+  the change each period, and the tool says so. Money amounts are refused. `--as-is` turns this off. (The Python
+  function `screen()` is unchanged: pass it returns.)
+
 ## [0.5.0] — 2026-12-23
 
 ### Fixed

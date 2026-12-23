@@ -176,3 +176,17 @@ test("two columns are never read as one number", () => {
   assert.deepEqual([r.column, r.values[3], r.from], ["Return", Number(small(3)), "2016-01-01"]);
   near([I.cleanNum("12,34,567.50"), I.cleanNum("-1,234.5"), I.cleanNum("1.234.567,8")], [1234567.5, -1234.5, 1234567.8]);
 });
+
+test("screener: equity curves are converted before they are judged; money is refused", () => {
+  let a = 9; const R = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ret = {}, eq = {}; for (let j = 0; j < 10; j++) { let e = 1e5; ret["c" + j] = Array.from({ length: 300 }, () => (R() + R() + R() - 1.5) * 0.02); eq["c" + j] = ret["c" + j].map((x) => (e *= 1 + x)); }
+  const run = (c) => OverfitGuard.screen(c, { nBootstrap: 200 });
+  assert.equal(run(eq).verdict, "BEST_IS_SIGNIFICANT");                       // the trap: balances taken as returns
+  const got = I.candidatesAsReturns(eq); assert.match(got.note, /Your columns hold balances or prices, so we converted them/);
+  const r = run(got.cols); assert.deepEqual([r.verdict, r.nPeriods], ["NO_STRATEGY_BEATS_LUCK", 299]); near(got.cols.c3.slice(0, 50), ret.c3.slice(1, 51));
+  const mixed = I.candidatesAsReturns({ ...ret, Close: eq.c0 }); assert.match(mixed.note, /^1 of your columns/); assert.equal(mixed.cols.c1.length, 299); near(mixed.cols.c1.slice(0, 5), ret.c1.slice(1, 6));
+  assert.equal(I.candidatesAsReturns(ret).cols.c0, ret.c0); assert.equal(I.candidatesAsReturns(ret).note, "");
+  assert.match(I.candidatesAsReturns({ a: ret.c0.map((x) => x * 1e5) }).error, /profit and loss in money/);
+  assert.match(I.candidatesAsReturns({ a: ret.c0.map((x) => x * 100) }).note, /percents/);
+  assert.deepEqual(Object.keys(I.parseCandidates("Date,Volume,A\n2024-01-02,500,0.01\n2024-01-03,800,0.02")), ["A"]);
+});

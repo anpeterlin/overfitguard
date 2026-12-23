@@ -214,6 +214,25 @@ def pick_column(frame: pd.DataFrame, column: str | None = None) -> str:
     return best[0] if rank[best[0]] < 9 else best[-1]     # names that say nothing: the last column, as on the website
 
 
+def candidates_as_returns(frame: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+    """(returns, note). A balance or price column would win every search, so convert those; refuse money."""
+    kinds = {c: kind_of(frame[c].dropna().to_numpy()) for c in frame.columns}
+    if "money" in kinds.values():
+        name = next(c for c in frame.columns if kinds[c] == "money")
+        raise SystemExit(f"Column {str(name)!r} looks like profit and loss in money, not returns. Divide each "
+                         "amount by the account value at the time.")
+    levels = [c for c in frame.columns if kinds[c] == "levels"]
+    if not levels:
+        if sum(k == "percent" for k in kinds.values()) > len(kinds) / 2:
+            return frame / 100, "read your numbers as percents (0.4 means 0.4%)."
+        return frame, ""
+    out = frame.copy()
+    for c in levels:
+        out[c] = frame[c] / frame[c].shift(1).replace(0, np.nan) - 1
+    return out.iloc[1:], (f"{len(levels)} of {frame.shape[1]} columns hold balances or prices; converted to the change "
+                          "each period.")
+
+
 def kind_of(values: np.ndarray) -> str:
     """Are these returns, or balances / a growth curve / money amounts / whole percents? Same rules as the website."""
     if len(values) < 3:

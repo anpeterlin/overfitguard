@@ -10,14 +10,25 @@ says which; `screen` reads every numeric column as one candidate. Dates set the 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 
 import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
-from overfitguard.ingest import FREQUENCY, Table, check_dates, kind_of, pick_column, read_table
+from overfitguard.ingest import (
+    FREQUENCY,
+    Table,
+    candidates_as_returns,
+    check_dates,
+    kind_of,
+    pick_column,
+    read_table,
+)
 from overfitguard.report import html_report
 from overfitguard.screen import screen
+
+_ACTIVITY = re.compile(r"(volume|vol|qty|quantity|trades?|count|# ?trades)$", re.IGNORECASE)   # never a strategy
 
 
 def _note(text: str) -> None:
@@ -119,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("screen", help="judge a WHOLE search (White's Reality Check)")
     s.add_argument("csv", help="CSV whose columns are the returns of every candidate you tried")
+    s.add_argument("--as-is", action="store_true", help="use every column unchanged, whatever it looks like")
     s.add_argument("--bootstrap", type=int, default=1000, help="bootstrap resamples")
     s.add_argument("--block", type=int, default=None,
                    help="moving-block length in periods (default: from record length)")
@@ -163,7 +175,13 @@ def main(argv: list[str] | None = None) -> int:
         _emit(validate(returns, n_trials=args.trials), None)
     else:
         table = _load(args.csv)
-        result = screen(table.frame, n_bootstrap=args.bootstrap, block=args.block,
+        skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]
+        frame = table.frame if args.as_is or len(skip) == table.frame.shape[1] else table.frame.drop(columns=skip)
+        if not args.as_is:
+            frame, note = candidates_as_returns(frame)
+            if note:
+                _note(note)
+        result = screen(frame, n_bootstrap=args.bootstrap, block=args.block,
                         periods_per_year=_frequency(table, args.periods))
         _emit(result, args.html)
     return 0
