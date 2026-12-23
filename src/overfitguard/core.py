@@ -202,6 +202,8 @@ def validate(
         A ValidationResult whose `.verdict` is one of LIKELY_REAL / SURVIVES_DEFLATION_BUT_DECAYS_OOS /
         INCONCLUSIVE / FAILS_OUT_OF_SAMPLE / LIKELY_OVERFIT / INSUFFICIENT_DATA, plus `.report()`.
     """
+    if not n_trials >= 1:  # 0 would quietly be treated as 1, the most flattering count
+        raise ValueError("n_trials must be 1 or more: how many configurations you tried, counting this one")
     r = _clean(returns)
     notes: list[str] = []
     if r.size < 60:

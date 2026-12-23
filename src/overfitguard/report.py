@@ -11,8 +11,9 @@ _VERDICT_COLOR = {
     "NO_STRATEGY_BEATS_LUCK": "#cf222e", "INSUFFICIENT_DATA": "#57606a",
 }
 _VERDICT_PLAIN = {
-    "LIKELY_REAL": "This edge survived the multiplicity you subjected it to AND held up on data the "
-                   "search never saw. As real as a backtest gets — proceed with normal caution.",
+    "LIKELY_REAL": "Survives the penalty for the trials you tried, and holds up on the held-out final stretch "
+                   "of the record. The strongest result this test gives, as long as you didn't tune the strategy "
+                   "on that stretch. Still, stress it before you risk money.",
     "SURVIVES_DEFLATION_BUT_DECAYS_OOS": "Statistically significant, but the edge shrinks out-of-sample. "
                                          "Real-ish, but weaker than the in-sample number suggests.",
     "INCONCLUSIVE": "Out-of-sample is positive, but the track record is too short or the Sharpe too "

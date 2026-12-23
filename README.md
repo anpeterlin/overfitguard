@@ -73,6 +73,10 @@ overfitguard validate examples/mirage_returns.csv --trials 500 --html report.htm
 overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
+`validate` picks the column that looks like returns, reads the frequency from the dates, and prints what it read.
+Name another column with `--column`. If your file has account balances or prices add `--balances`; if it has profit
+and loss in money add `--capital 100000` (the value you started with).
+
 `--html` writes a self-contained, theme-aware report you can open in any browser or hand to a client.
 See two real outputs without installing anything: a **[caught mirage](https://github.com/anpeterlin/overfitguard/blob/main/examples/mirage_report.html)**
 (`FAILS_OUT_OF_SAMPLE`) and a **[genuine edge](https://github.com/anpeterlin/overfitguard/blob/main/examples/sample_report.html)** (`LIKELY_REAL`) — proof

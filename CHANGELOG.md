@@ -27,6 +27,22 @@ All notable changes to this project are documented here. The format is based on
   (`node --test api/_lib/backend.test.mjs`) plus a CI job. Activates on setting the Tier-0 env vars
   (see `BACKEND.md` / `.env.example`) — no code change needed. Not shipped in the pip package.
 
+## [0.5.0] — 2026-12-23
+
+### Fixed
+- **The command line could audit the wrong column.** `validate` took the first numeric column, so a file with a
+  balance, price or timestamp column before the returns got a verdict on that column: random noise came back
+  `LIKELY_REAL`. It now picks the column that looks like returns, prints which one it read, and refuses balances,
+  prices and money amounts unless you say how to convert them (`--balances`, `--capital`) or insist (`--as-is`).
+  If you ran 0.4.1 or earlier on a file with several columns, run it again.
+- `screen` no longer ranks row numbers, Unix timestamps, Excel day numbers or Year/Month columns as candidates.
+- Returns written as `0.4%`, and files with no header row, are read correctly.
+
+### Changed
+- `--periods` defaults to what the dates say (daily, weekly or monthly) instead of always 252.
+- Missing, repeated and future periods are named, and leaving out `--trials` prints a warning.
+- `validate()` raises `ValueError` for `n_trials` below 1; 0 used to be treated as 1.
+
 ## [0.4.1] — 2026-12-21
 
 ### Changed

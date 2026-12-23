@@ -28,8 +28,11 @@
     if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }          // (123) and (0.40%)
     else if (/^[\d.,]+-$/.test(s)) { neg = true; s = s.slice(0, -1); }    // 123.45-
     var c = s.lastIndexOf(','), d = s.lastIndexOf('.');
-    if (c >= 0 && d >= 0) s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');   // the last mark is the decimal
-    else if (c >= 0) {
+    if (c >= 0 && d >= 0) {
+      // Both marks: one must group digits. Otherwise it's two cells, e.g. "-0.004,20160131".
+      if (!/^[-+]?[1-9]\d{0,2}((,\d{2,3})*,\d{3}(\.\d*)?|(\.\d{3})+,\d*)$/.test(s)) return NaN;
+      s = c > d ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');   // the last mark is the decimal
+    } else if (c >= 0) {
       var grouped = /^[-+]?[1-9]\d{0,2}(,\d{3})+$/.test(s);               // never "0,004": a group can't start with 0
       s = grouped && !(euro && s.split(',').length === 2) ? s.replace(/,/g, '') : s.replace(',', '.');
     } else if (d >= 0 && euro && /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
