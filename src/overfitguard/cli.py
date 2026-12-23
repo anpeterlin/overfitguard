@@ -4,60 +4,79 @@ Command-line interface: `overfitguard validate ...` and `overfitguard screen ...
     overfitguard validate returns.csv --trials 250 [--benchmark spy.csv] [--html out.html]
     overfitguard screen candidates.csv [--bootstrap 2000] [--block N] [--html out.html]
 
-CSV format: `validate` reads the first (or a named) numeric column as the strategy's periodic returns;
-`screen` reads every numeric column as one candidate. A leading date column is used as the index if present.
+CSV format: `validate` reads the column that looks like the strategy's periodic returns (or the one you name) and
+says which; `screen` reads every numeric column as one candidate. Dates set the order and the frequency.
 """
 from __future__ import annotations
 
 import argparse
 import sys
-import warnings
 
 import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
+from overfitguard.ingest import FREQUENCY, Table, check_dates, kind_of, pick_column, read_table
 from overfitguard.report import html_report
 from overfitguard.screen import screen
 
 
-def _oldest_first(df: pd.DataFrame, path: str) -> pd.DataFrame:
-    """Put a newest-first export in date order: the holdout is the END of the series."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        dates = pd.to_datetime(df.index.astype(str), errors="coerce")
-    if len(dates) > 1 and not dates.isna().any() and dates.is_monotonic_decreasing and dates[0] != dates[-1]:
-        print(f"note: {path} lists the newest date first; reading it oldest first.", file=sys.stderr)
-        return df.iloc[::-1]
-    return df
+def _note(text: str) -> None:
+    print(f"note: {text}", file=sys.stderr)
+
+
+def _load(path: str) -> Table:
+    table = read_table(path)
+    for n in table.notes:
+        _note(n)
+    return table
 
 
 def _read_csv(path: str) -> pd.DataFrame:
-    """Read a CSV of returns, moving a leading date/label column to the index.
-
-    Robust across pandas dtype backends: `is_numeric_dtype` catches a non-numeric
-    first column whether its dtype is object, string, or str (pandas >= 2 reports a
-    date column as ``str``, not ``object``). As a backstop, any column that is
-    entirely non-numeric is dropped, so a date column can never masquerade as a
-    return series and silently produce a zero-length result.
-    """
-    df = pd.read_csv(path)
-    first = df.columns[0]
-    if (not pd.api.types.is_numeric_dtype(df[first])
-            or "date" in str(first).lower()
-            or str(first).startswith("Unnamed")):
-        df = _oldest_first(df.set_index(first), path)
-    numeric = df.apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all")
-    if numeric.shape[1] == 0:
-        raise SystemExit(f"No numeric return column found in {path}.")
-    return numeric
+    """The numeric columns of a CSV, oldest row first, indexed by date when it has one."""
+    return _load(path).frame
 
 
 def _one_series(df: pd.DataFrame, column: str | None) -> pd.Series:
-    if column is not None:
-        if column not in df.columns:
-            raise SystemExit(f"Column {column!r} not found; available: {list(df.columns)}")
-        return df[column].dropna()
-    return df.iloc[:, 0].dropna()
+    return df[pick_column(df, column)].dropna()
+
+
+def _as_returns(values: pd.Series, args: argparse.Namespace) -> pd.Series:
+    """Refuse to audit account balances or money amounts as if they were returns."""
+    if args.capital is not None:
+        if not args.capital > 0:
+            raise SystemExit("--capital must be more than 0: the account value you started with.")
+        return values / (args.capital + values.cumsum().shift(1, fill_value=0.0))
+    if args.balances:
+        return values.pct_change().iloc[1:]
+    kind = "returns" if args.as_is else kind_of(values.to_numpy())
+    if kind == "levels":
+        raise SystemExit(f"Column {str(values.name)!r} looks like account balances, prices or a growth curve, "
+                         "not returns.\n"
+                         "Add --balances to convert it to returns, --column to read another column, or --as-is to "
+                         "use it unchanged.")
+    if kind == "money":
+        raise SystemExit(f"Column {str(values.name)!r} looks like profit and loss in money, not returns.\n"
+                         "Add --capital 100000 (the account value you started with) to convert it, --column to read "
+                         "another column, or --as-is to use it unchanged.")
+    if kind == "percent":
+        _note("these look large for returns. If 0.4 means 0.4%, the verdict is the same, but write returns as "
+              "0.004 to be safe.")
+    return values
+
+
+def _frequency(table: Table, given: int | None) -> int:
+    """Periods per year: what the user says, else what the dates say, else daily, and never silently."""
+    found, problems = check_dates(table.dates) if table.dates is not None else (None, [])
+    for problem in problems:
+        _note(problem)
+    if given is not None:
+        if found and given != found and not (found == 252 and given in (365, 260, 261, 250)):
+            _note(f"your dates look {FREQUENCY[found]}, but --periods is {given}.")
+        return given
+    if found:
+        return found
+    _note("assuming daily returns (252 a year). For weekly add --periods 52, for monthly --periods 12.")
+    return 252
 
 
 def _emit(result, html_path: str | None, kfold=None) -> None:
@@ -81,11 +100,18 @@ def main(argv: list[str] | None = None) -> int:
 
     v = sub.add_parser("validate", help="judge ONE strategy (Deflated Sharpe + sealed holdout)")
     v.add_argument("csv", help="CSV of the strategy's periodic (net-of-cost) returns")
-    v.add_argument("--trials", type=int, default=1, help="how many configurations you TRIED (be honest)")
-    v.add_argument("--column", default=None, help="name of the returns column (default: first numeric)")
+    v.add_argument("--trials", type=int, default=None,
+                   help="how many configurations you TRIED (be honest; assumes 1, the most flattering, if left out)")
+    v.add_argument("--column", default=None,
+                   help="name of the returns column (default: the one that looks like returns)")
+    v.add_argument("--balances", action="store_true", help="the column holds balances or prices: convert to returns")
+    v.add_argument("--capital", type=float, default=None,
+                   help="the column holds profit and loss in money: convert to returns from this starting value")
+    v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
     v.add_argument("--benchmark", default=None, help="CSV of benchmark returns (e.g. buy-and-hold)")
     v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
-    v.add_argument("--periods", type=int, default=252, help="periods per year (252 daily, 12 monthly)")
+    v.add_argument("--periods", type=int, default=None,
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly (default: read from the dates)")
     v.add_argument("--kfold", type=int, default=0,
                    help="also run K-fold out-of-sample cross-validation with this many folds (0 = off)")
     v.add_argument("--embargo", type=int, default=0, help="periods trimmed from each fold end in --kfold")
@@ -96,21 +122,34 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--bootstrap", type=int, default=1000, help="bootstrap resamples")
     s.add_argument("--block", type=int, default=None,
                    help="moving-block length in periods (default: from record length)")
-    s.add_argument("--periods", type=int, default=252, help="periods per year")
+    s.add_argument("--periods", type=int, default=None,
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly (default: read from the dates)")
     s.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 
     d = sub.add_parser("demo", help="run a built-in example on synthetic data — a real verdict, no files needed")
     d.add_argument("--trials", type=int, default=500, help="how many configurations the example 'tried'")
 
     args = parser.parse_args(argv)
+    if getattr(args, "trials", None) is not None and args.trials < 1:
+        parser.error("--trials must be 1 or more: how many configurations you tried, counting this one")
+    if getattr(args, "periods", None) is not None and args.periods < 1:
+        parser.error("--periods must be 1 or more")
 
     if args.cmd == "validate":
-        returns = _one_series(_read_csv(args.csv), args.column)
+        table = _load(args.csv)
+        raw = _one_series(table.frame, args.column)
+        returns = _as_returns(raw, args)
+        periods = _frequency(table, args.periods)
+        when = f", {table.dates[0]:%Y-%m-%d} to {table.dates[-1]:%Y-%m-%d}" if table.dates is not None else ""
+        print(f"Read {len(returns):,} {FREQUENCY.get(periods, 'periodic')} returns from {str(raw.name)!r}{when}.\n")
+        if args.trials is None:
+            _note("no --trials given, so this assumes you only ever tried 1 configuration, the most flattering "
+                  "assumption. Add --trials with your honest count.")
         bench = _one_series(_read_csv(args.benchmark), None) if args.benchmark else None
-        result = validate(returns, n_trials=args.trials, holdout_frac=args.holdout,
-                          benchmark=bench, periods_per_year=args.periods)
+        result = validate(returns, n_trials=args.trials or 1, holdout_frac=args.holdout,
+                          benchmark=bench, periods_per_year=periods)
         kfold = (kfold_oos_sharpe(returns, k=args.kfold, embargo=args.embargo,
-                                  periods_per_year=args.periods) if args.kfold else None)
+                                  periods_per_year=periods) if args.kfold else None)
         _emit(result, args.html, kfold=kfold)
     elif args.cmd == "demo":
         # A self-contained example: a backtest that looks great in-sample, then decays out-of-sample.
@@ -123,9 +162,9 @@ def main(argv: list[str] | None = None) -> int:
               f"(as if you tried {args.trials} configurations)…\n")
         _emit(validate(returns, n_trials=args.trials), None)
     else:
-        candidates = _read_csv(args.csv).select_dtypes("number")
-        result = screen(candidates, n_bootstrap=args.bootstrap, block=args.block,
-                        periods_per_year=args.periods)
+        table = _load(args.csv)
+        result = screen(table.frame, n_bootstrap=args.bootstrap, block=args.block,
+                        periods_per_year=_frequency(table, args.periods))
         _emit(result, args.html)
     return 0
 
