@@ -27,6 +27,13 @@ All notable changes to this project are documented here. The format is based on
   (`node --test api/_lib/backend.test.mjs`) plus a CI job. Activates on setting the Tier-0 env vars
   (see `BACKEND.md` / `.env.example`) — no code change needed. Not shipped in the pip package.
 
+## [0.5.2] — 2026-12-23
+
+### Fixed
+- **Trade lists.** TradingView writes an entry and an exit row for each trade and repeats the profit on both, so every
+  trade counted twice. Each trade now counts once, on the day it closed, and results are added up by weekday. MetaTrader
+  deposits and withdrawals are no longer read as profit. The website does the same.
+
 ## [0.5.1] — 2026-12-23
 
 ### Fixed
