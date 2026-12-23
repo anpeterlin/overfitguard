@@ -47,13 +47,13 @@ async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, st
     }
     const m = JSON.parse(o.body); mails.push(m); const s = m.to === 'support@overfitguard.com' ? 200 : mail; return { ok: s < 400, status: s };
   };
-  const res = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }, err = console.error; console.error = () => {};
-  try { await cron({ headers: { authorization: auth } }, res, { nowSec: NOW, fetchImpl, env: { CRON_SECRET: 's3', STRIPE_SECRET_KEY: 's', SUPABASE_URL: 'https://p', SUPABASE_SERVICE_KEY: 'k', RESEND_API_KEY: 'r' } }); } finally { console.error = err; }
+  const res = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }, err = console.error, log = console.log; console.error = console.log = () => {};
+  try { await cron({ headers: { authorization: auth } }, res, { nowSec: NOW, fetchImpl, env: { CRON_SECRET: 's3', STRIPE_SECRET_KEY: 's', SUPABASE_URL: 'https://p', SUPABASE_SERVICE_KEY: 'k', RESEND_API_KEY: 'r' } }); } finally { console.error = err; console.log = log; }
   return { res, mails, claimed };
 }
 
 test('daily job: sends once, retries tomorrow after a failure, tells the owner, and is closed to the public', async () => {
-  const first = await runCron(); assert.deepEqual(first.res.body, { due: 1, sent: 1 }); assert.equal(first.mails[0].to, 'ann@fund.com');
+  const first = await runCron(); assert.deepEqual(first.res.body, { due: 1, sent: 1 }); assert.ok(first.claimed.has('ran:2026-12-23')); assert.equal(first.mails[0].to, 'ann@fund.com');
   const again = await runCron({ claimed: first.claimed }); assert.deepEqual(again.res.body, { due: 1, sent: 0 }); assert.equal(again.mails.length, 0);
   const bad = await runCron({ mail: 500 }); assert.equal(bad.res.code, 500); assert.equal(bad.claimed.size, 0); assert.match(bad.mails.at(-1).subject, /need attention/);
   assert.equal((await runCron({ stripe: 500 })).mails[0].to, 'support@overfitguard.com');

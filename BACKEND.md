@@ -170,7 +170,8 @@ business details for this. Every Pro buyer is then emailed the renewal terms (`a
 plans 15 to 40 days ahead, monthly plans once a year. State auto-renewal laws (for example California
 Bus. & Prof. Code 17602 and New York GBL 527-a) set these windows; check them before changing the timing or
 the wording in `api/_lib/renewals.mjs`. The job needs `CRON_SECRET` in Vercel and answers 401 without it.
-Each notice is claimed in this table before sending, so nobody is reminded twice:
+Each notice is claimed in this table before sending, so nobody is reminded twice. Every good run also adds a
+`ran:YYYY-MM-DD` row: if yesterday's is missing, the schedule has stopped:
 
 ```sql
 create table renewal_notices (key text primary key, created_at timestamptz not null default now());
