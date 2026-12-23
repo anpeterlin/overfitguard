@@ -48,5 +48,9 @@ export default async function handler(req, res, deps = {}) {
     await sendEmail({ key: env.RESEND_API_KEY, to: env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com', subject: 'Renewal reminders need attention', text, fetchImpl }).catch(() => {});
     return res.status(500).json({ due: due.length, sent, failed: failures.length });
   }
+  // Leave a trace: a job that silently stops looks the same as one with nothing to do. 409 = already ran today.
+  console.log(`[renewals] ok: ${due.length} due, ${sent} sent`);
+  const ran = `ran:${new Date((deps.nowSec ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10)}`;
+  await fetchImpl(table, { method: 'POST', headers: { ...db, Prefer: 'return=minimal' }, body: JSON.stringify({ key: ran }) }).catch(() => {});
   return res.status(200).json({ due: due.length, sent });
 }
