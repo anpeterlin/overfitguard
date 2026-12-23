@@ -161,5 +161,21 @@ grant select, insert on signin_requests to service_role;   -- new tables get no 
 Rows hold only a keyed hash of the address and are purged after 2 days (`purge-signin-requests-2d`). Keep click
 tracking off for the domain in Resend: it would rewrite the links.
 
+### Subscription renewal emails
+
+Every Pro buyer is emailed the renewal terms after checkout (`api/_lib/sale.mjs`), and
+`api/renewal-reminders.mjs` runs daily (`crons` in `vercel.json`) to remind them before a renewal: annual
+plans 15 to 40 days ahead, monthly plans once a year. State auto-renewal laws (for example California
+Bus. & Prof. Code 17602 and New York GBL 527-a) set these windows; check them before changing the timing or
+the wording in `api/_lib/renewals.mjs`. The job needs `CRON_SECRET` in Vercel and answers 401 without it.
+Each notice is claimed in this table before sending, so nobody is reminded twice:
+
+```sql
+create table renewal_notices (key text primary key, created_at timestamptz not null default now());
+alter table renewal_notices enable row level security;
+revoke all on renewal_notices from anon, authenticated;
+grant select, insert, delete on renewal_notices to service_role;
+```
+
 `client_errors` rows are deleted after 90 days by the pg_cron job `purge-client-errors-90d` (migration
 `client_errors_90_day_retention`). The privacy policy states this period: change both together.
