@@ -120,7 +120,7 @@ def _result_rows(raw: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
 
 def _by_weekday(frame: pd.DataFrame, dates: pd.DatetimeIndex) -> pd.DataFrame:
     """One row per weekday: results add up (no row = 0), balances keep the last value. Weekends move to Monday."""
-    day = dates + pd.to_timedelta(np.where(dates.dayofweek >= 5, 7 - dates.dayofweek, 0), unit="D")
+    day = dates + pd.to_timedelta(np.where(dates.day_of_week >= 5, 7 - dates.day_of_week, 0), unit="D")
     every = pd.bdate_range(day.min(), day.max())
     out = {}
     for c in frame.columns:
@@ -198,7 +198,8 @@ def read_table(path: str) -> Table:
     notes = []
     step = np.diff(dates.dropna().asi8)
     if dates.isna().any():
-        return Table(frame, None, 0, [f"some dates in {path} could not be read, so check that the oldest row is first."])
+        return Table(frame, None, 0, [f"some dates in {path} could not be read, so check that the "
+                                      "oldest row is first."])
     if len(step) and (trades or (step == 0).mean() > 0.1):
         if (step < 0).any() and not (step > 0).any():
             frame, dates = frame.iloc[::-1].reset_index(drop=True), dates[::-1]
