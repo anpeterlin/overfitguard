@@ -209,7 +209,7 @@
         else if (byYear[yr] && (yr === first || yr === last)) continue;    // blanks collapsed: can't tell which months
         missing += hi - lo - n;
       }
-      return { values: out, layout: 'fund-table', column: null, order: 'asc', from: years[0], to: years[years.length - 1], ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0 };
+      return { values: out, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: years[0], to: years[years.length - 1], ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0 };
     }
     return null;
   }
@@ -231,7 +231,7 @@
   var SUMMARY_ROW = /^(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|sharpe|min|max)\b/i;
 
   function parseInput(text) {
-    var none = { values: [], layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
+    var none = { values: [], rank: 99, layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
     var t = toRows(text), rows = t.rows;
     if (!rows.length) return none;
     var fund = fundTable(rows, t.delim);
@@ -275,7 +275,7 @@
       if (isFinite(x)) pts.push({ x: x, raw: hidden ? hidden.raw[k] : dateCol >= 0 ? data[k][dateCol] : null });
       else skipped++;
     }
-    var info = { values: pts.map(function (p) { return p.x; }), layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
+    var info = { values: pts.map(function (p) { return p.x; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
     if ((dateCol < 0 && !hidden) || pts.length < 2) return info;
 
     // Date order. Try month-first and day-first; keep the reading that runs in one direction.
@@ -344,6 +344,35 @@
     return '';
   }
 
+  // Workbook -> { csv, sheet, others }. Excel cells carry two values: the number, and the text shown after
+  // formatting. Take the number ("2%" on screen may be 0.0189) and write dates so they can't be misread.
+  // `candidates` is for the screener, which wants the sheet with the most columns to compare.
+  function readWorkbook(XLSX, wb, candidates) {
+    var shift = wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904 ? 1462 : 0;
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var sheets = wb.SheetNames.map(function (name, i) {
+      var ws = wb.Sheets[name];
+      Object.keys(ws).forEach(function (k) {
+        var c = ws[k];
+        if (k[0] === '!' || !c || c.t !== 'n' || typeof c.v !== 'number') return;
+        if (c.z && XLSX.SSF.is_date(String(c.z))) {
+          var d = c.v >= 1 ? XLSX.SSF.parse_date_code(c.v + shift) : null;
+          if (d) c.w = d.y + '-' + two(d.m) + '-' + two(d.d) + (d.H || d.M ? ' ' + two(d.H) + ':' + two(d.M) : '');
+        } else c.w = String(c.v);
+      });
+      var csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false }), cols = {}, r = candidates ? null : parseInput(csv);
+      if (candidates) cols = parseCandidates(csv);
+      var names = Object.keys(cols), n = r ? r.values.length : names.length ? cols[names[0]].length : 0;
+      return { name: name, csv: csv, n: n, i: i, long: n >= 12, width: names.length, rank: r ? Math.floor(r.rank) : 0, dated: !!(r && r.from) };
+    });
+    // A cover or summary sheet often has a few numbers of its own, so the first sheet that parses isn't enough.
+    var usable = sheets.filter(function (s) { return s.n >= 2; }).sort(function (a, b) {
+      return b.long - a.long || b.width - a.width || a.rank - b.rank || b.dated - a.dated || b.n - a.n || a.i - b.i;
+    });
+    var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
+    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1 };
+  }
+
   // One sentence a person can check against their own file.
   function describe(info, ppy, converted) {
     var freq = { 252: 'daily', 52: 'weekly', 12: 'monthly' }, f = freq[ppy] && !info.spacing ? freq[ppy] + ' ' : '';
@@ -368,5 +397,5 @@
   }
 
   return { cleanNum: cleanNum, looksLikeDate: looksLikeDate, parseDay: parseDay, splitLine: splitLine, chooseDelim: chooseDelim,
-    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem };
+    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook };
 });
