@@ -768,7 +768,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       fillDates(read);
-      showRead(OGIngest.describe(read, ppy, converted), read.order==='unsorted' || read.tradeLog || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
+      showRead(OGIngest.describe(read, ppy, converted) + (fromSheet && fromSheet.csv.trim() === $('data').value.trim() ? ' Your file has several sheets; we used “' + fromSheet.sheet + '”.' : ''), read.order==='unsorted' || read.tradeLog || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -1108,7 +1108,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     return first || '';
   }
-  function workbookToCsv(bytes){ return sheetsToCsv(XLSX.read(bytes, { type:'array' })); }
+  var fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  function workbookToCsv(bytes, targetId){
+    var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true }), targetId === 'screenData');
+    if(targetId === 'data') fromSheet = got.others ? got : null;
+    return got.csv;
+  }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   function loadFileInto(targetId, file){
     var busy = (targetId === 'data') ? $('inputNotice') : null;
@@ -1120,7 +1125,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       fr.onload = function(ev){
         loadXLSX(function(){
           try{
-            var csv = htmlDoc ? htmlToCsv(String(ev.target.result || '')) : workbookToCsv(new Uint8Array(ev.target.result));
+            var csv = htmlDoc ? htmlToCsv(String(ev.target.result || '')) : workbookToCsv(new Uint8Array(ev.target.result), targetId);
             clear();
             if(!csv.trim()){ showErr('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
             $(targetId).value = csv;

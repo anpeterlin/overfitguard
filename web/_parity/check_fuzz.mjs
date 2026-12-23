@@ -15,9 +15,9 @@ const XLSX = require(join(repo, "web", "vendor", "xlsx.full.min.js"));
 const src = readFileSync(join(repo, "web", "index.html"), "utf8");
 function extractFn(n) { const i = src.indexOf("function " + n + "("); let k = src.indexOf("{", i), d = 0; for (; k < src.length; k++) { if (src[k] === "{") d++; else if (src[k] === "}") { d--; if (d === 0) { k++; break; } } } return src.slice(i, k); }
 const { parseReturns } = require(join(repo, "web", "ingest.js"));
-const P = new Function("XLSX", "parseReturns",
+const P = new Function("XLSX", "parseReturns", "OGIngest",
   ["analyzeInput", "levelsToReturns", "dollarToReturns", "sheetsToCsv", "workbookToCsv", "htmlToCsv"].map(extractFn).join("\n") +
-  "\nreturn { parseReturns, analyzeInput, levelsToReturns, dollarToReturns, workbookToCsv, htmlToCsv };")(XLSX, parseReturns);
+  "\nvar fromSheet;\nreturn { parseReturns, analyzeInput, levelsToReturns, dollarToReturns, workbookToCsv, htmlToCsv };")(XLSX, parseReturns, require(join(repo, "web", "ingest.js")));
 
 let seed = 1234567;
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
