@@ -163,7 +163,9 @@ tracking off for the domain in Resend: it would rewrite the links.
 
 ### Subscription renewal emails
 
-Every Pro buyer is emailed the renewal terms after checkout (`api/_lib/sale.mjs`), and
+At checkout every subscriber must tick the renewal terms (`renewalConsent` in `api/_lib/stripe.mjs`; the owner
+approves that wording, and Stripe keeps the record on the session). Stripe needs the Terms URL in its public
+business details for this. Every Pro buyer is then emailed the renewal terms (`api/_lib/sale.mjs`), and
 `api/renewal-reminders.mjs` runs daily (`crons` in `vercel.json`) to remind them before a renewal: annual
 plans 15 to 40 days ahead, monthly plans once a year. State auto-renewal laws (for example California
 Bus. & Prof. Code 17602 and New York GBL 527-a) set these windows; check them before changing the timing or

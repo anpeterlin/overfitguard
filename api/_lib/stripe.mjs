@@ -115,6 +115,20 @@ export function encodeStripeForm(obj) {
 }
 
 /**
+ * The renewal terms a buyer must tick at checkout (wording approved by the owner; it is a legal text). Several
+ * states want express consent to auto-renewal, separate from paying. The amount comes from the Stripe price
+ * itself, so the sentence can't disagree with the charge.
+ */
+export function renewalConsent(price) {
+  const { unit_amount: cents, currency, recurring } = price || {};
+  if (!Number.isInteger(cents) || !currency || !recurring?.interval) throw new Error('checkout price is not a subscription price');
+  const n = recurring.interval_count || 1, every = n === 1 ? `every ${recurring.interval}` : `every ${n} ${recurring.interval}s`;
+  const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase(), minimumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
+  return `I agree that my subscription renews automatically at ${money} ${every}, plus any taxes, until I cancel, `
+    + 'and I agree to the [Terms](https://www.overfitguard.com/web/terms.html). I can cancel anytime from my account.';
+}
+
+/**
  * Create a Stripe Checkout Session (subscription mode) for the signed-in user.
  * The user's email is stamped onto the session AND the subscription metadata, so every downstream
  * lifecycle webhook carries it back to us — no customer-ID lookup needed to map entitlements.
@@ -132,8 +146,14 @@ export async function createCheckoutSession(args = {}) {
   // webhook can map to the right entitlement without a price/line-item lookup. Defaults to 'pro'.
   const tier = args.plan === 'team' ? 'team' : 'pro';
 
+  const pr = await fetchImpl(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: { Authorization: `Bearer ${secretKey}` } });
+  const price = await pr.json().catch(() => ({}));
+  if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
+
   const params = {
     mode: 'subscription',
+    consent_collection: { terms_of_service: 'required' },     // Stripe records the consent on the session
+    custom_text: { terms_of_service_acceptance: { message: renewalConsent(price) } },
     line_items: [{ price: priceId, quantity: 1 }],
     success_url: successUrl,
     cancel_url: cancelUrl,

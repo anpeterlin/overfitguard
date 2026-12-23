@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 
 import {
-  createCheckoutSession, createPortalSession, encodeStripeForm, entitlementFromStripeEvent,
+  createCheckoutSession, renewalConsent, createPortalSession, encodeStripeForm, entitlementFromStripeEvent,
   findStripeCustomerIdByEmail, verifyStripeSignature,
 } from './stripe.mjs';
 import { MemoryStore } from './store.mjs';
@@ -119,9 +119,26 @@ test('encodeStripeForm: nests arrays and objects into Stripe bracket syntax', ()
   assert.ok(pairs.includes('subscription_data%5Bmetadata%5D%5Bemail%5D=a%40b.com'));
 });
 
+const PRICE = { ok: true, json: async () => ({ unit_amount: 14900, currency: 'usd', recurring: { interval: 'year', interval_count: 1 } }) };
+const isPrice = (u) => u.startsWith('https://api.stripe.com/v1/prices/');
+
+test('checkout: the buyer must tick the approved renewal terms, at the price being charged', async () => {
+  const approved = (p) => `I agree that my subscription renews automatically at ${p}, plus any taxes, until I cancel, and I agree to the [Terms](https://www.overfitguard.com/web/terms.html). I can cancel anytime from my account.`;
+  assert.equal(renewalConsent(await PRICE.json()), approved('$149 every year'));
+  assert.equal(renewalConsent({ unit_amount: 1900, currency: 'usd', recurring: { interval: 'month' } }), approved('$19 every month'));
+  assert.equal(renewalConsent({ unit_amount: 14950, currency: 'usd', recurring: { interval: 'month', interval_count: 6 } }), approved('$149.50 every 6 months'));
+  assert.throws(() => renewalConsent({ unit_amount: 75000, currency: 'usd' }), /not a subscription/);
+  let body = '';
+  await createCheckoutSession({ secretKey: 's', priceId: 'p', email: 'a@b.com', fetchImpl: async (u, o) => { if (isPrice(u)) return PRICE; body = o.body; return { ok: true, json: async () => ({ url: 'u' }) }; } });
+  const sent = new URLSearchParams(body);
+  assert.equal(sent.get('consent_collection[terms_of_service]'), 'required');
+  assert.equal(sent.get('custom_text[terms_of_service_acceptance][message]'), approved('$149 every year'));
+});
+
 test('createCheckoutSession: posts form-encoded to Stripe with auth + email metadata, returns session', async () => {
   let captured = null;
   const fakeFetch = async (url, opts) => {
+    if (isPrice(url)) return PRICE;
     captured = { url, opts };
     return { ok: true, json: async () => ({ id: 'cs_test_1', url: 'https://checkout.stripe.com/c/pay/cs_test_1' }) };
   };
@@ -145,7 +162,7 @@ test('createCheckoutSession: posts form-encoded to Stripe with auth + email meta
 
 test('createCheckoutSession: stamps the tier on session + subscription metadata (default pro; team when asked)', async () => {
   let body = null;
-  const fakeFetch = async (_u, opts) => { body = opts.body; return { ok: true, json: async () => ({ url: 'u' }) }; };
+  const fakeFetch = async (_u, opts) => { if (isPrice(_u)) return PRICE; body = opts.body; return { ok: true, json: async () => ({ url: 'u' }) }; };
   await createCheckoutSession({ secretKey: 's', priceId: 'p', email: 'a@b.com', fetchImpl: fakeFetch });
   assert.match(body, /metadata%5Bplan%5D=pro/);                              // metadata[plan]=pro
   assert.match(body, /subscription_data%5Bmetadata%5D%5Bplan%5D=pro/);
@@ -155,7 +172,7 @@ test('createCheckoutSession: stamps the tier on session + subscription metadata 
 
 test('createCheckoutSession: automatic tax only included when automaticTax:true', async () => {
   let body = null;
-  const fakeFetch = async (_u, opts) => { body = opts.body; return { ok: true, json: async () => ({ url: 'u' }) }; };
+  const fakeFetch = async (_u, opts) => { if (isPrice(_u)) return PRICE; body = opts.body; return { ok: true, json: async () => ({ url: 'u' }) }; };
   await createCheckoutSession({ secretKey: 's', priceId: 'p', email: 'a@b.com', automaticTax: true, fetchImpl: fakeFetch });
   assert.match(body, /automatic_tax%5Benabled%5D=true/);
 });
