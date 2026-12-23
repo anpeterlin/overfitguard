@@ -757,7 +757,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       fillDates(read);
-      showRead(OGIngest.describe(read, ppy, converted) + (fromSheet && fromSheet.csv.trim() === $('data').value.trim() ? ' Your file has several sheets; we used “' + fromSheet.sheet + '”.' : ''), read.order==='unsorted' || read.tradeLog || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
+      showRead(OGIngest.describe(read, ppy, converted) + (fromSheet && fromSheet.csv.trim() === $('data').value.trim() ? ' Your file has several sheets; we used “' + fromSheet.sheet + '”.' : ''), read.order==='unsorted' || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -909,7 +909,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!(isPro() && attestSignedIn())){ showBanner('Sign in to a Pro account to issue a Verified Report.', 'warn'); return; }
     // A signed report is permanent, so don't sign what we already know was read ambiguously.
     var why = lastRead && (lastRead.order==='unsorted' ? 'The dates in your file are not in order. Sort it by date and run the audit again before issuing.'
-      : lastRead.tradeLog ? 'This file looks like a list of trades. Total your results by day, week or month, then run the audit again before issuing.'
+      : lastRead.tradeLog ? lastRead.trades ? 'A signed report needs your account\u2019s daily, weekly or monthly returns. This file is a list of trades, which hides losses on trades still open. Upload the account\u2019s returns or balance and run the audit again.' : 'Your file has several rows per day. Upload one return for each day, week or month, then run the audit again before issuing.'
       : (lastRead.ppy && lastRead.ppy!==lastPpy) ? 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.'
       : OGIngest.dateProblem(lastRead));
     if(why){ showBanner(why, 'warn'); return; }

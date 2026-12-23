@@ -78,7 +78,7 @@ test("frequency comes from the dates; a list of trades is called out", () => {
   const mk = (step, n = 12) => "Date,Return\n" + Array.from({ length: n }, (_, i) => new Date(Date.UTC(2023, step === "m" ? i : 0, step === "m" ? 28 : 2 + i * step)).toISOString().slice(0, 10) + ",0.01").join("\n");
   assert.equal(I.parseInput(mk(1)).ppy, 252); assert.equal(I.parseInput(mk(7)).ppy, 52); assert.equal(I.parseInput(mk("m")).ppy, 12);
   const trades = I.parseInput("Close Time,Profit\n2024.01.02 10:00,50\n2024.01.02 11:00,-20\n2024.01.03 09:00,30\n2024.01.03 12:00,30\n2024.01.04 12:00,10");
-  assert.ok(trades.tradeLog); assert.equal(trades.ppy, null);
+  assert.ok(trades.tradeLog); assert.deepEqual([trades.ppy, trades.values], [252, [30, 60, 10]]);          // added up by day
 });
 
 test("the page states what it read, in words", () => {
@@ -189,4 +189,25 @@ test("screener: equity curves are converted before they are judged; money is ref
   assert.match(I.candidatesAsReturns({ a: ret.c0.map((x) => x * 1e5) }).error, /profit and loss in money/);
   assert.match(I.candidatesAsReturns({ a: ret.c0.map((x) => x * 100) }).note, /percents/);
   assert.deepEqual(Object.keys(I.parseCandidates("Date,Volume,A\n2024-01-02,500,0.01\n2024-01-03,800,0.02")), ["A"]);
+});
+
+// Header and row layout as in real TradingView exports (two rows per trade, profit repeated on both).
+const tvHead = "Trade number,Type,Date and time,Signal,Price USDT,Size (qty),Size (value),Net PnL USDT,Return %,Commission USDT,Cumulative PnL USDT,Cumulative PnL %";
+const tv = (pct, gap = 4) => tvHead + "\n" + pct.flatMap((p, i) => { const d = (h) => new Date(Date.UTC(2023, 0, 2 + i * gap, h)).toISOString().slice(0, 16).replace("T", " "), end = `100,1,1000,${p * 10},${p},1,5,0.5`;
+  return [`${i + 1},Exit long,${d(15)},Close,${end}`, `${i + 1},Entry long,${d(10)},Buy,${end}`]; }).join("\n");
+
+test("trade lists: each trade counts once, on the day it closed, and quiet days count as 0", () => {
+  const pct = Array.from({ length: 40 }, (_, i) => Math.round(Math.sin(i * 7.3) * 200) / 100), r = I.parseInput(tv(pct));
+  assert.equal(r.trades, 40); assert.equal(r.column, "Return %"); assert.equal(r.ppy, 252);
+  assert.ok(Math.abs(r.values.reduce((a, b) => a + b, 0) - pct.reduce((a, b) => a + b, 0)) < 1e-9);
+  assert.ok(r.values.length > 105 && r.values.length < 115, String(r.values.length)); assert.equal(I.analyzeInput(r.values).kind, "bigpct");
+  assert.match(I.describe(r, 252), /^We read 40 trades from the column “Return %”.*hides losses on trades still open/);
+  const back = I.parseInput(tvHead + "\n" + tv(pct).split("\n").slice(1).reverse().join("\n")); near(back.values, r.values);
+});
+
+test("trade lists: deposits are not profit; NinjaTrader results belong to the exit day", () => {
+  const mt = I.parseInput("Time,Deal,Symbol,Type,Direction,Volume,Price,Order,Commission,Swap,Profit\n2024.03.01 09:00:00,1,,balance,,,,,,,10000.00\n" + [22.8, -10, 15].map((p, i) => `2024.03.0${4 + i} 11:00:00,${2 * i + 2},X,sell,in,0.1,1,1,-0.2,0,\n2024.03.0${4 + i} 16:33:00,${2 * i + 3},X,buy,out,0.1,1,1,-0.2,0,${p}`).join("\n"));
+  near(mt.values, [22.8, -10, 15]); assert.equal(mt.trades, 3);
+  const nt = I.parseInput("Trade number,Instrument,Market pos.,Entry time,Exit time,Profit\n1,ES,Long,1/2/2024 10:00,1/3/2024 11:00,$50.00\n2,ES,Short,1/3/2024 12:00,1/5/2024 9:00,($20.00)");
+  near(nt.values, [50, 0, -20]); assert.equal(nt.from, "2024-01-03");
 });

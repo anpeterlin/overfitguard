@@ -103,10 +103,10 @@ test("fuzz: MT4/MT5-style .htm statements parse via SheetJS", () => {
   for (let t = 0; t < 40; t++) {
     const n = ri(60, 150), truth = genReturns(n);
     let rows = "<html><body><table><tr><th>Ticket</th><th>Close Time</th><th>Profit</th><th>Balance</th></tr>";
-    let bal = 10000; for (let i = 0; i < n; i++) { const d = (truth[i] * bal).toFixed(2); bal += +d; rows += `<tr><td>${i}</td><td>${dateStr(i)}</td><td>${d}</td><td>${bal.toFixed(2)}</td></tr>`; }
+    let bal = 10000, sum = 0; for (let i = 0; i < n; i++) { const d = (truth[i] * bal).toFixed(2); bal += +d; sum += +d; rows += `<tr><td>${i}</td><td>${dateStr(i)}</td><td>${d}</td><td>${bal.toFixed(2)}</td></tr>`; }
     rows += "</table></body></html>";
     const csv = P.htmlToCsv(rows), parsed = P.parseReturns(csv);
-    if (parsed.length < n - 1) fails.push(`got ${parsed.length}/${n}`);           // picks Profit (dollar) or Balance (levels) column
+    if (Math.abs(parsed.reduce((a, b) => a + b, 0) - sum) > 0.01) fails.push(`profit total ${sum}`);     // one row per weekday, nothing lost or counted twice
     else if (!["dollar", "levels"].includes(P.analyzeInput(parsed).kind)) fails.push(`kind=${P.analyzeInput(parsed).kind}`);
   }
   assert.equal(fails.length, 0, "htm cases failed:\n" + fails.slice(0, 6).join("\n"));

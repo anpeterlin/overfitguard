@@ -227,6 +227,38 @@
     return NOT_THE_STRATEGY.test(name) ? rank + 20 : rank;
   }
 
+  // Rows of a trade list or account statement that aren't results: the opening half of a trade (TradingView
+  // repeats the profit on it), and deposits or withdrawals (MetaTrader books them in the Profit column).
+  function tradeRows(data, ncol) {
+    for (var c = 0; c < ncol; c++) {
+      var v = data.map(function (r) { return String(r[c] == null ? '' : r[c]).trim(); });
+      var open = v.filter(function (x) { return OPENING.test(x); }).length, close = v.filter(function (x) { return CLOSING.test(x); }).length;
+      if (open && close && open + close > 0.8 * v.length) return { rows: data.filter(function (r, i) { return !OPENING.test(v[i]) && !CASH_MOVE.test(v[i]); }), pairs: true };
+    }
+    return null;
+  }
+  function cashMoves(data, ncol) {
+    for (var c = 0; c < ncol; c++) {
+      var is = function (r) { return CASH_MOVE.test(String(r[c] == null ? '' : r[c]).trim()); }, n = data.filter(is).length;
+      if (n && n < 0.5 * data.length && data.some(function (r) { return /^(buy|sell|long|short)\b/i.test(String(r[c] || '').trim()); })) return data.filter(function (r) { return !is(r); });
+    }
+    return data;
+  }
+
+  // Several rows per day -> one per weekday. Results add up; a balance keeps its last value of the day. Days
+  // without a row count as 0 (or an unchanged balance), and weekend results move to Monday.
+  function byDay(pts, days, levels) {
+    var sum = {}, d, lo = Infinity, hi = -Infinity;
+    pts.map(function (p, i) { return i; }).sort(function (a, b) { return days[a] - days[b] || a - b; }).forEach(function (i) {
+      d = days[i]; while (new Date(d).getUTCDay() % 6 === 0) d += DAY;
+      sum[d] = levels ? pts[i].x : (sum[d] || 0) + pts[i].x; lo = Math.min(lo, d); hi = Math.max(hi, d);
+    });
+    var values = [], last = 0;
+    for (d = lo; d <= hi; d += DAY) if (new Date(d).getUTCDay() % 6 !== 0) { if (sum[d] !== undefined) last = sum[d]; else if (!levels) last = 0; values.push(last); }
+    return { values: values, from: lo, to: hi };
+  }
+
+  var OPENING = /^(entry|open|in)\b/i, CLOSING = /^(exit|close|out|in\/out)\b/i, CASH_MOVE = /^(balance|credit|deposit|withdrawal)\b/i;
   var BLANK = /^(|-+|\u2013|\u2014|\.|n\.?\/?a\.?|#n\/a|nan|null|none)$/i;
   var SUMMARY_ROW = /^(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|sharpe|min|max)\b/i;
 
@@ -253,11 +285,15 @@
     if (!data.length) return none;
 
     var ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
+    var pairs = tradeRows(data, ncol), listed = !!header && header.some(function (h) { return /^(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$/.test(h || ''); });
+    data = cashMoves(pairs ? pairs.rows : data, ncol);
+    if (!data.length) return none;
     function column(c) { return data.map(function (r) { return r[c]; }); }
     function ratio(c, ok) { var f = column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }); return f.length ? f.filter(ok).length / f.length : 0; }
 
     var dateCol = -1;
-    for (var c = 0; c < ncol && dateCol < 0; c++) if (ncol > 1 && ratio(c, function (v) { return isFinite(parseDay(v, false)) || isFinite(parseDay(v, true)); }) > 0.8) dateCol = c;
+    var c, closes = function (c) { return header && /exit|clos/.test(header[c] || ''); };        // a trade's result belongs to the day it closed
+    for (c = 0; c < ncol; c++) if (ncol > 1 && (dateCol < 0 || (closes(c) && !closes(dateCol))) && ratio(c, function (v) { return isFinite(parseDay(v, false)) || isFinite(parseDay(v, true)); }) > 0.8) dateCol = c;
 
     var hidden = dateCol < 0 ? hiddenDates(data, header, ncol) : null, notReturns = hidden ? hidden.cols : [dateCol];
 
@@ -289,15 +325,22 @@
     });
     var rd = readings[1].messy < readings[0].messy ? readings[1] : readings[0];
     if (rd.bad || rd.up + rd.down === 0) return info;
+    var flat = rd.days.length - 1 - rd.up - rd.down;
+    if (pairs || listed || flat > 0.1 * (rd.days.length - 1)) {
+      if (rd.down && !rd.up) { pts.reverse(); rd.days = rd.days.slice().reverse(); }                 // same-day rows are newest first too
+      var kind = analyzeInput(info.values).kind, day = byDay(pts, rd.days, kind === 'levels' || kind === 'cumulative');
+      info.values = day.values; info.tradeLog = true; info.trades = pairs || listed ? pts.length : 0; info.rows = pts.length; info.ppy = 252; info.order = 'asc';
+      info.from = new Date(day.from).toISOString().slice(0, 10); info.to = new Date(day.to).toISOString().slice(0, 10);
+      return info;
+    }
     if (rd.up && rd.down) { info.order = 'unsorted'; return info; }
     var days = rd.days;
     if (rd.down) { info.values.reverse(); days = days.slice().reverse(); info.order = 'reversed'; } else info.order = 'asc';
     info.from = new Date(days[0]).toISOString().slice(0, 10);
     info.to = new Date(days[days.length - 1]).toISOString().slice(0, 10);
-    var gaps = [], same = 0;
-    for (var g = 1; g < days.length; g++) { var gap = Math.round((days[g] - days[g - 1]) / DAY); if (gap === 0) same++; gaps.push(gap); }
-    info.tradeLog = same / gaps.length > 0.1;
-    if (gaps.length >= 4 && !info.tradeLog) {
+    var gaps = [];
+    for (var g = 1; g < days.length; g++) { var gap = Math.round((days[g] - days[g - 1]) / DAY); gaps.push(gap); }
+    if (gaps.length >= 4) {
       var med = gaps.slice().sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)];
       info.ppy = med <= 4 ? 252 : med >= 6 && med <= 8 ? 52 : med >= 28 && med <= 31 ? 12 : null;
       if (!info.ppy) info.spacing = med;   // days between returns, when that is none of the three we handle
@@ -349,9 +392,9 @@
   function analyzeInput(v){
     var n=v.length; if(n<3) return {kind:'ok'};
     var pos=0, absv=[], mn=Infinity;
-    for(var i=0;i<n;i++){ if(v[i]>0) pos++; absv.push(Math.abs(v[i])); if(v[i]<mn) mn=v[i]; }
+    for(var i=0;i<n;i++){ if(v[i]>0) pos++; if(v[i]) absv.push(Math.abs(v[i])); if(v[i]<mn) mn=v[i]; }
     absv.sort(function(a,b){ return a-b; });
-    var med = absv[Math.floor(n/2)], posFrac = pos/n;
+    var med = absv[Math.floor(absv.length/2)] || 0, posFrac = pos/n;
     if(posFrac >= 0.98 && med > 1.5) return {kind:'levels'};                                // account balances / prices
     if(posFrac >= 0.99 && med >= 0.5 && med <= 1.8 && mn > 0.2) return {kind:'cumulative'};  // growth-of-$1 / cumulative return curve
     if(med > 5) return {kind:'dollar'};                                                      // absolute $ profit/loss amounts
@@ -419,8 +462,10 @@
     if (converted) s += ' They were converted from the amounts in your file.';
     if (info.order === 'reversed') s += ' Your file lists the newest first, so we put it in date order.';
     if (info.order === 'unsorted') s += ' The dates are not in order. Sort your file by date and run it again: the test depends on the most recent data being last.';
+    if (info.tradeLog) return s.replace(/^We read .*? returns/, 'We read ' + info.rows.toLocaleString('en-US') + (info.trades ? ' trades' : ' rows'))
+      + ' Added up by day, that is ' + info.values.length.toLocaleString('en-US') + ' weekdays' + (info.trades ? ', and days when no trade closed count as 0. A trade list hides losses on trades still open, so your account\u2019s own daily returns are a fairer test.' : '.')
+      + (info.trades && /%|percent|pct/i.test(info.column || '') ? ' Each trade\u2019s percent is taken as a percent of the whole account.' : '');
     if (info.order === null) s += ' We assumed the oldest is first and the most recent is last.';
-    if (info.tradeLog) s += ' Several rows share a date, so this looks like a list of trades. The Sharpe figures assume one row per period, so treat them as approximate, or total your results by day first.';
     if (info.repeated) s += ' Some years appear more than once; we used the first row for each.';
     if (info.skipped) s += ' ' + info.skipped + (info.skipped === 1 ? ' row had' : ' rows had') + ' no number and ' + (info.skipped === 1 ? 'was' : 'were') + ' skipped.';
     var bad = dateProblem(info);

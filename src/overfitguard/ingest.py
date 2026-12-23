@@ -26,6 +26,7 @@ class Table:
     """A CSV's numeric columns, oldest row first, with what its dates say about it."""
     frame: pd.DataFrame
     dates: pd.DatetimeIndex | None = None
+    trades: int = 0                  # rows of a trade list, already added up by weekday
     notes: list[str] = field(default_factory=list)
 
 
@@ -97,6 +98,39 @@ def _hidden_days(raw: pd.DataFrame) -> tuple[list, pd.DatetimeIndex] | None:
     return None
 
 
+_OPENING = r"^(?:entry|open|in)\b"
+_CLOSING = r"^(?:exit|close|out|in/out)\b"
+_CASH_MOVE = r"^(?:balance|credit|deposit|withdrawal)\b"
+_TRADE_HEADER = re.compile(r"(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$")
+
+
+def _result_rows(raw: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+    """(rows that are results, is this a trade list?). TradingView repeats the profit on the entry row, and
+    MetaTrader books deposits in the Profit column."""
+    trades = any(_TRADE_HEADER.match(str(c).strip().lower()) for c in raw.columns)
+    low = raw.apply(lambda s: s.astype(str).str.strip().str.lower())
+    for c in raw.columns:
+        opening, closing, cash = (low[c].str.contains(p, regex=True) for p in (_OPENING, _CLOSING, _CASH_MOVE))
+        if opening.any() and closing.any() and (opening | closing).mean() > 0.8:
+            return raw[~opening & ~cash], True
+        if 0 < cash.sum() < len(raw) / 2 and low[c].str.contains(r"^(?:buy|sell|long|short)\b").any():
+            return raw[~cash], True
+    return raw, trades
+
+
+def _by_weekday(frame: pd.DataFrame, dates: pd.DatetimeIndex) -> pd.DataFrame:
+    """One row per weekday: results add up (no row = 0), balances keep the last value. Weekends move to Monday."""
+    day = dates + pd.to_timedelta(np.where(dates.day_of_week >= 5, 7 - dates.day_of_week, 0), unit="D")
+    every = pd.bdate_range(day.min(), day.max())
+    out = {}
+    for c in frame.columns:
+        if kind_of(frame[c].dropna().to_numpy()) == "levels":
+            out[c] = frame[c].groupby(day).last().reindex(every).ffill()
+        else:
+            out[c] = frame[c].groupby(day).sum().reindex(every, fill_value=0.0)
+    return pd.DataFrame(out)
+
+
 def _column_rank(name: str) -> float:
     """Lower is better. Periodic returns beat profit amounts, which beat balances and prices."""
     ret = re.search(r"return|\brets?\b|performance", name)
@@ -131,9 +165,13 @@ def read_table(path: str) -> Table:
     if raw.empty:
         raise SystemExit(f"No rows found in {path}.")
 
+    raw, trades = _result_rows(raw)
+    raw = raw.reset_index(drop=True)
     dates, used = None, []
     if raw.shape[1] > 1:
-        for c in raw.columns:
+        # a trade's result belongs to the day it closed
+        closing_first = sorted(raw.columns, key=lambda c: not re.search(r"exit|clos", str(c).lower()))
+        for c in closing_first:
             d = _days(raw[c])
             if d is not None:
                 dates, used = d, [c]
@@ -160,15 +198,26 @@ def read_table(path: str) -> Table:
     notes = []
     step = np.diff(dates.dropna().asi8)
     if dates.isna().any():
-        return Table(frame, None, [f"some dates in {path} could not be read, so check that the oldest row is first."])
+        return Table(frame, None, 0, [f"some dates in {path} could not be read, so check that the "
+                                      "oldest row is first."])
+    if len(step) and (trades or (step == 0).mean() > 0.1):
+        if (step < 0).any() and not (step > 0).any():
+            frame, dates = frame.iloc[::-1].reset_index(drop=True), dates[::-1]
+        frame.index = range(len(frame))
+        daily = _by_weekday(frame, dates)
+        note = f"{path} {'is a list of trades' if trades else 'has several rows per day'}; added up by day."
+        if trades:
+            note += (" Days when no trade closed count as 0. A trade list hides losses on trades still open, so your "
+                     "account's own daily returns are a fairer test.")
+        return Table(daily, pd.DatetimeIndex(daily.index), len(frame), [note])
     if (step < 0).any() and (step > 0).any():
-        return Table(frame, None, [f"the dates in {path} are not in order. Sort the file by date and run it again: "
+        return Table(frame, None, 0, [f"the dates in {path} are not in order. Sort the file by date and run it again: "
                                    "the test depends on the most recent data being last."])
     if (step < 0).any():
         frame, dates = frame.iloc[::-1], dates[::-1]
         notes.append(f"{path} lists the newest date first; reading it oldest first.")
     frame = frame.set_axis(dates, axis=0)
-    return Table(frame, dates, notes)
+    return Table(frame, dates, 0, notes)
 
 
 def check_dates(dates: pd.DatetimeIndex) -> tuple[int | None, list[str]]:
@@ -237,7 +286,8 @@ def kind_of(values: np.ndarray) -> str:
     """Are these returns, or balances / a growth curve / money amounts / whole percents? Same rules as the website."""
     if len(values) < 3:
         return "returns"
-    positive, mid = float((values > 0).mean()), float(np.sort(np.abs(values))[len(values) // 2])
+    size = np.sort(np.abs(values[values != 0]))
+    positive, mid = float((values > 0).mean()), float(size[len(size) // 2]) if len(size) else 0.0
     if positive >= 0.98 and mid > 1.5:
         return "levels"
     if positive >= 0.99 and 0.5 <= mid <= 1.8 and values.min() > 0.2:

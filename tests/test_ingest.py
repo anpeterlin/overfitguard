@@ -128,3 +128,23 @@ def test_screen_converts_equity_curves_before_judging_them(tmp_path, capsys):
     assert "read your numbers as percents" in run(noise * 100).err
     with pytest.raises(SystemExit, match="money"):
         run(noise * 100_000)
+
+
+def test_a_tradingview_list_counts_each_trade_once(tmp_path, capsys):
+    pct = np.round(np.sin(np.arange(60) * 7.3) * 2, 2)
+    rows = [f"{i + 1},{kind},{day:%Y-%m-%d} {hour}:00,{p * 10},{p}" for i, (p, day) in
+            enumerate(zip(pct, pd.date_range("2023-01-02", periods=60, freq="4D")))
+            for kind, hour in (("Exit long", 15), ("Entry long", 10))]
+    p = tmp_path / "tv.csv"
+    p.write_text("\ufeffTrade number,Type,Date and time,Net PnL USDT,Return %\n" + "\n".join(rows))
+    table = read_table(str(p))
+    assert table.trades == 60 and pick_column(table.frame) == "Return %"
+    assert table.frame["Return %"].sum() == pytest.approx(pct.sum())
+    if shutil.which("node") and READER.exists():
+        js = ("const I=require(process.argv[1]);"
+              "console.log(JSON.stringify(I.parseInput(require('fs').readFileSync(0,'utf8')).values))")
+        web = subprocess.run(["node", "-e", js, str(READER)], input=p.read_text(),
+                             capture_output=True, text=True, check=True)
+        np.testing.assert_allclose(table.frame["Return %"], json.loads(web.stdout), atol=1e-9)
+    main(["validate", str(p), "--trials", "5"])
+    assert "list of trades" in capsys.readouterr().err
