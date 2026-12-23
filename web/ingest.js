@@ -322,6 +322,7 @@
       var euro = isEuro(cells), vals = cells.map(function (v) { return cleanNum(v, euro); });
       if (vals.filter(isFinite).length / filled.length <= 0.8) continue;
       if (hidden && hidden.cols.indexOf(c) >= 0) continue;
+      if (named && ncol > 1 && /^(volume|vol|qty|quantity|trades?|count|# ?trades)$/i.test(rows[0][c])) continue;
       // Whole numbers that only ever climb (or fall) are a row number or a timestamp, never returns.
       if (c === 0 && vals.length > 2 && vals.every(function (v, i) { return v % 1 === 0 && (i === 0 || (v - vals[i - 1]) * (vals[1] - vals[0]) > 0); })) continue;
       var name = (named && rows[0][c]) || ('cfg_' + c), base = name, n = 2;
@@ -342,6 +343,38 @@
     if (info.spacing) return 'Your dates are ' + (info.spacing >= 88 && info.spacing <= 93 ? 'quarterly' : info.spacing >= 360 && info.spacing <= 370 ? 'yearly' : 'about ' + many(info.spacing, 'day') + ' apart')
       + '. This test needs one return per day, week or month, so the yearly figures below will be wrong.';
     return '';
+  }
+
+  // Are these returns, or balances / a growth curve / money amounts / whole percents?
+  function analyzeInput(v){
+    var n=v.length; if(n<3) return {kind:'ok'};
+    var pos=0, absv=[], mn=Infinity;
+    for(var i=0;i<n;i++){ if(v[i]>0) pos++; absv.push(Math.abs(v[i])); if(v[i]<mn) mn=v[i]; }
+    absv.sort(function(a,b){ return a-b; });
+    var med = absv[Math.floor(n/2)], posFrac = pos/n;
+    if(posFrac >= 0.98 && med > 1.5) return {kind:'levels'};                                // account balances / prices
+    if(posFrac >= 0.99 && med >= 0.5 && med <= 1.8 && mn > 0.2) return {kind:'cumulative'};  // growth-of-$1 / cumulative return curve
+    if(med > 5) return {kind:'dollar'};                                                      // absolute $ profit/loss amounts
+    if(med > 0.2) return {kind:'bigpct'};                                                    // returns typed as whole percents
+    return {kind:'ok'};
+  }
+
+  // The screener asks which column has the best average return, so a balance or price column would win every
+  // time. Convert what can be converted, say so, and refuse money amounts, which need an account size.
+  function candidatesAsReturns(cols) {
+    var out = {}, levels = 0, money = 0, big = 0, names = Object.keys(cols);
+    names.forEach(function (n) {
+      var v = cols[n], kind = analyzeInput(v.filter(isFinite)).kind;
+      if (kind === 'levels' || kind === 'cumulative') {
+        levels++;
+        out[n] = v.slice(1).map(function (x, i) { return v[i] !== 0 ? x / v[i] - 1 : NaN; });     // rows stay aligned
+      } else { out[n] = v; if (kind === 'dollar') money++; if (kind === 'bigpct') big++; }
+    });
+    if (money) return { cols: cols, note: '', error: 'These look like profit and loss in money, not returns. Divide each amount by the account value at the time, and paste the results.' };
+    if (levels && levels < names.length) names.forEach(function (n) { if (out[n] === cols[n]) out[n] = cols[n].slice(1); });
+    if (big > names.length / 2) names.forEach(function (n) { out[n] = out[n].map(function (x) { return x / 100; }); });
+    return { cols: out, error: '', note: levels ? (levels === names.length ? 'Your columns hold balances or prices' : levels + ' of your columns hold balances or prices')
+      + ', so we converted ' + (levels === 1 ? 'it' : 'them') + ' to the percent change each period first.' : big > names.length / 2 ? 'We read your numbers as percents (0.4 means 0.4%).' : '' };
   }
 
   // Workbook -> { csv, sheet, others }. Excel cells carry two values: the number, and the text shown after
@@ -397,5 +430,6 @@
   }
 
   return { cleanNum: cleanNum, looksLikeDate: looksLikeDate, parseDay: parseDay, splitLine: splitLine, chooseDelim: chooseDelim,
-    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook };
+    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
+    analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns };
 });
