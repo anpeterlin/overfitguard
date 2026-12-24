@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check an advertised backtest | OverfitGuard</title>
+<meta name="description" content="Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.">
+<link rel="canonical" href="https://www.overfitguard.com/proof">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Can you support the number in your ad?">
+<meta property="og:description" content="Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.">
+<meta property="og:url" content="https://www.overfitguard.com/proof">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Can you support the number in your ad?">
+<meta name="twitter:description" content="Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/proof#app","name":"OverfitGuard backtest support file","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/proof","description":"Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Check an advertised backtest","item":"https://www.overfitguard.com/proof"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  fieldset{border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:6px 22px 20px; margin:18px 0; min-width:0}
+  legend{font-size:17px; font-weight:700; padding:0 6px; margin-left:-6px}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:16px 18px} .wide{grid-column:1/-1}
+  @media (max-width:560px){ .grid{grid-template-columns:1fr} fieldset{padding:4px 16px 16px} }
+  .fld{min-width:0}
+  .fld label{display:block; font-size:14px; font-weight:600; margin-bottom:5px}
+  .fld input, .fld select{width:100%; font:inherit; font-size:16px; padding:10px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+  .fld input[type=file]{padding:9px; font-size:14px}
+  .hint{font-size:13.5px; color:var(--muted); margin:5px 0 0; line-height:1.45} .hint.ok{color:var(--real)} .hint.no, #err{color:var(--mirage)}
+  .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:18px 0}
+  .btn{font:inherit; font-size:15px; font-weight:600; padding:11px 18px; border-radius:9px; cursor:pointer; border:1px solid var(--line-strong); background:var(--surface); color:var(--ink)}
+  .btn-primary{background:var(--accent); border-color:var(--accent); color:var(--on-accent)} .btn:hover{filter:brightness(1.06)}
+  :is(.btn,input,select,summary):focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  #err{font-weight:600} #out{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:24px; margin:12px 0; box-shadow:var(--shadow); scroll-margin-top:80px}
+  @media (max-width:560px){ #out{padding:18px 16px} }
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Can you support the backtest number in your ad?</h1>
+  <p class="lead">Add the holdings and prices behind the backtest. This page works the result out again, tells you if the advertised number holds up, and gives you a file to keep.</p>
+  <p>SEC rules require registered advisers to keep the records that show how advertised performance was calculated. In December 2024 one small adviser <a href="https://www.sec.gov/files/litigation/admin/2024/ia-6803.pdf">was ordered to pay $175,000</a>. Among other things, it could not support a claim about how often its models had beaten the market.</p>
+  <p>Your files stay on your computer. Nothing is uploaded, and there is no account.</p>
+  <div class="row"><button class="btn" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up markets.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. What the ad says</legend><div class="grid">
+      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization"></div>
+      <div class="fld"><label for="strategy">Strategy name</label><input id="strategy"></div>
+      <div class="fld"><label for="claim">Advertised return a year (%)</label><input id="claim" inputmode="decimal" placeholder="12.4"></div>
+      <div class="fld"><label for="bench">Compared with</label><input id="bench" placeholder="SPY"><p class="hint">Its name in the price file. Optional.</p></div>
+      <div class="fld"><label for="won">Years it says it beat that</label><input id="won" inputmode="numeric" placeholder="12"></div>
+      <div class="fld"><label for="of">Out of how many years</label><input id="of" inputmode="numeric" placeholder="15"></div>
+      <div class="fld wide"><label for="allowed">What the ad says it can hold</label><input id="allowed" placeholder="SPY, AGG, GLD"><p class="hint">Symbols separated by commas. Optional.</p></div>
+    </div></fieldset>
+
+    <fieldset><legend>2. The files behind it</legend><div class="grid">
+      <div class="fld wide"><label for="hold">Holdings</label><input type="file" id="hold" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="holdMsg">Excel or CSV. A date, then one column of weights for each symbol. Rows of date, symbol and weight also work.</p></div>
+      <div class="fld wide"><label for="mkt">Prices or returns</label><input type="file" id="mkt" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="mktMsg">A date, then one column for each symbol, daily if you have it. Use prices adjusted for dividends and splits.</p></div>
+      <div class="fld wide"><label for="when">What do the dates in the holdings file mean?</label><select id="when"><option value="close">The holdings were chosen at the end of that day</option><option value="open">The holdings were already in place before that day began</option></select><p class="hint">This matters more than anything else here. If you are unsure, choose the first.</p></div>
+    </div></fieldset>
+
+    <fieldset><legend>3. Costs and testing</legend><div class="grid">
+      <div class="fld"><label for="cost">Cost of trading (% of each trade)</label><input id="cost" inputmode="decimal" value="0.10"></div>
+      <div class="fld"><label for="fee">Your yearly fee (%)</label><input id="fee" inputmode="decimal" value="1.00"><p class="hint">Use the highest fee a client in this strategy would pay.</p></div>
+      <div class="fld wide"><label for="trials">How many versions were tested before choosing this one?</label><input id="trials" inputmode="numeric"><p class="hint">Count every setting or rule tried, including the ones dropped. Your best estimate is fine.</p></div>
+    </div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Check the number</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div class="row"><button class="btn btn-primary" type="button" id="save">Save the file</button><button class="btn" type="button" id="saveCsv">Save the daily figures</button><button class="btn" type="button" id="print">Print or save as PDF</button></div>
+    <div id="out" class="pf" tabindex="-1"></div>
+  </section>
+
+  <h2>What this does not do</h2>
+  <p>It does not write your policies or your disclosures, or decide who may see the backtest. It does not confirm that the prices you supply are right. It is not legal advice.</p>
+  <p>This is a first version. If it reads your file wrongly or misses something, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); }, files = {}, last = null;
+  var st = document.createElement('style'); st.textContent = OGProof.CSS; document.head.appendChild(st);
+  function track(n){ try{ if(window.va) window.va('event', {name:n}); }catch(_){} }
+  function hex(buf){ return crypto.subtle.digest('SHA-256', buf).then(function(h){ return Array.prototype.map.call(new Uint8Array(h), function(b){ return (b<16?'0':'')+b.toString(16); }).join(''); }); }
+  function xlsx(){ return window.XLSX ? Promise.resolve() : new Promise(function(ok, no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
+  function say(id, text, cls){ var m=$(id+'Msg'); m.textContent=text; m.className='hint '+(cls||''); }
+  function describe(what, csv){
+    if(what==='holdings'){ var h=OGProof.readHoldings(csv), sy={}; h.list.forEach(function(x){ Object.keys(x.w).forEach(function(k){ sy[k]=1; }); }); sy=Object.keys(sy); return 'Read '+h.list.length.toLocaleString('en-US')+' dates, '+day(h.list[0].day)+' to '+day(h.list[h.list.length-1].day)+', holding '+some(sy)+'.'; }
+    var m=OGProof.readMarket(csv); return 'Read '+m.days.length.toLocaleString('en-US')+' rows of '+m.kind+', '+day(m.days[0])+' to '+day(m.days[m.days.length-1])+', for '+some(Object.keys(m.r))+'.';
+  }
+  function day(d){ return new Date(d).toISOString().slice(0,10); }
+  function some(a){ return a.slice(0,6).join(', ')+(a.length>6?' and '+(a.length-6)+' more':''); }
+  function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
+  function pick(id, what, role){
+    $(id).addEventListener('change', function(){
+      var f=this.files[0]; clear(); delete files[id]; if(!f) return; say(id,'Reading\u2026');
+      var token=files[id+'T']=(files[id+'T']||0)+1;
+      f.arrayBuffer().then(function(buf){
+        var sheet=/\.(xls[xmb]?|ods)$/i.test(f.name);
+        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ return OGProof.pickSheet(OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), true).all, what); }) : {csv:new TextDecoder().decode(buf)}]);
+      }).then(function(r){
+        if(files[id+'T']!==token) return;
+        var note=describe(what, r[1].csv);
+        files[id]={role:role, name:f.name+(r[1].name?', sheet \u201c'+r[1].name+'\u201d':''), sha256:r[0], csv:r[1].csv}; say(id, note+(r[1].name?' From the sheet \u201c'+r[1].name+'\u201d.':''),'ok');
+      }).catch(function(e){ if(files[id+'T']===token) say(id, e.message||'We could not read that file.','no'); });
+    });
+  }
+  pick('hold','holdings','Holdings'); pick('mkt','market','Prices or returns');
+  function num(id, name){ var s=$(id).value.trim().replace(/%$/,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) throw new OGProof.ProofError(name+' needs a number.'); return v; }
+  function whole(id, name){ var v=num(id,name); if(v!=null && (v<0||v%1)) throw new OGProof.ProofError(name+' needs a whole number.'); return v; }
+  function run(){
+    $('err').hidden=true;
+    try{
+      if(!files.hold) throw new OGProof.ProofError('Add the holdings file.'); if(!files.mkt) throw new OGProof.ProofError('Add the file of prices or returns.');
+      var c=num('claim','The advertised return'), cost=num('cost','The cost of trading'), fee=num('fee','Your yearly fee'), won=whole('won','Years beaten'), of=whole('of','Number of years');
+      if((won==null)!==(of==null)) throw new OGProof.ProofError('Fill in both parts of the years claim, or neither.');
+      var a={holdings:files.hold.csv, market:files.mkt.csv, benchmark:$('bench').value.trim(), dateMeans:$('when').value, cost:cost==null?NaN:cost/100, fee:fee==null?NaN:fee/100, trials:whole('trials','The number of versions tested'), allowed:$('allowed').value.trim(), claimAnnual:c==null?null:c/100, claimYearsWon:won, claimYearsOf:of};
+      var p=OGProof.build(a), n=new Date(), today=n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2), daily=OGProof.dailyCsv(p);
+      return hex(new TextEncoder().encode(daily)).then(function(h){
+        var m={firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:today, cost:a.cost, fee:a.fee, trials:a.trials, allowed:a.allowed, sample:files.sample, files:[files.hold, files.mkt, {role:'Daily figures', name:'saved separately from the result page', sha256:h}]};
+        last={p:p, m:m, daily:daily}; $('out').innerHTML=OGProof.reportBody(p,m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); track(files.sample?'proof_example':'proof_run');
+      });
+    }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); $('err').textContent=e instanceof OGProof.ProofError?e.message:'Something went wrong while working this out. Check that both files have a header row and dates.'; $('err').hidden=false; }
+  }
+  $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); });
+  $('f').addEventListener('input', clear);
+  $('demo').addEventListener('click', function(){
+    var s=OGProof.sample(), v={firm:s.firm, strategy:s.strategy, claim:(s.claimAnnual*100).toFixed(1), bench:s.benchmark, won:s.claimYearsWon, of:s.claimYearsOf, allowed:s.allowed, when:s.dateMeans, cost:'0.10', fee:'1.00', trials:s.trials}, enc=new TextEncoder();
+    Object.keys(v).forEach(function(k){ $(k).value=v[k]; }); $('hold').value=''; $('mkt').value='';
+    files.holdT=(files.holdT||0)+1; files.mktT=(files.mktT||0)+1;
+    Promise.all([hex(enc.encode(s.holdings)), hex(enc.encode(s.market))]).then(function(h){
+      files.hold={role:'Holdings', name:'example-holdings.csv', sha256:h[0], csv:s.holdings}; files.mkt={role:'Prices or returns', name:'example-prices.csv', sha256:h[1], csv:s.market}; files.sample=true;
+      say('hold','Example file. '+describe('holdings',s.holdings),'ok'); say('mkt','Example file. '+describe('market',s.market),'ok'); return run();
+    });
+  });
+  ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
+  function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
+  function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
+  $('save').onclick=function(){ save(base()+'-support-file.html', OGProof.reportHtml(last.p,last.m), 'text/html'); track('proof_saved'); };
+  $('saveCsv').onclick=function(){ save(base()+'-daily-figures.csv', last.daily, 'text/csv'); };
+  $('print').onclick=function(){ var i=document.createElement('iframe'); i.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0'; i.onload=function(){ i.contentWindow.focus(); i.contentWindow.print(); setTimeout(function(){ i.remove(); }, 60000); }; i.srcdoc=OGProof.reportHtml(last.p,last.m); document.body.appendChild(i); };
+})();
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
