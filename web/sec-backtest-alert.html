@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEC alert on backtested performance: a guide | OverfitGuard</title>
+<meta name="description" content="What SEC staff found missing from backtest ads in their December 21, 2026 risk alert, with a worked example and steps to check your own ad.">
+<link rel="canonical" href="https://www.overfitguard.com/sec-risk-alert-backtested-performance">
+<meta property="og:type" content="article">
+<meta property="og:title" content="The SEC’s December 2026 alert on backtests: what ads left out">
+<meta property="og:description" content="What SEC staff found missing from backtest ads in their December 21, 2026 risk alert, with a worked example and steps to check your own ad.">
+<meta property="og:url" content="https://www.overfitguard.com/sec-risk-alert-backtested-performance">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The SEC’s December 2026 alert on backtests: what ads left out">
+<meta name="twitter:description" content="What SEC staff found missing from backtest ads in their December 21, 2026 risk alert, with a worked example and steps to check your own ad.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "TechArticle", "@id": "https://www.overfitguard.com/sec-risk-alert-backtested-performance#article", "headline": "The SEC’s December 2026 alert on backtests: what ads left out", "description": "What SEC staff found missing from backtest ads in their December 21, 2026 risk alert, with a worked example and steps to check your own ad.", "inLanguage": "en", "url": "https://www.overfitguard.com/sec-risk-alert-backtested-performance", "datePublished": "2026-12-24", "dateModified": "2026-12-24", "audience": {"@type": "Audience", "audienceType": "SEC-registered investment advisers"}, "author": {"@type": "Person", "name": "Albert Peterlin", "url": "https://www.overfitguard.com/about"}, "publisher": {"@type": "Organization", "name": "OverfitGuard", "url": "https://www.overfitguard.com/"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Did the SEC ban backtests in advertising?", "acceptedAnswer": {"@type": "Answer", "text": "No. The alert is a list of problems that examination staff saw. It creates no new rule. Backtests are a type of hypothetical performance, which SEC-registered advisers may advertise only if they meet the conditions in Rule 206(4)-1(d)(6)."}}, {"@type": "Question", "name": "Can we put a backtest on our public website?", "acceptedAnswer": {"@type": "Answer", "text": "It is risky. When the SEC adopted the rule, it said advisers generally would not be able to include hypothetical performance in ads aimed at a mass audience. The alert describes advisers who posted hypothetical results on open websites, some of them against their own policies."}}, {"@type": "Question", "name": "Does a backtest have to include trading costs?", "acceptedAnswer": {"@type": "Answer", "text": "The alert says some ads did not disclose that the backtest left out trading costs and trading delays. The rule separately requires results after fees and expenses wherever results before fees are shown. Our advice is to show both, and to say plainly what each figure includes."}}, {"@type": "Question", "name": "Do we have to say how many versions of the strategy we tested?", "acceptedAnswer": {"@type": "Answer", "text": "We know of no SEC rule that requires that number, and the alert does not mention it. It still matters. The best of many tries looks good partly by luck, so a reader would weigh the result differently if they knew. Ask your attorney whether leaving it out could mislead."}}, {"@type": "Question", "name": "Do hypothetical results need one-, five- and ten-year figures?", "acceptedAnswer": {"@type": "Answer", "text": "No. The rule exempts hypothetical performance from the condition that requires those periods. Showing results after fees beside results before fees still applies."}}]}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Home", "item": "https://www.overfitguard.com/"}, {"@type": "ListItem", "position": 2, "name": "SEC alert on backtested performance", "item": "https://www.overfitguard.com/sec-risk-alert-backtested-performance"}]}]}</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+<style>
+  .lead2{font-size:17px; color:var(--muted); max-width:64ch}
+  .pull{border-left:3px solid var(--accent); padding:4px 0 4px 16px; margin:18px 0; font-size:17px; color:var(--ink); font-weight:600}
+  code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+  .note{background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:13px 15px; margin:16px 0; font-size:14px; line-height:1.6; color:var(--muted)}
+  .steps{list-style:none; counter-reset:s; padding:0; margin:18px 0; display:grid; gap:10px}
+  .steps li{counter-increment:s; position:relative; padding:12px 14px 12px 48px; background:var(--surface); border:1px solid var(--line); border-radius:11px; font-size:14.5px; line-height:1.55}
+  .steps li::before{content:counter(s); position:absolute; left:12px; top:11px; width:24px; height:24px; border-radius:50%; background:var(--surface-2); border:1px solid var(--line-strong); color:var(--muted); font-family:var(--mono); font-weight:700; font-size:12px; display:grid; place-items:center}
+  .steps li b{color:var(--ink)}
+  .cta{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:28px 0 8px}
+  .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; text-decoration:none}
+  .btn-primary{background:var(--accent); color:var(--on-accent)} .btn-primary:hover{text-decoration:none; filter:brightness(1.05)}
+  .btn-ghost{border:1px solid var(--line-strong); color:var(--ink)} .btn-ghost:hover{text-decoration:none; background:var(--surface-2)}
+  details.q{border:1px solid var(--line); border-radius:11px; padding:0; margin:10px 0; background:var(--surface); overflow:hidden}
+  details.q summary{cursor:pointer; padding:14px 16px; font-weight:600; font-size:14.5px; list-style:none}
+  details.q summary::-webkit-details-marker{display:none}
+  details.q summary::after{content:"+"; float:right; color:var(--accent); font-family:var(--mono); font-weight:700}
+  details.q[open] summary::after{content:"\2212"}
+  details.q .a{padding:0 16px 15px; font-size:14px; color:var(--muted); line-height:1.6}
+  .tw{overflow-x:auto; margin:16px 0} table{border-collapse:collapse; width:100%; font-size:15px} th,td{padding:10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; line-height:1.5}
+  thead th{font-size:13.5px} tbody th{font-weight:600; width:42%} td.n,th.n{text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums}
+  @media (max-width:560px){ table{font-size:14px} th,td{padding:9px 6px} }
+  #ex th{width:auto}
+  .steps li{font-size:15.5px}
+  .btn{font-family:var(--sans); font-size:15px}
+  details.q summary{font-size:16px} details.q .a{font-size:15px; color:var(--ink)}
+</style>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/learn">Learn</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>The SEC’s December 2026 alert on backtests: what ads left out</h1>
+  <p class="updated">December 24, 2026</p>
+  <p class="lead">On December 21, 2026, SEC examination staff published <a href="https://www.sec.gov/files/exams-observations-ia-compliance-performance-advertising-requirements-122126.pdf">a risk alert on performance advertising</a>. Part of it is about backtests. Staff saw ads that didn’t say the results were hypothetical, didn’t explain how they were calculated, or didn’t mention that trading costs and delays had been left out.</p>
+  <p>This guide covers only the parts that matter if you advertise a backtest. It lists what staff found missing, works through an example, and gives eight steps to check your own ad.</p>
+  <div class="note">The alert gives the views of SEC staff. It says it has no legal force and creates no new obligations. The rules it describes, <a href="https://www.law.cornell.edu/cfr/text/17/275.206(4)-1">Rule 206(4)-1</a> on advertising and <a href="https://www.law.cornell.edu/cfr/text/17/275.204-2">Rule 204-2</a> on records, do have legal force. <strong>This guide is not a substitute for the advice of an attorney.</strong></div>
+
+  <h2 id="missing">What staff found missing from backtest ads</h2>
+  <p>The left column summarizes the alert. The right column is our suggestion, not the SEC’s.</p>
+  <div class="tw"><table><thead><tr><th scope="col">What the ad didn’t disclose</th><th scope="col">What to do</th></tr></thead><tbody>
+    <tr><th scope="row">That no portfolio of the adviser achieved the results</th><td>Say so beside the number, not only in a footnote.</td></tr>
+    <tr><th scope="row">How the results were calculated, and what was assumed</th><td>Say when holdings change, how often the portfolio is rebalanced and where prices came from.</td></tr>
+    <tr><th scope="row">That the strategy was applied to past data and wasn’t in use then</th><td>Give the date the strategy went live, or say that it hasn’t.</td></tr>
+    <tr><th scope="row">That trading costs and trading delays weren’t included</th><td>Recalculate with both. Say which figures include them.</td></tr>
+    <tr><th scope="row">Important differences between the model’s investments and client accounts</th><td>List them, such as different funds, less frequent trading or cash held back.</td></tr>
+    <tr><th scope="row">The risks and limits of relying on hypothetical results</th><td>Name the ones that apply to this strategy. General wording isn’t enough.</td></tr>
+    <tr><th scope="row">What a chart of backtested results was showing</th><td>Label the chart as a backtest, and explain each line on it.</td></tr>
+  </tbody></table></div>
+  <p>Staff made similar points about ads that showed a model portfolio’s results. Some left out:</p>
+  <ul>
+    <li>which investments were considered, and how the model chose among them;</li>
+    <li>that the results came from applying today’s recommendations to the past, not from what clients owned;</li>
+    <li>that the model had been changed, for example by switching an index or a fund;</li>
+    <li>that the model was rebalanced monthly when client accounts might not have been.</li>
+  </ul>
+
+  <h2 id="example">The same backtest can give four different numbers</h2>
+  <p>This example uses a made-up strategy and made-up prices over ten years. It moves mostly between stocks and bonds, and its holdings change on 128 dates. Only the assumptions differ between the rows.</p>
+  <div class="tw"><table id="ex"><thead><tr><th scope="col">What is assumed</th><th scope="col" class="n">Return a year</th></tr></thead><tbody>
+    <tr><th scope="row">Trades earn the return of the same day the signal is calculated</th><td class="n">27.6%</td></tr>
+    <tr><th scope="row">Trades start earning the next day</th><td class="n">14.0%</td></tr>
+    <tr><th scope="row">Next day, after costs of 0.10% of every dollar traded</th><td class="n">11.8%</td></tr>
+    <tr><th scope="row">Next day, after those costs and a 1% yearly fee</th><td class="n">10.7%</td></tr>
+    <tr><th scope="row">For comparison: 60% stocks and 40% bonds</th><td class="n">11.0%</td></tr>
+  </tbody></table></div>
+  <p>The first number can’t be achieved, because it uses a closing price before that price is known. This mistake is easy to make and hard to see in a summary. After it is fixed, and costs and fees come out, the strategy earns slightly less than the simple mix.</p>
+  <p>A reader who sees only “27.6% a year” can’t know any of this. That is why the assumptions matter as much as the number.</p>
+  <div class="cta"><a class="btn btn-primary" href="/proof">Check your own backtest free</a></div>
+  <p>Our page does this calculation from your holdings and prices. Your files stay on your computer, and you don’t need an account.</p>
+
+  <h2 id="steps">Eight steps to check your ad</h2>
+  <ol class="steps">
+    <li><b>Find the holdings behind the number.</b> You need the date and weight of every position. If you can’t find them, stop using the number until you can rebuild it.</li>
+    <li><b>Recalculate the result.</b> Use the holdings and prices, not the summary from the software that made the backtest. The answer should match the ad.</li>
+    <li><b>Check the timing.</b> A signal that uses today’s closing price can’t earn today’s return. Start each trade’s return from the next period.</li>
+    <li><b>Take out trading costs and fees.</b> A model fee must do one of two things: give a result no higher than your actual fees would, or equal the highest fee charged to the intended audience.</li>
+    <li><b>Check the holdings against the description.</b> Every position should fit the rules the ad describes.</li>
+    <li><b>Compare the ad with the list above.</b> Add whatever is missing, near the number it explains.</li>
+    <li><b>Confirm who will see it.</b> Your written policies must be designed to keep hypothetical results relevant to the intended audience. Follow them, and keep a record of who that audience is.</li>
+    <li><b>Save the proof.</b> Keep the ad, the holdings, the prices, the calculation and the date together.</li>
+  </ol>
+
+  <h2 id="records">What to keep, and for how long</h2>
+  <p>Rule 204-2(a)(16) requires registered advisers to keep the records that form the basis for, or demonstrate the calculation of, any performance they advertise. Keep them for at least five years, the first two in your office. The five years start at the end of the fiscal year in which you last used the ad.</p>
+  <p>The advertising rule also bars a material statement of fact unless you reasonably believe you can support it if the SEC asks.</p>
+  <p>These duties have been enforced. In December 2024 the SEC ordered one adviser, with about $106 million under management, <a href="https://www.sec.gov/files/litigation/admin/2024/ia-6803.pdf">to pay $175,000</a>. Among other things, it couldn’t support a claim that its strategy had beaten the S&amp;P 500 in 12 of the past 15 years. It also lacked records to show how its hypothetical results were calculated.</p>
+
+  <h2 id="policies">Checking the number isn’t enough</h2>
+  <p>In several SEC cases the main problem wasn’t the arithmetic. In September 2023 <a href="https://www.sec.gov/newsroom/press-releases/2023-173">nine advisers agreed to pay $850,000 in total</a> for advertising hypothetical performance on their websites without the policies the rule requires. No calculator can fix that.</p>
+  <p>The alert adds a second warning. Some advisers had a policy but it didn’t say how it would be carried out, so hypothetical results reached people the policy was meant to exclude.</p>
+
+  <h2 id="faq">Common questions</h2>
+  <details class="q"><summary>Did the SEC ban backtests in advertising?</summary><div class="a">No. The alert is a list of problems that examination staff saw. It creates no new rule. Backtests are a type of hypothetical performance, which SEC-registered advisers may advertise only if they meet the conditions in Rule 206(4)-1(d)(6).</div></details>
+  <details class="q"><summary>Can we put a backtest on our public website?</summary><div class="a">It is risky. When the SEC adopted the rule, it said advisers generally would not be able to include hypothetical performance in ads aimed at a mass audience. The alert describes advisers who posted hypothetical results on open websites, some of them against their own policies.</div></details>
+  <details class="q"><summary>Does a backtest have to include trading costs?</summary><div class="a">The alert says some ads did not disclose that the backtest left out trading costs and trading delays. The rule separately requires results after fees and expenses wherever results before fees are shown. Our advice is to show both, and to say plainly what each figure includes.</div></details>
+  <details class="q"><summary>Do we have to say how many versions of the strategy we tested?</summary><div class="a">We know of no SEC rule that requires that number, and the alert does not mention it. It still matters. The best of many tries looks good partly by luck, so a reader would weigh the result differently if they knew. Ask your attorney whether leaving it out could mislead.</div></details>
+  <details class="q"><summary>Do hypothetical results need one-, five- and ten-year figures?</summary><div class="a">No. The rule exempts hypothetical performance from the condition that requires those periods. Showing results after fees beside results before fees still applies.</div></details>
+
+  <h2 id="sources">Sources</h2>
+  <ul>
+    <li><a href="https://www.sec.gov/files/exams-observations-ia-compliance-performance-advertising-requirements-122126.pdf">SEC Division of Examinations risk alert</a>, December 21, 2026. Hypothetical performance is on pages 4 to 7.</li>
+    <li><a href="https://www.law.cornell.edu/cfr/text/17/275.206(4)-1">Rule 206(4)-1</a>, the Marketing Rule, and <a href="https://www.law.cornell.edu/cfr/text/17/275.204-2">Rule 204-2</a>, the records rule (Cornell copies).</li>
+    <li><a href="https://www.sec.gov/files/litigation/admin/2024/ia-6803.pdf">SEC order IA-6803</a>, December 20, 2024.</li>
+    <li><a href="https://www.sec.gov/newsroom/press-releases/2023-173">SEC press release 2023-173</a>, September 11, 2023.</li>
+  </ul>
+  <p>Found a mistake? Write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. This guide is general information. It is not a substitute for the advice of an attorney.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/proof">Check an advertised backtest</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/minimum-track-record-length-calculator">MinTRL calculator</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/transparency">Transparency log</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

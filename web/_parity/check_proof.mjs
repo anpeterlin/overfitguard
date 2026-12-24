@@ -189,3 +189,12 @@ test("the terms, refund and privacy pages say what the product does, in the word
   for (const w of ["It is not anonymous", "Count of completed checks", "sealed support files for as long as"]) assert.ok(V.includes(w), w);
   const lib = read("api/_lib/supportfile.mjs"); assert.match(lib, /MAX_FILES = 500/); assert.match(lib, /MONTHS = 12/); assert.match(lib, /PRICE_CENTS = 49500/);
 });
+
+test("the guide's worked example is what the calculator gives, and its links and routing work", () => {
+  const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), g = read("web/sec-backtest-alert.html"), p = P.build(P.sample()), S = p.stats;
+  const shown = [...g.slice(g.indexOf('id="ex"')).matchAll(/<td class="n">([^<]+)</g)].slice(0, 5).map((m) => m[1]);
+  assert.deepEqual(shown, [S.same, S.next, S.cost, S.net, S.bench].map((x) => P.pct(x.annual))); assert.ok(g.includes(`change on ${p.rebalances} dates`));
+  const v = JSON.parse(read("vercel.json")), slug = "/sec-risk-alert-backtested-performance";
+  assert.ok(v.rewrites.some((r) => r.source === slug && r.destination === "/web/sec-backtest-alert.html") && read("sitemap.xml").includes(slug + "<") && read("web/proof.html").includes(`href="${slug}"`));
+  for (const w of ["not a substitute for the advice of an attorney", "no legal force", 'href="/proof"', "made-up strategy"]) assert.ok(g.includes(w), w);
+});
