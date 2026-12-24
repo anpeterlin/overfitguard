@@ -17,9 +17,10 @@ export function saleFromEvent(event) {
   const names = o.collected_information || {};
   const offer = clean(o.metadata?.offer), cd = o.customer_details || {};
   const verification = /^manager_verification/.test(offer);
+  const support = o.metadata?.plan === 'support_file';
   return {
-    id: clean(o.id), verification,
-    what: verification ? 'Manager Verification' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
+    id: clean(o.id), verification, support,
+    what: verification ? 'Manager Verification' : support ? 'Backtest support file' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
     email: clean(cd.email || o.customer_email, 200),
     name: clean(names.individual_name || cd.individual_name || cd.name),
     firm: clean(names.business_name || cd.business_name),
@@ -96,6 +97,19 @@ ${h(3, 'Sign in')}
   return { subject: 'Your Manager Verification: pick a time for your review call', text, html };
 }
 
+export function supportFileEmail(s) {
+  const URL = 'https://www.overfitguard.com/proof', hello = s.name ? `Hello ${s.name},` : 'Hello,';
+  const steps = ['Run the check on the page and fix anything it flags.', `Sign in with this address${s.email ? ` (${s.email})` : ''} and save your sealed file.`, 'Keep the file with the holdings and price files you used.'];
+  const about = 'You can save new files for the same strategy for 12 months. This was one payment. It does not renew.';
+  return { subject: 'Your backtest support file: how to save it',
+    text: `${hello}\n\nThank you. Your payment of ${s.amount} is confirmed.\n\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\nOpen the page: ${URL}\n\n${about}\nRefund policy: ${REFUND_URL}\n\n${ADDRESS}\nQuestions? Reply to this email.`,
+    html: layout({ title: 'Your backtest support file', preview: 'Payment confirmed. Here is how to save your file.',
+      body: `<p style="margin:0 0 12px">${escapeHtml(hello)}</p><p style="margin:0">Thank you. Your payment of ${escapeHtml(s.amount)} is confirmed.</p>
+<ol style="margin:16px 0;padding-left:20px">${steps.map((t) => `<li style="margin:0 0 6px">${escapeHtml(t)}</li>`).join('')}</ol>
+${button(URL, 'Open the page')}
+<p style="margin:18px 0 0">${about}</p><p style="margin:14px 0 0;font-size:13px;color:#5b6773"><a href="${REFUND_URL}" style="color:#8f5609">Refund policy</a></p>` }) };
+}
+
 async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }) {
   const r = await fetchImpl(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } });
   if (!r.ok) throw new Error(`stripe subscription failed: ${r.status}`);
@@ -111,6 +125,7 @@ export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => 
   if (!sale || !env.RESEND_API_KEY) return { sent: 0 };
   const jobs = [{ to: env.LEAD_NOTIFY_EMAIL || OWNER, replyTo: sale.email || OWNER, idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) }];
   if (sale.verification && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
+  if (sale.support && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-support-${sale.id}`, ...supportFileEmail(sale) });
   if (sale.subscription && sale.email) {   // the renewal terms, in a form they can keep
     jobs.push({ to: sale.email, idempotencyKey: `sale-terms-${sale.id}`,
       make: async () => confirmationEmail({ paid: sale.amount, terms: await subscriptionTerms({ id: sale.subscription, secretKey: env.STRIPE_SECRET_KEY, fetchImpl }) }) });

@@ -119,7 +119,7 @@ test("the built-in example shows the timing mistake, says it is made up, and its
 
 test("workbooks: the sheet that reads as holdings or prices is used, not the cover", () => {
   const all = [{ name: "Cover", csv: "Fund,Notes\nTrend,draft" }, { name: "W", csv: "Date,A\n2024-01-01,1\n2024-01-02,1" }];
-  assert.equal(P.pickSheet(all, "holdings").name, "W"); assert.throws(() => P.pickSheet([all[0]], "holdings"), /date/i);
+  assert.equal(P.pickSheet(all, "holdings").name, "W"); assert.throws(() => P.pickSheet([all[0]], "holdings"), /weights or market values/i);
   const s = P.sample(), both = [{ name: "P", csv: s.market }, { name: "H", csv: s.holdings }];         // prices listed first, and far longer
   for (const o of [both, [...both].reverse()]) { assert.equal(P.pickSheet(o, "holdings").name, "H"); assert.equal(P.pickSheet(o, "market").name, "P"); }
 });
@@ -138,5 +138,44 @@ test("the page is wired and promises only what it does", () => {
   assert.match(read("sitemap.xml"), /overfitguard\.com\/proof</); assert.match(read("index.html"), /href="\/proof"/);
   for (const w of ["not legal advice", "Nothing is uploaded", "first version"]) assert.ok(h.includes(w), w);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
+  const seal = read("web/proof-seal.js"), bodies = [...seal.matchAll(/signed\('[^']+', (\{[^}]*\})/g)].map((x) => x[1]);       // everything we ever send
+  assert.deepEqual(bodies, ["{ plan: 'support_file' }", "{ sha256: k[0], strategy: k[1] }"]); assert.equal((seal.match(/fetch\(base/g) || []).length, 4);
+  assert.match(h, /\$495 for this strategy, for 12 months/);
   assert.ok(!/guarantee|SEC[- ]approved|compliant\b/i.test(h));
+});
+
+test("common export layouts give the same answer: report headings, one row per symbol, market values, totals, cash", () => {
+  const want = run("Date,A,B\n2024-01-01,0.6,0.4", mkt).daily[0].gross;
+  const long = "Prices report\nRun by,someone\n\nPrice Date,Ticker,Close,Adj Close\n01/03/2024,A,1,99\n01/03/2024,B,1,50\n01/02/2024,A,1,110\n01/02/2024,B,1,50\n01/01/2024,A,1,100\n01/01/2024,B,1,50\n";
+  const mv = 'Holdings Export,,,\nAs of Date,Symbol,Shares,Market Value\n1/1/2024,A,10,"$600,000"\n1/1/2024,B,10,"$400,000"\nTotal,,,"$1,000,000"\n';
+  near(run(mv, long).daily[0].gross, want); near(run(mv.replace("B,10", "Cash,10"), long).daily[0].gross, want); near(run(mv, mkt).daily[0].gross, want);
+  assert.throws(() => P.readHoldings("Date,Symbol,Shares\n2024-01-01,A,5"), /no column of weights or market values/);
+  assert.throws(() => P.readMarket("Date,Ticker,Volume\n2024-01-01,A,5\n2024-01-02,A,5"), /no column of prices/);
+  assert.throws(() => P.readMarket("Date,Ticker,Close\n2024-01-01,A,5\n2024-01-01,A,6\n2024-01-02,A,5"), /lists A on 2024-01-01 more than once/);
+});
+
+const S = require("../proof-seal.js");
+const meta = (s, o = {}) => ({ firm: s.firm, strategy: s.strategy, prepared: "2026-01-02", cost: s.cost, fee: s.fee, trials: s.trials, allowed: s.allowed, files: [{ role: "Holdings", name: "h", sha256: "1".repeat(64) }, { role: "Prices or returns", name: "p", sha256: "2".repeat(64) }], full: true, ...o });
+
+test("the paid file adds the reader's facts and compares itself with the last file", () => {
+  const s = P.sample(), p = P.build(s), first = P.reportHtml(p, meta(s)), old = P.readSnapshot(first);
+  for (const w of ["What the ad should tell the reader", "not in the 14.0% figure", "nothing to compare", "Don\u2019t use OverfitGuard"]) assert.ok(first.includes(w), w);
+  const s2 = { ...s, claimAnnual: 0.107, claimYearsWon: null, fee: 0.012 }, p2 = P.build(s2), h = P.reportHtml(p2, meta(s2, { previous: old, strategy: "Other </script><b>", prepared: "2026-06-01" }));
+  for (const w of ["prepared 2026-01-02, which was for <b>Trend Rotation</b>", "<td>1.00%</td><td>1.20%</td>", "No longer flagged:</b> The advertised return only works", "holdings file is the same"]) assert.ok(h.includes(w), w);
+  assert.ok(!h.includes("Other </script>") && !/NaN|undefined/.test(h)); assert.equal(P.readSnapshot(h).strategy, "Other </script><b>");
+  assert.ok(P.reportHtml(p, meta(s, { previous: old })).includes("No figures or assumptions changed"));
+  for (const bad of ["", "<p>hello", first.replace('"v":1', '"v":9')]) assert.throws(() => P.readSnapshot(bad), /not a support file/);
+});
+
+test("a sealed file passes until one character changes, before or after the seal; an outage is not a no", async () => {
+  const s = P.sample(), body = P.reportHtml(P.build(s), meta(s)), seal = { v: 1, id: "sf_1", sha256: await S.sha256(body), issued_at: "2027-01-15T10:00:00.000Z", scope: "says <this>" };
+  const rec = { valid: true, seal, signature: "sig", timestamp: "dG9r", timestamp_tsa: "t" }, file = body + S.block(rec), ask = async () => rec, ok = async (f, a = ask) => { const r = await S.check(f, a); return r.ok ? "ok" : r.reason; };
+  assert.equal(await ok(file), "ok"); assert.ok(file.trim().endsWith("</html>"));
+  assert.equal(await ok(file.replace("14.0%", "15.0%")), "changed"); assert.equal(await ok(file.replace("Sealed 2027", "Sealed 2020")), "changed"); assert.equal(await ok(file.replace("</body></html>", "<style>.bad{display:none}</style></body></html>")), "changed");
+  assert.equal(await ok(file, async () => ({ ...rec, seal: { ...seal, issued_at: "2020-01-01T00:00:00.000Z" } })), "changed"); assert.equal(await ok(file, async () => ({ ...rec, valid: false })), "changed");
+  assert.equal(await ok(body), "none"); assert.equal(await ok(file, async () => null), "unknown"); await assert.rejects(ok(file, async () => { throw new Error("down"); }));
+});
+
+test("a strategy name typed with other capitals or spaces is the same strategy", async () => {
+  assert.equal(await S.strategyKey(" Trend  rotation "), await S.strategyKey("Trend Rotation")); assert.notEqual(await S.strategyKey("Trend Rotation 2"), await S.strategyKey("Trend Rotation"));
 });
