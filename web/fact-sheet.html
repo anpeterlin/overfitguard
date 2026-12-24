@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fact sheet builder for investment advisers | OverfitGuard</title>
+<meta name="description" content="Turn client accounts or monthly returns into a finished strategy fact sheet: 1-, 5- and 10-year returns before and after fees, chart, notes and records.">
+<link rel="canonical" href="https://www.overfitguard.com/fact-sheet">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Turn your client accounts into a fact sheet you can use">
+<meta property="og:description" content="Turn client accounts or monthly returns into a finished strategy fact sheet: 1-, 5- and 10-year returns before and after fees, chart, notes and records.">
+<meta property="og:url" content="https://www.overfitguard.com/fact-sheet">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Turn your client accounts into a fact sheet you can use">
+<meta name="twitter:description" content="Turn client accounts or monthly returns into a finished strategy fact sheet: 1-, 5- and 10-year returns before and after fees, chart, notes and records.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/fact-sheet#app","name":"OverfitGuard fact sheet builder","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/fact-sheet","description":"Turn client accounts or monthly returns into a finished strategy fact sheet: 1-, 5- and 10-year returns before and after fees, chart, notes and records.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Fact sheet builder","item":"https://www.overfitguard.com/fact-sheet"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Turn your client accounts into a fact sheet you can use</h1>
+  <p class="lead">Add your client accounts, or the monthly returns you already have. You get a two-page strategy fact sheet in your colors, as a PDF, and the record behind every number.</p>
+  <ul>
+    <li><b>One track record from many accounts.</b> We combine them, weighted by size, and keep closed accounts in the past results. If you leave accounts out, we show whether that makes the results look better.</li>
+    <li><b>The figures SEC rules ask for.</b> One, five and ten years, before and after fees, to an allowed date. The sheet can’t be made without them.</li>
+    <li><b>Next quarter takes minutes.</b> Add your last record and the new numbers. Everything else is filled in.</li>
+  </ul>
+  <p>Your files stay on your computer. Nothing is uploaded, and seeing your sheet is free and needs no account. We count how many sheets are made, with no details about them.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up returns.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. Your numbers</legend><div class="grid">
+      <div class="fld wide"><label for="last">Made one here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in this form, except the numbers.</p></div>
+      <div class="fld wide"><label for="ret">Client accounts, or returns</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV. For accounts: one row for each account and month, with columns named Month, Account, Value and Flow. For returns: one row a month, with columns named Gross and Net. Use account numbers, not client names.</p><div class="row" style="margin:8px 0 0"><button class="linkish" type="button" id="tplA">Get a sample accounts file</button><button class="linkish" type="button" id="tplR">Get a sample returns file</button></div></div>
+      <div class="fld"><label for="asof">Figures run to</label><select id="asof" disabled><option value="">Add your file first</option></select></div>
+      <div class="fld"><label for="fee">Highest yearly fee (%)</label><input id="fee" inputmode="decimal" placeholder="1.00"><p class="hint">The most that anyone who gets the sheet would pay.</p></div>
+      <div class="fld"><label for="ben">Benchmark returns</label><input type="file" id="ben" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="benMsg">Optional. A date, then returns or index values.</p></div>
+      <div class="fld"><label for="benchName">Benchmark name</label><input id="benchName" maxlength="70"></div>
+    </div></fieldset>
+    <fieldset><legend>2. Your sheet</legend><div class="grid">
+      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
+      <div class="fld"><label for="strategy">Strategy name</label><input id="strategy" maxlength="70"></div>
+      <div class="fld wide"><label for="about">What the strategy does</label><textarea id="about" maxlength="750"></textarea><p class="hint">What it holds, how you choose it, and who it suits. A short paragraph or two.</p></div>
+      <div class="fld wide"><label for="risks">Main risks</label><textarea id="risks" maxlength="900"></textarea><p class="hint">In plain words. We add that past performance doesn’t guarantee future results.</p></div>
+      <div class="fld"><label for="dividends">Dividends and interest</label><select id="dividends"><option value="">Choose</option><option value="yes">Included in the returns</option><option value="no">Not included</option></select></div>
+      <div class="fld" id="coverBox"><label for="cover">Which accounts are in the returns?</label><select id="cover"><option value="">Choose</option><option value="all">Every account in this strategy</option><option value="some">Some are left out</option></select></div>
+      <div class="fld wide" id="leftBox" hidden><label for="left">Which are left out, and why</label><input id="left" maxlength="300"></div>
+      <div class="fld"><label for="minimum">Smallest account</label><input id="minimum" maxlength="40" placeholder="$250,000"></div>
+      <div class="fld"><label for="contact">Contact line</label><input id="contact" maxlength="110" placeholder="Address, phone or website"></div>
+      <div class="fld"><label for="logo">Logo</label><input type="file" id="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml"><p class="hint" id="logoMsg">Optional. Shown on white.</p></div>
+      <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
+      <div class="fld wide"><label for="benchNote">About the benchmark</label><input id="benchNote" maxlength="300"><p class="hint">Optional. One sentence, such as what the index holds.</p></div>
+      <div class="fld wide"><label for="notes">Anything else for the notes</label><textarea id="notes" maxlength="1800" style="min-height:70px"></textarea><p class="hint">Optional. Add any disclosures your firm always uses.</p></div>
+    </div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Make my fact sheet</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div id="pages" class="pages"></div>
+    <div class="row"><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the PDF</button></span><button class="btn" type="button" id="saveEx" hidden>Save this example as a PDF</button></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>If the SEC asks</h2>
+  <p>In an exam, SEC staff can ask for your ads, your clients’ performance, and <a href="https://www.sec.gov/files/risk-alert-ia-risk-and-requesting-documents-090623.pdf">combined performance, including groups of accounts that have ended</a>. The record holds the combined return for each month, when each account joined and left, the effect of leaving any out, and the wording on the sheet. The <a href="https://www.law.cornell.edu/cfr/text/17/275.206(4)-1">advertising rule</a> covers the rest of what an ad may say.</p>
+
+  <h2>What this does not do</h2>
+  <p>It doesn’t confirm that your data is right or complete, decide which accounts belong in the strategy, or approve the sheet. If your firm claims compliance with the GIPS standards, those have their own report, and this isn’t one. It isn’t built for private funds.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p>Already have a sheet? Check it with the <a href="/track-record-check">track record check</a>. Showing a backtest? Use the <a href="/proof">backtest check</a>.</p>
+  <p>If we read your file wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/composite.js"></script>
+<script src="/web/sheetdraw.js"></script>
+<script src="/web/factsheet.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/paid.js"></script>
+<script>
+(function(){
+  var $=function(id){ return document.getElementById(id); }, file=null, ben=null, logo=null, before=null, sampled=false, last=null, made=null, turns={ret:0,ben:0};
+  var TEXT=['firm','strategy','about','risks','dividends','cover','left','minimum','contact','benchName','benchNote','notes'], TABLE=/\.(xls[xmb]?|ods)$/i;
+  var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
+  function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
+  function say(id,t,c){ $(id).textContent=t; $(id).className='hint '+(c||''); }
+  function clear(){ last=null; made=null; $('res').hidden=true; $('err').hidden=true; }
+  function known(e){ return e instanceof OGProof.ProofError; }
+  function xlsx(){ return window.XLSX?Promise.resolve():new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
+  // Reads a file. In a workbook, the sheet that use() can read with the most rows wins.
+  function load(f, use){
+    return f.arrayBuffer().then(function(buf){ return Promise.all([OGSeal.sha256(buf), TABLE.test(f.name)?xlsx().then(function(){
+      var best=null, err=null; OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), false).all.forEach(function(s){ if(!s.csv.trim()) return; try{ var u=use(s.csv); if(!best||u.rows>best.info.rows) best={csv:s.csv,name:s.name,info:u}; }catch(e){ if(!err) err=e; } }); if(!best) throw err||new Error('That workbook is empty.'); return best; })
+      :Promise.resolve(new TextDecoder().decode(buf)).then(function(t){ return {csv:t,info:use(t)}; })]); })
+    .then(function(r){ return {name:f.name+(r[1].name?', sheet \u201c'+r[1].name+'\u201d':''), sha256:r[0], csv:r[1].csv, info:r[1].info}; });
+  }
+  function readReturns(csv){ var e=OGSheet.endings(csv,today()); if(OGComposite.looksLike(csv)){ var c=OGComposite.build(csv); e.accounts=c.accounts; } return e; }
+  function readBench(csv){ return {rows:OGProof.table(csv,'benchmark',2).rows.length}; }
+  function dates(e, pick){ $('asof').innerHTML=''; e.dates.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}); $('asof').appendChild(o); }); $('asof').value=pick||e.pick; $('asof').disabled=false; $('coverBox').hidden=!!e.accounts; $('leftBox').hidden=!!e.accounts||$('cover').value!=='some'; }
+  function told(e){ return 'Read '+e.rows.toLocaleString('en-US')+' '+e.unit+'s of results from '+e.from+(e.accounts?', combined from '+e.accounts+' accounts':'')+'.'; }
+  function unsample(){ if(!sampled) return; sampled=false; file=ben=logo=null; TEXT.concat('fee').forEach(function(k){ $(k).value=''; }); $('color').value='#1f4e79'; ['ret','ben','logo'].forEach(function(k){ $(k).value=''; }); say('retMsg','Add your own file.'); say('benMsg','Optional. A date, then returns or index values.'); }
+  $('ret').addEventListener('change', function(){ var f=this.files[0], mine=++turns.ret; clear(); if(sampled){ var keep=this.files; unsample(); try{ this.files=keep; }catch(e){} } file=null; if(!f) return; say('retMsg','Reading\u2026');
+    load(f,readReturns).then(function(r){ if(mine!==turns.ret) return; file=r; dates(r.info); say('retMsg',told(r.info),'ok'); }).catch(function(e){ if(mine===turns.ret) say('retMsg',e.message||'We could not read that file.','no'); }); });
+  $('ben').addEventListener('change', function(){ var f=this.files[0], mine=++turns.ben; clear(); ben=null; if(!f){ say('benMsg','Optional. A date, then returns or index values.'); return; } say('benMsg','Reading\u2026');
+    load(f,readBench).then(function(r){ if(mine!==turns.ben) return; ben=r; say('benMsg','Read '+r.info.rows.toLocaleString('en-US')+' rows.','ok'); }).catch(function(e){ if(mine===turns.ben) say('benMsg',e.message||'We could not read that file.','no'); }); });
+  $('logo').addEventListener('change', function(){ var f=this.files[0]; clear(); logo=null; if(!f) return; var im=new Image(), u=URL.createObjectURL(f);
+    im.onload=function(){ var w=im.naturalWidth||600, h=im.naturalHeight||200, k=Math.min(1,900/w,300/h); if(!im.naturalWidth) k=1; var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); logo={b64:c.toDataURL('image/jpeg',0.92).split(',')[1],w:c.width,h:c.height}; say('logoMsg','Logo added.','ok'); };
+    im.onerror=function(){ URL.revokeObjectURL(u); say('logoMsg','We could not read that image. Use a PNG or JPEG.','no'); }; im.src=u; });
+  $('last').addEventListener('change', function(){ var f=this.files[0]; before=null; if(!f){ say('lastMsg','Optional. It fills in this form, except the numbers.'); return; } f.text().then(function(t){ var s=OGSheet.readSnapshot(t), v=s.settings; unsample(); clear(); before=s; TEXT.forEach(function(k){ $(k).value=v[k]==null?'':String(v[k]); }); $('fee').value=v.fee==null?'':(v.fee*100).toFixed(2); if(/^#[0-9a-f]{6}$/i.test(v.color||'')) $('color').value=v.color;
+      logo=v.logo&&/^[A-Za-z0-9+/=]+$/.test(v.logo.b64||'')&&v.logo.w>0&&v.logo.h>0?{b64:v.logo.b64,w:+v.logo.w,h:+v.logo.h}:null; if(logo) say('logoMsg','Using the logo from your last sheet.','ok'); $('leftBox').hidden=$('cover').value!=='some'; say('lastMsg','Filled in from the sheet prepared '+s.prepared+'. Add your new numbers.','ok'); }).catch(function(e){ say('lastMsg',e.message,'no'); }); });
+  $('cover').addEventListener('change', function(){ $('leftBox').hidden=this.value!=='some'; });
+  function values(){
+    var a={returns:file.csv, bench:ben?ben.csv:null, asOf:$('asof').value, today:today(), color:$('color').value, logo:logo}; TEXT.forEach(function(k){ a[k]=$(k).value.trim(); }); var x=OGIngest.cleanNum($('fee').value.trim().replace(/%$/,'')); a.fee=isFinite(x)?x/100:NaN; return a;
+  }
+  function run(){
+    $('err').hidden=true; made=null;
+    try{
+      if(!file) throw new OGProof.ProofError('Add your accounts or returns file.');
+      var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:file.name,sha256:file.sha256}].concat(ben?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
+      $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
+    }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
+  }
+  $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
+  function hex0(){ return '0'.repeat(64); }
+  $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()); turns.ret++; turns.ben++; before=null; logo=null; ['ret','ben','logo','last'].forEach(function(k){ $(k).value=''; }); sampled=true; TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color;
+    var info=readReturns(s.returns); file={name:'example-accounts.csv',sha256:hex0(),csv:s.returns,info:info}; ben={name:'example-benchmark.csv',sha256:hex0(),csv:s.bench}; dates(info); say('retMsg','Example file. '+told(info),'ok'); say('benMsg','Example file.','ok'); run(); });
+  $('tplA').onclick=function(){ OGPaid.save('sample-accounts.csv', 'Month,Account,Value,Flow,Fee,Include,Reason\n2025-12-31,A-101,500000,0,0,Yes,\n2026-01-31,A-101,508000,0,417,Yes,\n2026-02-28,A-101,531500,20000,423,Yes,\n2025-12-31,A-102,250000,0,0,Yes,\n2026-01-31,A-102,253900,0,208,Yes,\n2026-02-28,A-102,0,-255100,212,Yes,\n', 'text/csv'); };
+  $('tplR').onclick=function(){ OGPaid.save('sample-returns.csv', 'Month,Gross,Net\n2025-12-31,1.10%,1.02%\n2026-01-31,-0.40%,-0.48%\n2026-02-28,2.05%,1.97%\n', 'text/csv'); };
+  function base(){ return (last.s.a.strategy.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.s.a.asOf; }
+  function record(s, files, prev, sample){ return OGSheet.reportHtml(s, {prepared:today(), full:true, sample:sample, previous:prev, files:files}); }
+  var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), page:'sheet', csvLabel:'Save every figure (CSV)', focusName:function(){ $('strategy').focus(); },
+    title:'Get the finished fact sheet', cta:'Get the PDF and record', peek:'See an example record',
+    list:['The fact sheet as a PDF, without the preview mark. Our name isn\u2019t on it.','The record behind it: every account, every month, the wording used and what changed since last time, with a dated seal. Anyone can check that it hasn\u2019t changed since.','A new sheet for this strategy each month or quarter, for 12 months.'],
+    state:function(){ return last&&{ sample:!!last.sample, strategy:last.s.a.strategy, base:base(), csv:OGSheet.csv(last.s) }; }, readPrevious:OGSheet.readSnapshot,
+    report:function(prev){ var L=last, pdf=OGSheet.pdf(L.s,''), name=base()+'-fact-sheet.pdf'; return OGSeal.sha256(pdf).then(function(h){ made=[{label:'fact sheet',name:name,data:pdf,type:'application/pdf'}]; if(L.s.comp) made.push({label:'account list',name:base()+'-accounts.csv',data:OGComposite.membersCsv(L.s.comp),type:'text/csv'}); return record(L.s, L.files.concat({role:'Fact sheet',name:name,sha256:h}), prev||before, false); }); },
+    files:function(){ return made||[]; },
+    example:function(){ var s=OGSheet.build(OGSheet.sample(today())); return record(s, [{role:'Client accounts',name:'example-accounts.csv',sha256:hex0()},{role:'Fact sheet',name:'example-fact-sheet.pdf',sha256:hex0()}], null, true); } });
+  $('save').onclick=function(){ OGPaid.save(base()+'-fact-sheet.pdf', OGSheet.pdf(last.s,last.sample?'EXAMPLE':''), 'application/pdf'); };
+  $('saveEx').onclick=function(){ OGPaid.save('example-fact-sheet.pdf', OGSheet.pdf(last.s,'EXAMPLE'), 'application/pdf'); };
+})();
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

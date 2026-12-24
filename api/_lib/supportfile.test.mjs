@@ -88,7 +88,7 @@ test('Stripe pages are followed, both spellings of the address are tried, and er
 test('the buyer is told how to save the file, and the owner is told about the sale', async () => {
   const sent = []; const r = await announceSale({ env: { RESEND_API_KEY: 'k' }, wait: async () => {}, fetchImpl: async (u, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; },
     event: { type: 'checkout.session.completed', data: { object: { id: 'cs', mode: 'payment', payment_status: 'paid', amount_total: 49500, currency: 'usd', metadata: { plan: 'support_file' }, customer_details: { email: 'a@b.co', name: '<b>Pat</b>' } } } } });
-  assert.equal(r.sent, 2); assert.match(sent[0].subject, /Backtest support file, \$495\.00/); assert.match(sent[1].text, /does not renew/); assert.ok(!sent[1].html.includes('<b>Pat')); assert.ok(!/call/i.test(sent[1].text));
+  assert.equal(r.sent, 2); assert.match(sent[0].subject, /Adviser fact sheet and support file, \$495\.00/); assert.match(sent[1].text, /does not renew/); assert.ok(!sent[1].html.includes('<b>Pat')); assert.ok(!/call/i.test(sent[1].text));
 });
 
 test('the counter stores nothing but the time, stops at its limit, and never fails the page', async () => {

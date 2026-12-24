@@ -21,7 +21,7 @@ export function saleFromEvent(event) {
   const support = o.metadata?.plan === 'support_file';
   return {
     id: clean(o.id), verification, support,
-    what: verification ? 'Manager Verification' : support ? 'Backtest support file' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
+    what: verification ? 'Manager Verification' : support ? 'Adviser fact sheet and support file' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
     email: clean(cd.email || o.customer_email, 200),
     name: clean(names.individual_name || cd.individual_name || cd.name),
     firm: clean(names.business_name || cd.business_name),
@@ -102,15 +102,17 @@ ${h(3, 'Get your written review')}
 }
 
 export function supportFileEmail(s) {
-  const URL = 'https://www.overfitguard.com/proof', hello = s.name ? `Hello ${s.name},` : 'Hello,';
-  const steps = ['Run the check on the page and fix anything it flags.', `Sign in with this address${s.email ? ` (${s.email})` : ''} and save your sealed file.`, 'Keep the file with the holdings and price files you used.'];
-  const about = 'You can save new files for the same strategy for 12 months. This was one payment. It does not renew.';
-  return { subject: 'Your backtest support file: how to save it',
-    text: `${hello}\n\nThank you. Your payment of ${s.amount} is confirmed.\n\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\nOpen the page: ${URL}\n\n${about}\nRefund policy: ${REFUND_URL}\n\n${ADDRESS}\nQuestions? Reply to this email.`,
-    html: layout({ title: 'Your backtest support file', preview: 'Payment confirmed. Here is how to save your file.',
+  const hello = s.name ? `Hello ${s.name},` : 'Hello,';
+  const steps = ['Add your file on the page and fix anything it flags.', `Sign in with this address${s.email ? ` (${s.email})` : ''} and save your files.`, 'Keep what you save with the files you added. We don\u2019t have a copy.'];
+  const pages = [['Make a fact sheet', '/fact-sheet'], ['Check the returns in an ad', '/track-record-check'], ['Check a backtest', '/proof']].map(([t, p]) => [t, `https://www.overfitguard.com${p}`]);
+  const about = 'Your purchase covers one strategy in all three tools. You can save new files for it for 12 months. This was one payment. It does not renew.';
+  return { subject: 'Your purchase: how to save your files',
+    text: `${hello}\n\nThank you. Your payment of ${s.amount} is confirmed.\n\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n${pages.map(([t, u]) => `${t}: ${u}`).join('\n')}\n\n${about}\nRefund policy: ${REFUND_URL}\n\n${ADDRESS}\nQuestions? Reply to this email.`,
+    html: layout({ title: 'Thank you for your purchase', preview: 'Payment confirmed. Here is how to save your files.',
       body: `<p style="margin:0 0 12px">${escapeHtml(hello)}</p><p style="margin:0">Thank you. Your payment of ${escapeHtml(s.amount)} is confirmed.</p>
 <ol style="margin:16px 0;padding-left:20px">${steps.map((t) => `<li style="margin:0 0 6px">${escapeHtml(t)}</li>`).join('')}</ol>
-${button(URL, 'Open the page')}
+${button(pages[0][1], pages[0][0])}
+<p style="margin:14px 0 0">Or <a href="${pages[1][1]}" style="color:#8f5609">check the returns in an ad</a> or <a href="${pages[2][1]}" style="color:#8f5609">check a backtest</a>.</p>
 <p style="margin:18px 0 0">${about}</p><p style="margin:14px 0 0;font-size:13px;color:#5b6773"><a href="${REFUND_URL}" style="color:#8f5609">Refund policy</a></p>` }) };
 }
 
