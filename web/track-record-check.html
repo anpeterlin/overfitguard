@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track record check for investment advisers | OverfitGuard</title>
+<meta name="description" content="Check the 1-, 5- and 10-year returns in your ad against your own numbers: net of fees, right periods, up to date. Free, and your files stay with you.">
+<link rel="canonical" href="https://www.overfitguard.com/track-record-check">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Are the returns in your ad right, and up to date?">
+<meta property="og:description" content="Check the 1-, 5- and 10-year returns in your ad against your own numbers: net of fees, right periods, up to date. Free, and your files stay with you.">
+<meta property="og:url" content="https://www.overfitguard.com/track-record-check">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Are the returns in your ad right, and up to date?">
+<meta name="twitter:description" content="Check the 1-, 5- and 10-year returns in your ad against your own numbers: net of fees, right periods, up to date. Free, and your files stay with you.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/track-record-check#app","name":"OverfitGuard track record check","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/track-record-check","description":"Check the 1-, 5- and 10-year returns in your ad against your own numbers: net of fees, right periods, up to date. Free, and your files stay with you.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Track record check","item":"https://www.overfitguard.com/track-record-check"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Are the returns in your ad right, and up to date?</h1>
+  <p class="lead">Add your returns and the figures in the ad. This page works out the one-, five- and ten-year returns before and after fees, shows what needs fixing, and gives you the figures to use.</p>
+  <p>If you advertise the results of client accounts, <a href="https://www.law.cornell.edu/cfr/text/17/275.206(4)-1">the SEC’s rule</a> asks for returns after fees, for set periods, that run to at least the last December 31. In December 2026 <a href="https://www.sec.gov/files/exams-observations-ia-compliance-performance-advertising-requirements-122126.pdf">SEC staff reported</a> ads with missing periods, old dates and “net” returns that left out fees.</p>
+  <p>Your files stay on your computer. Nothing is uploaded, and the check needs no account. We count how many checks are run, with no details about them.</p>
+  <p>Advertising a backtest instead? Use the <a href="/proof">backtest check</a>.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up returns.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. Your returns</legend><div class="grid">
+      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization"></div>
+      <div class="fld"><label for="strategy">Strategy name</label><input id="strategy"></div>
+      <div class="fld wide"><label for="ret">Returns file</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV, one row for each month, quarter or day. A date, then columns named Gross and Net. If you only have returns before fees, that works too. A benchmark column is optional.</p></div>
+      <div class="fld"><label for="fee">Yearly fee (%)</label><input id="fee" inputmode="decimal" placeholder="1.00"><p class="hint">The highest fee charged to the people who will see the ad.</p></div>
+      <div class="fld"><label for="kind">What is it?</label><select id="kind"><option value="accounts">Client accounts or a composite</option><option value="fund">A private fund</option></select></div>
+    </div></fieldset>
+    <fieldset><legend>2. The figures in the ad</legend><div class="grid">
+      <div class="fld wide"><label for="asof">The figures run to</label><input id="asof" type="date"></div>
+      <div class="fld wide"><div class="tw"><table class="adt"><thead><tr><th scope="col">Return a year (%)</th><th scope="col">Before fees</th><th scope="col">After fees</th></tr></thead><tbody><tr><th scope="row">One year</th><td><input id="g1" inputmode="decimal" aria-label="One year, before fees"></td><td><input id="n1" inputmode="decimal" aria-label="One year, after fees"></td></tr><tr><th scope="row">Five years</th><td><input id="g5" inputmode="decimal" aria-label="Five years, before fees"></td><td><input id="n5" inputmode="decimal" aria-label="Five years, after fees"></td></tr><tr><th scope="row">Ten years</th><td><input id="g10" inputmode="decimal" aria-label="Ten years, before fees"></td><td><input id="n10" inputmode="decimal" aria-label="Ten years, after fees"></td></tr><tr><th scope="row">Since it began</th><td><input id="glife" inputmode="decimal" aria-label="Since it began, before fees"></td><td><input id="nlife" inputmode="decimal" aria-label="Since it began, after fees"></td></tr></tbody></table></div><p class="hint">Copy them exactly. Leave a box empty if the ad doesn’t show that figure.</p></div>
+    </div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Check the ad</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div class="row"><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the file</button></span><button class="btn" type="button" id="remind">Add a yearly reminder to my calendar</button></div>
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>What this does not do</h2>
+  <p>It checks arithmetic, dates and periods. It does not decide which accounts belong in a composite, review the rest of the ad, or confirm that the returns you supply are right.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p>In our own test on 1,000 made-up ads, it caught all 500 planted mistakes and raised none on the 500 correct ones. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/paid.js"></script>
+<script>
+(function(){
+  var $=function(id){ return document.getElementById(id); }, file=null, sampled=false, last=null, turn=0, K=['1','5','10','life'];
+  var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
+  function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
+  function say(t,c){ $('retMsg').textContent=t; $('retMsg').className='hint '+(c||''); }
+  function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
+  function xlsx(){ return window.XLSX?Promise.resolve():new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
+  function describe(csv){ var r=OGTrack.read(csv), d=function(x){ return new Date(x).toISOString().slice(0,10); }, c=['gross','net','bench'].filter(function(k){ return r[k]; }).map(function(k){ return {gross:'before fees',net:'after fees',bench:'benchmark'}[k]; }); return 'Read '+r.D.length.toLocaleString('en-US')+' '+({252:'daily',12:'monthly',4:'quarterly'})[r.ppy]+' returns ('+c.join(', ')+') to '+d(r.D[r.D.length-1])+'.'; }
+  $('ret').addEventListener('change', function(){
+    var f=this.files[0], mine=++turn; clear(); if(sampled){ sampled=false; ['firm','strategy','fee','asof'].concat(K.map(function(k){ return 'g'+k; }),K.map(function(k){ return 'n'+k; })).forEach(function(k){ $(k).value=''; }); } file=null; if(!f) return; say('Reading\u2026');
+    f.arrayBuffer().then(function(buf){ return Promise.all([OGSeal.sha256(buf), /\.(xls[xmb]?|ods)$/i.test(f.name)?xlsx().then(function(){
+      var all=OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), false).all, best=null, err=null; all.forEach(function(s){ try{ var n=OGTrack.read(s.csv).D.length; if(!best||n>best.n) best={n:n,csv:s.csv,name:s.name}; }catch(e){ if(s.csv.trim()&&!err) err=e; } }); if(!best) throw err||new Error('That workbook is empty.'); return best; }):{csv:new TextDecoder().decode(buf)}]); })
+    .then(function(r){ if(mine!==turn) return; var note=describe(r[1].csv); file={role:'Returns', name:f.name+(r[1].name?', sheet \u201c'+r[1].name+'\u201d':''), sha256:r[0], csv:r[1].csv}; say(note+(r[1].name?' From the sheet \u201c'+r[1].name+'\u201d.':''),'ok'); })
+    .catch(function(e){ if(mine===turn) say(e.message||'We could not read that file.','no'); });
+  });
+  function num(id,name){ var s=$(id).value.trim().replace(/%$/,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) throw new OGProof.ProofError(name+' needs a number.'); return v/100; }
+  function ad(p,name){ var o={}; K.forEach(function(k){ o[k]=num(p+k,name); }); return o; }
+  function run(){
+    $('err').hidden=true;
+    try{
+      if(!file) throw new OGProof.ProofError('Add your returns file.');
+      var a={returns:file.csv, fee:num('fee','The yearly fee'), today:today(), asOf:$('asof').value, kind:$('kind').value, ad:{gross:ad('g','A return before fees'), net:ad('n','A return after fees')}}, c=OGTrack.check(a);
+      last={c:c, m:{firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:a.today, fee:a.fee, sample:sampled, files:[{role:file.role,name:file.name,sha256:file.sha256}]}};
+      $('out').innerHTML=OGTrack.body(c,last.m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'track_example':'track_run'); paid.show();
+    }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); $('err').textContent=e instanceof OGProof.ProofError?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
+  }
+  $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
+  $('demo').addEventListener('click', function(){
+    var s=OGTrack.sample(today()), pc=function(x){ return x==null?'':(x*100).toFixed(2); }; turn++; sampled=true; $('ret').value=''; $('firm').value=s.firm; $('strategy').value=s.strategy; $('fee').value=pc(s.fee); $('asof').value=s.asOf; $('kind').value=s.kind; K.forEach(function(k){ $('g'+k).value=pc(s.ad.gross[k]); $('n'+k).value=pc(s.ad.net[k]); });
+    OGSeal.sha256(s.returns).then(function(h){ file={role:'Returns',name:'example-returns.csv',sha256:h,csv:s.returns}; say('Example file. '+describe(s.returns),'ok'); run(); });
+  });
+  function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
+  function csv(){ var f=last.c.use||last.c.at, r=function(x){ return x==null?'':(x*100).toFixed(4); }; return ['period,period_end,return_before_fees_pct,return_after_fees_pct,benchmark_pct'].concat(OGTrack.PERIODS.filter(function(p){ return f.rows[p[0]]; }).map(function(p){ var o=f.rows[p[0]]; return [p[1],new Date(f.end).toISOString().slice(0,10),r(o.gross),r(o.net),r(o.bench)].join(','); })).join('\n')+'\n'; }
+  var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), page:'track', csvLabel:'Save the figures', focusName:function(){ $('strategy').focus(); },
+    state:function(){ return last&&{ sample:!!last.m.sample, strategy:last.m.strategy, base:base(), csv:csv() }; }, readPrevious:OGTrack.readSnapshot,
+    report:function(prev){ return OGTrack.reportHtml(last.c, Object.assign({}, last.m, {full:true, previous:prev})); },
+    facts:'Your up-to-date figures, how they were worked out, and what was wrong with the ad, in one record.',
+    example:function(){ var s=OGTrack.sample(today()); return OGTrack.reportHtml(OGTrack.check(s), {firm:s.firm, strategy:s.strategy, prepared:today(), fee:s.fee, sample:true, full:true, files:[{role:'Returns',name:'example-returns.csv',sha256:'0'.repeat(64)}]}); } });
+  $('save').onclick=function(){ OGPaid.save(base()+'-track-record.html', OGTrack.reportHtml(last.c,last.m), 'text/html'); };
+  $('remind').onclick=function(){ OGPaid.save('year-end-returns-reminder.ics', OGTrack.reminder(last.m.strategy), 'text/calendar'); };
+})();
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

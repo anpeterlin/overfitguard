@@ -52,7 +52,7 @@
     return Promise.resolve(A._pure.isSessionExpired(s) ? A.refresh() : s).then(go).then(function (b) { return b._status === 401 ? Promise.resolve(A.refresh()).then(go) : b; });
   }
   function mine() { return signed('/api/seal'); }
-  function buy() { return signed('/api/checkout', { plan: 'support_file' }); }
+  function buy(page) { return signed('/api/checkout', { plan: 'support_file', page: page }); }
   /** Seal a finished report. -> {html, seal, until} or {_status, error} */
   function seal(report, strategy) {
     return Promise.all([sha256(report), strategyKey(strategy)]).then(function (k) {

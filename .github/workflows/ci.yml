@@ -71,6 +71,8 @@ jobs:
         run: node --test web/_parity/check_mintrl.mjs
       - name: Backtest support file (hand-worked calculations, claims, page wiring)
         run: node --test web/_parity/check_proof.mjs
+      - name: Track record check (periods, dates, fees, measured detection)
+        run: node --test web/_parity/check_trackrecord.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 

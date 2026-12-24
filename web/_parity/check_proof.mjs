@@ -139,8 +139,8 @@ test("the page is wired and promises only what it does", () => {
   for (const w of ["not legal advice", "Nothing is uploaded", "first version"]) assert.ok(h.includes(w), w);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
   const seal = read("web/proof-seal.js"), bodies = [...seal.matchAll(/signed\('[^']+', (\{[^}]*\})/g)].map((x) => x[1]);       // everything we ever send
-  assert.deepEqual(bodies, ["{ plan: 'support_file' }", "{ sha256: k[0], strategy: k[1] }"]); assert.equal((seal.match(/fetch\(base/g) || []).length, 4);
-  assert.match(h, /\$495 for this strategy, for 12 months/);
+  assert.deepEqual(bodies, ["{ plan: 'support_file', page: page }", "{ sha256: k[0], strategy: k[1] }"]); assert.equal((seal.match(/fetch\(base/g) || []).length, 4);
+  assert.match(read("web/paid.js"), /\$495 for this strategy, for 12 months/); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read("web/paid.js") + read("web/trackrecord.js")));
   assert.ok(!/guarantee|SEC[- ]approved|compliant\b/i.test(h));
 });
 
@@ -184,7 +184,7 @@ test("the terms, refund and privacy pages say what the product does, in the word
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8").replace(/<[^>]+>/g, ""), T = read("web/terms.html"), R = read("web/refund.html"), V = read("web/privacy.html");
   const ATTY = "not a substitute for the advice of an attorney";                                             // the phrase Tex. Gov't Code 81.101(c) looks for
   for (const f of [T, read("web/proof.html"), read("api/_lib/supportfile.mjs"), read("web/proof.js")]) assert.ok(f.includes(ATTY));
-  for (const w of ["One purchase covers one strategy for 12 months", "up to 500 files", "does not renew", "attorney-client relationship", "Commercial Arbitration Rules apply if you use it for business", "within 30 days"]) assert.ok(T.includes(w), w);
+  for (const w of ["One purchase covers one strategy, in both checks, for 12 months", "up to 500 files", "does not renew", "attorney-client relationship", "Commercial Arbitration Rules apply if you use it for business", "within 30 days"]) assert.ok(T.includes(w), w);
   for (const w of ["within 14 days of payment", "is final", "within 30 days"]) assert.ok(R.includes(w), w);
   for (const w of ["It is not anonymous", "Count of completed checks", "sealed support files for as long as"]) assert.ok(V.includes(w), w);
   const lib = read("api/_lib/supportfile.mjs"); assert.match(lib, /MAX_FILES = 500/); assert.match(lib, /MONTHS = 12/); assert.match(lib, /PRICE_CENTS = 49500/);
