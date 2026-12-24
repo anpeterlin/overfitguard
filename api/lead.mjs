@@ -1,4 +1,4 @@
-// POST /api/lead — receive a "Request a call" submission from /for-managers and persist it to
+// POST /api/lead — receive a question from /for-managers and persist it to
 // Supabase, then (best-effort) email the owner. Public (no auth): prospects aren't signed in.
 // Hardened like /api/log-client-error: small body cap, strict field allow-list + length caps,
 // and a honeypot. Unlike the error logger, this returns a real success/failure to the client so

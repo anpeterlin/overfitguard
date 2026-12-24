@@ -132,8 +132,8 @@
   </div>
   <div id="allocTalk" style="margin:22px 0 0;padding:16px 18px;border:1px solid var(--line-strong,#d0d7de);border-radius:12px;background:var(--surface,#fff)">
     <p style="margin:0 0 6px;font-weight:700">Evaluate emerging managers? We'd value your view.</p>
-    <p style="margin:0 0 10px;font-size:14.5px">Twenty minutes on what would make an overfitting attestation genuinely useful in your diligence, and what would make you ignore it. No pitch: allocator feedback shapes what we build.</p>
-    <a class="btn btn-primary" id="allocCal" href="https://calendar.app.google/BarfK8eE8mcvN4Yu9" target="_blank" rel="noopener">Book 20 minutes →</a>
+    <p style="margin:0 0 10px;font-size:14.5px">Tell us what would make an overfitting attestation useful in your diligence, and what would make you ignore it. A few lines by email is plenty. Allocator feedback shapes what we build.</p>
+    <a class="btn btn-primary" id="allocFeedback" href="mailto:support@overfitguard.com?subject=Allocator%20feedback">Email your view →</a>
   </div>
   <p style="color:var(--muted); font-size:14px; margin-top:16px">Evaluate managers and wish they'd all show their overfitting diligence this way? Point them to <a href="/for-managers">OverfitGuard for managers</a> — issuing a Verified Report takes one click on a passing audit. Managers raising without GIPS: see <a href="/prove-track-record-without-gips">how to prove a track record without GIPS</a>.</p>
 </main>
@@ -160,7 +160,7 @@
   </div>
 </div></footer>
 <script>(function(){var f=document.getElementById("allocVerify");if(!f)return;f.addEventListener("submit",function(e){e.preventDefault();var v=(document.getElementById("allocId").value||"").trim(),m=v.match(/og_[0-9a-f]{32}/i),msg=document.getElementById("allocMsg");try{window.va&&window.va("event",{name:"allocator_verify_lookup",found:m?"yes":"no"});}catch(_){}if(m){location.href="/verify/"+m[0].toLowerCase();}else{msg.textContent=v?"That doesn't contain a report id. A genuine id is og_ followed by 32 letters and digits; check the whole link was copied, or ask the manager for it.":"Paste the report link or id first.";}});})();</script>
-<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};(function(){var a=document.getElementById("allocCal");if(a)a.addEventListener("click",function(){try{window.va("event",{name:"allocator_book_call"})}catch(e){}});})();</script>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};(function(){var a=document.getElementById("allocFeedback");if(a)a.addEventListener("click",function(){try{window.va("event",{name:"allocator_feedback"})}catch(e){}});})();</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>

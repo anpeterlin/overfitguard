@@ -18,9 +18,9 @@ test('a verification sale tells the owner who to contact and gives the buyer the
   const [owner, buyer] = m.sent;
   assert.equal(owner.to, 'support@overfitguard.com'); assert.equal(owner.reply_to, 'ann@fund.com');
   assert.match(owner.subject, /^New sale: Manager Verification, \$750\.00 \(Lee <Capital> Bcc: x@y\.com\)$/);   // one line: no header tricks
-  assert.match(owner.text, /within one business day/); assert.match(owner.text, /payments\/pi_1/);
+  assert.match(owner.text, /within 5 business days/); assert.match(owner.text, /payments\/pi_1/);
   assert.equal(buyer.to, 'ann@fund.com');
-  for (const p of [buyer.text, buyer.html]) for (const need of ['calendar.app.google', '/web/?signin=1', '12 months of Pro', 'refund.html', '$750.00', 'Ann Lee']) assert.ok(p.includes(need), need);
+  for (const p of [buyer.text, buyer.html]) for (const need of ['Reply to this email with', 'no calls to schedule', 'within 5 business days', '/web/?signin=1', '12 months of Pro', 'refund.html', '$750.00', 'Ann Lee']) assert.ok(p.includes(need), need);
   assert.deepEqual(m.sent.map((x) => x.key), ['sale-owner-cs_1', 'sale-welcome-cs_1']);
 });
 

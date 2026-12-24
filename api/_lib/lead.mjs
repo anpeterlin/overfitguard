@@ -1,4 +1,4 @@
-// Lead capture for the "Request a call" form on /for-managers. Sanitize an untrusted browser
+// Lead capture for the question form on /for-managers. Sanitize an untrusted browser
 // payload and insert it into the Supabase `leads` table via PostgREST (service-role key,
 // server-side only). No runtime deps. Mirrors _lib/errorlog.mjs: a strict field allow-list with
 // length caps, a honeypot for bots, and a reliable DB write as the source of truth. Email
@@ -104,7 +104,7 @@ export async function insertLead(args = {}) {
 export function leadNotifyText(row = {}) {
   const line = (k, v) => (v ? `${k}: ${v}\n` : '');
   return (
-    'New OverfitGuard call request\n\n' +
+    'New OverfitGuard question\n\n' +
     line('Name', row.name) +
     line('Email', row.email) +
     line('Firm/fund', row.firm) +
@@ -136,7 +136,7 @@ export async function notifyLead(args = {}) {
       body: JSON.stringify({
         from, to,
         reply_to: row.email || undefined,
-        subject: `Call request: ${row.firm || row.name || row.email || 'new lead'}`,
+        subject: `Question from ${row.firm || row.name || row.email || 'new lead'}`,
         text: leadNotifyText(row),
       }),
     });
