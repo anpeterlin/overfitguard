@@ -11,7 +11,8 @@ const months = (y0, n, f, head = "Month,Gross") => head + "\n" + Array.from({ le
 const base = { today: "2026-12-24", asOf: "2026-09-30", firm: "Firm A", strategy: "Core", about: "It owns shares.", risks: "Shares can fall.", dividends: "yes", cover: "all", fee: 0.01 };
 const go = (x) => S.build({ ...base, ...x }), ids = (s, l = "fix") => s.findings.filter((f) => f.level === l).map((f) => f.id);
 const stops = (f, re) => assert.throws(f, (e) => e instanceof P.ProofError && re.test(e.message), String(re));
-const words = (pdf) => [...Buffer.from(pdf).toString("latin1").matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => new TextDecoder("windows-1252").decode(Buffer.from(m[1], "hex")));
+const CP = { 0x80: "\u20ac", 0x85: "\u2026", 0x91: "\u2018", 0x92: "\u2019", 0x93: "\u201c", 0x94: "\u201d", 0x95: "\u2022", 0x96: "\u2013", 0x97: "\u2014", 0x99: "\u2122" };   // spelled out: some Node versions decode this alphabet wrongly
+const words = (pdf) => [...Buffer.from(pdf).toString("latin1").matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => [...Buffer.from(m[1], "hex")].map((b) => CP[b] || String.fromCharCode(b)).join(""));
 
 test("accounts combined by hand: joining, leaving, money moved, fees and weights", () => {
   const c = C.build(["Month,Account,Value,Flow,Fee",
