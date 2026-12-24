@@ -19,8 +19,8 @@ export const SEAL_VERSION = 1;
 export const SEAL_SCOPE = {
   1: 'OverfitGuard received this fingerprint on the stated date. A file that matches it existed then and has not '
     + 'changed since. OverfitGuard did not receive the file and has not checked the data, the '
-    + 'results or the disclosures in it. It is not an audit, a performance verification, legal advice or an endorsement, '
-    + 'and it must not be advertised as one.',
+    + 'results or the disclosures in it. It is not an audit, an attestation by an accountant, a performance verification or '
+    + 'an endorsement, and it must not be advertised as one. It is not a substitute for the advice of an attorney.',
 };
 
 /** On sale only when both the switch and the price are set, so half a configuration sells nothing. */

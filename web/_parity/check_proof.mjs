@@ -113,7 +113,7 @@ test("the built-in example shows the timing mistake, says it is made up, and its
   for (const i of ["timing", "years", "universe", "luck"]) assert.equal(p.findings.find((f) => f.id === i)?.level, "fix", i);
   const m = { firm: s.firm, strategy: '<img src=x onerror="1">', prepared: "2026-01-02", cost: s.cost, fee: s.fee, trials: s.trials, allowed: s.allowed, sample: true, files: [{ role: "Holdings", name: "a<b.csv", sha256: "f".repeat(64) }] };
   const h = P.reportHtml(p, m); assert.ok(!h.includes("<img") && h.includes("a&lt;b.csv") && h.includes("f".repeat(64)));
-  for (const w of ["example with made-up data", "Not supported", "hypothetical", "Trading costs|costs of 0.10%", "not legal advice", "Reviewed by", "2016-01-01 to 2025-12-31"]) assert.match(h, new RegExp(w, "i"));
+  for (const w of ["example with made-up data", "Not supported", "hypothetical", "Trading costs|costs of 0.10%", "not a substitute for the advice of an attorney", "Reviewed by", "2016-01-01 to 2025-12-31"]) assert.match(h, new RegExp(w, "i"));
   assert.ok(!/NaN|undefined|Infinity/.test(h));
 });
 
@@ -178,4 +178,14 @@ test("a sealed file passes until one character changes, before or after the seal
 
 test("a strategy name typed with other capitals or spaces is the same strategy", async () => {
   assert.equal(await S.strategyKey(" Trend  rotation "), await S.strategyKey("Trend Rotation")); assert.notEqual(await S.strategyKey("Trend Rotation 2"), await S.strategyKey("Trend Rotation"));
+});
+
+test("the terms, refund and privacy pages say what the product does, in the words the product uses", () => {
+  const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8").replace(/<[^>]+>/g, ""), T = read("web/terms.html"), R = read("web/refund.html"), V = read("web/privacy.html");
+  const ATTY = "not a substitute for the advice of an attorney";                                             // the phrase Tex. Gov't Code 81.101(c) looks for
+  for (const f of [T, read("web/proof.html"), read("api/_lib/supportfile.mjs"), read("web/proof.js")]) assert.ok(f.includes(ATTY));
+  for (const w of ["One purchase covers one strategy for 12 months", "up to 500 files", "does not renew", "attorney-client relationship", "Commercial Arbitration Rules apply if you use it for business", "within 30 days"]) assert.ok(T.includes(w), w);
+  for (const w of ["within 14 days of payment", "is final", "within 30 days"]) assert.ok(R.includes(w), w);
+  for (const w of ["It is not anonymous", "Count of completed checks", "sealed support files for as long as"]) assert.ok(V.includes(w), w);
+  const lib = read("api/_lib/supportfile.mjs"); assert.match(lib, /MAX_FILES = 500/); assert.match(lib, /MONTHS = 12/); assert.match(lib, /PRICE_CENTS = 49500/);
 });
