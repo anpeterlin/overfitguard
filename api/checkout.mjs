@@ -52,10 +52,10 @@ export default async function handler(req, res, deps = {}) {
   if (plan === SUPPORT_FILE) {
     if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
     if (!token) return res.status(401).json({ error: 'unauthenticated' });      // the file is saved to an account, so sign in first
-    const base = baseUrlFrom(req, env);
+    const base = `${baseUrlFrom(req, env)}/${body.page === 'track' ? 'track-record-check' : 'proof'}`;
     try {
       const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email,
-        successUrl: `${base}/proof?paid=1`, cancelUrl: `${base}/proof?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });
+        successUrl: `${base}?paid=1`, cancelUrl: `${base}?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });
       return s && s.url ? res.status(200).json({ url: s.url }) : res.status(502).json({ error: 'no checkout url' });
     } catch (e) {
       console.error('checkout: support file', e && e.message);

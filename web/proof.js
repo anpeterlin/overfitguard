@@ -333,10 +333,12 @@
     + '.pf .v{font-size:18px;font-weight:700;margin:18px 0}.pf .v.bad,.pf .c.bad b{color:var(--mirage,#a32a18)}.pf .v.good,.pf .c.good b{color:var(--real,#15692d)}.pf .c{border:1px solid var(--line,#d6dde4);border-radius:10px;padding:12px 16px;margin:10px 0;break-inside:avoid}.pf .c p{margin:4px 0}.pf li{margin:8px 0}'
     + '.pf .tw{overflow-x:auto}.pf table{border-collapse:collapse;width:100%;font-size:14.5px}.pf th,.pf td{padding:8px 10px;border-bottom:1px solid var(--line,#d6dde4);text-align:left;font-weight:400}.pf thead th{font-weight:700;font-size:13px}.pf .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.pf tr{break-inside:avoid}.pf thead .n{white-space:normal}'
     + '.pf code{font-size:12px;overflow-wrap:anywhere;background:none;border:0;padding:0}@media (max-width:560px){.pf table{font-size:13px}.pf th,.pf td{padding:7px 4px}}.pf .f{overflow-wrap:anywhere}.pf .w td,.pf .w th{vertical-align:top;overflow-wrap:anywhere}.pf .s{display:grid;grid-template-columns:2fr 2fr 1fr;gap:24px;margin-top:56px;break-inside:avoid}.pf .s p{border-top:1px solid currentColor;padding-top:6px;font-size:13px;margin:0}';
-  function reportHtml(p, m) {
-    var data = m.full ? '<script type="application/json" id="support-file">' + JSON.stringify(snapshot(p, m)).replace(/</g, '\\u003c') + '</script>' : '';
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc((m.strategy || 'Strategy') + ' - backtest support file') + '</title><style>body{font-family:"Helvetica Neue",Arial,sans-serif;color:#141a21;background:#fff;max-width:760px;margin:0 auto;padding:32px 20px}@page{margin:18mm}@media print{body{padding:0}}' + CSS + '</style></head><body class="pf">' + reportBody(p, m) + '<p class="m" style="margin-top:32px">Made with OverfitGuard, overfitguard.com/proof</p>' + data + (m.full ? '' : '</body></html>');
+  /** The saved file. With `data` it is left open at the end, because the seal goes there. */
+  function wrap(title, inner, data, link) {
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>body{font-family:"Helvetica Neue",Arial,sans-serif;color:#141a21;background:#fff;max-width:760px;margin:0 auto;padding:32px 20px}@page{margin:18mm}@media print{body{padding:0}}' + CSS + '</style></head><body class="pf">' + inner
+      + '<p class="m" style="margin-top:32px">Made with OverfitGuard, ' + link + '</p>' + (data ? '<script type="application/json" id="support-file">' + JSON.stringify(data).replace(/</g, '\\u003c') + '</script>' : '</body></html>');
   }
+  function reportHtml(p, m) { return wrap((m.strategy || 'Strategy') + ' - backtest support file', reportBody(p, m), m.full ? snapshot(p, m) : null, 'overfitguard.com/proof'); }
 
   // ---- a worked example with made-up markets, so anyone can see the output before using their own files ----
   function sample() {
@@ -355,5 +357,5 @@
   }
   var SAMPLE_CLAIM = 0.276;                                                  // the same-day figure, the mistake the example shows
 
-  return { build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
+  return { table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
 });

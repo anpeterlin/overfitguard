@@ -63,7 +63,7 @@ export function choosePurchase(purchases, files, strategyKey) {
 }
 
 export function sealRecord({ id, sha256, issued_at, key_id, v = SEAL_VERSION }) {
-  return { v, kind: 'backtest_support_file', id, sha256, issued_at, key_id, scope: SEAL_SCOPE[v] };
+  return { v, kind: 'support_file', id, sha256, issued_at, key_id, scope: SEAL_SCOPE[v] };
 }
 export const makeSealId = () => 'sf_' + crypto.randomBytes(16).toString('hex');
 
