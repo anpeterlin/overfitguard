@@ -232,7 +232,7 @@ test("for-managers.html targets the ICP, wires the lead form, and is discoverabl
   assert.ok(/id="leadForm"/.test(h), "lead form missing");
   assert.ok(h.includes("/api/lead"), "lead form must POST to /api/lead");
   assert.ok(/name="email"/.test(h) && /name="company_website"/.test(h), "email field + honeypot required");
-  assert.ok(/id="request"/.test(h), "request-a-call section anchor missing");
+  assert.ok(/id="request"/.test(h), "question form anchor missing");
   // honest launch pricing present
   assert.ok(/\$1,500/.test(h) && /\$750/.test(h), "launch pricing must be shown");
   // careful compliance framing (no overclaim)
@@ -288,7 +288,6 @@ test("the business phone number is published consistently and clickable", () => 
     assert.ok(contact.includes(DISPLAY) && contact.includes(TEL), `${f}: Contact section must give the business phone`);
   }
   assert.ok(read("web/about.html").includes(TEL), "about page must give the business phone");
-  assert.ok(read("web/for-managers.html").includes('id="mgrPhone" href="tel:+16824471212"'), "for-managers must offer the phone line");
   const home = read("index.html");
   const ld = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   const org = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "Organization");
@@ -356,15 +355,11 @@ test("homepage desktop nav is lean and names both audiences", () => {
   assert.ok(desktop.length <= 7, `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
 });
 
-test("for-managers: every 'Book a call' opens the live Google booking page", () => {
-  const fm = read("web/for-managers.html");
-  const U = "https://calendar.app.google/BarfK8eE8mcvN4Yu9";
-  for (const id of ["mgrBookCall", "mgrBookCall2", "mgrBookCall3", "mgrCal"]) {
-    assert.ok(fm.includes(`id="${id}" href="${U}" target="_blank" rel="noopener"`), `${id} must open the booking page in a new tab`);
-  }
-  assert.ok(!/PASTE_SCHEDULING_URL/.test(fm), "no placeholder scheduling URL may remain");
-  assert.ok(/mgrCal:'manager_book_call'/.test(fm), "calendar link clicks must be tracked");
-  assert.ok(fm.includes('id="leadForm"'), "the request-a-call form stays as the alternative");
+test("nothing on the site, in the emails or in the policies offers or requires a call", () => {
+  const files = [...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => "web/" + n), "index.html", "api/_lib/sale.mjs", "api/_lib/lead.mjs"];
+  for (const f of files) assert.doesNotMatch(read(f), /calendar\.app\.google|book a (founding-cohort )?call|request a call|review call|30-minute|schedule calls|Book 20 minutes/i, f);
+  const fm = read("web/for-managers.html"), sale = read("api/_lib/sale.mjs");
+  assert.ok(fm.includes('id="leadForm"') && fm.includes("within 5 business days") && /REVIEW_DAYS = 5/.test(sale), "the page and the email must promise the same turnaround");
 });
 
 test("shared content-page nav wraps on phones instead of overflowing the screen", () => {
@@ -377,7 +372,6 @@ test("shared content-page nav wraps on phones instead of overflowing the screen"
 test("for-managers pricing: each tier has its own action", () => {
   const fm = read("web/for-managers.html");
   assert.ok(fm.includes('id="mgrGetPro" href="/web/?signin=1#pro"'), "Pro tier needs a direct Get Pro button");
-  assert.ok(!/Book a call for pricing/.test(fm), "price is published; the call CTA must not say 'for pricing'");
   assert.ok(/mgrGetPro:'manager_get_pro'/.test(fm), "Get Pro clicks must be tracked");
 });
 
@@ -385,7 +379,7 @@ test("Manager Verification: refund terms published, referenced by Terms, surface
   const rf = read("web/refund.html");
   const sec = rf.slice(rf.indexOf('id="manager-verification"'));
   assert.ok(rf.includes('id="manager-verification"'), "refund policy needs the engagement section");
-  assert.ok(/Before your review call/.test(sec) && /does not pass the audit/.test(sec) && /14 days of your review call/.test(sec), "all three refund cases must be stated");
+  assert.ok(/Before we send your written review/.test(sec) && /does not pass the audit/.test(sec) && /14 days of the day we send your written review/.test(sec), "all three refund cases must be stated");
   assert.ok(/Verified Report has been issued[\s\S]*non-refundable/.test(sec), "post-issuance non-refundability must be stated");
   assert.ok(read("web/terms.html").includes('href="refund.html#manager-verification"'), "Terms must route one-time services to the refund section");
   const fm = read("web/for-managers.html");
@@ -415,7 +409,7 @@ test("graveyard results carry the 'not a verdict on your implementation' framing
   }
 });
 
-test("for-managers FAQ answers fail / data / timing; for-allocators offers a feedback call", () => {
+test("for-managers FAQ answers fail / data / timing; for-allocators invites feedback by email", () => {
   const fm = read("web/for-managers.html");
   for (const q of ["What if my strategy doesn't pass?", "What do I need to provide?", "How long does it take?"]) {
     assert.ok(fm.includes(`<summary>${q}</summary>`), `visible FAQ missing: ${q}`);
@@ -424,8 +418,8 @@ test("for-managers FAQ answers fail / data / timing; for-allocators offers a fee
   const faq = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "FAQPage");
   assert.equal(faq.mainEntity.length, 8, "FAQPage schema must mirror the 8 visible questions");
   const fa = read("web/for-allocators.html");
-  assert.ok(fa.includes('id="allocCal" href="https://calendar.app.google/'), "allocator feedback call link missing");
-  assert.ok(fa.includes("/_vercel/insights/script.js") && /allocator_book_call/.test(fa), "allocator page must be measured");
+  assert.ok(fa.includes('id="allocFeedback" href="mailto:support@overfitguard.com'), "allocator feedback link missing");
+  assert.ok(fa.includes("/_vercel/insights/script.js") && /allocator_feedback/.test(fa), "allocator page must be measured");
 });
 
 test("every site page footer links to /for-managers", () => {
@@ -532,9 +526,9 @@ test("pricing: the annual-plan badge states the real saving; anchors styled as b
   assert.ok(/\.btn\{[^}]*display:inline-block/.test(h) && /\.btn\{display:inline-block/.test(read("web/legal.css")), ".btn must be inline-block");
 });
 
-test("for-managers: the Book-a-call CTA row sits directly under the h1 (above the fold on phones)", () => {
+test("for-managers: the main CTA row sits directly under the h1 (above the fold on phones)", () => {
   const h = read("web/for-managers.html");
-  const h1 = h.indexOf("<h1>"), cta = h.indexOf('<div class="cta">'), book = h.indexOf('id="mgrBookCall"'), aside = h.indexOf('<aside class="plain"');
+  const h1 = h.indexOf("<h1>"), cta = h.indexOf('<div class="cta">'), book = h.indexOf('id="mgrAudit"'), aside = h.indexOf('<aside class="plain"');
   assert.ok(h1 > 0 && cta > h1 && book > cta && cta < aside, "CTA row must precede the plain-English box");
 });
 

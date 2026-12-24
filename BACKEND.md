@@ -141,7 +141,7 @@ falls back to in-memory (non-persistent) so you can run the functions locally.
 ### Purchase emails (`_lib/sale.mjs`, sent by `/api/stripe-webhook`)
 
 Every paid checkout emails the owner (`LEAD_NOTIFY_EMAIL`, default support@). A checkout whose metadata has
-`offer: manager_verification…` also sends the buyer next steps and the booking link. Each email carries an
+`offer: manager_verification…` also sends the buyer next steps for the written review. Each email carries an
 idempotency key, so Stripe's repeats don't resend it, and an email failure never blocks access.
 
 ### Sign-in email (`/api/signin`)

@@ -72,7 +72,7 @@
     <li><strong>Verified Report submissions (opt-in, Pro)</strong> — if you choose to issue a Verified Report, your return series is transmitted once to our server so we can re-run the audit and sign the result. We process it in memory to compute and sign the attestation and then discard it; we do <strong>not</strong> store the raw returns. What we retain is only the attestation: the verdict, a few summary metrics, an opaque SHA-256 fingerprint of the sealed hold-out, the signature, the strategy or fund name and track-record dates if you entered them, and your account email (so you can see your own issued reports). <strong>The attestation is public and permanent.</strong> Everything in it except your email is shown on its verification page and listed in our public <a href="/transparency">transparency log</a>. You can leave the name and dates blank to issue an anonymous report.</li>
     <li><strong>Backtest support files</strong> — the files you check stay on your device. If you save a sealed file, we store its SHA-256 fingerprint, a code calculated from the strategy name, the date, our signature, your purchase reference and your account email. We never receive the file, its contents or the strategy name itself. The code lets us match new files to your purchase. It is not anonymous: someone who already knew the name could calculate the same code. Anyone who has a sealed file or its seal number can see only the fingerprint, date and signature.</li>
     <li><strong>Count of completed checks</strong> — when a check is completed on the <a href="/proof">backtest check page</a>, we record the time and nothing about the check, the files or you. Your browser stores a marker so that it is counted once.</li>
-    <li><strong>Contact &amp; call requests</strong> — if you submit a “request a call” or similar contact form (for example, on our <a href="/for-managers">For managers</a> page), we collect the details you choose to provide — such as your name, email, firm or fund name, strategy, AUM or stage, timeline, and any notes — along with the page address and your browser type, so we can respond to and manage your inquiry. If you book a call, you do so on a Google Calendar page, and Google collects what you enter there. We do not require your strategy data for this.</li>
+    <li><strong>Contact requests</strong> — if you submit a contact form (for example, on our <a href="/for-managers">For managers</a> page), we collect the details you choose to provide — such as your name, email, firm or fund name, strategy, AUM or stage, timeline, and any notes — along with the page address and your browser type, so we can respond to and manage your inquiry. If you buy a Manager Verification, we also receive the audit report and notes you email us. We use them only for your review. We do not require your strategy data for this.</li>
   </ul>
   <p>Outside of the opt-in Verified Report flow described above, we do <strong>not</strong> collect the strategy returns you analyze — that computation happens only in your browser. We do not knowingly collect sensitive personal information, and you should not submit it.</p>
 
@@ -81,7 +81,7 @@
     <li>To authenticate you and keep you signed in;</li>
     <li>To process payments and provide and manage your Pro subscription;</li>
     <li>To send transactional email (sign-in links and billing/receipt notifications);</li>
-    <li>To respond to your inquiries and schedule calls;</li>
+    <li>To respond to your inquiries;</li>
     <li>To issue, publish, and let others verify the Verified Reports you choose to create;</li>
     <li>To operate, secure, debug, and improve the Service;</li>
     <li>To comply with legal obligations and enforce our Terms.</li>
@@ -99,7 +99,7 @@
         <li><strong>Stripe</strong> — payment processing and subscription billing.</li>
         <li><strong>Supabase</strong> — authentication, and storage of the account, audit-history, report, inquiry and error-report data described above.</li>
         <li><strong>Resend</strong> — delivery of our transactional emails.</li>
-        <li><strong>Google</strong> — our business email and call scheduling.</li>
+        <li><strong>Google</strong> — our business email.</li>
         <li><strong>Vercel</strong> — hosting and privacy-friendly, cookieless web analytics.</li>
         <li><strong>Cloudflare</strong> — DNS and network services.</li>
       </ul>
@@ -113,7 +113,7 @@
   <p>We aim to be low-tracking. Our analytics (Vercel Web Analytics) are <strong>cookieless</strong> and collect aggregate metrics without third-party advertising cookies or cross-site tracking. To keep you signed in, we store a session token in your browser’s <span class="mono">localStorage</span> — this stays on your device and is not an advertising cookie. We use the same storage to remember your display theme, the plan you were choosing before signing in, and, with Pro, a copy of your recent audit summaries. Signing out removes the session token and those summaries, and clearing your browser storage removes everything. Because we do not perform cross-site tracking, our practices are consistent with a “Do Not Track” preference; we do not separately respond to DNT browser signals.</p>
 
   <h2 id="retention">6. Data retention</h2>
-  <p>We keep your account and entitlement data for as long as your account is active and as needed to provide the Service, and afterward only as long as necessary for legitimate business or legal purposes (for example, Stripe retains payment records to meet financial and tax obligations). Contact and call requests are kept for as long as we need them to handle your inquiry and our business relationship. Error reports are deleted after 90 days. You can ask us to delete your account data as described below.</p>
+  <p>We keep your account and entitlement data for as long as your account is active and as needed to provide the Service, and afterward only as long as necessary for legitimate business or legal purposes (for example, Stripe retains payment records to meet financial and tax obligations). Contact requests, and the audit reports and notes emailed to us for a Manager Verification, are kept for as long as we need them to handle your inquiry and our business relationship. Error reports are deleted after 90 days. You can ask us to delete your account data as described below.</p>
   <p>An issued Verified Report is the exception. The public log links every report to the one before it so that none can be quietly changed or removed, so we cannot delete a report’s public record. On request we will remove the link between that record and your email address.</p>
   <p>We keep the records of sealed support files for as long as we offer the checking page, because customers may need to check a file years later. On request we will remove your email address and strategy code from them. The seals can still be checked, but you can no longer save new files under that purchase.</p>
 

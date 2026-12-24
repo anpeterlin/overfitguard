@@ -1,9 +1,10 @@
 // What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
-// welcome email with the next steps. The checkout page promises contact within one business day.
+// welcome email with the next steps. The review is done in writing: there are no calls.
 import { ADDRESS, button, escapeHtml, layout, sendEmail } from './email.mjs';
 import { confirmationEmail, termsOf } from './renewals.mjs';
 
-export const BOOKING_URL = 'https://calendar.app.google/BarfK8eE8mcvN4Yu9';
+export const REVIEW_DAYS = 5;
+const APP_URL = 'https://www.overfitguard.com/web/';
 const SIGNIN_URL = 'https://www.overfitguard.com/web/?signin=1';
 const REFUND_URL = 'https://www.overfitguard.com/web/refund.html';
 const OWNER = 'support@overfitguard.com';
@@ -41,8 +42,9 @@ Firm: ${s.firm || 'not given'}
 Email: ${s.email || 'not given'}
 
 ${s.verification
-    ? `What to do: contact them within one business day. The checkout page promised that.
-They were just emailed your booking link, so check your calendar first: they may already have picked a time.
+    ? `Nothing to do yet. We just emailed them to send two things to support@overfitguard.com: the report they
+download from the free audit, and a short note of what they tested.
+When both arrive, the written review is due within ${REVIEW_DAYS} business days.
 Reply to this email to write to them.`
     : 'Nothing to do. Their access turned on automatically.'}
 ${s.payment ? `
@@ -53,7 +55,7 @@ Payment in Stripe: https://dashboard.stripe.com/payments/${s.payment}` : ''}`.tr
 export function welcomeEmail(s) {
   const hello = s.name ? `Hello ${s.name},` : 'Hello,';
   const ready = [
-    'Your returns after all costs, daily, weekly or monthly (at least 60 periods). Leave out interest earned on cash.',
+    'The report you download from the audit.',
     'A short note of the settings you tried and the ranges you searched.',
   ];
   const text = `Your Manager Verification: next steps
@@ -62,18 +64,19 @@ ${hello}
 
 Thank you. Your payment of ${s.amount} is confirmed.
 
-1. Pick a time for your 30-minute review call:
-${BOOKING_URL}
-If no time suits you, we will email you within one business day to arrange one.
+1. Run the free audit on your returns after all costs, daily, weekly or monthly (at least 60 periods). Leave out interest earned on cash:
+${APP_URL}
 
-2. Have these ready for the call:
+2. Reply to this email with:
 - ${ready.join('\n- ')}
-We never need your code, trading rules or positions.
+Please don't send your returns, code, trading rules or positions.
 
-3. Sign in with this email address. Your 12 months of Pro is included:
+3. We send your written review within ${REVIEW_DAYS} business days. There are no calls to schedule. Please wait for it before you issue your Verified Report. After you issue it, reply with its link and we email you your allocator packet.
+
+Your 12 months of Pro is included. Sign in with this email address:
 ${SIGNIN_URL}
 
-Refunds: a full refund on request before your review call, or within 14 days after it if your strategy does not pass.
+Refunds: a full refund on request before we send your written review, or within 14 days after we send it if your strategy does not pass.
 ${REFUND_URL}
 
 ${ADDRESS}
@@ -81,20 +84,21 @@ Questions? Reply to this email.`;
   const h = (n, t) => `<p style="margin:24px 0 6px;font-weight:700">${n}. ${t}</p>`;
   const link = (u, t) => `<a href="${u}" style="color:#8f5609">${t}</a>`;
   const html = layout({
-    title: 'Your Manager Verification: next steps', preview: 'Payment confirmed. Pick a time for your review call.',
+    title: 'Your Manager Verification: next steps', preview: 'Payment confirmed. Two things to send us for your written review.',
     body: `<p style="margin:0 0 12px">${escapeHtml(hello)}</p>
 <p style="margin:0">Thank you. Your payment of ${escapeHtml(s.amount)} is confirmed.</p>
-${h(1, 'Pick a time for your 30-minute review call')}
-<div style="margin:10px 0 10px">${button(BOOKING_URL, 'Choose a time')}</div>
-<p style="margin:0;font-size:13px;color:#5b6773">If no time suits you, we will email you within one business day to arrange one.</p>
-${h(2, 'Have these ready for the call')}
+${h(1, 'Run the free audit')}
+<p style="margin:0">Use your returns after all costs, daily, weekly or monthly (at least 60 periods). Leave out interest earned on cash.</p>
+<div style="margin:10px 0 10px">${button(APP_URL, 'Open the audit')}</div>
+${h(2, 'Reply to this email with')}
 <ul style="margin:0;padding-left:20px">${ready.map((r) => `<li style="margin:0 0 6px">${r}</li>`).join('')}</ul>
-<p style="margin:6px 0 0;font-size:13px;color:#5b6773">We never need your code, trading rules or positions.</p>
-${h(3, 'Sign in')}
-<p style="margin:0">Your 12 months of Pro is included. ${link(SIGNIN_URL, 'Sign in')} with this email address.</p>
-<p style="margin:24px 0 0;font-size:13px;color:#5b6773">Refunds: a full refund on request before your review call, or within 14 days after it if your strategy does not pass. ${link(REFUND_URL, 'Refund policy')}.</p>`,
+<p style="margin:6px 0 0;font-size:13px;color:#5b6773">Please don't send your returns, code, trading rules or positions.</p>
+${h(3, 'Get your written review')}
+<p style="margin:0">We send it within ${REVIEW_DAYS} business days. There are no calls to schedule. Please wait for it before you issue your Verified Report. After you issue it, reply with its link and we email you your allocator packet.</p>
+<p style="margin:16px 0 0">Your 12 months of Pro is included. ${link(SIGNIN_URL, 'Sign in')} with this email address.</p>
+<p style="margin:24px 0 0;font-size:13px;color:#5b6773">Refunds: a full refund on request before we send your written review, or within 14 days after we send it if your strategy does not pass. ${link(REFUND_URL, 'Refund policy')}.</p>`,
   });
-  return { subject: 'Your Manager Verification: pick a time for your review call', text, html };
+  return { subject: 'Your Manager Verification: what to send us', text, html };
 }
 
 export function supportFileEmail(s) {
