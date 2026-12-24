@@ -103,7 +103,7 @@
     if (R.gross && !R.modelFee && R.modelFee !== 0) {
       var L = at.rows.life, implied = 1 - Math.pow((1 + L.netTotal) / (1 + L.grossTotal), 1 / Math.max(L.years, 1 / R.ppy));
       if (implied < -1e-6) use = null, add('fix', 'netabove', 'Returns after fees are higher than returns before fees', 'Check that the two columns aren\u2019t swapped.');
-      else if (a.fee != null && a.fee - implied > 0.0005) add('fix', 'feeshort', 'The returns after fees don\u2019t take out the whole fee', 'They reflect about ' + pct(implied) + ' a year, but the fee is ' + pct(a.fee) + '. SEC staff described a similar mistake in their December 2026 alert.'),
+      else if (a.fee != null && a.fee - implied > 0.0005) add('fix', 'feeshort', 'The returns after fees don\u2019t take out the whole fee', 'They reflect about ' + pct(implied) + ' a year, but the fee is ' + pct(a.fee) + '. SEC staff described a similar mistake in their December 2026 alert. If your clients really pay less than that, say so beside the figures, or use the full fee.'),
         // never offer figures we just said are wrong: take the whole fee out of the returns before fees
         use = use && figures(Object.assign({}, R, { net: R.gross.map(function (x) { return (1 + x) * Math.pow(1 - a.fee, 1 / R.ppy) - 1; }) }), use.end), R.corrected = a.fee;
       R.implied = implied;
@@ -163,5 +163,5 @@
     var y = new Date(Date.parse(today)).getUTCFullYear(), text = rows.join('\n') + '\n', f = figures(read(text), Date.UTC(y - 2, 11, 31)), r = function (x) { return Math.round(x * 1e4) / 1e4; };
     return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
   }
-  return { read: read, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, reminder: reminder, sample: sample, PERIODS: PERIODS };
+  return { read: read, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
 });
