@@ -8,7 +8,8 @@
 //      Pro. Accepting an unauthenticated email is safe: paying only ever grants Pro to that same email
 //      (keyed on the webhook), never free access, and Stripe confirms it on its hosted page.
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
-import { createCheckoutSession } from './_lib/stripe.mjs';
+import { createCheckoutSession, createSupportFileSession } from './_lib/stripe.mjs';
+import { onSale, PLAN as SUPPORT_FILE, PRICE_CENTS } from './_lib/supportfile.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import { baseUrlFrom } from './_lib/baseurl.mjs';
 
@@ -47,6 +48,20 @@ export default async function handler(req, res, deps = {}) {
   if (!email) return res.status(401).json({ error: 'unauthenticated' });
 
   const secretKey = env.STRIPE_SECRET_KEY;
+
+  if (plan === SUPPORT_FILE) {
+    if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
+    if (!token) return res.status(401).json({ error: 'unauthenticated' });      // the file is saved to an account, so sign in first
+    const base = baseUrlFrom(req, env);
+    try {
+      const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email,
+        successUrl: `${base}/proof?paid=1`, cancelUrl: `${base}/proof?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });
+      return s && s.url ? res.status(200).json({ url: s.url }) : res.status(502).json({ error: 'no checkout url' });
+    } catch (e) {
+      console.error('checkout: support file', e && e.message);
+      return res.status(502).json({ error: 'Checkout didn\u2019t start. Please try again.' });
+    }
+  }
 
   // Map the plan to a configured Stripe price. Unknown/absent plan falls back to the legacy single
   // price (STRIPE_PRICE_ID), so this stays backward-compatible until the tiered prices are configured.

@@ -73,6 +73,7 @@ export function entitlementFromStripeEvent(event) {
   const base = { email, plan: tier, source: 'stripe', customerId };
 
   if (type === 'checkout.session.completed') {
+    if (obj.metadata?.plan === 'support_file') return null;    // a separate product: it never includes Pro
     // Payment complete at checkout — grant (only if the session is actually paid).
     if (!email) return null;
     if (obj.payment_status && obj.payment_status !== 'paid' && obj.payment_status !== 'no_payment_required') return null;
@@ -177,6 +178,25 @@ export async function createCheckoutSession(args = {}) {
     },
     body: encodeStripeForm(params),
   });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
+  return body;
+}
+
+/** One payment for one support file (see supportfile.mjs). The consent wording is a legal text. */
+export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, fetchImpl = globalThis.fetch }) {
+  const auth = { Authorization: `Bearer ${secretKey}` };
+  const pr = await fetchImpl(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: auth }), price = await pr.json().catch(() => ({}));
+  if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
+  if (price.recurring || price.unit_amount !== priceCents || price.currency !== 'usd') throw new Error('the Stripe price does not match the advertised price');
+  const metadata = { email, plan: 'support_file' };
+  const r = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: encodeStripeForm({
+    mode: 'payment', line_items: [{ price: priceId, quantity: 1 }], success_url: successUrl, cancel_url: cancelUrl,
+    customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },
+    consent_collection: { terms_of_service: 'required' },
+    custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html). This one payment of $${priceCents / 100}, plus any taxes, covers one strategy for 12 months and does not renew.` } },
+    billing_address_collection: 'required', invoice_creation: { enabled: true }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
+  }) });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
   return body;

@@ -40,6 +40,9 @@
   :is(.btn,input,select,summary):focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   #err{font-weight:600} #out{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:24px; margin:12px 0; box-shadow:var(--shadow); scroll-margin-top:80px}
   @media (max-width:560px){ #out{padding:18px 16px} }
+  .box{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:6px 24px 20px; margin:18px 0} @media (max-width:560px){ .box{padding:4px 16px 16px} }
+  .step{border-top:1px solid var(--line); padding-top:16px; margin-top:16px} .step .btn{margin-top:12px} .step .row{margin:12px 0 0} .step .row .btn{margin-top:0}
+  .linkish{font:inherit; background:none; border:0; padding:0; color:var(--accent); text-decoration:underline; cursor:pointer}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -60,7 +63,8 @@
   <h1>Can you support the backtest number in your ad?</h1>
   <p class="lead">Add the holdings and prices behind the backtest. This page works the result out again, tells you if the advertised number holds up, and gives you a file to keep.</p>
   <p>SEC rules require registered advisers to keep the records that show how advertised performance was calculated. In December 2024 one small adviser <a href="https://www.sec.gov/files/litigation/admin/2024/ia-6803.pdf">was ordered to pay $175,000</a>. Among other things, it could not support a claim about how often its models had beaten the market.</p>
-  <p>Your files stay on your computer. Nothing is uploaded, and there is no account.</p>
+  <p>Your files stay on your computer. Nothing is uploaded, and the check needs no account. We count how many checks are run, with no details about them.</p>
+  <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up markets.</span></div>
 
   <form id="f" novalidate>
@@ -90,8 +94,35 @@
   </form>
 
   <section id="res" hidden aria-live="polite">
-    <div class="row"><button class="btn btn-primary" type="button" id="save">Save the file</button><button class="btn" type="button" id="saveCsv">Save the daily figures</button><button class="btn" type="button" id="print">Print or save as PDF</button></div>
+    <div class="row" id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the file</button><button class="btn" type="button" id="saveCsv">Save the daily figures</button><button class="btn" type="button" id="print">Print or save as PDF</button></div>
     <div id="out" class="pf" tabindex="-1"></div>
+    <div id="paid" class="box" hidden>
+      <h2>Keep a sealed file</h2>
+      <p><b>$495 for this strategy, for 12 months.</b> One payment, with no automatic renewal. The check stays free.</p>
+      <ul>
+        <li>This report as a file you keep, with a dated seal. Anyone can check that it hasn’t changed since.</li>
+        <li>A list of facts your ad should tell the reader, filled in from your results.</li>
+        <li>New files for this strategy whenever your data or ad changes, showing what changed.</li>
+      </ul>
+      <p class="hint">Only the file’s fingerprint is sent to us, never the file. The seal shows when the file existed. It doesn’t show that the results are right.</p>
+      <div class="row"><button class="btn btn-primary" type="button" id="getFile">Save a sealed file</button><button class="btn" type="button" id="peek">See an example file</button></div>
+      <div id="steps" hidden>
+        <form id="signin" class="step" novalidate><div class="fld"><label for="email">Your work email</label><input id="email" type="email" autocomplete="email"><p class="hint">We’ll email you a code. No password.</p></div><button class="btn btn-primary" type="submit">Email me a code</button></form>
+        <form id="codeForm" class="step" hidden novalidate><div class="fld"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code"><p class="hint" id="codeMsg"></p></div><button class="btn btn-primary" type="submit">Sign in</button></form>
+        <div id="buyStep" class="step" hidden><p id="buyMsg"></p><div class="row"><button class="btn btn-primary" type="button" id="pay">Pay $495</button><button class="btn" type="button" id="paidBtn">I’ve paid</button></div><p class="hint">Payment opens in a new tab, so your results stay here.</p></div>
+        <div id="sealStep" class="step" hidden><p id="sealMsg"></p><div class="fld"><label for="prev">Your last file for this strategy</label><input type="file" id="prev" accept=".html,.htm"><p class="hint" id="prevMsg">Optional. The new file will list what changed.</p></div><div class="row"><button class="btn btn-primary" type="button" id="sealBtn">Seal and save</button></div></div>
+        <div id="doneStep" class="step" hidden><p id="doneMsg"></p><div class="row"><button class="btn btn-primary" type="button" id="again">Save the file again</button><button class="btn" type="button" id="csv2">Save the daily figures</button></div></div>
+        <p id="who" class="hint" hidden><span id="whoMail"></span> <button type="button" class="linkish" id="out2">Use another email</button></p>
+        <p id="paidErr" class="hint no" role="alert" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="checkSec" hidden>
+    <h2>Check a sealed file</h2>
+    <p>See if a file saved from this page has changed since it was sealed. The file stays on your computer.</p>
+    <div class="fld"><label for="chk">Sealed file</label><input type="file" id="chk" accept=".html,.htm"></div>
+    <p id="chkMsg" class="hint" role="status"></p>
   </section>
 
   <h2>What this does not do</h2>
@@ -121,6 +152,9 @@
 <script src="/web/overfitguard.js"></script>
 <script src="/web/ingest.js"></script>
 <script src="/web/proof.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); }, files = {}, last = null;
@@ -163,7 +197,7 @@
       var p=OGProof.build(a), n=new Date(), today=n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2), daily=OGProof.dailyCsv(p);
       return hex(new TextEncoder().encode(daily)).then(function(h){
         var m={firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:today, cost:a.cost, fee:a.fee, trials:a.trials, allowed:a.allowed, sample:files.sample, files:[files.hold, files.mkt, {role:'Daily figures', name:'saved separately from the result page', sha256:h}]};
-        last={p:p, m:m, daily:daily}; $('out').innerHTML=OGProof.reportBody(p,m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); track(files.sample?'proof_example':'proof_run');
+        last={p:p, m:m, daily:daily}; $('out').innerHTML=OGProof.reportBody(p,m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); track(files.sample?'proof_example':'proof_run'); if(!files.sample) countOnce(); showPaid();
       });
     }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); $('err').textContent=e instanceof OGProof.ProofError?e.message:'Something went wrong while working this out. Check that both files have a header row and dates.'; $('err').hidden=false; }
   }
@@ -181,6 +215,48 @@
   ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
   function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
+  // One count per browser, with nothing in it.
+  function countOnce(){ try{ if(localStorage.getItem('og-proof-counted')) return; localStorage.setItem('og-proof-counted','1'); }catch(e){} OGSeal.count(); }
+
+  // ---- the paid, sealed file ----
+  var onSale=false, prev=null, sealed=null, STEPS=['signin','codeForm','buyStep','sealStep','doneStep'];
+  function step(id){ $('steps').hidden=false; STEPS.forEach(function(s){ $(s).hidden=s!==id; }); $('paidErr').hidden=true; var m=OGAuth.currentEmail(); $('who').hidden=!m||id==='signin'||id==='codeForm'; $('whoMail').textContent=m?'Signed in as '+m+'.':''; }
+  function oops(t){ $('paidErr').textContent=t||'Something went wrong. Please try again in a minute.'; $('paidErr').hidden=false; }
+  function busy(b, f){ if(b.disabled) return; b.disabled=true; $('paidErr').hidden=true; return Promise.resolve().then(f).catch(function(e){ oops(e&&e.message); }).then(function(){ b.disabled=false; }); }
+  function showPaid(){ sealed=null; $('steps').hidden=true; $('freeSave').hidden=onSale; $('paid').hidden=!onSale; $('getFile').hidden=!!files.sample; }
+  function route(){                                                    // where is this person: signed out, not paid, or ready?
+    if(!last.m.strategy){ $('strategy').focus(); throw new Error('Enter a strategy name in section 1 and check the number again. The file and your purchase are tied to it.'); }
+    return OGSeal.mine().then(function(r){
+      if(r._status===401) return step('signin'); if(r._status!==200) throw new Error(r.error);
+      return OGSeal.strategyKey(last.m.strategy).then(function(k){
+        var name='\u201c'+last.m.strategy+'\u201d', own=r.purchases.filter(function(p){ return p.strategy===k; }).pop(), free=r.purchases.filter(function(p){ return !p.strategy; })[0];
+        if(own){ step('sealStep'); $('sealMsg').textContent='Your purchase covers '+name+' until '+own.until+'.'; }
+        else if(free){ step('sealStep'); $('sealMsg').textContent='Saving this file ties your purchase to '+name+', until '+free.until+'. You can\u2019t switch it to another strategy later.'; }
+        else { step('buyStep'); $('buyMsg').textContent=r.purchases.length?'Your purchase covers a different strategy. '+name+' needs its own.':'This will cover '+name+' for 12 months.'; }
+      });
+    });
+  }
+  function fullReport(prevFile){ var m=Object.assign({}, last.m, {full:true, previous:prevFile||null}); return OGProof.reportHtml(last.p, m); }
+  $('getFile').onclick=function(){ var b=this; busy(b, function(){ $('steps').hidden=false; return route(); }); };
+  $('signin').addEventListener('submit', function(e){ e.preventDefault(); var v=$('email').value.trim(); busy(this.querySelector('button'), function(){ return OGAuth.sendLink(v).then(function(r){ step('codeForm'); $('codeMsg').textContent=r.code?'Sent to '+v+'. It can take a minute.':'Open the link we sent to '+v+', then come back to this tab.'; $('code').focus(); }, function(e){ throw new Error(e.message==='rate limit'?'Too many emails. Wait a few minutes and try again.':e.message); }); }); });
+  $('codeForm').addEventListener('submit', function(e){ e.preventDefault(); busy(this.querySelector('button'), function(){ return OGAuth.verifyCode($('email').value.trim(), $('code').value).then(route, function(e){ throw new Error(e.refused?'That code didn\u2019t work. Check it, or ask for a new one.':'We couldn\u2019t sign you in just now. Please try again in a minute.'); }); }); });
+  window.addEventListener('focus', function(){ if(last && !$('codeForm').hidden && !$('steps').hidden && OGAuth.getSession()) busy($('codeForm').querySelector('button'), route); });   // signed in through the link, in another tab
+  $('pay').onclick=function(){ var w=window.open('about:blank','_blank'); busy(this, function(){ return OGSeal.buy().then(function(r){ if(r._status!==200){ if(w) w.close(); throw new Error(r.error==='unauthenticated'?'Please sign in again.':r.error); } if(w) w.location=r.url; else location.href=r.url; }, function(e){ if(w) w.close(); throw e; }); }); };
+  $('paidBtn').onclick=function(){ busy(this, function(){ return route().then(function(){ if(!$('buyStep').hidden) throw new Error('We can\u2019t see the payment yet. It can take a minute. Pay with the email you signed in with.'); }); }); };
+  $('out2').onclick=function(){ OGAuth.signOut().then(function(){ step('signin'); }); };
+  $('prev').onchange=function(){ var f=this.files[0], m=$('prevMsg'); prev=null; m.className='hint'; if(!f){ m.textContent='Optional. The new file will list what changed.'; return; } f.text().then(function(t){ prev=OGProof.readSnapshot(t); m.textContent='Read the file prepared '+prev.prepared+'.'; m.className='hint ok'; }).catch(function(e){ m.textContent=e.message; m.className='hint no'; }); };
+  $('sealBtn').onclick=function(){ busy(this, function(){ var name=base(), daily=last.daily; return OGSeal.seal(fullReport(prev), last.m.strategy).then(function(r){
+    if(r._status===402) return route(); if(r._status!==200) throw new Error(r.error);
+    sealed={html:r.html, name:name+'-sealed.html', daily:daily, csv:name+'-daily-figures.csv'}; save(sealed.name, sealed.html, 'text/html'); step('doneStep'); $('doneMsg').textContent='Sealed '+r.seal.issued_at.slice(0,10)+' and saved. Keep it with your holdings and price files. We don\u2019t have a copy.'; track('proof_sealed'); }); }); };
+  $('again').onclick=function(){ save(sealed.name, sealed.html, 'text/html'); };
+  $('csv2').onclick=function(){ save(sealed.csv, sealed.daily, 'text/csv'); };
+  $('peek').onclick=function(){ var s=OGProof.sample(), p=OGProof.build(s), z='0'.repeat(64); save('example-support-file.html', OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:z},{role:'Prices or returns',name:'example-prices.csv',sha256:z}]})+'<p class="m">Example only. A paid file ends with its dated seal here.</p></body></html>', 'text/html'); };
+  $('chk').onchange=function(){ var f=this.files[0], m=$('chkMsg'); if(!f) return; m.className='hint'; m.textContent='Checking\u2026';
+    f.text().then(function(t){ return OGSeal.check(t); }).then(function(r){ m.className='hint '+(r.ok?'ok':'no');
+      m.textContent=r.ok?'This file has not changed since it was sealed on '+r.seal.issued_at.slice(0,10)+'. '+r.seal.scope:r.reason==='none'?'This file has no seal.':r.reason==='unknown'?'We have no record of this seal.':'This file is not the one that was sealed. Something in it has changed.'; }).catch(function(e){ m.className='hint no'; m.textContent=e.message; }); };
+  OGSeal.offer().then(function(v){ onSale=v; $('checkSec').hidden=!v; if(last) showPaid();
+    var q=/[?&]paid=([01])/.exec(location.search); if(q&&v){ $('paidNote').textContent=q[1]==='1'?'Payment received, thank you. If your results are open in another tab, go back to it and choose \u201cI\u2019ve paid\u201d. Otherwise, run the check here and choose \u201cSave a sealed file\u201d.':'No payment was taken. Your results are still open in the other tab.'; $('paidNote').hidden=false; } });
+
   $('save').onclick=function(){ save(base()+'-support-file.html', OGProof.reportHtml(last.p,last.m), 'text/html'); track('proof_saved'); };
   $('saveCsv').onclick=function(){ save(base()+'-daily-figures.csv', last.daily, 'text/csv'); };
   $('print').onclick=function(){ var i=document.createElement('iframe'); i.style.cssText='position:fixed;width:0;height:0;border:0;right:0;bottom:0'; i.onload=function(){ i.contentWindow.focus(); i.contentWindow.print(); setTimeout(function(){ i.remove(); }, 60000); }; i.srcdoc=OGProof.reportHtml(last.p,last.m); document.body.appendChild(i); };
