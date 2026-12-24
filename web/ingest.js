@@ -446,7 +446,8 @@
       return b.long - a.long || b.width - a.width || a.rank - b.rank || b.dated - a.dated || b.n - a.n || a.i - b.i;
     });
     var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
-    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1 };
+    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1,
+      all: sheets.map(function (s) { return { name: s.name, csv: s.csv }; }) };
   }
 
   // One sentence a person can check against their own file.

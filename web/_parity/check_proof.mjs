@@ -1,0 +1,142 @@
+// The proof file is only worth having if its arithmetic is right, so the core cases are worked by hand.
+// Run: node --test web/_parity/check_proof.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+const require = createRequire(import.meta.url);
+const P = require("../proof.js");
+const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m || ""} ${a} vs ${b}`);
+const iso = (d) => new Date(d).toISOString().slice(0, 10);
+const bdays = (n, y = 2015) => { const o = []; for (let t = Date.UTC(y, 0, 1); o.length < n; t += 864e5) { const w = new Date(t).getUTCDay(); if (w && w < 6) o.push(iso(t)); } return o; };
+const base = { dateMeans: "close", cost: 0, fee: 0, trials: 1 };
+const run = (h, m, x = {}) => P.build({ ...base, holdings: h, market: m, ...x });
+const ids = (p) => p.findings.map((f) => f.id);
+
+// Four days. A: +10%, -10%, +20%, +5%. B: flat.
+const mkt = "Date,A,B\n2024-01-01,100,50\n2024-01-02,110,50\n2024-01-03,99,50\n2024-01-04,118.8,50\n2024-01-05,124.74,50\n";
+
+test("weights chosen at a close earn from the next day, never the same day", () => {
+  const p = run("Date,A,B\n2024-01-02,1,0\n2024-01-03,0,1\n2024-01-04,1,0", mkt);
+  // Jan 2 close -> A on Jan 3 (-10%); Jan 3 close -> B on Jan 4 (0); Jan 4 close -> A on Jan 5 (+5%)
+  assert.deepEqual(p.daily.map((d) => d.day), ["2024-01-03", "2024-01-04", "2024-01-05"]);
+  [-0.1, 0, 0.05].forEach((x, i) => near(p.daily[i].gross, x, String(i)));
+  const o = run("Date,A,B\n2024-01-02,1,0\n2024-01-03,0,1\n2024-01-04,1,0", mkt, { dateMeans: "open" });   // in place before the day
+  [0.1, 0, 0.2, 0.05].forEach((x, i) => near(o.daily[i].gross, x, String(i))); assert.ok(ids(o).includes("open"));
+});
+
+test("costs are charged on every dollar bought and sold; the fee is spread over the year; weights drift between rebalances", () => {
+  const p = run("Date,A,B\n2024-01-01,0.5,0.5\n2024-01-03,0,1", mkt, { cost: 0.01, fee: 0.0252 });
+  near(p.daily[0].gross, 0.05); near(p.daily[0].traded, 0); near(p.daily[0].net, 0.05 - 0.0001);              // opening position is not a trade
+  const wA = 0.55 / 1.05; near(p.daily[1].gross, wA * -0.1);                                                   // drifted from 50% to 52.4%
+  const wA2 = wA * 0.9 / (1 - wA * 0.1); near(p.daily[2].traded, 2 * wA2); near(p.daily[2].net, -0.01 * 2 * wA2 - 0.0001);
+});
+
+test("both holdings layouts, percents, returns instead of prices, day-first dates and semicolons give the same result", () => {
+  const want = run("Date,A,B\n2024-01-01,0.6,0.4", mkt).stats.next.annual;
+  near(run("Date,Symbol,Weight\n2024-01-01,A,60%\n2024-01-01,B,40%\n", mkt).stats.next.annual, want);
+  near(run("Date,A,B\n2024-01-01,60,40\n", mkt).stats.next.annual, want);
+  near(run("Date;A;B\n01/01/2024;0,6;0,4\n03/01/2024;0,6;0,4", mkt).daily[0].gross, 0.06);
+  near(run("Date,A,B\n2024-01-01,0.6,0.4", "Date,A,B\n2024-01-01,0,0\n2024-01-02,10,0\n2024-01-03,-10,0\n2024-01-04,20,0\n2024-01-05,5,0").stats.next.annual, want);   // percents without the sign
+  near(run("Date,A,B\n2024-01-01,0.6,0.4", "Date,A,B\n2024-01-01,0,0\n2024-01-02,0.1,0\n2024-01-03,-0.1,0\n2024-01-04,0.2,0\n2024-01-05,0.05,0").stats.next.annual, want);
+});
+
+test("monthly files never credit a month to holdings chosen during it, however month end is written", () => {
+  const m = "Date,A,B\n2024-01-31,100,50\n2024-02-29,110,50\n2024-03-31,121,50\n2024-04-30,60.5,50\n2024-05-31,60.5,50";
+  for (const d of ["2024-03-28", "2024-03-29", "2024-03-31"]) {           // decided late March: earns April (-50%), not March (+10%)
+    const p = run(`Date,A,B\n2024-01-31,0,1\n${d},1,0`, m); assert.deepEqual(p.daily.map((x) => +x.gross.toFixed(9)), [0, 0, -0.5, 0], d);
+  }
+  const w = run("Date,A,B\n2024-01-31,1,0", m.replace("2024-03-31", "2024-03-28")); near(w.daily[1].gross, 0.1);
+});
+
+test("a date on a closed day means the close before it", () => {
+  const p = run("Date,A\n2024-01-06,1", "Date,A\n2024-01-04,100\n2024-01-05,100\n2024-01-08,110\n2024-01-09,110\n2024-01-10,110"); assert.equal(p.daily[0].day, "2024-01-08");
+});
+
+let seed = 11; const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const g = () => Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(2 * Math.PI * rnd());
+const D = bdays(1310), ret = D.map(() => [0.0003 + 0.01 * g(), 0.0001 + 0.002 * g()]);
+let px = [100, 100, 100]; const prices = "Date,STK,BND,BAL\n" + ret.map((r, i) => { px = [px[0] * (1 + r[0]), px[1] * (1 + r[1]), px[2] * (1 + 0.6 * r[0] + 0.4 * r[1])]; return D[i] + "," + px.map((x) => x.toFixed(6)).join(","); }).join("\n");
+const peek = "Date,STK,BND\n" + ret.map((r, i) => D[i] + (r[0] > 0 ? ",1,0" : ",0,1")).join("\n");           // picks stocks on days stocks rose
+
+test("a claim built on same-day trading is caught and named", () => {
+  const p = run(peek, prices, { benchmark: "BAL" });
+  assert.ok(p.stats.same.annual > 1 && p.stats.next.annual < 0.3);
+  const c = run(peek, prices, { benchmark: "BAL", claimAnnual: p.stats.same.annual });
+  assert.equal(c.findings[0].level, "fix"); assert.ok(ids(c).includes("timing")); assert.equal(c.checks[0].ok, false);
+  assert.ok(ids(run(peek, prices, { claimAnnual: 0.99 })).includes("claim"));
+});
+
+test("a claim that is right before costs only is told so; one that matches net is accepted", () => {
+  const x = { cost: 0.001, fee: 0.01 }, p = run(peek, prices, x);
+  assert.ok(ids(run(peek, prices, { ...x, claimAnnual: p.stats.next.annual })).includes("net"));
+  const n = run(peek, prices, { ...x, claimAnnual: p.stats.net.annual }); assert.equal(n.checks[0].ok, true); assert.ok(!ids(n).some((i) => ["net", "claim", "timing"].includes(i)));
+});
+
+test("years won: only full calendar years count, before and after costs", () => {
+  const p = run("Date,STK\n" + D[0] + ",1", prices, { benchmark: "BAL", claimYearsWon: 12, claimYearsOf: 15 });
+  assert.ok(ids(p).includes("years")); assert.match(p.findings.find((f) => f.id === "years").text, /cover 5 full calendar years/);
+  const won = p.years.filter((y) => y.full && y.gross > y.bench).length; assert.equal(run("Date,STK\n" + D[0] + ",1", prices, { benchmark: "BAL", claimYearsWon: won, claimYearsOf: 5 }).checks[0].ok, true);
+  assert.throws(() => run(peek, prices, { claimYearsWon: 3 }), /name the benchmark/);
+});
+
+test("holdings outside the advertised list, over the limit, or above 100% are found", () => {
+  const p = run(`Date,STK,BND,BAL\n${D[0]},0.5,0.5,0\n${D[50]},0.4,0.3,0.3\n${D[90]},0.9,0.3,0`, prices, { allowed: "stk, bnd", maxWeight: 0.8 });
+  assert.match(p.findings.find((f) => f.id === "universe").text, /BAL \(1 date, first/); assert.ok(ids(p).includes("max")); assert.match(p.findings.find((f) => f.id === "leverage").text, /120%/);
+});
+
+test("the luck test uses the number of versions and the result after costs and fees", () => {
+  const one = run(peek, prices, { benchmark: "BAL" }), many = run(peek, prices, { benchmark: "BAL", trials: 500 });
+  assert.ok(many.luck.confidence <= one.luck.confidence); assert.ok(ids(many).includes("trials")); assert.ok(ids(many).includes("luck"));
+});
+
+test("files that can't support an answer stop with a message a person can act on", () => {
+  for (const [h, m, x, re] of [
+    ["Date,A,C\n2024-01-01,0.5,0.5\n2024-01-03,0.5,0.5", mkt, {}, /C is in the holdings file but has no column/],
+    ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt.replace("2024-01-03,99", "2024-01-03,"), {}, /A was held on 2024-01-03 but has no price/],
+    ["Date,A\n2031-01-01,1\n2031-01-02,1", mkt, {}, /do not overlap/],
+    ["Date,A\nsoon,1\n2024-01-02,1", mkt, {}, /Row 2 of the holdings file has a date/],
+    ["Date,A\n2024-01-01,1\n2024-01-02,abc", mkt, {}, /has "abc" under A/],
+    ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt + "2024-01-05,1,1", {}, /more than once/],
+    ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt, { trials: 0 }, /how many versions/],
+    ["", mkt, {}, /needs a header row/], ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt, { benchmark: "SPY" }, /SPY has no column/],
+  ]) assert.throws(() => run(h, m, x), (e) => e instanceof P.ProofError && re.test(e.message), String(re));
+});
+
+test("the daily record adds up to the headline", () => {
+  const p = run(peek, prices, { cost: 0.001, fee: 0.01, benchmark: "BAL" }), rows = P.dailyCsv(p).trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
+  assert.equal(rows.length, p.periods); near(Math.pow(rows.reduce((v, r) => v * (1 + r[3]), 1), 252 / rows.length) - 1, p.stats.net.annual, "net");
+});
+
+test("the built-in example shows the timing mistake, says it is made up, and its file is complete and escaped", () => {
+  const s = P.sample(), p = P.build(s);
+  for (const i of ["timing", "years", "universe", "luck"]) assert.equal(p.findings.find((f) => f.id === i)?.level, "fix", i);
+  const m = { firm: s.firm, strategy: '<img src=x onerror="1">', prepared: "2026-01-02", cost: s.cost, fee: s.fee, trials: s.trials, allowed: s.allowed, sample: true, files: [{ role: "Holdings", name: "a<b.csv", sha256: "f".repeat(64) }] };
+  const h = P.reportHtml(p, m); assert.ok(!h.includes("<img") && h.includes("a&lt;b.csv") && h.includes("f".repeat(64)));
+  for (const w of ["example with made-up data", "Not supported", "hypothetical", "Trading costs|costs of 0.10%", "not legal advice", "Reviewed by", "2016-01-01 to 2025-12-31"]) assert.match(h, new RegExp(w, "i"));
+  assert.ok(!/NaN|undefined|Infinity/.test(h));
+});
+
+test("workbooks: the sheet that reads as holdings or prices is used, not the cover", () => {
+  const all = [{ name: "Cover", csv: "Fund,Notes\nTrend,draft" }, { name: "W", csv: "Date,A\n2024-01-01,1\n2024-01-02,1" }];
+  assert.equal(P.pickSheet(all, "holdings").name, "W"); assert.throws(() => P.pickSheet([all[0]], "holdings"), /date/i);
+  const s = P.sample(), both = [{ name: "P", csv: s.market }, { name: "H", csv: s.holdings }];         // prices listed first, and far longer
+  for (const o of [both, [...both].reverse()]) { assert.equal(P.pickSheet(o, "holdings").name, "H"); assert.equal(P.pickSheet(o, "market").name, "P"); }
+});
+
+test("prices, money or returns are never accepted as weights, and weights are never accepted as prices", () => {
+  const s = P.sample(), only = (csv, n) => csv.split("\n").filter(Boolean).map((l) => l.split(",").slice(0, n).join(",")).join("\n");
+  for (const f of [s.market, only(s.market, 2), only(s.market, 3), "Date,A,B\n2024-01-01,250000,750000\n2024-01-02,260000,740000"]) assert.throws(() => P.readHoldings(f), /look like prices or money/);
+  assert.throws(() => P.readHoldings("Date,A,B\n" + ret.slice(0, 60).map((r, i) => [D[i], ...r].join(",")).join("\n")), /look like returns/);
+  assert.throws(() => P.readMarket(s.holdings), /look like holdings/); assert.throws(() => run(s.market, s.market), /look like prices/);
+  for (const w of ["1.6,0.4", "60,40", "30,20", "0.6,0.4", "130,-30".replace("130", "80")]) assert.ok(P.readHoldings(`Date,A,B\n2024-01-01,${w}\n2024-02-01,${w}`).list.length === 2, w);
+});
+
+test("the page is wired and promises only what it does", () => {
+  const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/proof.html"), v = JSON.parse(read("vercel.json"));
+  assert.ok(v.rewrites.some((r) => r.source === "/proof" && r.destination === "/web/proof.html") && v.redirects.some((r) => r.source === "/proof/"));
+  assert.match(read("sitemap.xml"), /overfitguard\.com\/proof</); assert.match(read("index.html"), /href="\/proof"/);
+  for (const w of ["not legal advice", "Nothing is uploaded", "first version"]) assert.ok(h.includes(w), w);
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
+  assert.ok(!/guarantee|SEC[- ]approved|compliant\b/i.test(h));
+});

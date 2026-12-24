@@ -69,6 +69,8 @@ jobs:
         run: node --test web/_parity/check_dsr.mjs
       - name: Minimum Track Record Length calculator (exact PSR inverse)
         run: node --test web/_parity/check_mintrl.mjs
+      - name: Backtest support file (hand-worked calculations, claims, page wiring)
+        run: node --test web/_parity/check_proof.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 
