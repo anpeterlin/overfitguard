@@ -19,7 +19,7 @@ test("the schedule, by hand: slices, whole balance, and a smallest fee", () => {
 test("families, agreed rates, assets left out, and part periods, by hand", () => {
   const t = "Account,Agreed rate,Household,Excluded,Opened,Closed\nA,,Smith,,,\nB,,SMITH,,,\nC,0.75%,,,,\nD,,,200000,,\nE,,,,2026-08-16,\nF,,,,,2026-07-31\n";
   const r = go([["A", 1e6, 1], ["B", 1e6, 1], ["C", 8e5, 1], ["D", 1e6, 1], ["E", 4e5, 1], ["F", 4e5, 1]], t), e = Object.fromEntries(r.rows.map((x) => [x.id, x.expected]));
-  near(e.A, 18000 / 2 / 4); near(e.C, 1500); near(e.D, 2000); near(e.E, 1000 * 46 / 92); near(e.F, 1000 * 31 / 92); assert.equal(r.houses, 1);
+  near(e.A, 18000 / 2 / 4); near(e.C, 1500); near(e.D, 2000); near(e.E, 1000 * 46 / 92); near(e.F, 1000 * 31 / 92); assert.equal(r.families, 1);
   near(go([["A", 1e6, 1], ["B", 1e6, 1]], t, { households: false }).rows[0].expected, 2500);
   near(go([["A", 1e6, 1]], null, { days: "365" }).rows[0].expected, 10000 * 92 / 365);
   // a refund on its own row is counted against the charge
@@ -38,19 +38,62 @@ test("each cause is named, with the right sign", () => {
 });
 
 test("rates and exports are read as people write them", () => {
-  const r = (h, v) => F.readTerms(`Account,${h}\n` + v.map((x, i) => `${i},${x}`).join("\n")).by[0].rate;
+  const list = (g) => Object.fromEntries(F.accounts(g).list.map((x) => [x.id, x])), r = (h, v) => list(F.terms(`Account,${h}\n` + v.map((x, i) => `K${i},${x}`).join("\n"))).K0.rate;
   for (const [h, v] of [["Rate", ["1.00%", "0.75%"]], ["Rate", ["1.00", "0.75"]], ["Annual fee %", ["1", "0.8"]], ["Rate", ["0.01", "0.0075"]], ["Rate (bps)", ["100", "75"]], ["Fee rate", ["100", "75"]]]) near(r(h, v), 0.01, h + v);
-  const x = F.readBilling("Quarterly billing\nRun 10/2/2026\nAccount Number,Account Name,Billable Value,Total Account Value,Advisory Fee\n\"12-3\",Core,\"$1,000,000.00\",\"$1,200,000.00\",\"($2,500.00)\"\n4,Core,500000,500000,(1250)\nTotal,,1500000,,(3750)\n");
-  assert.equal(x.order.length, 2); assert.equal(x.by["12-3"].value, 1e6); assert.deepEqual(x.by["12-3"].fees, [2500]);
-  near(F.readBilling("Client\tAUM\tFee charged\nA\t100\t1\n").by.A.value, 100);
+  const x = list(F.billing("Quarterly billing\nRun 10/2/2026\nAccount Number,Account Name,Billable Value,Total Account Value,Advisory Fee\n\"12-3\",Core,\"$1,000,000.00\",\"$1,200,000.00\",\"($2,500.00)\"\n4,Core,500000,500000,(1250)\nTotal,,1500000,,(3750)\n"));
+  assert.equal(Object.keys(x).length, 2); assert.equal(x["12-3"].value, 1e6); assert.deepEqual(x["12-3"].fees, [2500]);
+  near(list(F.billing("Client\tAUM\tFee charged\nA\t100\t1\n")).A.value, 100);
 });
 
-test("files and settings that can't give an answer stop with a message that says what to fix", () => {
-  stops(() => go([["A", 1e5, 250]], null, { schedule: null }), /fee schedule, or add a column named Rate/); stops(() => go([["A", 1e5, 250]], "Account,Agreed rate\nB,1%", { schedule: null }), /Account A has no agreed rate/);
-  stops(() => go([["A", "n\/a", 250]], null), /Account A has no value/); stops(() => go([["A", "abc", 250]], null), /no readable number under Value/); stops(() => F.check({ ...base, billing: "Account,Value\nA,1" }), /column named Fee/);
-  stops(() => go([["A", 1e5, 250]], null, { to: "2026-12-31" }), /which isn\u2019t a quarter/); stops(() => go([["A", 1e5, 250]], null, { schedule: { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }] } }), /empty on the last line/); stops(() => go([["A", 1e5, 250]], null, { schedule: { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 5e5, rate: 0.01 }] } }), /must go up/);
-  stops(() => go([["A", 1e5, 250]], "Account,Agreed rate\nA,25%"), /yearly rate of 25/); stops(() => go([["A", 1e5, 250]], "Account,Excluded\nA,200000"), /leaves out more than it holds/);
+test("a bad entry stops only its own account, and settings that can't work say what to fix", () => {
+  const p = (rows, t, x) => go([...rows, ["OK", 5e5, 1250]], t, x), issue = (r) => { assert.equal(r.rows.length, 1); assert.equal(r.bad.length, 0); return F.why(r.loose.find((y) => y.cause === "unread")); };
+  assert.match(issue(p([["A", "", 250]], null)), /no value/); assert.match(issue(p([["A", "abc", 250]], null)), /read \u201cabc\u201d under Value/); assert.match(issue(p([["1.23E+11", 1e5, 250]], null)), /Excel shortened/);
+  assert.match(issue(p([["A", 1e5, 250]], "Account,Agreed rate\nA,25%\nOK,")), /25\.00% can\u2019t be right/); assert.match(issue(p([["A", 1e5, 250]], "Account,Excluded\nA,200000\nOK,")), /more than it holds/); assert.match(issue(p([["A", 1e5, 250]], "Account,Agreed rate\nA,0.80%\nOK,1%\nA,1.00%")), /more than one rate: 0\.80% and 1\.00%/);
+  assert.match(issue(p([["A", 1e5, 250]], "Account,Agreed rate\nA,\nOK,1%", { schedule: null })), /no agreed rate/); assert.match(issue(p([["A-1", 1e5, 250], ["A1", 1e5, 250]].slice(0, 1), "Account,Fee schedule\nA-1,Bonds\nOK,")), /schedule named \u201cBonds\u201d/);
+  stops(() => go([["A", 1e5, 250]], null, { schedule: null }), /fee schedule, or add an agreements list/); stops(() => go([["A", "n/a", 250]], null), /could be checked.*A\. It has no value/); stops(() => F.check({ ...base, billing: "Account,Value\nA,1" }), /find the Fee charged column/);
+  stops(() => go([["A", 1e5, 250]], null, { to: "2026-12-31" }), /which isn\u2019t a quarter/); stops(() => go([["A", 1e5, 250]], null, { schedule: { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }] } }), /empty on the last line/); stops(() => go([["A", 1e5, 250]], null, { schedule: { name: "Bonds", method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 5e5, rate: 0.01 }] } }), /\u201cBonds\u201d must go up/);
   assert.equal(go([["A", 1e5, 250]], "Account,Agreed rate\nA,1%", { schedule: null }).bad.length, 0);
+});
+
+test("several schedules, a brochure limit, lower rates for cash, and the smallest fee", () => {
+  const two = [{ name: "Equity", ...S }, { name: "Bonds", method: "tiered", tiers: [{ upTo: Infinity, rate: 0.004 }] }], t = "Account,Fee schedule,Agreed rate\nA,Equity,\nB,bonds,\nC,,1.25%\n";
+  const r = go([["A", 5e5, 1250], ["B", 5e5, 1250], ["C", 5e5, 1562.5]], t, { schedules: two, schedule: null, maxRate: 0.01 }); assert.deepEqual(r.bad.map((x) => [x.id, x.cause, Math.round(x.diff)]), [["B", "plan", 750]]); assert.deepEqual(r.loose.map((x) => [x.id, x.cause]), [["C", "above"]]);
+  const c = go([["A", 1e6, 2500]], "Account,Cash\nA,400000", { lowRate: 0.002 }); near(c.rows[0].expected, (600000 * 0.01 + 400000 * 0.002) / 4); assert.equal(c.bad[0].cause, "reduced");
+  const m = go([["A", 1e5, 250], ["B", 1e5, 1250], ["F", 1e5, 0]], "Account,Agreed rate\nA,1%\nB,1%\nF,0%", { minimum: 5000 }); assert.deepEqual(m.bad.map((x) => [x.id, x.cause]), [["A", "minimum"]]); near(m.rows[0].expected, 1250);
+});
+
+test("deposits and withdrawals are adjusted for by the day, on opening or closing values", () => {
+  const f = "Date,Account,Amount\n2026-08-15,A,200000\n2026-08-15,A,500\n2025-01-01,A,900000\n", v = 1e6, days = 92, after = 46;
+  const end = go([["A", v, 2500]], null, { flows: f, flowOver: 10000, basis: "end" }); near(end.rows[0].expected, 2500 - 200000 * (days - after) / days * 0.01 / 4); assert.equal(end.bad[0].cause, "flow");
+  near(go([["A", v, 2500]], null, { flows: f, flowOver: 10000, basis: "start" }).rows[0].expected, 2500 + 200000 * after / days * 0.01 / 4); assert.equal(go([["A", v, 2500]], null, { flows: f, basis: "average" }).bad.length, 0);
+});
+
+test("ordinary exports that once gave a wrong answer without saying so", () => {
+  const T2 = (rows) => rows.join("\n"), B = (rows, x) => F.check({ ...base, ...x, billing: T2(rows) });
+  let r = go([["A", 5e5, 1875]], "Account,Agreed rate\nA,"), n = F.check({ ...base, billing: "Account,Value,Rate,Fee\nA,500000,1.50%,1875" }); assert.equal(Math.round(r.over), 625); assert.equal(Math.round(n.over), 625); assert.ok(n.notes.some((x) => /own rates/.test(x)));   // the billing file's rate is not the agreed rate
+  assert.equal(Math.round(B(["Account,Value,Prior Quarter Fee,Current Fee", "A,500000,1250,3000"]).over), 1750); assert.equal(Math.round(B(["Account,Annual Fee,Quarterly Fee,Prior Value,Current Value", "A,5000,1250,1,500000"]).expected), 1250); assert.equal(B(["Account,Assets Held Away,Market Value,Gross Fee,Net Fee", "A,9,500000,1500,1250"]).bad.length, 0);
+  r = B(["Household,Account,Value,Fee", "Smith,A,1000000,2500", ",B,1000000,2500", "Jones,C,500000,1250"]); assert.equal(Math.round(r.over), 500); assert.ok(r.notes.some((x) => /row above/.test(x)));                                          // a merged cell
+  r = F.check({ ...base, billing: "Account,Value,Fee,Custodian value\nA,500000,1250,0" }); assert.deepEqual([r.bad[0].cause, Math.round(r.over)], ["stale", 1250]);
+  r = B(["Client Fee Summary", "Run date,10/2/2026", "Account,Value,Fee", "A,500000,1250", "Smith Total,500000,1250", "Report Total,500000,1250", "", "Account Fees are calculated on the last day of each quarter and are for information only."]); assert.equal(r.rows.length, 1); near(r.billed, 1250); assert.equal(r.reads.billing.skipped.length, 3); assert.equal(r.loose.length, 0);
+  r = go([["A", 4e5, 1000]], "Account,Opened\nA,2026-10-15"); assert.equal(r.bad[0].cause, "early"); assert.match(F.why(r.bad[0]), /opened 2026-10-15/);
+  r = go([["A", 1e6, 4500], ["B", 1e6, 0]], "Account,Household\nA,H\nB,H"); assert.equal(r.bad.length, 0); assert.ok(r.notes.some((x) => /pays from one account/.test(x))); r = go([["A", 1e6, 5000], ["B", 1e6, 0]], "Account,Household\nA,H\nB,H"); assert.deepEqual(r.bad.map((x) => [x.id, x.cause, x.diff]), [["A", "house", 500]]);
+  r = B(["Account,Value,Fee,Relationship Manager,Household Billing", "A,1000000,2500,Pat,Yes", "B,1000000,2500,Pat,Yes"]); assert.equal(r.bad.length, 0); r = B(["Account,Value,Fee,Household", "A,1000000,2500,N/A", "B,1000000,2500,-"]); assert.equal(r.bad.length, 0);
+  r = B(["Account,Account Type,Value,Fee,Cash %,Discount %,Days Billed,Custodian,Custodian Account Number", "A,IRA,500000,1250,5,10,92,Schwab,12345"]); assert.equal(r.bad.length + r.loose.length, 0);
+  r = B(["Account,Value,Fee", "A,500000,1250", "A,300000,750"]); assert.equal(r.bad.length, 0); assert.ok(r.notes.some((x) => /added them together/.test(x))); assert.equal(go([["00123", 5e5, 1250]], "Account,Agreed rate\n123,1%").loose.length, 0); assert.equal(go([["0012", 5e5, 1250], ["12", 5e5, 1250]], null).loose.length, 0);
+  r = go([["A", 0, 400]], null); assert.equal(r.bad[0].cause, "empty"); assert.equal(go([["A", -12.5, 0], ["B", 5e5, 1250]], null).bad.length, 0);
+  r = go([["A", 5e5, 1250]], "Account,Agreed rate,Excluded,Closed\nA,Standard,No,N/A"); assert.equal(r.bad.length + r.loose.length, 0); assert.equal(B(["\"Account\nNumber\",\"Billable\nValue\",\"Quarterly\nFee\"", "A,500000,1250"]).bad.length, 0);
+  assert.equal(go([["A", 5e5, 1250 * 30 / 92]], "Account,Closed\nA,2026-07-31").bad.length, 0);                                                                                                                              // the closing day may or may not be charged
+});
+
+test("next time: the record brings back the agreements, and shows changed rates and missing accounts", () => {
+  const s = F.sample("2026-12-25"), r = F.check(s), old = F.readSnapshot(F.reportHtml(r, { firm: "X", prepared: "2026-12-25", full: true, files: [] })), again = F.check({ ...s, terms: old.terms, schedules: old.settings.schedules, previous: old });
+  assert.deepEqual(again.bad.map((x) => [x.id, x.cause, x.diff.toFixed(2)]), r.bad.map((x) => [x.id, x.cause, x.diff.toFixed(2)])); assert.equal(again.moves.length, 0);
+  const later = F.check({ ...s, terms: old.terms.replace(/(C-1005,)[^,]*/, "$10.90%"), billing: s.billing.replace(/C-1010,.*\n/, "") + "C-2000,1,0,1\n", previous: old }).moves; assert.deepEqual(later.map((x) => x.id).sort(), ["C-1005", "C-1010", "C-2000"]); assert.match(later.find((x) => x.id === "C-1005").text, /0\.75% to 0\.90%/);
+});
+
+test("refund letters and the corrections file", () => {
+  const r = F.check(F.sample("2026-12-25")), f = F.refunds(r, 0.05, "2026-12-25"), L = F.letters(r, { firm: "<i>F" }, 0.05, "2026-12-25"); assert.equal(f.length, 9); near(f[0].interest, Math.round(f[0].amount * 0.05 * 86 / 365 * 100) / 100); near(f[0].total, f[0].amount + f[0].interest);
+  assert.equal((L.match(/<section>/g) || []).length, 9); assert.ok(!L.includes("<i>F") && !/NaN|undefined/.test(L)); assert.match(L, /approve it/); const rows = F.fixesCsv(r, 0, "2026-12-25").trim().split("\n"); assert.equal(rows.length, 12); assert.ok(rows.every((x) => x.replace(/"[^"]*"/g, "").split(",").length === 6)); assert.equal(F.letters(go([["A", 5e5, 1250]], null), {}, 0, "2026-12-25"), null);
 });
 
 const PLANTS = ["twice", "missed", "closed", "refund", "prorate", "excluded", "house", "standard", "stale", "rate"], FIRMS = 200;
@@ -77,7 +120,7 @@ test("the example, the record and the page", () => {
   for (const d of ["2026-12-25", "2027-01-05", "2027-04-02", "2028-03-01"]) { const r = F.check(F.sample(d)); assert.deepEqual([...new Set(r.bad.concat(r.loose).map((x) => x.cause))].sort(), ["closed", "excluded", "house", "missed", "prorate", "rate", "refund", "stale", "standard", "twice", "unbilled"], d); assert.equal(r.bad.length + r.loose.length, 12); }
   const s = F.sample("2026-12-25"), r = F.check(s), m = { firm: "<b>x</b></script>", prepared: "2026-12-25", full: true, sample: true, files: [{ role: "Billing", name: "a<b", sha256: "1".repeat(64) }] }, h = F.reportHtml(r, m);
   assert.ok(!h.includes("<b>x</b>") && h.includes("a&lt;b") && !/NaN|undefined|Infinity/.test(h)); for (const w of ["C-1001", "C-1060", "Action taken", "Before you refund or bill anyone", "not a substitute for the advice of an attorney", "overfitguard.com/fee-check"]) assert.ok(h.includes(w), w);
-  const old = F.readSnapshot(h); assert.equal(old.settings.schedule.tiers[2][0], null); const fixed = F.check({ ...s, billing: s.billing.replace(/C-1049[^\n]*\n(?=C-1049)/, "") }); assert.match(F.reportHtml(fixed, { ...m, previous: old }), /No longer flagged:<\/b> Charged twice/);
+  const old = F.readSnapshot(h); assert.equal(old.settings.schedules[0].tiers[2].upTo, Infinity); const fixed = F.check({ ...s, billing: s.billing.replace(/C-1049[^\n]*\n(?=C-1049)/, "") }); assert.match(F.reportHtml(fixed, { ...m, previous: old }), /No longer flagged:<\/b> Charged twice/);
   stops(() => F.readSnapshot("<p>"), /not a fee check record/); stops(() => T.readSnapshot(h), /not a track record file/);
   const csv = F.csv(r).trim().split("\n"); assert.equal(csv.length, 62); const evil = F.csv(F.check({ ...base, billing: "Account,Value,Fee\n=cmd(),500000,1250" })); assert.ok(evil.includes("'=cmd()"));
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), p = read("web/fee-check.html"), v = JSON.parse(read("vercel.json"));

@@ -4,7 +4,7 @@
  * The sheet can't show a return before fees without the return after fees, leave out a required period, or run to an old date.
  * Pure: `today` is passed in. Runs in the browser; nothing is sent. Tests: web/_parity/check_factsheet.mjs
  */
-(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js'), require('./trackrecord.js'), require('./composite.js'), require('./sheetdraw.js')); else root.OGSheet = factory(root.OGIngest, root.OGProof, root.OGTrack, root.OGComposite, root.OGDraw); })(typeof self !== 'undefined' ? self : this, function (I, P, T, C, D) {
+(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js'), require('./trackrecord.js'), require('./composite.js'), require('./sheetdraw.js'), require('./grid.js')); else root.OGSheet = factory(root.OGIngest, root.OGProof, root.OGTrack, root.OGComposite, root.OGDraw, root.OGGrid); })(typeof self !== 'undefined' ? self : this, function (I, P, T, C, D, G) {
   'use strict';
   var DAY = 86400000, fail = function (m) { throw new P.ProofError(m); }, iso = function (d) { return new Date(d).toISOString().slice(0, 10); }, pct = function (x, d) { return P.pct(x, d == null ? 2 : d); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -25,25 +25,27 @@
     if (monthEnd(at.m) - last <= 4 * DAY) close(at);                       // a month in progress is not a month
     if (!o.D.length) fail('The file needs at least one whole month.'); return o;
   }
-  function source(text) { if (C.looksLike(text)) { var c = C.build(text); return { R: c.R, comp: c }; } return { R: monthly(T.read(text)), comp: null }; }
+  /** o = {map, units}: the person's own choices for this file */
+  function source(text, o) { o = o || {}; if (C.looksLike(text) || o.map && o.map.account >= 0) { var c = C.build(text, o.map); return { R: c.R, comp: c, grid: c.grid }; } var R = T.read(text, o); return { R: monthly(R), comp: null, grid: R.grid, raw: R }; }
   /** A benchmark in its own file, put on the strategy's months. */
-  function benchmark(text, R) {
-    var t = P.table(text, 'benchmark', 2), low = t.head.map(function (h) { return h.toLowerCase(); }), dc = Math.max(0, low.findIndex(function (h) { return /date|month|quarter|period|day/.test(h); }));
-    var cs = low.map(function (_, i) { return i; }).filter(function (i) { return i !== dc && t.rows.filter(function (r) { return isFinite(I.cleanNum(r[i])); }).length > t.rows.length * 0.8; }), pick = cs.length === 1 ? cs[0] : [/total return|return/, /adj/, /close|value|level|price/].reduce(function (f, re) { return f >= 0 ? f : cs.filter(function (i) { return re.test(low[i]); }).concat(-1)[0]; }, -1);
-    if (pick < 0) fail('The benchmark file needs a date column and one column of returns or index values.');
-    var B = T.read('Date,Gross\n' + t.rows.map(function (r) { return r[dc] + ',"' + String(r[pick]).replace(/"/g, '') + '"'; }).join('\n')), prices = B.converted && !/total/.test(low[pick]); B = monthly(B);
+  var BENCH = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'bench', label: 'Benchmark', kind: 'ret', need: true, re: /return|clos|value|level|price|index|bench|s&p|spx|russell|msci|bloomberg|total|%/, not: /date|volume/, prefer: [/total return/, /return/, /adj/, /clos|level|value|price/], avoid: [/open|high|low\b|ytd|annual/], help: 'It holds returns or index values.' }];
+  function benchColumns(text, map) {
+    var g = G.read(text, BENCH.map(function (q) { return q.key === 'bench' ? Object.assign({}, q, { need: false, show: true }) : q; }), 'benchmark', map); if (g.map.bench < 0) { var cs = g.head.map(function (_, i) { return i; }).filter(function (i) { return i !== g.map.when && g.head[i] && g.rows.filter(function (r) { return isFinite(I.cleanNum(r.c[i])); }).length > g.rows.length * 0.8; }); if (cs.length !== 1) G.fail('Tell us which column of the benchmark file holds its returns or index values.', g); g.map.bench = cs[0]; } return g;
+  }
+  function benchmark(text, R, o) {
+    o = o || {}; var g = benchColumns(text, o.map), B = T.read('Date,Gross\n' + g.rows.map(function (r) { return '"' + G.cell(g, r, 'when') + '","' + G.cell(g, r, 'bench').replace(/"/g, '') + '"'; }).join('\n'), { units: o.units, what: 'benchmark' }), read = B, prices = B.converted && !/total/i.test(g.head[g.map.bench]); B = monthly(B);
     if (B.ppy < R.ppy) fail('The benchmark file is quarterly but your returns are monthly. Use a monthly benchmark.');
     var step = 12 / R.ppy, by = {}; B.D.forEach(function (d, i) { by[mi(d)] = B.gross[i]; }); var miss = [];
     var out = R.D.map(function (d) { var v = 1; for (var k = step / (12 / B.ppy) - 1; k >= 0; k--) { var x = by[mi(d) - k * 12 / B.ppy]; if (x == null) { miss.push(iso(d).slice(0, 7)); return 0; } v *= 1 + x; } return v - 1; });
     if (miss.length) fail('The benchmark file has nothing for ' + miss[0] + (miss.length > 1 ? ' and ' + (miss.length - 1) + ' other ' + (step === 1 ? 'month' : 'quarter') + (miss.length > 2 ? 's' : '') : '') + '. It must cover every ' + (step === 1 ? 'month' : 'quarter') + ' of your returns.');
-    return { r: out, prices: prices };
+    return { r: out, prices: prices, read: read, grid: g };
   }
   var lastYearEnd = function (today) { return Date.UTC(+today.slice(0, 4) - 1, 11, 31); };
   /** Dates the sheet may run to, newest first. January allows the last quarter, while year-end figures are worked out. */
-  function endings(text, today) {
-    var R = source(text).R, t = Date.parse(today), ye = lastYearEnd(today), floor = today.slice(5, 7) === '01' ? Date.UTC(+today.slice(0, 4) - 1, 8, 30) : ye, D0 = R.D.filter(function (d) { return d <= t && d >= floor; }).reverse();
+  function endings(text, today, o) {
+    var src = source(text, o), R = src.R, t = Date.parse(today), ye = lastYearEnd(today), floor = today.slice(5, 7) === '01' ? Date.UTC(+today.slice(0, 4) - 1, 8, 30) : ye, D0 = R.D.filter(function (d) { return d <= t && d >= floor; }).reverse();
     if (!D0.length) fail('Your returns end on ' + iso(R.D[R.D.length - 1]) + '. An ad must show figures to at least ' + long(ye) + ', so add the missing ' + (R.ppy === 4 ? 'quarters' : 'months') + '.');
-    return { dates: D0.map(iso), pick: iso(D0.filter(function (d) { return mi(d) % 3 === 2; })[0] || D0[0]), rows: R.D.length, unit: R.ppy === 4 ? 'quarter' : 'month', accounts: 0, from: iso(R.start + DAY) };
+    return { dates: D0.map(iso), pick: iso(D0.filter(function (d) { return mi(d) % 3 === 2; })[0] || D0[0]), rows: R.D.length, unit: R.ppy === 4 ? 'quarter' : 'month', accounts: src.comp ? src.comp.accounts : 0, from: iso(R.start + DAY), src: src };
   }
 
   // ---- figures ----
@@ -70,12 +72,12 @@
   var CLAIM = /\b(guarantee[ds]?|risk[- ]free|no risk|without risk|can(?:not|['\u2019]t) lose|safest|best|leading|top[- ](?:rated|performing|ranked)|proven|superior|outperform\w*|beats?|consistent(?:ly)?|always|never|sec[- ]approved|award[- ]winning)\b/gi;
   /** @param a {returns, bench, benchName, benchNote, fee, asOf, today, firm, strategy, about, minimum, risks, notes, contact, dividends 'yes'|'no'|'', cover 'all'|'some', left, color, logo {b64,w,h}} */
   function build(a) {
-    var src = source(a.returns), R = Object.assign({}, src.R), comp = src.comp, F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
+    var src = source(a.returns, a.read), R = Object.assign({}, src.R), comp = src.comp, F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
     if (!a.firm) fail('Enter the firm\u2019s name.'); if (!a.strategy) fail('Enter the strategy\u2019s name.');
     if (!(a.fee >= 0 && a.fee < 0.2)) fail('Enter the highest yearly fee as a percent, such as 1.00.');
-    var end = Date.parse(a.asOf), ye = lastYearEnd(a.today), ok = endings(a.returns, a.today); if (ok.dates.indexOf(a.asOf) < 0) fail('Choose the date the figures run to.');
+    var end = Date.parse(a.asOf), ye = lastYearEnd(a.today), ok = endings(a.returns, a.today, a.read); if (ok.dates.indexOf(a.asOf) < 0) fail('Choose the date the figures run to.');
     [['firm', 'firm name'], ['strategy', 'strategy name'], ['about', 'description'], ['benchName', 'benchmark name'], ['benchNote', 'benchmark description'], ['minimum', 'smallest account'], ['risks', 'risks'], ['notes', 'extra notes'], ['contact', 'contact line'], ['left', 'reason for leaving accounts out']].forEach(function (f) { var bad = D.missing(a[f[0]]); if (bad.length) fail('The ' + f[1] + ' has a character the PDF can\u2019t show: ' + bad.slice(0, 3).join(' ') + '. Replace it.'); });
-    if (a.bench) { var B = benchmark(a.bench, R); R.bench = B.r; if (B.prices) add('check', 'price', 'Check that the benchmark includes dividends', 'The benchmark file holds index values. If they leave out dividends, the benchmark looks worse than it was. Use the \u201ctotal return\u201d version.'); }
+    if (a.bench) { var B = benchmark(a.bench, R, a.readBench); R.bench = B.r; if (!B.read.sure) add('check', 'benchunits', 'Check how we read the benchmark', T.readAs(B.read)); if (B.prices) add('check', 'price', 'Check that the benchmark includes dividends', 'The benchmark file holds index values. If they leave out dividends, the benchmark looks worse than it was. Use the \u201ctotal return\u201d version.'); }
     if (R.bench && !a.benchName) fail('Enter the benchmark\u2019s name.');
 
     // after fees: the fees really taken, unless they fall short of the highest fee the reader could pay
@@ -87,12 +89,14 @@
       if (a.fee - paid > 0.0005) { R.net = full(); basis = 'model'; }
     }
     if (basis === 'model') add('check', 'model', 'Returns after fees take out the full ' + pct(a.fee) + ' a year', paid != null ? 'The fees in your file average about ' + pct(paid) + ' a year. We used the higher fee, because the reader could be charged it.' : 'This must be the highest fee charged to the people who will see the sheet.');
+    if (src.raw && !src.raw.sure) add('check', 'units', 'Check how we read your returns', T.readAs(src.raw)); if (src.grid) src.grid.doubts.forEach(function (d) { if (d.close) add('check', 'doubt-' + d.key, '\u201c' + d.label + '\u201d could be more than one column', 'We used \u201c' + src.grid.head[d.picked] + '\u201d, not \u201c' + src.grid.head[d.other[0]] + '\u201d.'); }); if (src.grid && src.grid.skipped.length) add('check', 'skipped', 'We left out ' + src.grid.skipped.length + (src.grid.skipped.length === 1 ? ' row' : ' rows') + ' of your file', src.grid.skipped.slice(0, 6).map(function (q) { return 'line ' + q.line + ' (' + q.why + ')'; }).join(', ') + '.');
     if (R.guessed) add('check', 'guess', 'We read \u201c' + R.guessed + '\u201d as returns before fees', 'If fees were already taken out, name the column \u201cNet\u201d.');
     if (comp && !comp.hasFee) add('check', 'nofee', 'Your file has no fee column', 'We treated the results as before fees and took the full fee out. If fees had already left the accounts, add a Fee column, or the returns before fees will be too low.');
     if (!R.gross) add('check', 'netonly', 'The sheet shows returns after fees only', 'That is allowed. Add a \u201cGross\u201d column if you also want returns before fees.');
     add('check', 'costs', 'Trading costs and fund fees must already be out of your returns', 'Advisory fees paid to underlying funds count as fees too.');
 
     var per = periods(R, end), ys = years(R, end, comp), n = R.D.indexOf(end) + 1, need = ['1', '5', '10'].filter(function (k) { return per[k]; });
+    if (Object.keys(per).some(function (k) { return ['gross', 'net', 'bench'].some(function (q) { var v = per[k][q]; return v > 1 || v < -0.6; }); })) add('fix', 'wild', 'Some returns look too large to be real', 'Check whether the numbers in your files are percents, fractions or account values.');
     var alt = null; if (comp && comp.all) {                                                      // what leaving accounts out does to the result
       var Z = comp.all, zi = Z.D.indexOf(end), zp = zi < 0 ? {} : periods(Z, end); alt = ['1', '5', '10', 'life'].filter(function (k) { return per[k] && zp[k]; }).map(function (k) { return { k: k, sheet: per[k].gross, all: zp[k].gross }; });
       var up = alt.filter(function (x) { return x.sheet - x.all > 0.0005; }), lost = ['1', '5', '10'].filter(function (k) { return zp[k] && !per[k]; }), name = function (k) { return PERIODS.filter(function (p) { return p[0] === k; })[0][1].toLowerCase(); };
@@ -230,5 +234,5 @@
     return { returns: text, bench: bn.join('\n') + '\n', benchName: 'Example Large Company Index', benchNote: 'The Example Large Company Index is made up for this example', fee: 0.01, asOf: endings(text, today).pick, today: today, firm: 'Example Advisers', strategy: 'Core Equity', color: '#1f4e79', minimum: '$250,000', dividends: 'yes', cover: 'all', left: '', contact: 'Example Advisers, 1 Example Street. This firm and its figures are made up.',
       about: 'Core Equity owns 30 to 40 large U.S. companies. We look for steady earnings, low debt and a fair price, and we usually hold a company for several years. Each client owns the shares directly, in an account in their own name.\n\nWe review every holding each quarter and sell when the reason for owning it no longer holds.', risks: 'The strategy owns stocks, which can fall sharply and stay down for years. It holds fewer companies than the index, so one bad result matters more', notes: '' };
   }
-  return { build: build, endings: endings, layout: layout, preview: preview, pdf: pdf, notes: notes, findings: findings, body: body, reportHtml: reportHtml, snapshot: snapshot, readSnapshot: readSnapshot, csv: csv, sample: sample, brand: brand, periods: periods, PERIODS: PERIODS };
+  return { build: build, endings: endings, benchmark: benchmark, benchColumns: benchColumns, source: source, layout: layout, preview: preview, pdf: pdf, notes: notes, findings: findings, body: body, reportHtml: reportHtml, snapshot: snapshot, readSnapshot: readSnapshot, csv: csv, sample: sample, brand: brand, periods: periods, PERIODS: PERIODS };
 });

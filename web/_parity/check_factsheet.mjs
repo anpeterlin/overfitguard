@@ -77,7 +77,7 @@ test("a benchmark file can be monthly, daily, returns or index values, and must 
 
 test("files that can't support a track record stop with a message that says what to fix", () => {
   const h = "Month,Account,Value,Flow\n", ok = [["2025-12-31", "A", 100, 0], ["2026-01-31", "A", 101, 0], ["2026-02-28", "A", 102, 0], ["2026-03-31", "A", 103, 0]], f = (rows, head = h) => () => C.build(head + rows.map((r) => r.join(",")).join("\n"));
-  stops(f(ok.map((r) => r.slice(0, 3)), "Month,Account,Value\n"), /column named Flow/); stops(f([...ok, ok[2]]), /two rows for 2026-02/); stops(f(ok.filter((_, i) => i !== 2)), /no row for 2026-02/); stops(f([...ok.slice(0, 2), ["2026-02-28", "A", "n\/a", 0], ok[3]]), /no readable number under Value/);
+  stops(f(ok.map((r) => r.slice(0, 3)), "Month,Account,Value\n"), /column named Flow/); stops(f([...ok, ok[2]]), /two rows for 2026-02/); stops(f(ok.filter((_, i) => i !== 2)), /no row for 2026-02/); stops(f([...ok.slice(0, 2), ["2026-02-28", "A", "n\/a", 0], ok[3]]), /nothing under Value. Use 0/);
   stops(f([...ok.slice(0, 2), ["2026-02-28", "A", 0, -101], ["2026-05-31", "B", 5, 5], ["2026-06-30", "B", 5, 0]]), /no account held money|No account held money/i); stops(f([...ok.slice(0, 3), ["2026-03-31", "A", -5, 0]]), /below zero/);
   const odd = ["Month,Account,Value,Flow", ...Array.from({ length: 24 }, (_, i) => `${me(2025, i + 1)},A,${i < 12 ? 100 : 300},0`)].join("\n"); const s = go({ returns: odd, asOf: "2026-09-30" }); assert.ok(ids(s).includes("odd")); assert.match(s.findings.find((x) => x.id === "odd").text, /A, 2026-01: 200%/);
   assert.equal(C.looksLike("Date,Portfolio Return,Benchmark\n2026-01-31,1%,1%\n2026-02-28,1%,1%\n2026-03-31,1%,1%"), false);

@@ -1,61 +1,48 @@
-// Tests for the search-grid estimator in web/index.html: the control that lets a user multiply out
-// their real parameter sweep (knob × values) into an honest n_trials for the Deflated Sharpe penalty.
-// The wiring is inline DOM code (its behaviour is exercised by a Playwright harness), so here we (1)
-// lock the arithmetic contract the UI implements, and (2) guard that the wiring is present in source
-// so an accidental rename or deletion trips CI.
+// The shared file reader: how headings, totals, units and account numbers are read, and what the person is asked.
+// Every case here is an ordinary export that once gave a wrong answer or an unhelpful stop.
 // Run: node --test web/_parity/check_grid.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url), G = require("../grid.js"), T = require("../trackrecord.js"), C = require("../composite.js"), S = require("../factsheet.js"), F = require("../feecheck.js"), P = require("../proof.js"), I = require("../ingest.js"), X = require("../vendor/xlsx.full.min.js");
+const near = (a, b, m, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${m || ""} ${a} vs ${b}`), me = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+const months = (y0, n, f, head = "Month,Gross") => head + "\n" + Array.from({ length: n }, (_, i) => me(y0, i + 1) + "," + f(i)).join("\n") + "\n", stops = (f, re) => assert.throws(f, (e) => e instanceof P.ProofError && re.test(e.message), String(re));
+const base = { today: "2026-12-24", asOf: "2026-09-30", firm: "F", strategy: "Core", about: "x", risks: "y", dividends: "yes", cover: "all", fee: 0.01 }, go = (x) => S.build({ ...base, ...x }), has = (s, id) => s.findings.some((f) => f.id === id);
 
-const here = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(join(here, "..", "index.html"), "utf8");
-
-// The exact contract the estimator implements: configurations = product of each knob's value count,
-// every count floored to at least 1; an empty grid is 1 configuration (a single untuned run).
-function gridTrials(valueCounts) {
-  if (!valueCounts.length) return 1;
-  return valueCounts.reduce((t, v) => t * Math.max(1, Math.floor(Number(v) || 1)), 1);
-}
-
-test("arithmetic: product of per-knob value counts", () => {
-  assert.equal(gridTrials([5, 4]), 20);
-  assert.equal(gridTrials([5, 2, 3]), 30);
-  assert.equal(gridTrials([2, 2]), 4);
-  assert.equal(gridTrials([10, 10, 10]), 1000);
+test("quotes, line breaks inside cells, separators, and line numbers", () => {
+  const r = G.records('"a\n1";"b, c"\r\n\r\n1;"x ""y"" z"\n'); assert.deepEqual(r.map((x) => [x.c, x.line]), [[["a 1", "b, c"], 1], [["1", 'x "y" z'], 4]]);
+  assert.deepEqual(G.records("a\tb\n1\t2,5").map((x) => x.c), [["a", "b"], ["1", "2,5"]]); assert.deepEqual(G.records('5" pipe,2\n').map((x) => x.c), [['5" pipe', "2"]]);
 });
 
-test("arithmetic: each count floors to at least 1 (a knob with 0/blank values can't shrink the grid)", () => {
-  assert.equal(gridTrials([5, 0]), 5);
-  assert.equal(gridTrials([5, NaN]), 5);
-  assert.equal(gridTrials([5, 2.9]), 10); // 2.9 floors to 2
-  assert.equal(gridTrials([1, 1, 1]), 1);
+test("returns: percents, fractions and account values are told apart, and unsigned numbers are always reported", () => {
+  const u = (v, ppy = 12) => T.read("Date,Gross\n" + v.map((x, i) => (ppy === 4 ? me(2024, (i + 1) * 3) : me(2024, i + 1)) + "," + x).join("\n"));
+  for (const [v, is, sure] of [[["1.2", ".6", ".9", "1.1", ".8"], "percent", false], [["0.20", "0.25", "0.30", "0.22"], "percent", false], [["0.65", "0.66", "0.64", "0.65"], "percent", false], [["0.012", "-0.02", "0.01"], "fraction", false], [["1.2%", "0.5", "-1%"], "percent", true], [["1.00", "1.02", "1.03", "1.01"], "value", false], [["100", "101", "103"], "value", true], [["1250000", "1260000", "1240000"], "value", true]]) { const r = u(v); assert.equal(r.units, is, v.join()); assert.equal(r.sure, sure, v.join()); }
+  assert.equal(u(["2.1", "1.8", "3.0", "1.1", "2.2", "1.9", "2.4"], 4).units, "percent"); near(u(["1.2%", "1.5", "-1%"]).gross[1], 0.015); near(T.read(months(2024, 6, () => "1.2"), { units: "fraction" }).gross[0], 1.2);
+  const s = go({ returns: months(2025, 21, (i) => ["1.2", ".6", ".9", "1.1", ".8"][i % 5]) }); near(s.per["1"].gross, Array.from({ length: 12 }, (_, i) => [1.2, 0.6, 0.9, 1.1, 0.8][(i + 9) % 5]).reduce((v, x) => v * (1 + x / 100), 1) - 1); assert.ok(has(s, "units")); assert.ok(!has(go({ returns: months(2025, 21, () => "1.2%") }), "units"));
+  near(go({ returns: months(2025, 21, () => "1%"), benchName: "B", bench: months(2024, 40, () => "0.65", "Date,Return") }).per["1"].bench, 1.0065 ** 12 - 1); assert.ok(has(go({ returns: months(2025, 21, () => "12"), read: { units: "percent" } }), "wild"));
 });
 
-test("arithmetic: an empty grid is a single configuration, never 0", () => {
-  assert.equal(gridTrials([]), 1);
+test("returns: the person can choose the columns, and an unreadable cell gives its line", () => {
+  const f = "Date,Core,Growth\n" + Array.from({ length: 12 }, (_, i) => `${me(2025, i + 1)},1%,2%`).join("\n"); let e; try { T.read(f); } catch (x) { e = x; } assert.match(e.message, /which column holds returns before fees/); assert.deepEqual(e.grid.head, ["Date", "Core", "Growth"]);
+  near(T.read(f, { map: { when: 0, gross: 2, net: -1, bench: 1 } }).gross[0], 0.02); stops(() => T.read("Monthly returns\n\nDate,Gross\n2025-01-31,1%\n2025-02-28,oops\n2025-03-31,1%"), /line 5 \(2025-02-28\)/); stops(() => T.read("Date,Gross\n2025-01-31,1%\nsoon,2%\n2025-03-31,1%"), /Line 3 .*\u201csoon\u201d/);
 });
 
-test("markup: the estimator's elements are present and ided", () => {
-  for (const id of ["gridHelp", "gridRows", "gridAdd", "gridApply", "gridTotal"]) {
-    assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
-  }
-  // It lives under the trials field and is collapsible so it never clutters the default form.
-  assert.match(html, /<details id="gridHelp"[^>]*class="gridhelp"/);
+test("accounts: totals, transfers, and every way of leaving an account out", () => {
+  const H = "Month,Account,Value,Flow", rows = (id, v, x = "") => Array.from({ length: 4 }, (_, i) => `${me(2026, i + 1)},${id},${v * 1.01 ** i},0${x}`), n = (t) => C.build(t).rows[0].n;
+  const t = C.build([H, ...rows("A", 1000), ...rows("B", 800), ...rows("Total", 1800), ...rows("Smith Total", 9)].join("\n")); assert.deepEqual([t.accounts, t.rows[0].n, t.grid.skipped.length], [2, 2, 8]); near(t.rows[0].end, 1818);
+  const tr = C.build("Month,Account,Value,Deposits,Withdrawals,Transfers In,Transfers Out\n2026-01-31,A,1000,0,0,0,0\n2026-02-28,A,1500,0,0,500,0\n2026-03-31,A,1200,0,0,0,(300)\n"); near(tr.rows[0].gross, 0); near(tr.rows[1].gross, 0);
+  assert.equal(n([H + ",Excluded", ...rows("A", 1000, ",No"), ...rows("B", 800, ",Yes")].join("\n")), 1); assert.equal(n([H + ",In composite", ...rows("A", 1000, ",Yes"), ...rows("B", 800, ",No")].join("\n")), 1); assert.equal(n([H + ",Include", ...rows("A", 1000, ",X"), ...rows("B", 800, ",")].join("\n")), 1); assert.equal(n([H + ",Include", ...rows("A", 1000, ",No"), ...rows("B", 800, ",")].join("\n")), 1);
+  assert.equal(C.build(["Month,Account,Beginning Value,Ending Value,Flow", "2026-01-31,A,1,1000,0", "2026-02-28,A,1000,1010,0"].join("\n")).rows[0].end, 1010); stops(() => C.build([H, ...rows("A", 1000), "2026-05-31,1.2E+11,5,0"].join("\n")), /shortened the account number on line 6/); stops(() => C.build([H, ...rows("A", 1000), "2026-05-31,A,x,0"].join("\n")), /Line 6 .*\u201cx\u201d under Value/);
+  assert.ok(has(go({ returns: [H, ...Array.from({ length: 21 }, (_, i) => `${me(2025, i + 1)},A,${1000 * 1.01 ** i},0`), "2026-10-31,Total,9,0"].join("\n") }), "skipped"));
 });
 
-test("wiring: recompute multiplies the per-row values and seeds two rows", () => {
-  assert.match(html, /total \*= Math\.max\(1, Math\.floor\(Number\(inp\.value\) \|\| 1\)\)/);
-  assert.match(html, /addRow\(''\s*,\s*2\)\s*;\s*addRow\(''\s*,\s*2\)/); // two seed rows (2 × 2 = 4)
+test("choosing columns: contents matter as well as names, close calls are reported, and a choice overrides the guess", () => {
+  const f = "Account,Fee,Total Fee,Value\nA,1250,1300,500000\nB,1000,1040,400000\n", g = F.billing(f); assert.equal(g.head[g.map.fee], "Fee"); assert.deepEqual(g.doubts.map((d) => [d.key, d.close]), [["fee", true]]); assert.equal(F.billing(f, { fee: 2 }).map.fee, 2); assert.equal(F.billing(f, { fee: 2 }).doubts.length, 0);
+  assert.equal(F.billing("Account,Value,Fee,Custodian\nA,1,1,Schwab").map.cust, -1); assert.equal(F.billing("Account Owner,Account Number,Value,Fee\nPat,77,1,1").map.account, 1); assert.equal(F.billing("Account,Value,Fee,Household\nDay,1,1,Day\nB,1,1,Day").line, 1);
+  let e; try { F.billing("Account,Value\nA,1"); } catch (x) { e = x; } assert.match(e.message, /Fee charged column .*Choose it below/); assert.equal(e.grid.rows.length, 1);
+  const k = G.keyer([["00123", "7-1"], ["123", "71"]]); assert.equal(k("00123"), k("123")); assert.equal(k("7-1"), k("71")); const j = G.keyer([["0012", "12"]]); assert.notEqual(j("0012"), j("12"));
 });
 
-test("wiring: 'Use this number' writes the computed total into #trials", () => {
-  assert.match(html, /\$\('gridApply'\)\.addEventListener\('click'/);
-  assert.match(html, /\$\('trials'\)\.value = t/);
-});
-
-test("wiring: apply is disabled when there are no rows (nothing to apply)", () => {
-  assert.match(html, /\$\('gridApply'\)\.disabled = \(n === 0\)/);
+test("Excel percents keep their sign, so 1.25% can't be taken for 0.0125 of a percent", () => {
+  const ws = X.utils.aoa_to_sheet([["Date", "Gross"], ...Array.from({ length: 3 }, (_, i) => [{ t: "s", v: me(2025, i + 1) }, { t: "n", v: 0.0125, z: "0.0%" }])]), wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "S"); const r = T.read(I.readWorkbook(X, X.read(X.write(wb, { type: "buffer", bookType: "xlsx" }), { type: "buffer", cellNF: true }), false).all[0].csv); assert.ok(r.sure); near(r.gross[0], 0.0125);
 });
