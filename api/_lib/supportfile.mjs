@@ -11,6 +11,9 @@ export const PLAN = 'support_file';
 export const PRICE_CENTS = 49500;
 export const MONTHS = 12;
 export const MAX_FILES = 500;          // per purchase; far above any real use
+// Fee checks cover the whole firm, so any live purchase allows them and saving one never uses up the choice of strategy.
+export const FIRM_KEY = crypto.createHash('sha256').update('overfitguard-firm:fee-check').digest('hex');
+export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY);
 const API = 'https://api.stripe.com/v1';
 const lower = (e) => String(e || '').trim().toLowerCase();
 
@@ -57,7 +60,8 @@ export async function purchasesFor({ secretKey, email, nowSec = Math.floor(Date.
 
 /** Which purchase covers this strategy? One already used for it, else one not used yet, else null. */
 export function choosePurchase(purchases, files, strategyKey) {
-  const bound = (p) => files.filter((f) => f.purchase_id === p.id);
+  if (strategyKey === FIRM_KEY) return purchases[purchases.length - 1] || null;
+  const bound = (p) => boundTo(files, p.id);
   const mine = purchases.filter((p) => bound(p).some((f) => f.strategy_key === strategyKey));
   return mine[mine.length - 1] || purchases.find((p) => bound(p).length === 0) || null;     // the one that lasts longest
 }

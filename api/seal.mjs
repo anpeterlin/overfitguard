@@ -6,7 +6,7 @@
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromEnv, signingKeyFromEnv, signRecord, verifyCanonical } from './_lib/attest.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
-import { choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, purchasesFor, sealRecord, sealStoreConfigured, sealStoreFromEnv } from './_lib/supportfile.mjs';
+import { boundTo, choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, purchasesFor, sealRecord, sealStoreConfigured, sealStoreFromEnv } from './_lib/supportfile.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -45,7 +45,7 @@ export default async function handler(req, res, deps = {}) {
   } catch (e) { console.error('seal: lookup failed', e && e.message); return down(); }
 
   if (method === 'GET') {
-    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: (files.find((f) => f.purchase_id === p.id) || {}).strategy_key || null })),
+    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: (boundTo(files, p.id)[0] || {}).strategy_key || null })),
       files: files.map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
   }
 

@@ -52,7 +52,7 @@ export default async function handler(req, res, deps = {}) {
   if (plan === SUPPORT_FILE) {
     if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
     if (!token) return res.status(401).json({ error: 'unauthenticated' });      // the file is saved to an account, so sign in first
-    const base = `${baseUrlFrom(req, env)}/${{ track: 'track-record-check', sheet: 'fact-sheet' }[body.page] || 'proof'}`;
+    const base = `${baseUrlFrom(req, env)}/${{ track: 'track-record-check', sheet: 'fact-sheet', fees: 'fee-check' }[body.page] || 'proof'}`;
     try {
       const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email,
         successUrl: `${base}?paid=1`, cancelUrl: `${base}?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });

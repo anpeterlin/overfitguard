@@ -53,9 +53,11 @@
   }
   function mine() { return signed('/api/seal'); }
   function buy(page) { return signed('/api/checkout', { plan: 'support_file', page: page }); }
-  /** Seal a finished report. -> {html, seal, until} or {_status, error} */
+  // Fee checks cover the whole firm, not one strategy. The server knows this key and never ties a purchase to it.
+  function firmKey() { return sha256('overfitguard-firm:fee-check'); }
+  /** Seal a finished report; no strategy = a firm-wide fee check. -> {html, seal, until} or {_status, error} */
   function seal(report, strategy) {
-    return Promise.all([sha256(report), strategyKey(strategy)]).then(function (k) {
+    return Promise.all([sha256(report), strategy == null ? firmKey() : strategyKey(strategy)]).then(function (k) {
       return signed('/api/seal', { sha256: k[0], strategy: k[1] }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r), seal: r.seal, until: r.until } : r; });
     });
   }
