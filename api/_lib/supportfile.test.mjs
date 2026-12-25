@@ -69,7 +69,7 @@ test('checkout is one payment at the advertised price; a different Stripe price 
   let sent; const f = (price) => async (u, o) => (o && o.body ? (sent = decodeURIComponent(o.body), { ok: true, json: async () => ({ url: 'u' }) }) : { ok: true, json: async () => price });
   const a = { secretKey: 'sk', priceId: 'p', priceCents: PRICE_CENTS, email: 'a@b.co', successUrl: 's', cancelUrl: 'c' };
   await createSupportFileSession({ ...a, fetchImpl: f({ unit_amount: 49500, currency: 'usd' }) });
-  assert.match(sent, /mode=payment/); assert.match(sent, /metadata\[plan\]=support_file/); assert.match(sent, /\$495, plus any taxes, covers one strategy, and fee checks for one firm, for 12 months and does not renew/); assert.ok(!/subscription/.test(sent));
+  assert.match(sent, /mode=payment/); assert.match(sent, /metadata\[plan\]=support_file/); assert.match(sent, /\$495, plus any taxes, covers one strategy, and fee billing and fee checks for one firm, for 12 months and does not renew/); assert.ok(!/subscription/.test(sent));
   for (const bad of [{ unit_amount: 9900, currency: 'usd' }, { unit_amount: 49500, currency: 'usd', recurring: { interval: 'month' } }]) await assert.rejects(createSupportFileSession({ ...a, fetchImpl: f(bad) }), /does not match/);
 });
 

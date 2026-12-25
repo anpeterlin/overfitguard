@@ -152,7 +152,7 @@ test("the 'prove a track record without GIPS' page is wired (canonical, FAQPage,
 });
 
 test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
-  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html", "web/whites-reality-check.html", "web/probability-of-backtest-overfitting.html", "web/walk-forward-analysis.html", "web/options-strategy-backtest-overfitting.html", "web/prove-track-record-without-gips.html", "web/proof.html", "web/sec-backtest-alert.html", "web/track-record-check.html", "web/fact-sheet.html", "web/fee-check.html"]) {
+  for (const f of ["web/methods.html", "web/learn.html", "web/faq.html", "web/glossary.html", "web/for-allocators.html", "web/about.html", "web/dsr-calculator.html", "web/is-my-backtest-overfit.html", "web/mintrl-calculator.html", "web/whites-reality-check.html", "web/probability-of-backtest-overfitting.html", "web/walk-forward-analysis.html", "web/options-strategy-backtest-overfitting.html", "web/prove-track-record-without-gips.html", "web/proof.html", "web/sec-backtest-alert.html", "web/track-record-check.html", "web/fact-sheet.html", "web/fee-check.html", "web/fee-billing.html"]) {
     const m = read(f).match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(m, `${f} is missing a JSON-LD block`);
     const graph = JSON.parse(m[1])["@graph"]; // throws if malformed

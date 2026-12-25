@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advisory fee billing for small advisers | OverfitGuard</title>
+<meta name="description" content="Work out quarterly advisory fees from account values. Get client bills that show the formula, and a list for your custodian. Files stay on your computer.">
+<link rel="canonical" href="https://www.overfitguard.com/fee-billing">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Work out your fees and make the bills">
+<meta property="og:description" content="Work out quarterly advisory fees from account values. Get client bills that show the formula, and a list for your custodian. Files stay on your computer.">
+<meta property="og:url" content="https://www.overfitguard.com/fee-billing">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Work out your fees and make the bills">
+<meta name="twitter:description" content="Work out quarterly advisory fees from account values. Get client bills that show the formula, and a list for your custodian. Files stay on your computer.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/fee-billing#app","name":"OverfitGuard fee billing","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/fee-billing","description":"Work out quarterly advisory fees from account values. Get client bills that show the formula, and a list for your custodian. Files stay on your computer.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Fee billing","item":"https://www.overfitguard.com/fee-billing"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body data-job="bill">
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Work out your fees and make the bills</h1>
+  <p class="lead">Add your account values. This page works out each client’s fee, makes a bill for every client or family, and gives you the list of amounts for your custodian.</p>
+  <ul>
+    <li><b>No spreadsheet to keep right.</b> It handles rate steps, family discounts, agreed rates, assets left out, minimum fees, and accounts that open or close during the period.</li>
+    <li><b>Bills that show their working.</b> Each one gives the formula, the assets and the period. States such as <a href="https://www.law.cornell.edu/regulations/california/10-CCR-260.237">California</a>, <a href="https://www.law.cornell.edu/regulations/minnesota/Minn-R-2876-4116">Minnesota</a> and <a href="https://www.law.cornell.edu/regulations/maine/02-032-C-M-R-ch-515-SS-11">Maine</a> ask advisers for this when they take fees from client accounts.</li>
+    <li><b>Next quarter takes minutes.</b> Add your last record and the new values. If you bill in advance, clients who joined or left are put right on the next bill.</li>
+  </ul>
+  <p>Your files stay on your computer. Nothing is uploaded, and seeing the fees is free and needs no account. We count how many times this is used, with no details.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up clients.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. Your files</legend><div class="grid">
+      <div class="fld wide"><label for="last">Used this before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new account values.</p></div>
+      <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and the value to charge on. Use account numbers, not client names. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button></div>
+    </div></fieldset>
+    <fieldset><legend>2. How you bill</legend><div class="grid">
+      <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
+      <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
+      <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
+      <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option></select></div>
+      <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
+    </div></fieldset>
+    <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
+      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
+      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
+      <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowRate">Rate for cash or bonds, if lower (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="flowOver">Adjust for deposits of at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
+      <input id="tol" type="hidden" value="1.00">
+      </div></fieldset>
+    <fieldset><legend>4. The bills</legend><div class="grid">
+      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
+      <div class="fld"><label for="contact">Contact line</label><input id="contact" maxlength="110" placeholder="Address, phone or website"></div>
+      <div class="fld"><label for="custodian">Custodian</label><input id="custodian" maxlength="60" placeholder="Who takes the fee from the account"></div>
+      <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
+      <div class="fld wide"><label for="note">Note on every bill</label><textarea id="note" maxlength="600" style="min-height:70px"></textarea><p class="hint">Optional.</p></div>
+    </div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Work out the fees</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div id="pages" class="pages"></div>
+    <div class="row"><button class="btn" type="button" id="exBills" hidden>Save the example bills</button><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the bills</button></span></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>What this does not do</h2>
+  <p>It doesn’t move money, send the bills, or read your agreements for you. It works for fees based on a percentage of assets, not on performance. Custodians differ in the file they accept, so check yours before you upload the list.</p>
+  <p>You are responsible for what you charge. Compare a few bills with the signed agreements before you send them, above all the first time.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p>In our own tests, a separate day-by-day calculation agreed to the cent on every account of 800 made-up firms. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>Already billed? The <a href="/fee-check">fee check</a> finds clients who were charged too much or too little.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/grid.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/composite.js"></script>
+<script src="/web/feecheck.js"></script>
+<script src="/web/sheetdraw.js"></script>
+<script src="/web/feebill.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/paid.js"></script>
+<script src="/web/fileslot.js"></script>
+<script src="/web/feepage.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

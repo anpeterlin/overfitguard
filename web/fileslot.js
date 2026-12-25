@@ -8,12 +8,12 @@
   root.OGFile = { slot: function (o) {
     var S = { opts: {}, info: null, csv: null, name: '', sha256: '' }, turn = 0, say = function (t, c) { o.msg.textContent = t; o.msg.className = 'hint ' + (c || ''); }, attempt = function (csv, opts) { try { return { info: o.use(csv, opts) }; } catch (e) { return { err: e }; } };
     function show() {
-      var r = attempt(S.csv, S.opts), g = r.info ? o.grid(r.info) : r.err.grid; S.info = r.info || null; if (r.err && !(r.err instanceof OGProof.ProofError)) console.error(r.err);
+      var r = attempt(S.csv, S.opts), g = r.info ? o.grid(r.info) : r.err.grid; S.info = r.info || null; var more = r.info && o.extra ? o.extra(r.info, S.opts) : []; S.pending = more.some(function (x) { return x.must && x.ask; }); if (r.err && !(r.err instanceof OGProof.ProofError)) console.error(r.err);
       say(r.info ? (S.example ? 'Example file. ' : '') + o.told(r.info) + (S.sheet ? ' From the sheet \u201c' + S.sheet + '\u201d.' : '') : r.err instanceof OGProof.ProofError ? r.err.message : 'We could not read that file.', r.info ? 'ok' : 'no');
-      if (g) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g, function (map) { S.opts.map = map; show(); o.changed(); }, r.info && o.extra ? o.extra(r.info, S.opts) : [], function (id, v) { S.opts[id] = v; show(); o.changed(); }); if (was || r.err) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
+      if (g) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g, function (map) { S.opts.map = map; show(); o.changed(); }, more, function (id, v) { S.opts[id] = v; show(); o.changed(); }); if (was || r.err) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
       if (r.info && o.loaded) o.loaded();
     }
-    S.clear = function () { turn++; S.csv = S.info = null; S.opts = {}; S.name = S.sha256 = ''; S.example = false; o.input.value = ''; o.panel.hidden = true; say(o.hint); };
+    S.clear = function () { turn++; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = ''; S.example = false; o.input.value = ''; o.panel.hidden = true; say(o.hint); };
     S.set = function (f) { turn++; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.example = !!f.example; S.sheet = ''; show(); };
     S.ready = function () { return !!S.info; };
     S.reread = function () { if (S.csv) show(); };

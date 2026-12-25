@@ -26,7 +26,7 @@
 </script>
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
-<body>
+<body data-job="check">
 <header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
@@ -93,6 +93,7 @@
   <p>It checks arithmetic for accounts charged a percentage of their value. It doesn’t handle fees based on performance, read your agreements for you, or decide what a client is owed.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
   <p id="measured">In our own test on 200 made-up firms, it found all 731 planted mistakes, named the right cause for every one, and raised none on the correct fees. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>Haven’t billed yet? <a href="/fee-billing">Fee billing</a> works out the fees and makes the bills.</p>
   <p>Have the same account values handy? The <a href="/fact-sheet">fact sheet builder</a> turns them into a track record you can show.</p>
 </main>
 
@@ -127,72 +128,7 @@
 <script src="/web/proof-seal.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
-<script>
-(function(){
-  var $=function(id){ return document.getElementById(id); }, before=null, sampled=false, last=null, made=null, LINES=5, SETS=0;
-  var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
-  function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
-  function iso(d){ return new Date(d).toISOString().slice(0,10); }
-  function lastPeriod(){ var n=new Date(), y=n.getFullYear(), m=n.getMonth(), p=+$('ppy').value, len=12/p, s=Math.floor(m/len)*len-len; $('from').value=iso(Date.UTC(y,s,1)); $('to').value=iso(Date.UTC(y,s+len,0)); }
-  function clear(){ last=null; made=null; $('res').hidden=true; $('err').hidden=true; }
-  function known(e){ return e instanceof OGProof.ProofError; }
-
-  // fee schedules
-  function addPlan(p){
-    var n=++SETS, d=document.createElement('div'), h=''; d.className='plan'; d.dataset.n=n; for(var i=1;i<=LINES;i++) h+='<tr><td><input data-u inputmode="decimal" aria-label="Line '+i+', balance up to"></td><td><input data-r inputmode="decimal" aria-label="Line '+i+', yearly rate"></td></tr>';
-    d.innerHTML='<div class="grid"><div class="fld pname"><label for="pn'+n+'">Schedule name</label><input id="pn'+n+'" data-name maxlength="60" placeholder="As in your agreements file"></div><div class="fld"><label for="pm'+n+'">Each rate applies to</label><select id="pm'+n+'" data-method><option value="tiered">Its own slice of the balance</option><option value="whole">The whole balance</option></select></div></div><div class="tw"><table class="adt"><thead><tr><th scope="col">Balance up to ($)</th><th scope="col">Yearly rate (%)</th></tr></thead><tbody>'+h+'</tbody></table></div>';
-    $('plans').appendChild(d); var q=function(s){ return d.querySelectorAll(s); }; if(p){ q('[data-name]')[0].value=p.name||''; q('[data-method]')[0].value=p.method; p.tiers.forEach(function(t,i){ if(!q('[data-u]')[i]) return; q('[data-u]')[i].value=t.upTo===Infinity?'':t.upTo.toLocaleString('en-US'); q('[data-r]')[i].value=+(t.rate*100).toFixed(6); }); } names();
-  }
-  function names(){ var l=document.querySelectorAll('.plan'); Array.prototype.forEach.call(document.querySelectorAll('.pname'), function(x){ x.hidden=l.length<2&&!x.querySelector('input').value; }); }
-  function plans(list){ $('plans').innerHTML=''; (list&&list.length?list:[null]).forEach(addPlan); }
-  $('addPlan').onclick=function(){ addPlan(); clear(); };
-  function val(s,name){ s=s.trim().replace(/[%$]/g,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) throw new OGProof.ProofError(name+' needs a number.'); return v; }
-  function num(id,name){ return val($(id).value,name); }
-  function schedules(){ return Array.prototype.map.call(document.querySelectorAll('.plan'), function(d){ var u=d.querySelectorAll('[data-u]'), r=d.querySelectorAll('[data-r]'), o=[], n=d.querySelector('[data-name]').value.trim(); for(var i=0;i<LINES;i++){ var a=val(u[i].value,'A balance in the schedule'), b=val(r[i].value,'A rate in the schedule'); if(a==null&&b==null) continue; if(b==null) throw new OGProof.ProofError('Line '+(i+1)+' of the schedule'+(n?' \u201c'+n+'\u201d':'')+' needs a rate.'); o.push({upTo:a==null?Infinity:a, rate:b/100}); } return o.length?{name:n, tiers:o, method:d.querySelector('[data-method]').value}:null; }).filter(Boolean); }
-
-  // files
-  var carry={auto:null,yes:true,no:false};
-  function use(k){ return function(csv,o){ var g=OGFees[k==='bill'?'billing':k](csv,o.map); return k==='flows'?{g:g,n:g.rows.length}:{g:g,a:OGFees.accounts(g,carry[o.carry||'auto']),get n(){ return this.a.list.length; }}; }; }
-  function slot(k){ return OGFile.slot({ input:$(k), msg:$(k+'Msg'), panel:$(k+'Map'), hint:$(k+'Msg').textContent, use:use(k), size:function(i){ return i.n; }, grid:function(i){ return i.g; },
-    told:function(i){ var bad=i.a?i.a.list.filter(function(x){ return x.issue; }).length:0; return 'Read '+i.n.toLocaleString('en-US')+(k==='flows'?' rows':i.n===1?' account':' accounts')+(bad?'. '+bad+(bad===1?' has':' have')+' an entry we couldn\u2019t read':'')+'.'; },
-    extra:function(i,o){ return i.a&&i.a.hasHouse&&i.g.rows.some(function(r){ return !(r.c[i.g.map.house]||'').trim(); })?[{id:'carry',label:'Rows with no family name',value:o.carry||(i.a.merged?'yes':'no'),options:[['yes','Belong to the family above'],['no','Belong to no family']],ask:i.a.merged&&!o.carry,hint:'A family name in a merged cell shows on its first row only.'}]:[]; },
-    changed:function(f){ clear(); if(sampled&&f) unsample(k); } }); }
-  var S={bill:slot('bill'),terms:slot('terms'),flows:slot('flows')};
-  function reset(){ ['min','maxRate','lowRate','flowOver','firm'].forEach(function(k){ $(k).value=''; }); $('tol').value='1.00'; $('basis').value='end'; $('days').value='period'; $('hh').value='yes'; plans(null); }
-  function unsample(keep){ sampled=false; before=null; reset(); Object.keys(S).forEach(function(k){ if(k!==keep) S[k].clear(); }); }
-  function pc(x){ return x==null?'':String(+(x*100).toFixed(6)); }
-  function fill(v){ $('ppy').value=String(v.ppy); $('days').value=v.days||'period'; $('basis').value=v.basis||'end'; $('hh').value=v.households?'yes':'no'; $('min').value=v.minimum||''; $('tol').value=(v.tolerance||1).toFixed(2); $('flowOver').value=v.flowOver||''; $('lowRate').value=pc(v.lowRate); $('maxRate').value=pc(v.maxRate); $('firm').value=v.firm||''; plans(v.schedules); }
-  $('last').addEventListener('change', function(){ var f=this.files[0], m=$('lastMsg'); before=null; m.className='hint'; if(!f){ m.textContent='Optional. It fills in your settings and agreements, so you only need the new fees.'; return; }
-    f.text().then(function(t){ var s=OGFees.readSnapshot(t); if(sampled) unsample(); clear(); before=s; fill(s.settings); lastPeriod(); if(s.terms) OGSeal.sha256(s.terms).then(function(h){ S.terms.set({csv:s.terms,name:'agreements from the record prepared '+s.prepared,sha256:h}); }); m.textContent='Filled in from the check prepared '+s.prepared+'. Add the new fees, and check the dates.'+(s.terms?' If any agreement changed, add an updated agreements file.':''); m.className='hint ok'; }).catch(function(e){ m.textContent=e.message; m.className='hint no'; }); });
-
-  function run(){
-    $('err').hidden=true; made=null;
-    try{
-      if(!S.bill.csv) throw new OGProof.ProofError('Add the file of fees you charged.'); [['bill','fees'],['terms','agreements'],['flows','deposits']].forEach(function(k){ if(S[k[0]].csv&&!S[k[0]].ready()) throw new OGProof.ProofError('We couldn\u2019t read the '+k[1]+' file. See the note under it.'); });
-      var pct1=function(id,n){ var v=num(id,n); return v==null?null:v/100; }, c=S.bill.opts.carry||S.terms.opts.carry, r=OGFees.check({billing:S.bill.csv, terms:S.terms.csv, flows:S.flows.csv, maps:{billing:S.bill.opts.map,terms:S.terms.opts.map,flows:S.flows.opts.map}, carry:c?c==='yes':null, schedules:schedules(), minimum:num('min','The smallest yearly fee')||0, maxRate:pct1('maxRate','The highest rate in your brochure'), lowRate:pct1('lowRate','The rate for cash or bonds'), flowOver:num('flowOver','The deposit amount')||0, tolerance:num('tol','The difference to ignore')||0.01, households:$('hh').value==='yes', ppy:+$('ppy').value, days:$('days').value, basis:$('basis').value, from:$('from').value, to:$('to').value, previous:before});
-      last={r:r, m:{firm:$('firm').value.trim(), prepared:today(), sample:sampled, files:[['bill','Billing'],['terms','Agreements'],['flows','Deposits and withdrawals']].filter(function(k){ return S[k[0]].csv; }).map(function(k){ return {role:k[1],name:S[k[0]].name,sha256:S[k[0]].sha256}; })}};
-      $('out').innerHTML=OGFees.body(r,last.m); $('letterBox').hidden=!OGFees.refunds(r,0,today()).length; $('exLetters').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'fees_example':'fees_run'); paid.show();
-    }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Please write to support@overfitguard.com and tell us what your file looks like.'; $('err').hidden=false; }
-  }
-  $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear); $('ppy').addEventListener('change', lastPeriod); plans(null); lastPeriod();
-  function hex0(){ return '0'.repeat(64); }
-  $('demo').addEventListener('click', function(){ var s=OGFees.sample(today()); before=null; $('last').value=''; reset(); fill(s); $('from').value=s.from; $('to').value=s.to; S.flows.clear(); S.bill.clear(); S.terms.clear(); S.bill.set({name:'example-billing.csv',sha256:hex0(),csv:s.billing,example:true}); S.terms.set({name:'example-agreements.csv',sha256:hex0(),csv:s.terms,example:true}); sampled=true; run(); });
-  $('tplB').onclick=function(){ OGPaid.save('sample-billing.csv','Account,Value,Fee,Custodian value\n1001,1250000.00,3000.00,1250000.00\n1002,480000.00,1200.00,480000.00\n1003,900000.00,1687.50,900000.00\n','text/csv'); };
-  $('tplT').onclick=function(){ OGPaid.save('sample-agreements.csv','Account,Agreed rate,Fee schedule,Household,Excluded,Opened,Closed\n1001,,Standard,Family A,,,\n1002,,Standard,Family A,,,\n1003,0.75%,,,50000,2021-03-15,\n','text/csv'); };
-  $('tplF').onclick=function(){ OGPaid.save('sample-deposits.csv','Account,Date,Amount\n1001,2026-08-14,250000.00\n1003,2026-09-02,-100000.00\n','text/csv'); };
-  function rate(){ var v=num('interest','Interest'); return v==null?0:v/100; }
-  function base(){ return 'fee-check-'+last.r.a.to; }
-  $('exLetters').onclick=function(){ OGPaid.save('example-refund-letters.html', OGFees.letters(last.r,last.m,rate(),today()), 'text/html'); };
-  var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), page:'fees', firmWide:true, csvLabel:'Save every account (CSV)', focusName:function(){ $('firm').focus(); },
-    title:'Get the letters, corrections and record', cta:'Save the finished set', peek:'See an example record',
-    list:['A refund letter to finish for each client who paid too much, with interest if you choose.','A corrections list for your custodian or billing system.','The full record: every account, the fee it should have paid, the likely cause of each difference, and space to note what you did. A dated seal shows it hasn\u2019t changed since.','A faster check next period: the record remembers your settings and agreements, and shows what changed.'],
-    state:function(){ return last&&{ sample:!!last.m.sample, strategy:last.m.firm, base:base(), csv:OGFees.csv(last.r) }; }, readPrevious:OGFees.readSnapshot,
-    report:function(prev){ var i=rate(), L=OGFees.letters(last.r,last.m,i,today()); made=[]; if(L) made.push({label:'refund letters',name:base()+'-refund-letters.html',data:L,type:'text/html'}); if(last.r.bad.length) made.push({label:'corrections list',name:base()+'-corrections.csv',data:OGFees.fixesCsv(last.r,i,today()),type:'text/csv'}); return OGFees.reportHtml(last.r, Object.assign({}, last.m, {full:true, previous:prev||before})); },
-    files:function(){ return made||[]; },
-    example:function(){ var s=OGFees.sample(today()); return OGFees.reportHtml(OGFees.check(s), {firm:s.firm, prepared:today(), sample:true, full:true, files:[{role:'Billing',name:'example-billing.csv',sha256:hex0()},{role:'Agreements',name:'example-agreements.csv',sha256:hex0()}]}); } });
-  $('save').onclick=function(){ OGPaid.save(base()+'.html', OGFees.reportHtml(last.r, Object.assign({}, last.m, {full:true, previous:before})), 'text/html'); };
-})();
-</script>
+<script src="/web/feepage.js"></script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>
