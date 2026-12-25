@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advisory fee check for investment advisers | OverfitGuard</title>
+<meta name="description" content="Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.">
+<link rel="canonical" href="https://www.overfitguard.com/fee-check">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Were your clients billed correctly?">
+<meta property="og:description" content="Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.">
+<meta property="og:url" content="https://www.overfitguard.com/fee-check">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Were your clients billed correctly?">
+<meta name="twitter:description" content="Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/fee-check#app","name":"OverfitGuard fee check","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/fee-check","description":"Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Fee check","item":"https://www.overfitguard.com/fee-check"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Were your clients billed correctly?</h1>
+  <p class="lead">Add the fees you charged and the rates your clients agreed to. This page works out every fee again and shows which accounts paid too much, which paid too little, and the likely reason.</p>
+  <ul>
+    <li><b>Find missed income.</b> A $1 million account billed at 0.80% instead of 1.00% costs your firm $2,000 a year.</li>
+    <li><b>Find overcharges before a client or the SEC does.</b> In <a href="https://www.sec.gov/files/exams-risk-alert-fee-calculations.pdf">SEC exams that looked at fees</a>, staff found double billing, missed family discounts, wrong rates and no refunds for closed accounts.</li>
+    <li><b>Keep proof that you test.</b> In 2026 SEC staff said some advisers had no way to <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">test for calculation errors</a>, and some <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t keep records of the tests they ran</a>.</li>
+  </ul>
+  <p>Your files stay on your computer. Nothing is uploaded, and the check is free and needs no account. We count how many checks are run, with no details about them.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. Your files</legend><div class="grid">
+      <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV for one billing period. One row for each account, with columns named Account, Value and Fee. Use account numbers, not client names. A column named Custodian value also checks the values.</p></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: Agreed rate, Household, Excluded, Opened, Closed. Take the rates from the signed agreements, not from your billing system.</p><div class="row" style="margin:8px 0 0"><button class="linkish" type="button" id="tplB">Get a sample billing file</button><button class="linkish" type="button" id="tplT">Get a sample agreements file</button></div></div>
+    </div></fieldset>
+    <fieldset><legend>2. How you bill</legend><div class="grid">
+      <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
+      <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
+      <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option></select></div>
+      <div class="fld wide"><p style="margin:0 0 5px;font-size:14px;font-weight:600">Your standard fee schedule</p><div class="tw"><table class="adt"><thead><tr><th scope="col">Balance up to ($)</th><th scope="col">Yearly rate (%)</th></tr></thead><tbody id="tiers"></tbody></table></div><p class="hint">Leave the amount empty on the last line you use, so it covers everything above. Leave it all empty if every account has its own agreed rate.</p></div>
+      <div class="fld"><label for="method">Each rate applies to</label><select id="method"><option value="tiered">Its own slice of the balance</option><option value="whole">The whole balance</option></select></div>
+      <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
+      <div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
+      <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
+      <div class="fld wide"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
+    </div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Check the fees</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div class="row"><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the record</button></span></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>What this does not do</h2>
+  <p>It checks arithmetic for accounts charged a percentage of their value. It doesn’t adjust for large deposits and withdrawals during the period, handle fees based on performance, or read your agreements. It handles one standard schedule at a time, plus any rates of their own that clients agreed. If you use several schedules, check each group of accounts separately.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p id="measured">In our own test on 200 made-up firms, it found all 731 planted mistakes, named the right cause for every one, and raised none on the correct fees. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>Have the same account values handy? The <a href="/fact-sheet">fact sheet builder</a> turns them into a track record you can show.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/composite.js"></script>
+<script src="/web/feecheck.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/paid.js"></script>
+<script>
+(function(){
+  var $=function(id){ return document.getElementById(id); }, files={bill:null,terms:null}, turns={bill:0,terms:0}, sampled=false, last=null, LINES=5, TABLE=/\.(xls[xmb]?|ods)$/i, HINT={bill:$('billMsg').textContent,terms:$('termsMsg').textContent};
+  var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
+  for(var i=1;i<=LINES;i++){ var r=document.createElement('tr'); r.innerHTML='<td><input id="u'+i+'" inputmode="decimal" aria-label="Line '+i+', balance up to"></td><td><input id="r'+i+'" inputmode="decimal" aria-label="Line '+i+', yearly rate"></td>'; $('tiers').appendChild(r); }
+  function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
+  function iso(d){ return new Date(d).toISOString().slice(0,10); }
+  function lastPeriod(){ var n=new Date(), y=n.getFullYear(), m=n.getMonth(), p=+$('ppy').value, len=12/p, s=Math.floor(m/len)*len-len; $('from').value=iso(Date.UTC(y,s,1)); $('to').value=iso(Date.UTC(y,s+len,0)); }
+  function say(id,t,c){ $(id).textContent=t; $(id).className='hint '+(c||''); }
+  function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
+  function known(e){ return e instanceof OGProof.ProofError; }
+  function xlsx(){ return window.XLSX?Promise.resolve():new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
+  function load(f, use){
+    return f.arrayBuffer().then(function(buf){ return Promise.all([OGSeal.sha256(buf), TABLE.test(f.name)?xlsx().then(function(){
+      var best=null, err=null; OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), false).all.forEach(function(s){ if(!s.csv.trim()) return; try{ var u=use(s.csv); if(!best||u.order.length>best.info.order.length) best={csv:s.csv,name:s.name,info:u}; }catch(e){ if(!err) err=e; } }); if(!best) throw err||new Error('That workbook is empty.'); return best; })
+      :Promise.resolve(new TextDecoder().decode(buf)).then(function(t){ return {csv:t,info:use(t)}; })]); })
+    .then(function(r){ return {name:f.name+(r[1].name?', sheet \u201c'+r[1].name+'\u201d':''), sha256:r[0], csv:r[1].csv, info:r[1].info}; });
+  }
+  var NAMES={fee:'fees',value:'values',cust:'custodian values',rate:'rates',house:'households',excluded:'amounts left out',opened:'opening dates',closed:'closing dates'};
+  function told(l){ var h=l.head, got=Object.keys(NAMES).filter(function(k){ return l.col[k]>=0; }).map(function(k){ return NAMES[k]+' from \u201c'+h[l.col[k]]+'\u201d'; }); return 'Read '+l.order.length.toLocaleString('en-US')+' accounts'+(got.length?': '+got.join(', '):'')+'.'; }
+  function unsample(){ if(!sampled) return; sampled=false; files.bill=files.terms=null; $('firm').value=''; tiers(null); $('bill').value=''; $('terms').value=''; say('billMsg',HINT.bill); say('termsMsg',HINT.terms); }
+  ['bill','terms'].forEach(function(k){ $(k).addEventListener('change', function(){ var f=this.files[0], mine=++turns[k]; clear(); if(sampled){ var keep=this.files; unsample(); try{ this.files=keep; }catch(e){} } files[k]=null; if(!f){ say(k+'Msg',HINT[k]); return; } say(k+'Msg','Reading\u2026');
+    load(f, k==='bill'?OGFees.readBilling:OGFees.readTerms).then(function(r){ if(mine!==turns[k]) return; files[k]=r; say(k+'Msg',told(r.info),'ok'); }).catch(function(e){ if(mine===turns[k]) say(k+'Msg',e.message||'We could not read that file.','no'); }); }); });
+  function num(id,name){ var s=$(id).value.trim().replace(/[%$]/g,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) throw new OGProof.ProofError(name+' needs a number.'); return v; }
+  function tiers(s){ for(var i=1;i<=LINES;i++){ var t=s&&s.tiers[i-1]; $('u'+i).value=t&&t.upTo!==Infinity&&t.upTo!=null?t.upTo.toLocaleString('en-US'):''; $('r'+i).value=t?+(t.rate*100).toFixed(6):''; } if(s) $('method').value=s.method; }
+  function schedule(){ var o=[]; for(var i=1;i<=LINES;i++){ var u=num('u'+i,'A balance in the schedule'), r=num('r'+i,'A rate in the schedule'); if(u==null&&r==null) continue; if(r==null) throw new OGProof.ProofError('Line '+i+' of the schedule needs a rate.'); o.push({upTo:u==null?Infinity:u, rate:r/100}); } return o.length?{tiers:o, method:$('method').value}:null; }
+  function run(){
+    $('err').hidden=true;
+    try{
+      if(!files.bill) throw new OGProof.ProofError('Add the file of fees you charged.');
+      var r=OGFees.check({billing:files.bill.csv, terms:files.terms&&files.terms.csv, schedule:schedule(), minimum:num('min','The smallest yearly fee')||0, tolerance:num('tol','The difference to ignore')||0.01, households:$('hh').value==='yes', ppy:+$('ppy').value, days:$('days').value, from:$('from').value, to:$('to').value});
+      last={r:r, m:{firm:$('firm').value.trim(), prepared:today(), sample:sampled, files:[{role:'Billing',name:files.bill.name,sha256:files.bill.sha256}].concat(files.terms?[{role:'Agreements',name:files.terms.name,sha256:files.terms.sha256}]:[])}};
+      $('out').innerHTML=OGFees.body(r,last.m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'fees_example':'fees_run'); paid.show();
+    }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row.'; $('err').hidden=false; }
+  }
+  $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear); $('ppy').addEventListener('change', lastPeriod); lastPeriod();
+  function hex0(){ return '0'.repeat(64); }
+  $('demo').addEventListener('click', function(){ var s=OGFees.sample(today()); turns.bill++; turns.terms++; $('bill').value=''; $('terms').value=''; sampled=true; $('ppy').value=String(s.ppy); $('days').value=s.days; $('from').value=s.from; $('to').value=s.to; $('hh').value='yes'; $('min').value=''; $('tol').value='1.00'; $('firm').value=s.firm; tiers(s.schedule);
+    files.bill={name:'example-billing.csv',sha256:hex0(),csv:s.billing}; files.terms={name:'example-agreements.csv',sha256:hex0(),csv:s.terms}; say('billMsg','Example file. '+told(OGFees.readBilling(s.billing)),'ok'); say('termsMsg','Example file. '+told(OGFees.readTerms(s.terms)),'ok'); run(); });
+  $('tplB').onclick=function(){ OGPaid.save('sample-billing.csv','Account,Value,Fee,Custodian value\n1001,1250000.00,3000.00,1250000.00\n1002,480000.00,1200.00,480000.00\n1003,900000.00,1687.50,900000.00\n','text/csv'); };
+  $('tplT').onclick=function(){ OGPaid.save('sample-agreements.csv','Account,Agreed rate,Household,Excluded,Opened,Closed\n1001,,Family A,,,\n1002,,Family A,,,\n1003,0.75%,,50000,2021-03-15,\n','text/csv'); };
+  function base(){ return 'fee-check-'+last.r.a.to; }
+  var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), page:'fees', firmWide:true, csvLabel:'Save every account (CSV)', focusName:function(){ $('firm').focus(); },
+    title:'Keep the record', cta:'Save a sealed record', peek:'See an example record',
+    list:['The full record: every account, the fee it should have paid, the likely cause of each difference, and space to note what you did about it.','A dated seal, so anyone can check the record hasn\u2019t changed since. It is ready for your yearly compliance review.','New records every billing period, showing what changed since the last one.'],
+    state:function(){ return last&&{ sample:!!last.m.sample, strategy:last.m.firm, base:base(), csv:OGFees.csv(last.r) }; },
+    readPrevious:OGFees.readSnapshot,
+    report:function(prev){ return OGFees.reportHtml(last.r, Object.assign({}, last.m, {full:true, previous:prev})); },
+    example:function(){ var s=OGFees.sample(today()); return OGFees.reportHtml(OGFees.check(s), {firm:s.firm, prepared:today(), sample:true, full:true, files:[{role:'Billing',name:'example-billing.csv',sha256:hex0()},{role:'Agreements',name:'example-agreements.csv',sha256:hex0()}]}); } });
+  $('save').onclick=function(){ OGPaid.save(base()+'.html', OGFees.reportHtml(last.r, Object.assign({}, last.m, {full:true})), 'text/html'); };
+})();
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

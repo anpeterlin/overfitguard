@@ -75,6 +75,8 @@ jobs:
         run: node --test web/_parity/check_trackrecord.mjs
       - name: Fact sheet builder (combined accounts, figures, PDF, record)
         run: node --test web/_parity/check_factsheet.mjs
+      - name: Fee check (hand-worked fees, causes, measured detection)
+        run: node --test web/_parity/check_feecheck.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 

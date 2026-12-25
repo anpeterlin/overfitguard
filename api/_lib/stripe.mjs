@@ -194,7 +194,7 @@ export async function createSupportFileSession({ secretKey, priceId, priceCents,
     mode: 'payment', line_items: [{ price: priceId, quantity: 1 }], success_url: successUrl, cancel_url: cancelUrl,
     customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },
     consent_collection: { terms_of_service: 'required' },
-    custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy for 12 months and does not renew.` } },
+    custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy, and fee checks for one firm, for 12 months and does not renew.` } },
     billing_address_collection: 'required', invoice_creation: { enabled: true }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
   }) });
   const body = await r.json().catch(() => ({}));

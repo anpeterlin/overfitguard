@@ -69,7 +69,7 @@ test('checkout is one payment at the advertised price; a different Stripe price 
   let sent; const f = (price) => async (u, o) => (o && o.body ? (sent = decodeURIComponent(o.body), { ok: true, json: async () => ({ url: 'u' }) }) : { ok: true, json: async () => price });
   const a = { secretKey: 'sk', priceId: 'p', priceCents: PRICE_CENTS, email: 'a@b.co', successUrl: 's', cancelUrl: 'c' };
   await createSupportFileSession({ ...a, fetchImpl: f({ unit_amount: 49500, currency: 'usd' }) });
-  assert.match(sent, /mode=payment/); assert.match(sent, /metadata\[plan\]=support_file/); assert.match(sent, /\$495, plus any taxes, covers one strategy for 12 months and does not renew/); assert.ok(!/subscription/.test(sent));
+  assert.match(sent, /mode=payment/); assert.match(sent, /metadata\[plan\]=support_file/); assert.match(sent, /\$495, plus any taxes, covers one strategy, and fee checks for one firm, for 12 months and does not renew/); assert.ok(!/subscription/.test(sent));
   for (const bad of [{ unit_amount: 9900, currency: 'usd' }, { unit_amount: 49500, currency: 'usd', recurring: { interval: 'month' } }]) await assert.rejects(createSupportFileSession({ ...a, fetchImpl: f(bad) }), /does not match/);
 });
 
@@ -88,11 +88,19 @@ test('Stripe pages are followed, both spellings of the address are tried, and er
 test('the buyer is told how to save the file, and the owner is told about the sale', async () => {
   const sent = []; const r = await announceSale({ env: { RESEND_API_KEY: 'k' }, wait: async () => {}, fetchImpl: async (u, o) => { sent.push(JSON.parse(o.body)); return { ok: true }; },
     event: { type: 'checkout.session.completed', data: { object: { id: 'cs', mode: 'payment', payment_status: 'paid', amount_total: 49500, currency: 'usd', metadata: { plan: 'support_file' }, customer_details: { email: 'a@b.co', name: '<b>Pat</b>' } } } } });
-  assert.equal(r.sent, 2); assert.match(sent[0].subject, /Adviser fact sheet and support file, \$495\.00/); assert.match(sent[1].text, /does not renew/); assert.ok(!sent[1].html.includes('<b>Pat')); assert.ok(!/call/i.test(sent[1].text));
+  assert.equal(r.sent, 2); assert.match(sent[0].subject, /Adviser toolkit, \$495\.00/); assert.match(sent[1].text, /does not renew/); assert.ok(!sent[1].html.includes('<b>Pat')); assert.ok(!/call/i.test(sent[1].text));
 });
 
 test('the counter stores nothing but the time, stops at its limit, and never fails the page', async () => {
   const run = async (n, fail) => { const calls = []; const r = mkRes(); await counter({ method: 'POST', body: { secret: 'x' } }, r, { env: { SUPABASE_URL: 'http://s', SUPABASE_SERVICE_KEY: 'k' },
     fetchImpl: async (u, o) => { if (fail) throw new Error('x'); if (o.method === 'HEAD') return { ok: true, headers: { get: () => `0-0/${n}` } }; calls.push(o.body); return { ok: true }; } }); assert.equal(r.code, 204); return calls; };
   assert.deepEqual(await run(3), ['{}']); assert.deepEqual(await run(60), []); assert.deepEqual(await run(0, true), []);
+});
+
+test('a fee check is firm-wide: any purchase allows it, and it never uses up the choice of strategy', async () => {
+  const { FIRM_KEY, choosePurchase } = await import('./supportfile.mjs'), { createRequire } = await import('node:module'), P = [{ id: 'p1', until: 5 }, { id: 'p2', until: 9 }], S = 'a'.repeat(64);
+  const OGSeal = createRequire(import.meta.url)('../../web/proof-seal.js'); assert.equal(await OGSeal.sha256('overfitguard-firm:fee-check'), FIRM_KEY);
+  assert.equal(choosePurchase([], [], FIRM_KEY), null); assert.equal(choosePurchase(P, [{ purchase_id: 'p1', strategy_key: S }, { purchase_id: 'p2', strategy_key: 'b'.repeat(64) }], FIRM_KEY).id, 'p2');
+  const fees = [{ purchase_id: 'p1', strategy_key: FIRM_KEY }]; assert.equal(choosePurchase([P[0]], fees, S).id, 'p1');            // the strategy can still be chosen afterwards
+  assert.equal(choosePurchase([P[0]], [...fees, { purchase_id: 'p1', strategy_key: S }], 'c'.repeat(64)), null);
 });

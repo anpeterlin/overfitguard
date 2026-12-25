@@ -125,5 +125,5 @@ test("the page is wired, sends nothing, and the terms cover the sheet", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/fact-sheet.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((r) => r.source === "/fact-sheet" && r.destination === "/web/fact-sheet.html") && read("sitemap.xml").includes("/fact-sheet<") && read("web/track-record-check.html").includes('href="/fact-sheet"') && read("index.html").includes('href="/fact-sheet"'));
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/factsheet.js") + read("web/composite.js") + read("web/sheetdraw.js"))); for (const w of ["not a substitute for the advice of an attorney", "Nothing is uploaded", "GIPS"]) assert.ok(h.includes(w), w);
-  assert.match(read("web/terms.html"), /in the fact sheet builder and in both checks, for 12 months/); assert.match(read("web/terms.html"), /It is your advertisement, not ours/); assert.match(read("api/checkout.mjs"), /sheet: 'fact-sheet'/);
+  assert.match(read("web/terms.html"), /in the fact sheet builder and in both performance checks, and fee checks for one advisory firm, for 12 months/); assert.match(read("web/terms.html"), /It is your advertisement, not ours/); assert.match(read("api/checkout.mjs"), /sheet: 'fact-sheet'/);
 });
