@@ -56,7 +56,7 @@
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
       <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
-      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed. Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount. Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
       <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount.</p><div class="map" id="flowsMap" hidden></div></div>
       <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button></div>
     </div></fieldset>
@@ -69,11 +69,12 @@
       <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
     </div></fieldset>
     <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
-      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
+      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
       <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
       <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowRate">Rate for cash or bonds, if lower (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
-      <div class="fld"><label for="flowOver">Adjust for deposits of at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
+      <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
       <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
     <p id="err" role="alert" hidden></p>

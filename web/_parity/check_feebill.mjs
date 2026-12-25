@@ -27,6 +27,18 @@ test("one account can pay for others, and a payer that isn't there is reported, 
   assert.match(go([["A", 500], ["B", 1e6]], "Account,Account that pays\nB,A\nA,").problems.map((p) => p.text).join(), /more than the account holds/);
 });
 
+test("clients who pay the bill themselves, flat fees and one-off charges", () => {
+  const t = "Account,Household,How the client pays,Flat yearly fee,Name for the bill\nA,,Invoice,,Pat Lee\nB,,Deduct,,\nC,Ng,,6000,\nD,Ng,Check,,\n", x = { extras: "Client,Description,Amount,Hours,Hourly rate\nA,Financial plan,1500,,\nNg,Tax planning,,2.5,200\nZ,Lost,9,,\nB,Broken,abc,,\n" }, b = go([["A", 1e6], ["B", 1e6], ["C", 2e5], ["D", 2e5]], t, x);
+  assert.deepEqual(b.bills.map((q) => [q.title, q.total, q.owe]), [["Pat Lee", 4000, 4000], ["Account B", 2500, 0], ["Ng", 2500, 500]]); assert.equal(b.take, 4500); assert.equal(b.sent, 4500); assert.equal(B.custodianCsv(b), "account,amount\nB,2500.00\nC,2000.00\n"); assert.equal(B.owedCsv(b, { ...M, payDays: 15 }), "bill,amount,due\nPat Lee,4000.00,2026-10-16\nNg,500.00,2026-10-16\n");
+  const said1 = said(B.layout(b, { ...M, payTo: "Mail a check to Firm A.", payDays: 15 }, [b.bills[0]])), ng = said(B.layout(b, M, [b.bills[2]])); assert.match(said1, /Please pay \$4,000\.00 by October 16, 2026 Mail a check to Firm A\./); assert.ok(!/taken from/.test(said1)); assert.match(ng, /Please pay \$500\.00/); assert.match(ng, /\$2,000\.00 of this will be taken from account C/); assert.match(ng, /Tax planning, 2\.5 hours at \$200\.00/); assert.match(ng, /Flat fee: \$6,000\.00 a year for C, charged in 4 parts/);
+  const p = b.problems.map((q) => q.id + ": " + q.text).join("|"); assert.match(p, /Z: It has another charge of \$9\.00/); assert.match(p, /B: We couldn\u2019t read its other charge on line 5/); assert.match(go([["A", 1e6]], "Account,How the client pays\nA,Carrier pigeon").problems.map((q) => q.text).join(), /don\u2019t know what \u201cCarrier pigeon/);
+});
+
+test("billing in advance: money that moved last period is put right on this bill", () => {
+  const f = { basis: "start", from: "2026-10-01", to: "2026-12-31", flowOver: 10000, flows: "Account,Date,Amount\nA,2026-08-01,500000\nA,2026-08-05,900\nB,2026-09-15,-100000\nA,2026-05-01,700000\n" }, b = go([["A", 1e6], ["B", 1e6]], null, f), q = Object.fromEntries(b.bills.flatMap((x) => x.adj.map((d) => [d.id, [d.amount, d.why]])));
+  near(q.A[0], 500000 * 0.01 / 4 * 60 / 92); near(q.B[0], -100000 * 0.01 / 4 * 15 / 92); assert.match(q.A[1], /Fee for money added between 2026-07-01 and 2026-09-30/); assert.match(q.B[1], /Credit for money withdrawn/); assert.equal(go([["A", 1e6], ["B", 1e6]], null, { ...f, flowKind: "in" }).bills.flatMap((x) => x.adj).length, 1); assert.equal(go([["A", 1e6]], null, { ...f, basis: "end" }).bills[0].adj.length, 0);
+});
+
 test("billing at the start: the next bill refunds accounts that closed and charges those that opened", () => {
   const adv = { basis: "start" }, one = go([["A", 1e6], ["B", 5e5]], "Account,Opened,Closed\nA,,\nB,,\n", adv), old = F.readSnapshot(B.reportHtml(one, { ...M, full: true })), next = { ...adv, from: "2026-10-01", to: "2026-12-31", previous: old };
   const b = go([["A", 1e6], ["C", 4e5]], "Account,Opened,Closed\nA,,\nB,,2026-08-15\nC,2026-09-01,\n", next), q = Object.fromEntries(b.bills.flatMap((x) => x.adj.map((d) => [d.id, d.amount])));
@@ -36,7 +48,7 @@ test("billing at the start: the next bill refunds accounts that closed and charg
 
 test("every bill shows the formula, the assets and the period, and the custodian's list has only what it needs", () => {
   const s = B.sample("2026-12-25"), b = B.run(s), pages = B.layout(b, M), txt = said(pages); for (const w of ["July 1, 2026 to September 30, 2026", "How we worked it out", "Fee = value charged on \u00d7 yearly rate \u00f7 4", "up to $1,000,000 1.00%", "compare it with the statement from your custodian"]) assert.ok(txt.includes(w), w);
-  for (const q of b.bills) { const t = said(B.layout(b, M, [q])); for (const x of q.items) assert.ok(t.includes(x.id) && t.includes(F.usd(x.value)) && t.includes(F.usd(x.charged))); assert.ok(/Fee = /.test(t) && /Period July 1/.test(t)); }
+  for (const q of b.bills) { const t = said(B.layout(b, M, [q])); for (const x of q.items) assert.ok(t.includes(x.id) && t.includes(F.usd(x.value)) && t.includes(F.usd(x.charged))); assert.ok(/Fee = |Flat fee: /.test(t) && /Period July 1/.test(t)); }
   const c = B.custodianCsv(b).trim().split("\n"), plain = B.custodianCsv(b, true).trim().split("\n"); assert.equal(c[0], "account,amount"); assert.equal(plain.length, c.length - 1); assert.ok(plain.every((l) => /^[0-9A-Za-z]+,\d+\.\d\d$/.test(l))); near(plain.reduce((t, l) => t + +l.split(",")[1], 0), b.take); assert.ok(!c.some((l) => l.startsWith("C-1002,")) && b.lines.find((l) => l.id === "C-1001"));
   const raw = Buffer.from(B.pdf(b, M)).toString("latin1"); assert.ok(raw.startsWith("%PDF") && !/overfitguard/i.test(raw)); assert.equal(B.formula(b, b.bills[0]).some((x) => /undefined|NaN/.test(x)), false);
 });
@@ -49,7 +61,7 @@ test("nothing runs off a bill, whatever is typed or however many accounts a fami
 test("what needs a second look, the record, and the next run", () => {
   const s = B.sample("2026-12-25"), b = B.run(s), m = { ...M, firm: "<b>F</b>", full: true, sample: true, files: [{ role: "Values", name: "a<b", sha256: "1".repeat(64) }] }, h = B.reportHtml(b, m); assert.ok(!h.includes("<b>F</b>") && !/NaN|undefined|Infinity/.test(h)); for (const w of ["C-1060", "Amounts for the custodian", "not a substitute for the advice of an attorney", "overfitguard.com/fee-billing"]) assert.ok(h.includes(w), w);
   const old = F.readSnapshot(h); assert.equal(old.settings.custodian, "Custodian"); assert.equal(old.terms, s.terms); const again = B.run({ ...s, terms: old.terms, maps: { terms: old.termsMap }, schedules: old.settings.schedules, previous: old }); assert.deepEqual(amt(again), amt(b)); assert.equal(again.problems.length, b.problems.length);
-  const jump = B.run({ ...s, previous: old, billing: s.billing.replace(/(C-1010),[^,]*/, "$1,9000000") }); assert.match(jump.problems.filter((p) => p.id === "C-1010").map((p) => p.text).join(), /The fee went from/); const csv = B.registerCsv(b).trim().split("\n"); assert.equal(csv.length, 61);
+  const jump = B.run({ ...s, previous: old, billing: s.billing.replace(/(C-1010),[^,]*/, "$1,9000000") }); assert.match(jump.problems.filter((p) => p.id === "C-1010").map((p) => p.text).join(), /The fee went from/); const csv = B.registerCsv(b).trim().split("\n"); assert.equal(csv.length, 62);
   const bad = go([["A", "abc"], ["B", 1e6]], null); assert.match(bad.problems.find((p) => p.id === "A").text, /Not billed\. We couldn\u2019t read/); for (const d of ["2027-01-05", "2027-04-02", "2028-03-01"]) assert.ok(B.run(B.sample(d)).take > 0);
   assert.throws(() => B.run({ ...base, billing: "Account,Name\nA,b" }), (e) => e instanceof P.ProofError);
 });

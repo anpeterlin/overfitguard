@@ -104,5 +104,5 @@
     el.innerHTML = h + '</details>'; el.hidden = false;
     Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.addEventListener('change', function (e) { e.stopPropagation(); if (s.dataset.extra) return onExtra(s.dataset.extra, s.value); var m = {}; Array.prototype.forEach.call(el.querySelectorAll('select[data-role]'), function (q) { m[q.dataset.role] = +q.value; }); g.roles.forEach(function (r) { if (m[r.key] == null) m[r.key] = g.map[r.key]; }); var v = +s.value; if (v >= 0) Object.keys(m).forEach(function (k) { if (k !== s.dataset.role && m[k] === v) m[k] = -1; }); onChange(m); }); });
   }
-  return { read: read, fail: fail, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL };
+  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL };
 });

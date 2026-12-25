@@ -43,7 +43,8 @@
   <h1>Work out your fees and make the bills</h1>
   <p class="lead">Add your account values. This page works out each client’s fee, makes a bill for every client or family, and gives you the list of amounts for your custodian.</p>
   <ul>
-    <li><b>No spreadsheet to keep right.</b> It handles rate steps, family discounts, agreed rates, assets left out, minimum fees, and accounts that open or close during the period.</li>
+    <li><b>No spreadsheet to keep right.</b> It handles rate steps, family discounts, agreed rates, flat fees, assets left out, minimum fees, deposits, and accounts that open or close during the period.</li>
+    <li><b>Every kind of client on one run.</b> Some fees come out of the account, some clients pay a bill. Financial plans and hourly work go on the same bill.</li>
     <li><b>Bills that show their working.</b> Each one gives the formula, the assets and the period. States such as <a href="https://www.law.cornell.edu/regulations/california/10-CCR-260.237">California</a>, <a href="https://www.law.cornell.edu/regulations/minnesota/Minn-R-2876-4116">Minnesota</a> and <a href="https://www.law.cornell.edu/regulations/maine/02-032-C-M-R-ch-515-SS-11">Maine</a> ask advisers for this when they take fees from client accounts.</li>
     <li><b>Next quarter takes minutes.</b> Add your last record and the new values. If you bill in advance, clients who joined or left are put right on the next bill.</li>
   </ul>
@@ -55,9 +56,10 @@
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Used this before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new account values.</p></div>
       <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and the value to charge on. Use account numbers, not client names. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
-      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
-      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount.</p><div class="map" id="flowsMap" hidden></div></div>
-      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, how the client pays, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. If you bill in advance, add last period’s.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="fld wide"><label for="extras">Other charges</label><input type="file" id="extras" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="extrasMsg">Optional. Financial plans, hourly work and other one-off charges to add to the bills. One row for each: account or client, description, and an amount or hours and rate.</p><div class="map" id="extrasMap" hidden></div></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><button class="linkish" type="button" id="tplE">Sample other charges file</button></div>
     </div></fieldset>
     <fieldset><legend>2. How you bill</legend><div class="grid">
       <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
@@ -68,11 +70,12 @@
       <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
     </div></fieldset>
     <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
-      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
+      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
       <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
       <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowRate">Rate for cash or bonds, if lower (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
-      <div class="fld"><label for="flowOver">Adjust for deposits of at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
+      <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <input id="tol" type="hidden" value="1.00">
       </div></fieldset>
     <fieldset><legend>4. The bills</legend><div class="grid">
@@ -80,6 +83,8 @@
       <div class="fld"><label for="contact">Contact line</label><input id="contact" maxlength="110" placeholder="Address, phone or website"></div>
       <div class="fld"><label for="custodian">Custodian</label><input id="custodian" maxlength="60" placeholder="Who takes the fee from the account"></div>
       <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
+      <div class="fld"><label for="payDays">Days to pay, for clients who get a bill</label><input id="payDays" inputmode="numeric" placeholder="30"></div>
+      <div class="fld wide"><label for="payTo">How those clients pay</label><textarea id="payTo" maxlength="400" style="min-height:70px" placeholder="Where to send a check, or your payment details"></textarea></div>
       <div class="fld wide"><label for="note">Note on every bill</label><textarea id="note" maxlength="600" style="min-height:70px"></textarea><p class="hint">Optional.</p></div>
     </div></fieldset>
     <p id="err" role="alert" hidden></p>

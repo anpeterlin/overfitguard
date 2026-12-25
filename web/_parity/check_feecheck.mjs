@@ -85,6 +85,15 @@ test("ordinary exports that once gave a wrong answer without saying so", () => {
   assert.equal(go([["A", 5e5, 1250 * 30 / 92]], "Account,Closed\nA,2026-07-31").bad.length, 0);                                                                                                                              // the closing day may or may not be charged
 });
 
+test("flat fees, extra charges, discounts, dollar steps, and one account on several dates", () => {
+  const t = "Account,Flat yearly fee,Extra charge each quarter,Discount\nA,5000,,\nB,,50,\nC,,,25%\nD,,,\n", ok = [["A", 9e5, 1250], ["B", 5e5, 1300], ["C", 5e5, 937.5], ["D", 5e5, 1250]]; assert.equal(go(ok, t).bad.length, 0);
+  assert.deepEqual(go([["B", 5e5, 1250], ["C", 5e5, 1250], ["A", 9e5, 2250]], t).bad.map((x) => [x.id, x.cause]).sort(), [["A", "rate"], ["B", "fixed"], ["C", "discount"]]); near(go([["A", 1, 1]], "Account,Flat yearly fee,Opened\nA,5000,2026-08-16").rows[0].expected, 1250 * 46 / 92);
+  const f = { method: "tiered", tiers: [{ upTo: 250000, flat: 2500 }, { upTo: Infinity, rate: 0.008 }] }; near(F.yearly(f, 100000), 2500); near(F.yearly(f, 500000), 4500); near(F.yearly({ ...f, method: "whole" }, 500000), 4000); near(F.yearly({ ...f, method: "whole" }, 250000), 2500); near(F.yearly(f, 0), 0);
+  const dated = "Account,Date,Value,Fee\nA,2026-07-31,100000,\nA,2026-08-31,200000,\nA,2026-09-30,600000,1", v = (basis) => F.accounts(F.billing(dated, null, basis), null, basis).list[0].value; assert.equal(v("average"), 300000); assert.equal(v("end"), 600000); assert.equal(v("start"), 100000);
+  const r = F.readSnapshot(F.reportHtml(go([["A", 1e5, 625]], null, { schedule: f }), { firm: "X", prepared: "p", full: true, files: [] })); assert.deepEqual(r.settings.schedules[0].tiers, [{ upTo: 250000, rate: 0, flat: 2500 }, { upTo: Infinity, rate: 0.008 }]);
+  assert.equal(go([["A", 1e6, 2500]], null, { flows: "Account,Date,Amount\nA,2026-08-15,-200000", flowKind: "in" }).bad.length, 0);
+});
+
 test("next time: the record brings back the agreements, and shows changed rates and missing accounts", () => {
   const s = F.sample("2026-12-25"), r = F.check(s), old = F.readSnapshot(F.reportHtml(r, { firm: "X", prepared: "2026-12-25", full: true, files: [] })), again = F.check({ ...s, terms: old.terms, schedules: old.settings.schedules, previous: old });
   assert.deepEqual(again.bad.map((x) => [x.id, x.cause, x.diff.toFixed(2)]), r.bad.map((x) => [x.id, x.cause, x.diff.toFixed(2)])); assert.equal(again.moves.length, 0);
@@ -115,7 +124,7 @@ test("a separate day-by-day calculation agrees on 800 firms mixing families, exc
 test("a second round of ordinary exports that once went wrong", () => {
   const two = [{ name: "Equity", ...S }, { name: "Bonds", method: "tiered", tiers: [{ upTo: Infinity, rate: 0.004 }] }], A = [["A", 5e5, 1250]];
   assert.equal(go(A, "Account,Annual Fee\nA,0.75%").bad[0].cause, "standard"); let r = go([...A, ["B", 5e5, 1250]], "Account,Fee schedule\nA,Equity\nB,", { schedules: two, schedule: null }); assert.match(F.why(r.loose[0]), /don\u2019t say which schedule/); assert.equal(go([...A, ["B", 5e5, 1250]], "Account,Fee schedule\nA,Standard\nB,").loose.length, 0);
-  assert.ok(go([...A, ["B", 5e5, 1250], ["C", 5e5, 1250]], "Account,Excluded\nA,AAPL\nB,MSFT\nC,0").notes.some((x) => /didn\u2019t use the column \u201cExcluded/.test(x))); assert.ok(go(A, "Account,Discount %\nA,10%").notes.some((x) => /don\u2019t apply/.test(x)));
+  assert.ok(go([...A, ["B", 5e5, 1250], ["C", 5e5, 1250]], "Account,Excluded\nA,AAPL\nB,MSFT\nC,0").notes.some((x) => /didn\u2019t use the column \u201cExcluded/.test(x))); assert.ok(F.check({ ...base, billing: "Account,Value,Fee,Discount %\nA,500000,1250,10%" }).notes.some((x) => /don\u2019t apply/.test(x)));
   const fl = (f, fee, x) => go([["A", 1e6, fee]], null, { flows: f, ...x }); assert.equal(fl("Account,Date,Type,Amount\nA,2026-08-15,Withdrawal,200000", 2500 + 200000 * 0.01 / 4 * 46 / 92).bad.length, 0); near(fl("Account,Date,Deposits,Withdrawals\nA,2026-08-15,0,200000", 1).rows[0].expected, 2750); assert.ok(fl("Account,Date,Amount\nA,soon,5\nA,2026-08-15,1\nZ,2026-08-15,9000", 2500).notes.filter((x) => /couldn\u2019t read 1 row|aren\u2019t in the billing file: Z/.test(x)).length === 2);
   r = go([["A", 1e6, 1250]], "Account,Opened\nA,2026-08-16", { flows: "Account,Date,Amount\nA,2026-08-16,1000000" }); assert.equal(r.bad.length, 0); near(r.rows[0].expected, 1250);                                              // the deposit that opens an account is not a deposit to adjust for
   r = go([["A", 1e6, 2500], ["B", 1e6, 2250]], "Account,Household,Opened\nA,H,2020-01-01\nB,H,early May"); assert.deepEqual([r.bad[0].id, Math.round(r.bad[0].diff), r.loose[0].id], ["A", 250, "B"]); r = go([["A", 1e6, 2500], ["B", "", 2250], ["C", 5e5, 1250]], "Account,Household\nA,H\nB,H\nC,J"); assert.match(r.loose.map(F.why).join(), /Its family includes B/) ;
