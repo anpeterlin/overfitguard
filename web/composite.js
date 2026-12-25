@@ -8,32 +8,37 @@
  * The group's return is total gain divided by total starting value plus half the money moved (Modified Dietz, with flows
  * taken as mid-month because the file has no exact dates). Runs in the browser. Tests: web/_parity/check_factsheet.mjs
  */
-(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js')); else root.OGComposite = factory(root.OGIngest, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (I, P) {
+(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./grid.js'), require('./proof.js')); else root.OGComposite = factory(root.OGGrid, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (G, P) {
   'use strict';
   var fail = function (m) { throw new P.ProofError(m); }, ym = function (m) { return Math.floor(m / 12) + '-' + ('0' + (m % 12 + 1)).slice(-2); }, monthEnd = function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); };
-  var MONEY = /value|balance|nav|asset|flow|fee|return|contrib|deposit|withdraw|distrib|gain|%/;
-  function columns(head) {
-    var low = head.map(function (h) { return h.toLowerCase(); }), f = function (re, not) { return low.findIndex(function (h) { return re.test(h) && !(not && not.test(h)); }); };
-    return { date: Math.max(0, f(/date|month|quarter|period|as.?of/)), acct: f(/account|acct|client|portfolio/, MONEY), value: f(/value|balance|nav|asset/, /begin|start|open|prior|class|type/), net: f(/flow|net (contrib|deposit|addition)|money in or out/), into: f(/contrib|deposit|addition|inflow|money in\b/, /net |flows|or out/), out: f(/withdraw|distrib|redempt|outflow|money out/, /net |in or out/), fee: f(/fee/), inc: f(/includ|in composite/), why: f(/reason|why|note/) };
-  }
+  var ROLES = [
+    { key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|as.?of/, not: /value|flow|open|clos|return|to date/ },
+    { key: 'account', label: 'Account', kind: 'text', need: true, first: 8, sure: true, re: /account|acct|client|portfolio/, not: /value|balance|nav|asset|flow|fee|return|contrib|deposit|withdraw|distrib|gain|%|type|owner|manager|open|clos|status/, prefer: [/(account|acct)\W*(no|num|number|#|id)/, /^(account|acct)$/, /account|acct/], avoid: [/name|title|description/] },
+    { key: 'value', label: 'Value at the end', kind: 'money', need: true, re: /value|balance|nav\b|asset/, not: /begin|start|open|prior|previous|class|type|date|held away|flow|exclu/, prefer: [/end|clos/, /market|total/], help: 'It is what each account held at the end of the month.' },
+    { key: 'net', label: 'Net money in or out', kind: 'money', show: true, re: /flow|net (contrib|deposit|addition|transfer)|money in or out/, not: /date|cash flow yield/ },
+    { key: 'into', label: 'Money in', kind: 'money', re: /contrib|deposit|addition|inflow|money in\b/, not: /net |date|or out/ }, { key: 'out', label: 'Money out', kind: 'money', re: /withdraw|distrib|redempt|outflow|money out/, not: /net |in or out|date/ },
+    { key: 'tin', label: 'Transfers in', kind: 'money', re: /transfers? ?-?in\b|received|journal(ed)? in/, not: /date/ }, { key: 'tout', label: 'Transfers out', kind: 'money', re: /transfers? ?-?out\b|delivered|journal(ed)? out/, not: /date/ },
+    { key: 'fee', label: 'Fee taken from the account', kind: 'money', re: /fee/, not: /rate|%|date|schedule|type/ }, { key: 'exc', label: 'Leave out?', kind: 'yes', first: 4, re: /exclu|leave out|left out/, not: /why|reason/ }, { key: 'inc', label: 'Include?', kind: 'yes', first: 4, re: /includ|composite|in strategy/, not: /why|reason|date/ }, { key: 'why', label: 'Reason for leaving out', kind: 'text', re: /reason|why|note/ }];
+  var columns = function (text, map) { return G.read(text, ROLES, 'accounts', map); };
   /** Is this a file of accounts, rather than one strategy's returns? */
-  function looksLike(text) { try { var c = columns(P.table(text, 'returns', 2).head); return c.acct >= 0 && c.value >= 0; } catch (e) { return false; } }
+  function looksLike(text) { try { var g = G.read(text, ROLES, 'accounts'); return g.map.account >= 0 && g.map.value >= 0; } catch (e) { return false; } }
 
-  function read(text) {
-    var t = P.table(text, 'accounts', 2), c = columns(t.head); if (c.acct < 0 || c.value < 0) fail('The accounts file needs a column named Account and one named Value.');
-    if (c.net < 0 && c.into < 0 && c.out < 0) fail('Add a column named Flow with the money clients put in (positive) or took out (negative) each month, and 0 when there was none. Without it, deposits would look like gains.');
-    var ds = P.days(t.rows.map(function (r) { return r[c.date]; }), 'accounts'), by = {}, order = [];
-    var num = function (r, k, i, blank) { if (k < 0) return 0; var s = r[k]; if ((s == null || s === '' || /^[-\u2013\u2014]$/.test(s)) && blank) return 0; var v = I.cleanNum(s); if (!isFinite(v)) fail('Row ' + (i + 2) + ' has no readable number under ' + t.head[k] + '.'); return v; };
+  function read(text, map) {
+    var t = columns(text, map), c = t.map; if (['net', 'into', 'out', 'tin', 'tout'].every(function (k) { return c[k] < 0; })) G.fail('Add a column named Flow with the money clients put in (positive) or took out (negative) each month, and 0 when there was none. Without it, deposits would look like gains.', t);
+    var ds = G.dates(t, 'when'), by = {}, order = [], NO = /^(n|no|false|0|out|excluded?)$/i, YES = /^(y|yes|x|true|1|in|included?)$/i, marks = c.inc < 0 ? [] : t.rows.map(function (r) { return G.cell(t, r, 'inc').trim(); }), only = marks.some(function (m) { return YES.test(m); }) && marks.every(function (m) { return !NO.test(m); });      // only the included ones are marked
+    var num = function (r, k, blank) { if (c[k] < 0) return 0; var v = G.num(t, r, k, function (q, s) { G.fail('Line ' + r.line + ' of the accounts file has \u201c' + s + '\u201d under ' + t.head[c[k]] + ', which isn\u2019t a number.', t); }); if (v == null) { if (blank) return 0; G.fail('Line ' + r.line + ' of the accounts file has nothing under ' + t.head[c[k]] + '. Use 0 if the account closed.', t); } return v; };
     t.rows.forEach(function (r, i) {
-      var id = String(r[c.acct] || '').trim(); if (!id) fail('Row ' + (i + 2) + ' has no account.'); var k = '$' + id, d = new Date(ds[i]), m = d.getUTCFullYear() * 12 + d.getUTCMonth();
+      if (ds[i] === null || !isFinite(ds[i])) G.fail('Line ' + r.line + ' of the accounts file has a date we could not read: \u201c' + G.cell(t, r, 'when') + '\u201d.', t);
+      var id = G.cell(t, r, 'account'); if (G.lostDigits(id)) G.fail('Excel shortened the account number on line ' + r.line + ' (' + id + '). Format that column as text and export the file again.', t); var k = '$' + id, d = new Date(ds[i]), m = d.getUTCFullYear() * 12 + d.getUTCMonth();
       if (!by[k]) { by[k] = { id: id, rows: {}, ms: [] }; order.push(k); } if (by[k].rows[m]) fail('Account ' + id + ' has two rows for ' + ym(m) + '. Use one row for each account and month.');
-      var v = num(r, c.value, i), flow = c.net >= 0 ? num(r, c.net, i, true) : num(r, c.into, i, true) - Math.abs(num(r, c.out, i, true)), fee = Math.abs(num(r, c.fee, i, true)); if (v < 0) fail('Account ' + id + ' has a value below zero in ' + ym(m) + '.');
-      by[k].rows[m] = { v: v, f: flow, fee: fee, inc: c.inc < 0 || !/^(n|no|false|0|exclude[d]?)$/i.test(String(r[c.inc] || '').trim()), why: c.why >= 0 ? String(r[c.why] || '').trim() : '' }; by[k].ms.push(m);
+      var v = num(r, 'value'), flow = (c.net >= 0 ? num(r, 'net', true) : num(r, 'into', true) - Math.abs(num(r, 'out', true))) + num(r, 'tin', true) - Math.abs(num(r, 'tout', true)), fee = Math.abs(num(r, 'fee', true)); if (v < 0) fail('Account ' + id + ' has a value below zero in ' + ym(m) + '.');
+      var mark = marks[i] || '', inn = (c.inc < 0 || (only ? YES.test(mark) : !NO.test(mark))) && !(c.exc >= 0 && YES.test(G.cell(t, r, 'exc')));
+      by[k].rows[m] = { v: v, f: flow, fee: fee, inc: inn, why: G.cell(t, r, 'why') }; by[k].ms.push(m);
     });
     var A = order.map(function (k) { by[k].ms.sort(function (a, b) { return a - b; }); return by[k]; }), gaps = {}; A.forEach(function (a) { a.ms.forEach(function (m, i) { if (i) { var g = m - a.ms[i - 1]; gaps[g] = (gaps[g] || 0) + 1; } }); });
     var step = (gaps[3] || 0) > (gaps[1] || 0) ? 3 : 1; if (!gaps[step]) fail('The accounts file needs one row for each account and month, or each account and quarter.');
     A.forEach(function (a) { a.ms.forEach(function (m, i) { if (i && m - a.ms[i - 1] !== step && a.rows[a.ms[i - 1]].v > 0) fail('Account ' + a.id + ' has no row for ' + ym(a.ms[i - 1] + step) + '. Add it, or show a value of 0 for the ' + (step === 1 ? 'month' : 'quarter') + ' it closed.'); }); });
-    return { accounts: A, step: step, hasFee: c.fee >= 0, unit: step === 1 ? 'month' : 'quarter' };
+    return { accounts: A, step: step, hasFee: c.fee >= 0, grid: t, unit: step === 1 ? 'month' : 'quarter' };
   }
 
   /** @param use (row) => whether this account and month belongs */
@@ -52,18 +57,18 @@
   }
 
   /** -> {R: the returns in the shape /web/trackrecord.js uses, rows, members, all (every account, when some were left out), ...} */
-  function build(text) {
-    var F = read(text), out = combine(F, function (r) { return r.inc; }), left = 0; if (!out) fail('No account in the file has a full ' + F.unit + ' to measure. Each needs a value at the start and the end.');
+  function build(text, map) {
+    var F = read(text, map), out = combine(F, function (r) { return r.inc; }), left = 0; if (!out) fail('No account in the file has a full ' + F.unit + ' to measure. Each needs a value at the start and the end.');
     var shape = function (c) { return { D: c.rows.map(function (r) { return r.D; }), start: monthEnd(F.step === 1 ? mi(c.rows[0].m) - 1 : mi(c.rows[0].m) - 3), ppy: 12 / F.step, gross: c.rows.map(function (r) { return r.gross; }), net: F.hasFee ? c.rows.map(function (r) { return r.net; }) : null, bench: null }; }, mi = function (s) { return +s.slice(0, 4) * 12 + (+s.slice(5) - 1); };
     var members = F.accounts.map(function (a) {
       var on = a.ms.filter(function (m) { var p = a.rows[m - F.step], r = a.rows[m]; return p && p.v > 0 && r.v > 0; }), inn = on.filter(function (m) { return a.rows[m].inc; }), last = a.ms[a.ms.length - 1], end = out.rows[out.rows.length - 1].m, why = a.ms.map(function (m) { return a.rows[m].inc ? '' : a.rows[m].why; }).filter(Boolean)[0] || '';
       if (inn.length < on.length) left++;
       return { id: a.id, from: inn.length ? ym(inn[0]) : '', to: inn.length ? ym(inn[inn.length - 1]) : '', count: inn.length, closed: a.rows[last].v === 0 || ym(last) < end, left: on.length - inn.length, why: why };
     });
-    out.R = shape(out); out.members = members; out.left = left; out.unit = F.unit; out.hasFee = F.hasFee; out.accounts = F.accounts.length; out.all = left ? shape(combine(F, function () { return true; })) : null; return out;
+    out.grid = F.grid; out.R = shape(out); out.members = members; out.left = left; out.unit = F.unit; out.hasFee = F.hasFee; out.accounts = F.accounts.length; out.all = left ? shape(combine(F, function () { return true; })) : null; return out;
   }
   function membersCsv(c) { return ['account,first_' + c.unit + '_counted,last_' + c.unit + '_counted,' + c.unit + 's_counted,' + c.unit + 's_left_out,closed,reason_left_out'].concat(c.members.map(function (m) { return [q(m.id), m.from, m.to, m.count, m.left, m.closed ? 'yes' : 'no', q(m.why)].join(','); })).join('\n') + '\n'; }
   // Quoted, and never something a spreadsheet would run as a formula.
   function q(s) { s = String(s); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return /[",\n']/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-  return { looksLike: looksLike, read: read, build: build, membersCsv: membersCsv, q: q };
+  return { looksLike: looksLike, columns: columns, read: read, build: build, membersCsv: membersCsv, q: q };
 });

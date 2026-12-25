@@ -54,10 +54,10 @@
   <form id="f" novalidate>
     <fieldset><legend>1. Your numbers</legend><div class="grid">
       <div class="fld wide"><label for="last">Made one here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in this form, except the numbers.</p></div>
-      <div class="fld wide"><label for="ret">Client accounts, or returns</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV. For accounts: one row for each account and month, with columns named Month, Account, Value and Flow. For returns: one row a month, with columns named Gross and Net. Use account numbers, not client names.</p><div class="row" style="margin:8px 0 0"><button class="linkish" type="button" id="tplA">Get a sample accounts file</button><button class="linkish" type="button" id="tplR">Get a sample returns file</button></div></div>
+      <div class="fld wide"><label for="ret">Client accounts, or returns</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV. For accounts: one row for each account and month, with columns named Month, Account, Value and Flow. For returns: one row a month, with columns named Gross and Net. Use account numbers, not client names.</p><div class="map" id="retMap" hidden></div><div class="row" style="margin:8px 0 0"><button class="linkish" type="button" id="tplA">Get a sample accounts file</button><button class="linkish" type="button" id="tplR">Get a sample returns file</button></div></div>
       <div class="fld"><label for="asof">Figures run to</label><select id="asof" disabled><option value="">Add your file first</option></select></div>
       <div class="fld"><label for="fee">Highest yearly fee (%)</label><input id="fee" inputmode="decimal" placeholder="1.00"><p class="hint">The most that anyone who gets the sheet would pay.</p></div>
-      <div class="fld"><label for="ben">Benchmark returns</label><input type="file" id="ben" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="benMsg">Optional. A date, then returns or index values.</p></div>
+      <div class="fld"><label for="ben">Benchmark returns</label><input type="file" id="ben" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="benMsg">Optional. A date, then returns or index values.</p><div class="map" id="benMap" hidden></div></div>
       <div class="fld"><label for="benchName">Benchmark name</label><input id="benchName" maxlength="70"></div>
     </div></fieldset>
     <fieldset><legend>2. Your sheet</legend><div class="grid">
@@ -121,6 +121,7 @@
 <script src="/web/overfitguard.js"></script>
 <script src="/web/ingest.js"></script>
 <script src="/web/proof.js"></script>
+<script src="/web/grid.js"></script>
 <script src="/web/trackrecord.js"></script>
 <script src="/web/composite.js"></script>
 <script src="/web/sheetdraw.js"></script>
@@ -129,53 +130,44 @@
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
 <script src="/web/paid.js"></script>
+<script src="/web/fileslot.js"></script>
 <script>
 (function(){
-  var $=function(id){ return document.getElementById(id); }, file=null, ben=null, logo=null, before=null, sampled=false, last=null, made=null, turns={ret:0,ben:0};
-  var TEXT=['firm','strategy','about','risks','dividends','cover','left','minimum','contact','benchName','benchNote','notes'], TABLE=/\.(xls[xmb]?|ods)$/i;
+  var $=function(id){ return document.getElementById(id); }, logo=null, before=null, sampled=false, last=null, made=null;
+  var TEXT=['firm','strategy','about','risks','dividends','cover','left','minimum','contact','benchName','benchNote','notes'];
   var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
   function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
   function say(id,t,c){ $(id).textContent=t; $(id).className='hint '+(c||''); }
   function clear(){ last=null; made=null; $('res').hidden=true; $('err').hidden=true; }
   function known(e){ return e instanceof OGProof.ProofError; }
-  function xlsx(){ return window.XLSX?Promise.resolve():new Promise(function(ok,no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
-  // Reads a file. In a workbook, the sheet that use() can read with the most rows wins.
-  function load(f, use){
-    return f.arrayBuffer().then(function(buf){ return Promise.all([OGSeal.sha256(buf), TABLE.test(f.name)?xlsx().then(function(){
-      var best=null, err=null; OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), false).all.forEach(function(s){ if(!s.csv.trim()) return; try{ var u=use(s.csv); if(!best||u.rows>best.info.rows) best={csv:s.csv,name:s.name,info:u}; }catch(e){ if(!err) err=e; } }); if(!best) throw err||new Error('That workbook is empty.'); return best; })
-      :Promise.resolve(new TextDecoder().decode(buf)).then(function(t){ return {csv:t,info:use(t)}; })]); })
-    .then(function(r){ return {name:f.name+(r[1].name?', sheet \u201c'+r[1].name+'\u201d':''), sha256:r[0], csv:r[1].csv, info:r[1].info}; });
-  }
-  function readReturns(csv){ var e=OGSheet.endings(csv,today()); if(OGComposite.looksLike(csv)){ var c=OGComposite.build(csv); e.accounts=c.accounts; } return e; }
-  function readBench(csv){ return {rows:OGProof.table(csv,'benchmark',2).rows.length}; }
-  function dates(e, pick){ $('asof').innerHTML=''; e.dates.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}); $('asof').appendChild(o); }); $('asof').value=pick||e.pick; $('asof').disabled=false; $('coverBox').hidden=!!e.accounts; $('leftBox').hidden=!!e.accounts||$('cover').value!=='some'; }
+  function unitsQ(raw,o){ return raw&&(!raw.sure||o.units)?[{id:'units',label:'The numbers are',value:raw.units,options:[['percent','Percents (1.2 means 1.2%)'],['fraction','Fractions (0.012 means 1.2%)'],['value','Account values or an index']],ask:!o.units&&(raw.close||raw.units==='value'),hint:'The file doesn\u2019t show a % sign, so please check this.'}]:[]; }
+  function dates(e){ var was=$('asof').value; $('asof').innerHTML=''; e.dates.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}); $('asof').appendChild(o); }); $('asof').value=e.dates.indexOf(was)>=0?was:e.pick; $('asof').disabled=false; $('coverBox').hidden=!!e.accounts; $('leftBox').hidden=!!e.accounts||$('cover').value!=='some'; }
   function told(e){ return 'Read '+e.rows.toLocaleString('en-US')+' '+e.unit+'s of results from '+e.from+(e.accounts?', combined from '+e.accounts+' accounts':'')+'.'; }
-  function unsample(){ if(!sampled) return; sampled=false; file=ben=logo=null; TEXT.concat('fee').forEach(function(k){ $(k).value=''; }); $('color').value='#1f4e79'; ['ret','ben','logo'].forEach(function(k){ $(k).value=''; }); say('retMsg','Add your own file.'); say('benMsg','Optional. A date, then returns or index values.'); }
-  $('ret').addEventListener('change', function(){ var f=this.files[0], mine=++turns.ret; clear(); if(sampled){ var keep=this.files; unsample(); try{ this.files=keep; }catch(e){} } file=null; if(!f) return; say('retMsg','Reading\u2026');
-    load(f,readReturns).then(function(r){ if(mine!==turns.ret) return; file=r; dates(r.info); say('retMsg',told(r.info),'ok'); }).catch(function(e){ if(mine===turns.ret) say('retMsg',e.message||'We could not read that file.','no'); }); });
-  $('ben').addEventListener('change', function(){ var f=this.files[0], mine=++turns.ben; clear(); ben=null; if(!f){ say('benMsg','Optional. A date, then returns or index values.'); return; } say('benMsg','Reading\u2026');
-    load(f,readBench).then(function(r){ if(mine!==turns.ben) return; ben=r; say('benMsg','Read '+r.info.rows.toLocaleString('en-US')+' rows.','ok'); }).catch(function(e){ if(mine===turns.ben) say('benMsg',e.message||'We could not read that file.','no'); }); });
+  var ret=OGFile.slot({ input:$('ret'), msg:$('retMsg'), panel:$('retMap'), hint:$('retMsg').textContent, use:function(csv,o){ return OGSheet.endings(csv,today(),o); }, size:function(e){ return e.rows; }, told:told, grid:function(e){ return e.src.grid; }, extra:function(e,o){ return unitsQ(e.src.raw,o); }, changed:function(f){ clear(); if(sampled&&f) unsample('ret'); }, loaded:function(){ after(); } });
+  var ben=OGFile.slot({ input:$('ben'), msg:$('benMsg'), panel:$('benMap'), hint:$('benMsg').textContent, use:function(csv,o){ if(!ret.ready()){ var g=OGSheet.benchColumns(csv,o.map); return {g:g,n:g.rows.length}; } var b=OGSheet.benchmark(csv,ret.info.src.R,o); return {g:b.grid,n:b.grid.rows.length,raw:b.read}; }, size:function(b){ return b.n; }, told:function(b){ return 'Read '+b.n.toLocaleString('en-US')+' rows.'; }, grid:function(b){ return b.g; }, extra:function(b,o){ return unitsQ(b.raw,o); }, changed:clear });
+  function after(){ if(ret.ready()){ dates(ret.info); ben.reread(); } }
+  function unsample(keep){ sampled=false; logo=null; TEXT.concat('fee').forEach(function(k){ $(k).value=''; }); $('color').value='#1f4e79'; $('logo').value=''; if(keep!=='ret') ret.clear(); ben.clear(); }
   $('logo').addEventListener('change', function(){ var f=this.files[0]; clear(); logo=null; if(!f) return; var im=new Image(), u=URL.createObjectURL(f);
     im.onload=function(){ var w=im.naturalWidth||600, h=im.naturalHeight||200, k=Math.min(1,900/w,300/h); if(!im.naturalWidth) k=1; var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); logo={b64:c.toDataURL('image/jpeg',0.92).split(',')[1],w:c.width,h:c.height}; say('logoMsg','Logo added.','ok'); };
     im.onerror=function(){ URL.revokeObjectURL(u); say('logoMsg','We could not read that image. Use a PNG or JPEG.','no'); }; im.src=u; });
-  $('last').addEventListener('change', function(){ var f=this.files[0]; before=null; if(!f){ say('lastMsg','Optional. It fills in this form, except the numbers.'); return; } f.text().then(function(t){ var s=OGSheet.readSnapshot(t), v=s.settings; unsample(); clear(); before=s; TEXT.forEach(function(k){ $(k).value=v[k]==null?'':String(v[k]); }); $('fee').value=v.fee==null?'':(v.fee*100).toFixed(2); if(/^#[0-9a-f]{6}$/i.test(v.color||'')) $('color').value=v.color;
+  $('last').addEventListener('change', function(){ var f=this.files[0]; before=null; if(!f){ say('lastMsg','Optional. It fills in this form, except the numbers.'); return; } f.text().then(function(t){ var s=OGSheet.readSnapshot(t), v=s.settings; if(sampled) unsample(); clear(); before=s; TEXT.forEach(function(k){ $(k).value=v[k]==null?'':String(v[k]); }); $('fee').value=v.fee==null?'':(v.fee*100).toFixed(2); if(/^#[0-9a-f]{6}$/i.test(v.color||'')) $('color').value=v.color;
       logo=v.logo&&/^[A-Za-z0-9+/=]+$/.test(v.logo.b64||'')&&v.logo.w>0&&v.logo.h>0?{b64:v.logo.b64,w:+v.logo.w,h:+v.logo.h}:null; if(logo) say('logoMsg','Using the logo from your last sheet.','ok'); $('leftBox').hidden=$('cover').value!=='some'; say('lastMsg','Filled in from the sheet prepared '+s.prepared+'. Add your new numbers.','ok'); }).catch(function(e){ say('lastMsg',e.message,'no'); }); });
   $('cover').addEventListener('change', function(){ $('leftBox').hidden=this.value!=='some'; });
   function values(){
-    var a={returns:file.csv, bench:ben?ben.csv:null, asOf:$('asof').value, today:today(), color:$('color').value, logo:logo}; TEXT.forEach(function(k){ a[k]=$(k).value.trim(); }); var x=OGIngest.cleanNum($('fee').value.trim().replace(/%$/,'')); a.fee=isFinite(x)?x/100:NaN; return a;
+    var a={returns:ret.csv, bench:ben.csv, read:ret.opts, readBench:ben.opts, asOf:$('asof').value, today:today(), color:$('color').value, logo:logo}; TEXT.forEach(function(k){ a[k]=$(k).value.trim(); }); var x=OGIngest.cleanNum($('fee').value.trim().replace(/%$/,'')); a.fee=isFinite(x)?x/100:NaN; return a;
   }
   function run(){
     $('err').hidden=true; made=null;
     try{
-      if(!file) throw new OGProof.ProofError('Add your accounts or returns file.');
-      var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:file.name,sha256:file.sha256}].concat(ben?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
+      if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
+      var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:ret.name,sha256:ret.sha256}].concat(ben.csv?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
       $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
     }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
   }
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
   function hex0(){ return '0'.repeat(64); }
-  $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()); turns.ret++; turns.ben++; before=null; logo=null; ['ret','ben','logo','last'].forEach(function(k){ $(k).value=''; }); sampled=true; TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color;
-    var info=readReturns(s.returns); file={name:'example-accounts.csv',sha256:hex0(),csv:s.returns,info:info}; ben={name:'example-benchmark.csv',sha256:hex0(),csv:s.bench}; dates(info); say('retMsg','Example file. '+told(info),'ok'); say('benMsg','Example file.','ok'); run(); });
+  $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()); before=null; logo=null; ['logo','last'].forEach(function(k){ $(k).value=''; }); TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color; ben.clear(); ret.clear();
+    ret.set({name:'example-accounts.csv',sha256:hex0(),csv:s.returns,example:true}); ben.set({name:'example-benchmark.csv',sha256:hex0(),csv:s.bench,example:true}); dates(ret.info); sampled=true; run(); });
   $('tplA').onclick=function(){ OGPaid.save('sample-accounts.csv', 'Month,Account,Value,Flow,Fee,Include,Reason\n2025-12-31,A-101,500000,0,0,Yes,\n2026-01-31,A-101,508000,0,417,Yes,\n2026-02-28,A-101,531500,20000,423,Yes,\n2025-12-31,A-102,250000,0,0,Yes,\n2026-01-31,A-102,253900,0,208,Yes,\n2026-02-28,A-102,0,-255100,212,Yes,\n', 'text/csv'); };
   $('tplR').onclick=function(){ OGPaid.save('sample-returns.csv', 'Month,Gross,Net\n2025-12-31,1.10%,1.02%\n2026-01-31,-0.40%,-0.48%\n2026-02-28,2.05%,1.97%\n', 'text/csv'); };
   function base(){ return (last.s.a.strategy.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.s.a.asOf; }

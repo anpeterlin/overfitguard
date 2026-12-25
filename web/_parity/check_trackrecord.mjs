@@ -60,7 +60,7 @@ test("account values, decimals, quarterly and daily files, and a benchmark are r
 test("files that can't support an answer stop with a clear message", () => {
   const r = months(2014, 155, () => "1%");
   for (const [x, re] of [[{ returns: r, fee: null }, /Enter the yearly fee/], [{ returns: r.replace(/\n2020-05[^\n]*/, "") }, /gap after 2020-04/], [{ returns: r, asOf: "2012-12-31" }, /can’t check figures that run to 2012/], [{ returns: r, asOf: "2027-01-31" }, /in the future/],
-    [{ returns: r, ad: {} }, /at least one return/], [{ returns: months(2014, 30, () => "1%,2%", "Month,Core,Growth") }, /Name the columns/], [{ returns: r.replace("2020-05-31,1%", "2020-05-31,n\/a") }, /no readable number/], [{ returns: r, asOf: "" }, /Enter the date/]])
+    [{ returns: r, ad: {} }, /at least one return/], [{ returns: months(2014, 30, () => "1%,2%", "Month,Core,Growth") }, /which column holds returns before fees/], [{ returns: r.replace("2020-05-31,1%", "2020-05-31,n\/a") }, /no readable number/], [{ returns: r, asOf: "" }, /Enter the date/]])
     assert.throws(() => go(x), (e) => e instanceof P.ProofError && re.test(e.message), String(re));
 });
 

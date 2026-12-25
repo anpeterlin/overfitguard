@@ -434,7 +434,7 @@
         if (c.z && XLSX.SSF.is_date(String(c.z))) {
           var d = c.v >= 1 ? XLSX.SSF.parse_date_code(c.v + shift) : null;
           if (d) c.w = d.y + '-' + two(d.m) + '-' + two(d.d) + (d.H || d.M ? ' ' + two(d.H) + ':' + two(d.M) : '');
-        } else c.w = String(c.v);
+        } else c.w = /%/.test(String(c.z || '').replace(/"[^"]*"/g, '')) ? Number((c.v * 100).toPrecision(15)) + '%' : String(c.v);      // the sign settles what 0.0125 means
       });
       var csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false }), cols = {}, r = candidates ? null : parseInput(csv);
       if (candidates) cols = parseCandidates(csv);

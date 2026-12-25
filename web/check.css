@@ -1,4 +1,4 @@
-/* Shared by /proof, /track-record-check and /fact-sheet. */
+/* Shared by /proof, /track-record-check and /fact-sheet and /fee-check. */
 fieldset{border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:6px 22px 20px; margin:18px 0; min-width:0}
 legend{font-size:17px; font-weight:700; padding:0 6px; margin-left:-6px}
 .grid{display:grid; grid-template-columns:1fr 1fr; gap:16px 18px} .wide{grid-column:1/-1}
@@ -21,3 +21,5 @@ legend{font-size:17px; font-weight:700; padding:0 6px; margin-left:-6px}
 .adt{border-collapse:collapse; width:100%; font-size:15px} .adt th,.adt td{padding:6px 8px 6px 0; text-align:left; font-weight:400} .adt thead th{font-size:14px; font-weight:600} .adt input{min-width:80px}
 .fld textarea{min-height:104px; resize:vertical; line-height:1.5} .fld input[type=color]{height:46px; padding:5px}
 .pages{display:grid; gap:16px; margin:18px 0} .pages svg{display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:6px; box-shadow:var(--shadow)}
+.map details{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--ground)} .map summary{cursor:pointer; font-size:14px; font-weight:600} .map .grid{margin-top:12px} .map .ask select{border-color:var(--accent); border-width:2px}
+.plan + .plan{border-top:1px solid var(--line); margin-top:16px; padding-top:14px} .plan .tw{margin-top:10px; overflow-x:auto} .plan .adt td{width:50%} .plan .adt input{width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:16px; padding:9px 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
