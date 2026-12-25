@@ -428,6 +428,7 @@
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
     var sheets = wb.SheetNames.map(function (name, i) {
       var ws = wb.Sheets[name];
+      (ws['!merges'] || []).forEach(function (m) { if (m.s.c !== m.e.c || m.e.r === m.s.r) return; var top = ws[XLSX.utils.encode_cell(m.s)]; if (top) for (var q = m.s.r + 1; q <= m.e.r; q++) ws[XLSX.utils.encode_cell({ r: q, c: m.s.c })] = Object.assign({}, top); });      // a name merged down several rows belongs to all of them
       Object.keys(ws).forEach(function (k) {
         var c = ws[k];
         if (k[0] === '!' || !c || c.t !== 'n' || typeof c.v !== 'number') return;

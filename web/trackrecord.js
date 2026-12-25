@@ -12,7 +12,7 @@
   var PERIODS = [['1', 'One year', 1], ['5', 'Five years', 5], ['10', 'Ten years', 10], ['life', 'Since it began', 0]];
   var monthEnd = function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); };
 
-  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, re: /gross|before/, not: /bench|index|asset|flow/ }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, re: /\bnet|after/, not: /bench|index|gross|asset|flow/ }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
+  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, re: /gross|before/, not: /bench|index|asset|flow/, avoid: [/ytd|year to date|cumul|incept|annual/] }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, re: /\bnet|after/, not: /bench|index|gross|asset|flow/, avoid: [/ytd|year to date|cumul|incept|annual/] }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
   /** The columns of a returns file. One unnamed column of numbers is taken as returns before fees, and said so. */
   function columns(text, map, what) {
     var g = G.read(text, COLS, what || 'returns', map), m = g.map; if (m.gross < 0 && m.net < 0) {
@@ -34,10 +34,13 @@
     var main = raw.gross || raw.net, g = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (a, b) { return a - b; }), med = g[g.length >> 1];
     out.ppy = med <= 4 ? 252 : med >= 26 && med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0;
     if (!out.ppy) fail('The file needs one row for each month, quarter or trading day.');
-    var U = units(cells.gross || cells.net, out.ppy), is = o.units || U.is; out.units = is; out.sure = !!o.units || U.sure; out.close = !o.units && !!U.close;
-    if (is === 'value') {                                                       // account value or growth of $1: the first row is the starting point
-      Object.keys(raw).forEach(function (k) { raw[k] = raw[k].slice(1).map(function (x, i) { return x / raw[k][i] - 1; }); }); out.start = D[0]; D = D.slice(1); out.converted = true;
-    } else if (is === 'percent') { out.percent = true; Object.keys(raw).forEach(function (k) { raw[k] = raw[k].map(function (x, i) { return /%/.test(cells[k][i]) ? x : x / 100; }); }); }
+    // Each column is judged on its own: Excel may show one as 1.2% and hold the next as 0.012.
+    var ks = Object.keys(raw), U = {}, signs = {}; ks.forEach(function (k) { signs[k] = cells[k].some(function (s) { return /%/.test(s); }); U[k] = units(cells[k], out.ppy); if (o.units && !signs[k]) U[k] = { is: o.units, sure: true }; }); var lead = raw.gross ? 'gross' : 'net', open = ks.filter(function (k) { return !signs[k]; });
+    out.units = U[open[0] || lead].is; out.unsigned = open.length > 0; out.sure = !!o.units || ks.every(function (k) { return U[k].sure; }); out.close = ks.some(function (k) { return U[k].close; }); out.mixed = ks.some(function (k) { return U[k].is !== U[lead].is; });
+    ks.forEach(function (k) { if (U[k].is === 'percent') { out.percent = true; raw[k] = raw[k].map(function (x, i) { return /%/.test(cells[k][i]) ? x : x / 100; }); } });
+    if (ks.some(function (k) { return U[k].is === 'value'; })) {                 // account value or growth of $1: the first row is only the starting point, for every column
+      ks.forEach(function (k) { raw[k] = U[k].is === 'value' ? raw[k].slice(1).map(function (x, i) { return x / raw[k][i] - 1; }) : raw[k].slice(1); }); out.start = D[0]; D = D.slice(1); out.converted = true;
+    }
     if (out.ppy !== 252) {
       var step = 12 / out.ppy, m = D.map(mon); m.forEach(function (x, i) { if (i && x === m[i - 1]) fail('The file has two rows for ' + iso(D[i]).slice(0, 7) + '.'); if (i && x - m[i - 1] !== step) fail('The file has a gap after ' + iso(D[i - 1]).slice(0, 7) + '. Every ' + (step === 1 ? 'month' : 'quarter') + ' must be there.'); });
       D = m.map(monthEnd); out.start = monthEnd(m[0] - step);
@@ -66,7 +69,7 @@
     return out;
   }
 
-  var readAs = function (R) { return R.units === 'value' ? 'We read them as account values or an index, and worked out the returns from them.' : R.units === 'percent' ? 'We read 1.2 as 1.2%.' : 'We read 0.012 as 1.2%.'; };
+  var readAs = function (R) { return (R.mixed ? 'The columns are written in different ways. For those with no % sign: ' : '') + (R.units === 'value' ? 'We read them as account values or an index, and worked out the returns from them.' : R.units === 'percent' ? 'We read 1.2 as 1.2%.' : 'We read 0.012 as 1.2%.'); };
   /** Over 100% or under -60% a year for a whole period is nearly always a misread file. */
   var wild = function (f) { return PERIODS.some(function (p) { var o = f.rows[p[0]]; return o && ['gross', 'net', 'bench'].some(function (k) { return o[k] > 1 || o[k] < -0.6; }); }); };
   /** @param a {returns, fee (fraction|null), today 'YYYY-MM-DD', asOf 'YYYY-MM-DD', kind 'accounts'|'fund', ad:{gross:{'1','5','10','life'}, net:{…}}} */

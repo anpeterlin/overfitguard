@@ -79,6 +79,8 @@ jobs:
         run: node --test web/_parity/check_feecheck.mjs
       - name: Shared file reader (headings, totals, units, account numbers)
         run: node --test web/_parity/check_grid.mjs
+      - name: Fee billing (amounts, corrections, bills, custodian list)
+        run: node --test web/_parity/check_feebill.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 
