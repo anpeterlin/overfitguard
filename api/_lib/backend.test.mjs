@@ -5,13 +5,10 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 
 import { jwksUrlFor, verifySupabaseJwt } from './auth.mjs';
-import { entitlementFromEvent, verifyWebhookSignature } from './lemonsqueezy.mjs';
 import { MemoryStore, SupabaseStore, storeFromEnv } from './store.mjs';
 import entitlementHandler from '../entitlement.mjs';
-import webhookHandler from '../webhook.mjs';
 
 // ---- helpers ----
-const sign = (raw, secret) => crypto.createHmac('sha256', secret).update(raw).digest('hex');
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 
 // An ES256 (ECC P-256) keypair, its public JWK (as Supabase publishes in its JWKS), and a signer —
@@ -39,32 +36,6 @@ const mockRes = () => ({
   statusCode: 0, body: null,
   status(c) { this.statusCode = c; return this; },
   json(o) { this.body = o; return this; },
-});
-const subEvent = (email, status) =>
-  JSON.stringify({ meta: { event_name: 'subscription_created' }, data: { attributes: { user_email: email, status } } });
-
-// ---- signature verification ----
-test('webhook signature: valid passes, tampered/wrong-secret/empty fail', () => {
-  const secret = 'whsec_123';
-  const raw = subEvent('a@b.com', 'active');
-  assert.equal(verifyWebhookSignature(raw, sign(raw, secret), secret), true);
-  assert.equal(verifyWebhookSignature(raw + 'x', sign(raw, secret), secret), false); // tampered body
-  assert.equal(verifyWebhookSignature(raw, sign(raw, 'other'), secret), false);       // wrong secret
-  assert.equal(verifyWebhookSignature(raw, '', secret), false);
-  assert.equal(verifyWebhookSignature(raw, sign(raw, secret), ''), false);
-  assert.equal(verifyWebhookSignature(raw, 'not-hex-zzz', secret), false);
-});
-
-// ---- event → entitlement ----
-test('entitlement mapping from LS events', () => {
-  assert.deepEqual(entitlementFromEvent(JSON.parse(subEvent('A@B.com', 'active'))),
-    { email: 'a@b.com', pro: true, plan: 'pro', status: 'active', source: 'lemonsqueezy' });
-  assert.equal(entitlementFromEvent(JSON.parse(subEvent('a@b.com', 'cancelled'))).pro, false);
-  assert.equal(entitlementFromEvent(JSON.parse(subEvent('a@b.com', 'on_trial'))).pro, true);
-  const order = entitlementFromEvent({ meta: { event_name: 'order_created' }, data: { attributes: { user_email: 'c@d.com' } } });
-  assert.equal(order.pro, true);
-  assert.equal(entitlementFromEvent({ meta: { event_name: 'something_else' }, data: {} }), null);
-  assert.equal(entitlementFromEvent(JSON.parse(JSON.stringify({ meta: { event_name: 'subscription_created' }, data: { attributes: {} } }))), null); // no email
 });
 
 // ---- Supabase JWT verification (asymmetric ES256 against a JWKS) ----
@@ -110,28 +81,6 @@ test('supabase JWT: fetches + caches the JWKS and matches by kid', async () => {
   await verifySupabaseJwt(tok, { jwksUrl: url, fetchImpl, nowMs: now + 1000 });
   assert.equal(fetches, 1);
   assert.match(url, /\/auth\/v1\/\.well-known\/jwks\.json$/);
-});
-
-// ---- webhook handler end-to-end (MemoryStore) ----
-test('webhook handler: valid signature grants entitlement; bad signature → 401', async () => {
-  const secret = 'whsec_xyz';
-  const store = new MemoryStore();
-  const raw = subEvent('user@x.com', 'active');
-  const env = { LEMONSQUEEZY_WEBHOOK_SECRET: secret };
-
-  const okRes = mockRes();
-  await webhookHandler({ method: 'POST', headers: { 'x-signature': sign(raw, secret) } }, okRes, { env, store, rawBody: raw });
-  assert.equal(okRes.statusCode, 200);
-  assert.equal(okRes.body.pro, true);
-  assert.equal((await store.get('user@x.com')).pro, true);
-
-  const badRes = mockRes();
-  await webhookHandler({ method: 'POST', headers: { 'x-signature': 'deadbeef' } }, badRes, { env, store, rawBody: raw });
-  assert.equal(badRes.statusCode, 401);
-
-  const getRes = mockRes();
-  await webhookHandler({ method: 'GET', headers: {} }, getRes, { env, store, rawBody: raw });
-  assert.equal(getRes.statusCode, 405);
 });
 
 // ---- entitlement handler ----

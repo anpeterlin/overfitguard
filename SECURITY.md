@@ -22,8 +22,7 @@ OverfitGuard is a local analysis tool, which shapes what "security" means here:
 - **The Python library and CLI run entirely on your machine.** They read a returns file and compute a
   verdict — no network calls, no telemetry, no data leaves your environment.
 - **The browser app (`web/`) computes entirely client-side.** Your return series never leave the
-  browser. The only outbound request is an optional license-key check to the payment provider
-  (Lemon Squeezy); no strategy data is sent.
+  browser. Payments are handled by Stripe; no strategy data is sent to it.
 - OverfitGuard is **research/due-diligence tooling, not financial advice**, and a `LIKELY_REAL`
   verdict is not a recommendation to trade.
 
