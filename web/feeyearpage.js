@@ -29,6 +29,7 @@
     });
     S.clear = function () { turn++; items = []; o.input.value = ''; draw(); }; S.set = function (l) { turn++; items = l.map(function (x) { return Object.assign({}, x); }); draw(); }; S.reread = function () { if (items.length) draw(); }; S.ready = function () { return items.length > 0 && !err && !sorted.some(function (s) { return s.err; }); };
     S.why = function () { return err || (sorted.filter(function (s) { return s.err; })[0] || {}).err || ''; }; S.periods = function () { return OGYear.gather(sorted, PS, o.basis()); };
+    S.left = function () { return OGYear.left(sorted); };
     S.files = function () { var out = []; sorted.forEach(function (s) { var l = s.pieces.filter(function (p) { return p.p >= 0; }).map(function (p) { return PS[p.p].label; }); if (l.length) out.push({ role: 'Billing, ' + (l.length > 2 ? l[0] + ' to ' + l[l.length - 1] : and(l)), name: s.name, sha256: s.sha256 }); }); return out; };
     return S;
   }
