@@ -17,6 +17,7 @@
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/site.css">
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 <style>
   .smap{display:grid; grid-template-columns:1fr; gap:22px; margin:26px 0 8px}
@@ -30,24 +31,46 @@
 </style>
 </head>
 <body>
-<header><div class="bar">
+<header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="/">Home</a>
-    <a href="/web/">App</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
 <main class="wrap legal">
   <div class="eyebrow">Index</div>
   <h1>Sitemap</h1>
-  <p class="lead">Every page on OverfitGuard, in one place. New here? Start with <a href="/how-to-use">How to use</a>, then <a href="/web/">open the app</a>. Looking for the machine-readable version for search engines? It’s at <a href="/sitemap.xml">/sitemap.xml</a>.</p>
+  <p class="lead">Every page on OverfitGuard, in one place.</p>
 
   <div class="smap">
     <section>
-      <h2>Start here</h2>
+      <h2>For investment advisers</h2>
       <ul>
-        <li><a href="/">Home</a><p>What OverfitGuard is and why backtests lie — the one-page overview.</p></li>
+        <li><a href="/">Home</a><p>Fee billing, fee checks and the yearly fee test, and who they are for.</p></li>
+        <li><a href="/fee-billing">Fee billing</a><p>Work out client fees, make the bills, and get the list for your custodian.</p></li>
+        <li><a href="/fee-check">Fee check</a><p>Find clients who were charged too much or too little, and why.</p></li>
+        <li><a href="/fee-year">Yearly fee test</a><p>Test every fee of the year and keep one record for the yearly compliance review.</p></li>
+        <li><a href="/fact-sheet">Fact sheet builder</a><p>Turn client accounts or returns into a finished strategy fact sheet, with the record behind it.</p></li>
+        <li><a href="/track-record-check">Track record check</a><p>Check the 1-, 5- and 10-year returns in an ad against your own numbers.</p></li>
+        <li><a href="/proof">Check an advertised backtest</a><p>Rebuild an advertised number from its holdings, and keep a file that supports it.</p></li>
+        <li><a href="/pricing">Pricing</a><p>What is free and what the $495 toolkit adds.</p></li>
+        <li><a href="/help">Help</a><p>Files, sign-in, invoices, colleagues and common problems.</p></li>
+        <li><a href="/your-data">Your data</a><p>What we receive and what we never see.</p></li>
+        <li><a href="/account">My account</a><p>Your purchases, invoices, seals and colleagues.</p></li>
+        <li><a href="/contact">Contact us</a><p>Write, call or mail.</p></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Backtest audit: start here</h2>
+      <ul>
+        <li><a href="/backtest">Backtest audit</a><p>What the audit does and why backtests lie: the one-page overview.</p></li>
         <li><a href="/web/">The app</a><p>Run a free overfitting audit in your browser. Paste your returns, get an honest verdict.</p></li>
         <li><a href="/how-to-use">How to use</a><p>A plain, step-by-step guide: what data you need, where to paste it, and what your verdict means.</p></li>
       </ul>
@@ -67,12 +90,6 @@
       <h2>Free tools &amp; guides</h2>
       <ul>
         <li><a href="/tools/deflated-sharpe-ratio-calculator">Deflated Sharpe Ratio calculator</a><p>Discount a Sharpe ratio for how many strategies you tried.</p></li>
-        <li><a href="/fee-billing">Fee billing</a><p>For investment advisers: work out client fees, make the bills, and get the list for your custodian.</p></li>
-        <li><a href="/fee-check">Fee check</a><p>For investment advisers: find clients who were charged too much or too little, and why.</p></li>
-        <li><a href="/fee-year">Yearly fee test</a><p>For investment advisers: test every fee of the year and keep one record for the yearly compliance review.</p></li>
-        <li><a href="/fact-sheet">Fact sheet builder</a><p>For investment advisers: turn client accounts or returns into a finished strategy fact sheet, with the record behind it.</p></li>
-        <li><a href="/track-record-check">Track record check</a><p>For investment advisers: check the 1-, 5- and 10-year returns in an ad against your own numbers.</p></li>
-        <li><a href="/proof">Check an advertised backtest</a><p>For investment advisers: rebuild an advertised number from its holdings, and keep a file that supports it.</p></li>
         <li><a href="/sec-risk-alert-backtested-performance">SEC alert on backtested performance</a><p>What SEC staff found missing from backtest ads in December 2026, and how to check yours.</p></li>
         <li><a href="/tools/minimum-track-record-length-calculator">Minimum Track Record Length calculator</a><p>How long a track record must be before a Sharpe is believable.</p></li>
         <li><a href="/is-my-backtest-overfit">Is my backtest overfit?</a><p>The plain-language guide to spotting an overfit backtest.</p></li>
@@ -98,27 +115,24 @@
     <section>
       <h2>Legal</h2>
       <ul>
-        <li><a href="/web/terms.html">Terms of Service</a><p>The agreement that governs your use of the Service.</p></li>
-        <li><a href="/web/privacy.html">Privacy Policy</a><p>What we collect, why, and the choices and rights you have.</p></li>
-        <li><a href="/web/refund.html">Refund Policy</a><p>How cancellations and refunds work for the Pro subscription.</p></li>
+        <li><a href="/terms">Terms of Service</a><p>The agreement that governs your use of the Service.</p></li>
+        <li><a href="/privacy">Privacy Policy</a><p>What we collect, why, and the choices and rights you have.</p></li>
+        <li><a href="/refund">Refund Policy</a><p>How cancellations and refunds work.</p></li>
         <li><a href="/sitemap">Sitemap</a><p>This page — the human-readable index of the whole site.</p></li>
       </ul>
     </section>
   </div>
 </main>
 
-<footer><div class="wrap">
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. All free-tier computation happens locally in your browser — your strategy data is never uploaded or stored.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
-  <div class="links">
-    <a href="/web/">App</a><a href="/for-managers">For managers</a>
-    <a href="/web/terms.html">Terms</a>
-    <a href="/web/privacy.html">Privacy</a>
-    <a href="/web/refund.html">Refunds</a>
-    <a href="/sitemap">Sitemap</a>
-    <a href="mailto:support@overfitguard.com">Contact</a>
-    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
 </div></footer>
 </body>
 </html>

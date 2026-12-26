@@ -2,7 +2,7 @@
 // its built-in email links straight to a single-use supabase.co URL that corporate mail scanners open (and
 // so use up) before the customer does. Ours links to overfitguard.com, where a button press spends the token.
 import crypto from 'node:crypto';
-import { ADDRESS, button, layout, sendEmail } from './email.mjs';
+import { ADDRESS, button, deliver, layout } from './email.mjs';
 
 const EMAIL_RE = /^[^\s@<>"',;:\\]+@[^\s@<>"',;:\\]+\.[^\s@<>"',;:\\]{2,}$/;
 export function cleanEmail(v) {
@@ -36,7 +36,7 @@ export async function createSigninToken({ url, serviceKey, email, fetchImpl = gl
 }
 
 /** The token travels after the "#", so it never reaches a server log or a referrer header. */
-export const signinUrl = (base, tokenHash) => `${base}/web/#signin=${tokenHash}`;
+export const signinUrl = (base, tokenHash, page) => `${base}${page === 'account' ? '/account' : '/web/'}#signin=${tokenHash}`;
 
 export function signinEmail({ link, code }) {
   const text = `Sign in to OverfitGuard
@@ -64,4 +64,4 @@ ${code ? `<p style="margin:24px 0 8px">Reading this on another device? Type this
   return { subject: code ? `${code} is your OverfitGuard sign-in code` : 'Sign in to OverfitGuard', text, html };
 }
 
-export const sendSigninEmail = ({ key, to, link, code, fetchImpl }) => sendEmail({ key, to, fetchImpl, ...signinEmail({ link, code }) });
+export const sendSigninEmail = ({ env, to, link, code, fetchImpl }) => deliver(env, { kind: 'sign-in code', to, fetchImpl, ...signinEmail({ link, code }) });

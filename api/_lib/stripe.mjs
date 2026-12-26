@@ -72,7 +72,7 @@ export function entitlementFromStripeEvent(event) {
   const tier = (obj.metadata && obj.metadata.plan) === 'team' ? 'team' : 'pro';
   const base = { email, plan: tier, source: 'stripe', customerId };
 
-  if (type === 'checkout.session.completed') {
+  if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
     if (obj.metadata?.plan === 'support_file') return null;    // a separate product: it never includes Pro
     // Payment complete at checkout — grant (only if the session is actually paid).
     if (!email) return null;
@@ -190,14 +190,18 @@ export async function createSupportFileSession({ secretKey, priceId, priceCents,
   if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
   if (price.recurring || price.unit_amount !== priceCents || price.currency !== 'usd') throw new Error('the Stripe price does not match the advertised price');
   const metadata = { email, plan: 'support_file' };
-  const r = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: encodeStripeForm({
+  const params = {
     mode: 'payment', line_items: [{ price: priceId, quantity: 1 }], success_url: successUrl, cancel_url: cancelUrl,
     customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },
     consent_collection: { terms_of_service: 'required' },
     custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy, and fee billing and fee checks for one firm, for 12 months and does not renew.` } },
     billing_address_collection: 'required', invoice_creation: { enabled: true }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
-  }) });
-  const body = await r.json().catch(() => ({}));
+  };
+  // How firms buy: by card or bank transfer, with the firm's name on the invoice. If Stripe ever refuses these extras, sell without them.
+  const extras = { payment_method_types: ['card', 'us_bank_account'], name_collection: { business: { enabled: true } } };
+  const create = async (p) => { const r = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: encodeStripeForm(p) }); return { r, body: await r.json().catch(() => ({})) }; };
+  let { r, body } = await create({ ...params, ...extras });
+  if (r.status === 400 && /name_collection|payment_method/.test(`${body?.error?.param || ''} ${body?.error?.message || ''}`)) { console.error('checkout: selling without extras:', body.error.message); ({ r, body } = await create(params)); }
   if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
   return body;
 }

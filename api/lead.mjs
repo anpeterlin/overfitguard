@@ -4,6 +4,8 @@
 // and a honeypot. Unlike the error logger, this returns a real success/failure to the client so
 // the form can confirm — a prospect needs to know their request went through.
 import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
+import { deliver } from './_lib/email.mjs';
+import { messageReceived } from './_lib/letters.mjs';
 import { countRecent, leadDecision } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
@@ -61,6 +63,8 @@ export default async function handler(req, res, deps = {}) {
   // Best-effort notification — must never fail the request.
   if (limit.notify) {
     try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
+    // Tell the sender it arrived. Only once an hour per address, and nothing they typed is repeated back.
+    if (env.RESEND_API_KEY && !(sameEmail > 0)) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
   }
 
   return res.status(200).json({ ok: true });

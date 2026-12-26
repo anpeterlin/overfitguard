@@ -14,7 +14,10 @@ const read = (p) => readFileSync(join(repo, p), "utf8");
 
 // page -> the OG image path it must reference (repo-relative, from the production URL).
 const PAGES = {
-  "index.html": "og-card.png",
+  "index.html": "og-adviser.png",
+  "web/backtest.html": "og-card.png",
+  "web/fee-check.html": "og-adviser.png",
+  "web/pricing.html": "og-adviser.png",
   "web/index.html": "web/og.png",
   "web/verify.html": "web/verify-og.png",
   // /for-managers is pasted into LinkedIn outreach: it needs its own card, not the per-report verify card.

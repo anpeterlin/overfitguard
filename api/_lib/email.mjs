@@ -1,4 +1,6 @@
 // Shared layout and sender for the emails we send ourselves (sign-in, purchase welcome, sale notice).
+import { dbFrom } from './db.mjs';
+
 const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 export const ADDRESS = 'Overfitguard, LLC, 1710 Keller Parkway #2501, Keller, TX 76248';
 export const escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -29,3 +31,32 @@ export async function sendEmail({ key, from = 'OverfitGuard <noreply@overfitguar
   });
   if (!r.ok) throw new Error(`resend failed: ${r.status}`);
 }
+
+const link = (u, t) => `<a href="${u}" style="color:#8f5609">${t}</a>`;
+/**
+ * One letter, as text and HTML, from the same words. Everything passed in is escaped.
+ * parts: a string is a paragraph; {rows:[[k,v]]} a small table; {list:[..]} bullets; {button:[url,label]}; {links:[[url,label]]}; {small:'..'} fine print
+ */
+export function compose({ subject, title, preview, parts }) {
+  const text = [title], html = [];
+  for (const p of parts.filter(Boolean)) {
+    if (typeof p === 'string') { text.push(p); html.push(`<p style="margin:0 0 14px">${escapeHtml(p)}</p>`); }
+    else if (p.rows) { text.push(p.rows.map(([k, v]) => `${k}: ${v}`).join('\n')); html.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d6dde4;border-radius:9px;background:#f6f8fa;margin:0 0 16px">${p.rows.map(([k, v]) => `<tr><td style="padding:8px 14px;font-size:14px;color:#5b6773;vertical-align:top;width:38%">${escapeHtml(k)}</td><td style="padding:8px 14px;font-size:14px;font-weight:700">${escapeHtml(v)}</td></tr>`).join('')}</table>`); }
+    else if (p.list) { text.push(p.list.map((t) => `- ${t}`).join('\n')); html.push(`<ul style="margin:0 0 16px;padding-left:20px">${p.list.map((t) => `<li style="margin:0 0 6px">${escapeHtml(t)}</li>`).join('')}</ul>`); }
+    else if (p.button) { text.push(`${p.button[1]}: ${p.button[0]}`); html.push(`<div style="margin:0 0 16px">${button(escapeHtml(p.button[0]), escapeHtml(p.button[1]))}</div>`); }
+    else if (p.links) { text.push(p.links.map(([u, t]) => `${t}: ${u}`).join('\n')); html.push(`<p style="margin:0 0 14px">${p.links.map(([u, t]) => link(escapeHtml(u), escapeHtml(t))).join('<br>')}</p>`); }
+    else if (p.small) { text.push(p.small); html.push(`<p style="margin:0 0 10px;font-size:13px;color:#5b6773">${escapeHtml(p.small)}</p>`); }
+  }
+  return { subject, text: `${text.join('\n\n')}\n\n${ADDRESS}\nQuestions? Reply to this email.`, html: layout({ title: escapeHtml(title), preview: escapeHtml(preview), body: html.join('\n') }) };
+}
+
+/** Sends, and notes in email_log what kind of email went to whom and whether it was accepted. Never the contents.
+ *  final: false = the caller will try again, so a failure isn't one yet. */
+export async function deliver(env, { kind, fetchImpl, final = true, ...mail }) {
+  let error = null;
+  try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...mail }); } catch (e) { error = e; }
+  const db = dbFrom(env, fetchImpl);
+  if (db && (!error || final)) await db.insert('email_log', { to_email: mail.to, kind, ok: !error, error: error ? String(error.message).slice(0, 200) : null }).catch(() => {});
+  if (error) throw error;
+}
+export const ownerOf = (env) => env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com';

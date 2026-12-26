@@ -17,16 +17,21 @@
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="legal.css">
+<link rel="stylesheet" href="/web/site.css">
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
 <body>
 <!-- Contracting entity: Overfitguard, LLC (a Texas limited liability company).
      Owner/counsel may optionally pin a specific venue county in section 16. -->
-<header><div class="bar">
-  <a class="brand" href="../"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="../">Home</a>
-    <a href="index.html">App</a>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
@@ -101,7 +106,7 @@
 
   <h3 id="support-files">Support files</h3>
   <p><strong>What we receive.</strong> The checks and the fact sheet builder run in your browser. We do not receive your holdings, client accounts, fees, prices, returns, results or finished file. When you save a sealed file, we receive its fingerprint (a SHA-256 hash), a code calculated from the strategy name (for fee billing and fee checks, the same code for every customer), and your account email. We then sign the fingerprint and the date.</p>
-  <p><strong>What you buy.</strong> Support files are sold for business use. One purchase covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months from payment. The first performance file or fact sheet you save sets the strategy, and it cannot be changed. During those 12 months you may save up to 500 files. The purchase does not renew. If you prepare a support file for a client, you must have the client’s permission, and each client strategy, and each firm whose fees you bill or check, needs its own purchase.</p>
+  <p><strong>What you buy.</strong> Support files are sold together as the “Adviser toolkit”, for business use. One purchase covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months from payment. The first performance file or fact sheet you save sets the strategy, and it cannot be changed. During those 12 months you may save up to 500 files. The purchase does not renew. If you buy again within 60 days before a purchase ends, the new 12 months begin when that purchase ends. You may let up to four other people at the same advisory firm use your purchase by adding their email addresses to your account. You are responsible for how they use it, and you can remove them at any time. If you prepare a support file for a client, you must have the client’s permission, and each client strategy, and each firm whose fees you bill or check, needs its own purchase.</p>
   <p><strong>Fact sheets.</strong> With a purchase you can save finished fact sheets for your strategy, each with a sealed record of the figures behind it. A finished fact sheet is yours to use, edit and give to anyone. It is your advertisement, not ours: we do not see it, review it or approve it, and you decide whether it is accurate, complete and suitable for the people who receive it. A fact sheet marked “Preview” or “Example” is only for you to look at and must not be given to clients or investors. A fact sheet is not a GIPS report.</p>
   <p><strong>Fee billing.</strong> Fee billing works out fees from the values, rates and dates you enter, and makes bills and a list of amounts from them. You decide what to charge, and you are responsible for it. Before you send a bill or take a fee, check the amounts against the signed agreements and make sure you have the authorizations and disclosures the law requires. We do not see the fees, move money, or send anything to your clients or custodian. Bills marked “Preview” or “Example” must not be sent to clients.</p>
   <p><strong>Fee checks.</strong> A fee check, for one billing period or for a whole year in the yearly fee test, works out fees again from the values, rates and dates you enter, and suggests a likely cause for each difference. It does not read your agreements and does not decide what anyone owes. Before you refund a client, charge a client or report a mistake, check the signed agreement and your disclosures. Refund letters are drafts for you to correct, finish and approve. A fee check does not replace your own billing controls or compliance review.</p>
@@ -162,18 +167,15 @@
   <p>Notices to us under these Terms, including an arbitration opt-out under Section 15(f), must be sent by email to the address above. Service of legal process must be made on our registered agent at the address on file with the Texas Secretary of State; the mailing address above is not an address for service of process.</p>
 </main>
 
-<footer><div class="wrap">
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. All free-tier computation happens locally in your browser — your strategy data is never uploaded or stored.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
-  <div class="links">
-    <a href="index.html">App</a><a href="/for-managers">For managers</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
-    <a href="refund.html">Refunds</a>
-    <a href="/sitemap">Sitemap</a>
-    <a href="mailto:support@overfitguard.com">Contact</a>
-    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
 </div></footer>
 </body>
 </html>

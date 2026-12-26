@@ -182,3 +182,50 @@ grant select, insert, delete on renewal_notices to service_role;
 
 `client_errors` rows are deleted after 90 days by the pg_cron job `purge-client-errors-90d` (migration
 `client_errors_90_day_retention`). The privacy policy states this period: change both together.
+
+## Accounts, people at a firm, free access, and the owner's page
+
+- `GET/POST /api/account` is the only source for `/account`: purchases and invoices (read from Stripe each time), sealed files,
+  colleagues, firm name, the quarterly reminder and account deletion. It only ever answers about the signed-in address.
+- `api/_lib/coverage.mjs` decides what each toolkit purchase covers and until when. Buying again within 60 days of the end adds
+  12 months to the end. A buyer can let 4 colleagues use a purchase (`firm_people`).
+- `GET/POST /api/admin` feeds `/admin`. Only addresses in `ADMIN_EMAILS` (default `support@overfitguard.com`), signed in by an
+  emailed code or link, are let in. It can give free toolkit access (`toolkit_grants`).
+- `GET /api/health?deep=1` checks the database, Stripe, the settings and the daily job. Monitor it for `"ok":true`.
+
+### Every automatic email
+
+| When | To | Where the wording is |
+|---|---|---|
+| Signing in | customer | `signin.mjs` |
+| First sign-in | customer | `letters.mjs` accountCreated |
+| Toolkit bought (with invoice links) | customer and owner | `letters.mjs` toolkitPurchase, `sale.mjs` |
+| Bank payment started / failed | customer (and owner if it failed) | `letters.mjs` |
+| Pro or Team bought: renewal terms | customer and owner | `renewals.mjs` |
+| Manager Verification bought | customer and owner | `sale.mjs` |
+| Subscription renews soon | customer | `renewals.mjs` |
+| Toolkit ends in 30 days, in 7 days, has ended | customer | `letters.mjs` toolkitEnding |
+| Refund, subscription payment failed, cancelled, ended | customer and owner | `letters.mjs`, `lifecycle.mjs` |
+| Payment disputed | owner | `lifecycle.mjs` |
+| Added to a firm's toolkit | colleague | `letters.mjs` personAdded |
+| Quarter is over (only if they asked) | customer | `letters.mjs` quarterReminder |
+| Contact form sent | sender and owner | `letters.mjs`, `lead.mjs` |
+| Account deleted | customer | `letters.mjs` |
+| Monday summary; alert on other days if something is broken | owner | `overview.mjs` |
+
+Each send is noted in `email_log` (address, kind, time, accepted or not; never the contents).
+
+The Stripe webhook must send: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed`, `customer.subscription.created`, `customer.subscription.updated`,
+`customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`, `invoice.payment_failed`.
+
+```sql
+create table accounts (email text primary key, created_at timestamptz not null default now(), firm text, remind_quarterly boolean not null default false);
+create table firm_people (owner_email text not null, person_email text not null, added_at timestamptz not null default now(), primary key (owner_email, person_email));
+create table toolkit_grants (id text primary key default 'grant_' || replace(gen_random_uuid()::text, '-', ''), email text not null, created_at timestamptz not null default now(), until timestamptz not null, note text);
+create table email_log (id bigint generated always as identity primary key, created_at timestamptz not null default now(), to_email text not null, kind text not null, ok boolean not null, error text);
+alter table proof_files add column tool text;
+grant update (email, strategy_key) on proof_files to service_role;   -- deleting an account unlinks its seals; nothing else in them may change
+grant update (email) on attestations to service_role;
+-- enable row level security on each, and grant select, insert, update, delete to service_role only
+```

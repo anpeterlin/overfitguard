@@ -9,7 +9,7 @@ const DAY = 86400;
 export const PAST_DUE_GRACE_DAYS = 21;   // Stripe is still retrying the card
 export const INCLUDED_PRO_MONTHS = 12;   // Manager Verification includes 12 months of Pro
 
-export const RELEVANT_EVENTS = new Set(['checkout.session.completed', 'customer.subscription.created',
+export const RELEVANT_EVENTS = new Set(['checkout.session.completed', 'checkout.session.async_payment_succeeded', 'customer.subscription.created',
   'customer.subscription.updated', 'customer.subscription.deleted', 'charge.refunded']);
 
 const lower = (e) => (e ? String(e).trim().toLowerCase() : null);

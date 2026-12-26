@@ -133,7 +133,8 @@ test("opening the emailed link spends nothing and hides the token; the button sp
   assert.equal(OGAuth.takeLink(), T);
   assert.equal(url, "/web/"); assert.equal(calls.length, 0);
   await OGAuth.verifyLink(T);
-  assert.equal(calls.length, 1); assert.ok(mem["og-session"]); assert.equal(ss["og-link"], undefined);
+  assert.equal(calls.length, 2); assert.match(calls[1], /\/api\/account$/);       // the second tells our server, so a first sign-in gets its welcome email
+  assert.ok(mem["og-session"]); assert.equal(ss["og-link"], undefined);
   globalThis.location = { hash: "#signin=<script>", pathname: "/web/", search: "" };
   assert.equal(OGAuth.takeLink(), null);
 });
