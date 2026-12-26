@@ -82,7 +82,7 @@ jobs:
       - name: Fee billing (amounts, corrections, bills, custodian list)
         run: node --test web/_parity/check_feebill.mjs
       - name: Yearly fee test tests (sorting files, following accounts across the year, corrections, detection rate)
-        run: node --test web/_parity/check_feeyear.mjs
+        run: node --test web/_parity/check_feeyear.mjs web/_parity/check_feetypes.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
 

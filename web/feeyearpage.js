@@ -9,7 +9,7 @@
     var S = { opts: {}, pending: false, csv: null }, items = [], sorted = [], PS = [], turn = 0, err = '', say = function (t, c) { o.msg.textContent = t; o.msg.className = 'hint ' + (c || ''); }, sig = function (s) { return s.g ? s.g.head.join('|') : ''; };
     function draw() {
       S.csv = items.length ? 'year' : null; err = ''; sorted = []; o.list.innerHTML = ''; o.panel.innerHTML = ''; o.panel.hidden = o.list.hidden = true; if (!items.length) { S.pending = false; return say(o.hint); }
-      try { PS = o.periods(); sorted = items.map(function (f) { return OGYear.sort(f, PS, o.basis(), { map: f.map2, p: f.choice, late: f.late }); }); } catch (e) { if (!(e instanceof OGProof.ProofError)) console.error(e); err = e instanceof OGProof.ProofError ? e.message : 'We could not read those files.'; S.pending = true; return say(err, 'no'); }
+      try { PS = o.periods(); sorted = items.map(function (f) { return OGYear.sort(f, PS, o.basis(), { map: f.map2, p: f.choice, late: f.late, own: o.own ? o.own() : null }); }); } catch (e) { if (!(e instanceof OGProof.ProofError)) console.error(e); err = e instanceof OGProof.ProofError ? e.message : 'We could not read those files.'; S.pending = true; return say(err, 'no'); }
       var have = {}, ask = 0, bad = 0; sorted.forEach(function (s) { if (s.err) bad++; s.pieces.forEach(function (p) { if (p.p == null) ask++; else if (p.p >= 0) have[p.p] = (have[p.p] || 0) + 1; }); });
       o.list.innerHTML = '<table class="adt files"><thead><tr><th scope="col">File</th><th scope="col">Period</th></tr></thead><tbody>' + sorted.map(function (s, i) {
         var one = s.pieces.length === 1 && !s.wide && !s.dates ? s.pieces[0] : null, pick = one || s.err && !s.pieces.length, cur = one ? one.p : null, n = s.g ? s.g.rows.length.toLocaleString('en-US') + ' rows' : '';
@@ -28,7 +28,7 @@
         .then(function (r) { if (mine !== turn) return; r = [].concat.apply([], r); r.forEach(function (x) { if (items.some(function (y) { return !y.example && y.sha256 === x.sha256 && y.name === x.name; })) throw new OGProof.ProofError('You already added ' + x.name + '.'); }); items = items.filter(function (x) { return !x.example; }).concat(r); o.input.value = ''; draw(); }).catch(function (e) { if (mine !== turn) return; o.input.value = ''; draw(); say((e && e.message || 'We could not read that file.'), 'no'); });
     });
     S.clear = function () { turn++; items = []; o.input.value = ''; draw(); }; S.set = function (l) { turn++; items = l.map(function (x) { return Object.assign({}, x); }); draw(); }; S.reread = function () { if (items.length) draw(); }; S.ready = function () { return items.length > 0 && !err && !sorted.some(function (s) { return s.err; }); };
-    S.why = function () { return err || (sorted.filter(function (s) { return s.err; })[0] || {}).err || ''; }; S.periods = function () { return OGYear.gather(sorted, PS, o.basis()); };
+    S.why = function () { return err || (sorted.filter(function (s) { return s.err; })[0] || {}).err || ''; }; S.periods = function () { return OGYear.gather(sorted, PS, o.basis(), o.own ? o.own() : null); };
     S.left = function () { return OGYear.left(sorted); };
     S.files = function () { var out = []; sorted.forEach(function (s) { var l = s.pieces.filter(function (p) { return p.p >= 0; }).map(function (p) { return PS[p.p].label; }); if (l.length) out.push({ role: 'Billing, ' + (l.length > 2 ? l[0] + ' to ' + l[l.length - 1] : and(l)), name: s.name, sha256: s.sha256 }); }); return out; };
     return S;
