@@ -19,9 +19,9 @@ test("the schedule, by hand: slices, whole balance, and a smallest fee", () => {
 test("families, agreed rates, assets left out, and part periods, by hand", () => {
   const t = "Account,Agreed rate,Household,Excluded,Opened,Closed\nA,,Smith,,,\nB,,SMITH,,,\nC,0.75%,,,,\nD,,,200000,,\nE,,,,2026-08-16,\nF,,,,,2026-07-31\n";
   const r = go([["A", 1e6, 1], ["B", 1e6, 1], ["C", 8e5, 1], ["D", 1e6, 1], ["E", 4e5, 1], ["F", 4e5, 1]], t), e = Object.fromEntries(r.rows.map((x) => [x.id, x.expected]));
-  near(e.A, 18000 / 2 / 4); near(e.C, 1500); near(e.D, 2000); near(e.E, 1000 * 46 / 92); near(e.F, 1000 * 31 / 92); assert.equal(r.families, 1);
+  near(e.A, 18000 / 2 / 4); near(e.C, 1500); near(e.D, 2000); near(e.E, 1000 * 46 / 92); near(e.F, 336.96);   // 1000 * 31 / 92, in whole cents assert.equal(r.families, 1);
   near(go([["A", 1e6, 1], ["B", 1e6, 1]], t, { households: false }).rows[0].expected, 2500);
-  near(go([["A", 1e6, 1]], null, { days: "365" }).rows[0].expected, 10000 * 92 / 365);
+  near(go([["A", 1e6, 1]], null, { days: "365" }).rows[0].expected, 2520.55);
   // a refund on its own row is counted against the charge
   assert.equal(go([["F", 4e5, 1000], ["F", 4e5, -(1000 - 1000 * 31 / 92).toFixed(2)]], t.replace(/\nA.*\nB.*\nC.*\nD.*\nE.*/, "")).bad.length, 0);
 });
@@ -166,4 +166,19 @@ test("the example, the record and the page", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), p = read("web/fee-check.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((x) => x.source === "/fee-check" && x.destination === "/web/fee-check.html") && read("sitemap.xml").includes("/fee-check<") && read("index.html").includes('href="/fee-check"')); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(p + read("web/feecheck.js")));
   for (const w of ["Nothing is uploaded", "not a substitute for the advice of an attorney"]) assert.ok(p.includes(w)); assert.match(read("web/terms.html"), /does not decide what anyone owes/);
+});
+
+// A reader with a calculator must get our totals from our own lines.
+test("every total in the record is the sum of its printed lines", () => {
+  const money = (t) => Math.round(+t.replace(/[$,]/g, "") * 100), cells = (h, title) => { const t = h.split("<h3>" + title + "</h3>")[1].split("</table>")[0]; return [...t.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1])); };
+  for (const [day, extra] of [["2026-12-25", {}], ["2027-02-01", { days: "365" }], ["2027-07-15", { tolerance: 25 }], ["2028-03-01", { households: false }]]) {
+    const s = { ...F.sample(day), ...extra }, r = F.check(s), h = F.reportHtml(r, { firm: "X", prepared: day, full: true, files: [] });
+    const all = cells(h, "Every account"), sum = (j) => all.reduce((n, c) => n + money(c[j]), 0); assert.equal(all.length, r.rows.length);
+    assert.equal(sum(3), Math.round(r.expected * 100)); assert.equal(sum(4), Math.round(r.billed * 100)); assert.ok(h.includes(F.usd(r.billed)) && h.includes(F.usd(r.expected)));
+    const look = r.bad.concat(r.loose), over = look.reduce((n, x) => n + Math.max(0, Math.round((x.diff || 0) * 100)), 0), under = look.reduce((n, x) => n + Math.max(0, Math.round((x.diff != null ? -x.diff : x.est || 0) * 100)), 0);
+    assert.equal(over, Math.round(r.over * 100)); assert.equal(under, Math.round(r.under * 100)); assert.equal(r.causes.reduce((n, c) => n + Math.round(c.over * 100), 0), over);
+    r.rows.forEach((x) => assert.equal(Math.round(x.diff * 100), Math.round(x.charged * 100) - Math.round(x.expected * 100)));
+    // the sentence that ties the two totals together
+    const t = /The two totals differ by (-?\$[\d,.]+): (.*?)\.<\/p>/.exec(h), n = [...t[2].matchAll(/(less )?(-?\$[\d,]+\.\d\d)/g)].reduce((v, m) => v + (m[1] ? -1 : 1) * money(m[2]), 0); assert.equal(n, money(t[1])); assert.equal(money(t[1]), sum(4) - sum(3));
+  }
 });
