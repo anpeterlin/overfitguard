@@ -6,7 +6,13 @@
   'use strict';
   var TABLE = /\.(xls[xmb]?|ods)$/i;
   function xlsx() { return root.XLSX ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/web/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = function () { no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
-  root.OGFile = { slot: function (o) {
+  /** Every sheet of a file that `fits`, for the page that takes a year of files. With none that fits, the first, so its problem can be shown. */
+  function sheets(f, fits) {
+    return f.arrayBuffer().then(function (buf) { return Promise.all([OGSeal.sha256(buf), TABLE.test(f.name) ? xlsx() : null]).then(function (r) {
+      if (!TABLE.test(f.name)) return [{ name: f.name, csv: new TextDecoder().decode(buf), sha256: r[0] }]; var all = OGIngest.readWorkbook(XLSX, XLSX.read(buf, { type: 'array', cellNF: true }), false).all.filter(function (s) { return s.csv.trim(); }); if (!all.length) throw new Error(f.name + ' is empty.');
+      var ok = all.filter(function (s) { return fits(s.csv); }); return (ok.length ? ok : all.slice(0, 1)).map(function (s) { return { name: f.name + (all.length > 1 ? ', sheet \u201c' + s.name + '\u201d' : ''), csv: s.csv, sha256: r[0] }; }); }); });
+  }
+  root.OGFile = { sheets: sheets, slot: function (o) {
     var S = { opts: {}, info: null, csv: null, name: '', sha256: '' }, turn = 0, say = function (t, c) { o.msg.textContent = t; o.msg.className = 'hint ' + (c || ''); }, attempt = function (csv, opts) { try { return { info: o.use(csv, opts) }; } catch (e) { return { err: e }; } };
     function show() {
       var r = attempt(S.csv, S.opts), g = r.info ? o.grid(r.info) : r.err.grid; S.info = r.info || null; var more = r.info && o.extra ? o.extra(r.info, S.opts) : []; S.pending = more.some(function (x) { return x.must && x.ask; }); if (r.err && !(r.err instanceof OGProof.ProofError)) console.error(r.err);
