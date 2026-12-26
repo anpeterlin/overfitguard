@@ -2,7 +2,7 @@
 
 A minimal, provider-agnostic backend that turns the bypassable client-side "Pro" flag into a real,
 server-verified entitlement. **No runtime dependencies** — Node built-ins only. It runs as Vercel
-serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Lemon Squeezy (payments).
+serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Stripe (payments).
 
 > Status: the code and full local test suite are complete and green. It goes **live** the moment the
 > Tier-0 env vars are set (see below) — no code changes needed.
@@ -12,7 +12,7 @@ serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Lemo
 | Route | Method | Purpose |
 |---|---|---|
 | `/api/health` | GET | Liveness probe → `{ ok: true }` |
-| `/api/webhook` | POST | Lemon Squeezy webhook. Verifies the HMAC signature over the **raw** body, maps the event to an entitlement, and upserts it in Supabase. |
+| `/api/stripe-webhook` | POST | Stripe webhook. Verifies the `Stripe-Signature` over the **raw** body, asks Stripe what that person has now, and upserts the entitlement in Supabase. |
 | `/api/entitlement` | GET | The gate. Reads the caller's Supabase access token (`Authorization: Bearer <jwt>`), verifies it, and returns `{ pro, plan, status }`. |
 | `/api/attest-keys` | GET | PUBLIC. The Ed25519 public keys reports are signed with (`{algorithm, keys:{key_id:pem}}`), so anyone can verify an attestation independently and rotated-away keys still verify old reports. Public keys only — no secrets. |
 | `/api/attest` | POST / GET | Verified Report attestations (paid feature). POST takes the raw **returns** and **re-runs the audit server-side** (`api/_lib/recompute.mjs`, using the same `web/overfitguard.js` engine) to derive the verdict, metrics, and commitment itself — the client **cannot** forge a pass. Issues an Ed25519-signed attestation only when the server-recomputed verdict is `LIKELY_REAL`. GET lists the caller's own. The submitted returns are processed in memory and **discarded** (never logged or persisted); only the summary + commitment hash are stored, and the owner's email never appears on the public record. |
@@ -26,8 +26,9 @@ serverless functions under `/api`, backed by Supabase (Postgres + Auth) and Lemo
    table. The backend holds only a public key — nothing that could mint a token.
 3. Pro is granted **only** if the server says so — a devtools/localStorage edit can't fake it, because
    the entitlement lives server-side and the token is cryptographically verified.
-4. Lemon Squeezy calls `POST /api/webhook` on subscribe/cancel/expire; we verify its signature and
-   update the entitlement. (No strategy data ever touches the backend — the audit still runs locally.)
+4. Stripe calls `POST /api/stripe-webhook` on purchase/change/cancel/refund; we verify its signature,
+   look up the person's current state in Stripe, and update the entitlement. (No strategy data ever
+   touches the backend — the audit still runs locally.)
 
 ## Supabase table
 
@@ -103,11 +104,14 @@ worker.)
 ## Deploy (once Tier-0 exists — see PROVISIONING.md)
 
 1. Create the Supabase project + the table above; enable email auth.
-2. Create the Lemon Squeezy store + a "Pro" subscription product; add a webhook to
-   `https://YOUR-DOMAIN/api/webhook` for subscription + order events; copy the signing secret.
+2. Create the Stripe products + prices; add a webhook endpoint at
+   `https://YOUR-DOMAIN/api/stripe-webhook` for `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted` and `charge.refunded`; copy the signing secret.
 3. In Vercel: import the repo (zero-config — static site + `/api` functions are auto-detected) and set
    the env vars from `.env.example` (`SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
-   `LEMONSQUEEZY_WEBHOOK_SECRET`). No JWT secret — tokens are verified against the public JWKS.
+   `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*`). No JWT secret — tokens are
+   verified against the public JWKS.
 4. Point the domain at Vercel.
 
 That's it — the endpoints activate with the env present; no code change.
@@ -118,15 +122,16 @@ That's it — the endpoints activate with the env present; no code change.
 node --test api/_lib/backend.test.mjs
 ```
 
-Exercises signature verification (valid/tampered/wrong-secret), event→entitlement mapping, JWT
-verification (valid/expired/wrong-secret/malformed), both handlers end-to-end against an in-memory
-store, and the SupabaseStore request shape against a mock `fetch`. Without Supabase env vars the store
+Exercises JWT verification (valid/expired/wrong-key/malformed), the entitlement handler end-to-end
+against an in-memory store, and the SupabaseStore request shape against a mock `fetch`. The Stripe
+webhook, checkout and portal are covered by `stripe.test.mjs`, `entitlements.test.mjs` and
+`checkout.test.mjs` in the same folder. Without Supabase env vars the store
 falls back to in-memory (non-persistent) so you can run the functions locally.
 
 ## Design notes / security
 
-- **Raw-body signature check:** `webhook.mjs` disables the body parser and HMACs the exact bytes LS
-  signed; comparison is timing-safe.
+- **Raw-body signature check:** `stripe-webhook.mjs` disables the body parser and HMACs the exact bytes
+  Stripe signed; comparison is timing-safe.
 - **Least privilege:** the service-role key is used only server-side; the browser only ever holds the
   Supabase anon key + its own user access token.
 - **Provider-agnostic store:** `store.mjs` is an interface (`get`/`set`) with `MemoryStore` and
