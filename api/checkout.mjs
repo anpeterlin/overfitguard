@@ -54,7 +54,7 @@ export default async function handler(req, res, deps = {}) {
     if (!token) return res.status(401).json({ error: 'unauthenticated' });      // the file is saved to an account, so sign in first
     const base = `${baseUrlFrom(req, env)}/${{ track: 'track-record-check', sheet: 'fact-sheet', fees: 'fee-check', billing: 'fee-billing', year: 'fee-year', account: 'account' }[body.page] || 'proof'}`;
     try {
-      const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email,
+      const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email, renew: body.page === 'account',
         successUrl: `${base}?paid=1`, cancelUrl: `${base}?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });
       return s && s.url ? res.status(200).json({ url: s.url }) : res.status(502).json({ error: 'no checkout url' });
     } catch (e) {

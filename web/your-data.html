@@ -45,10 +45,16 @@
     <tr><th scope="row">That a check was finished</th><td>The time only, with nothing about you or the file</td><td>We keep the count</td></tr>
     <tr><th scope="row">A seal on a file you save</th><td>A fingerprint of the file (a code that can’t be turned back into it), the date, your email, and a code made from the strategy name</td><td>For as long as we offer the checking page</td></tr>
     <tr><th scope="row">Your account</th><td>Your email, firm name if you give it, and the colleagues you add</td><td>Until you delete it on your account page</td></tr>
+    <tr><th scope="row">Messages you send us</th><td>What you write, your name, firm and email, and the kind of browser</td><td>As long as we need it to help you</td></tr>
+    <tr><th scope="row">Visits to our pages</th><td>Daily totals for each page and the site people came from. No cookies, and nothing that identifies you</td><td>We keep the totals</td></tr>
+    <tr><th scope="row">Errors in our pages</th><td>The error, the page, the kind of browser, and your email if you are signed in. Never your files</td><td>90 days</td></tr>
+    <tr><th scope="row">Ordinary server logs</th><td>Our hosting companies log internet addresses and page requests, as all websites do</td><td>Set by each company, usually days or weeks</td></tr>
+    <tr><th scope="row">Automatic emails we send you</th><td>The address, the kind of email and the time, not the contents</td><td>400 days</td></tr>
     <tr><th scope="row">Payment</th><td>Stripe takes the payment. We see your name, firm, billing address, amount and date, never your full card number</td><td>Stripe keeps payment records, as tax rules require</td></tr>
   </tbody></table></div>
   <h2>Companies that help us run the site</h2>
   <p>Vercel (hosting), Supabase (accounts and seals), Stripe (payments), Resend (automatic email), Google (our mailbox) and Cloudflare (web address). None of them receives your client files, because we don’t have them.</p>
+  <p>When you seal a file, we also send a one-way fingerprint of the seal to a public timestamping service, such as DigiCert or Sectigo, so an outside clock confirms the date. It says nothing about you or the file.</p>
   <h2>How it is protected</h2>
   <ul><li>All connections are encrypted.</li><li>Sign-in uses a one-time code sent to your email. There is no password to steal.</li><li>Our database is closed to the public. Backups are made daily.</li><li>If something breaks, automatic monitoring tells us, usually within minutes.</li></ul>
   <h2>For your vendor review</h2>
@@ -68,5 +74,6 @@
 </div></footer>
 
 <script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/web/visit.js"></script>
 </body>
 </html>

@@ -63,8 +63,8 @@ export default async function handler(req, res, deps = {}) {
   // Best-effort notification — must never fail the request.
   if (limit.notify) {
     try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
-    // Tell the sender it arrived. Only once an hour per address, and nothing they typed is repeated back.
-    if (env.RESEND_API_KEY && !(sameEmail > 0)) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
+    // Tell the sender it arrived. Only once an hour per address, not at all when we can't count, and nothing they typed is repeated back.
+    if (env.RESEND_API_KEY && sameEmail === 0) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
   }
 
   return res.status(200).json({ ok: true });

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const R = new URL("../../", import.meta.url), read = (f) => readFileSync(new URL(f, R), "utf8"), require = createRequire(import.meta.url), F = require("../feecheck.js");
-const V = JSON.parse(read("vercel.json")), TOOLS = ["fee-billing", "fee-check", "fee-year", "fact-sheet", "track-record-check", "proof"].map((n) => `web/${n}.html`), PAGES = ["index.html", ...["pricing", "help", "contact", "your-data", "account", "admin", "about", "terms", "privacy", "refund", "sitemap"].map((n) => `web/${n}.html`), ...TOOLS, "404.html"];
+const V = JSON.parse(read("vercel.json")), TOOLS = ["fee-billing", "fee-check", "fee-year", "fact-sheet", "track-record-check", "proof"].map((n) => `web/${n}.html`), PAGES = ["index.html", ...["pricing", "help", "contact", "your-data", "account", "admin", "about", "security", "terms", "privacy", "refund", "sitemap"].map((n) => `web/${n}.html`), ...TOOLS, "404.html"];
 const part = (h, t) => (new RegExp(`<${t} class="site">[\\s\\S]*?</${t}>`).exec(h) || [""])[0];
 
 test("every adviser page has the same menu and footer, with price, help, account, terms, privacy and contact", () => {
@@ -32,13 +32,13 @@ test("one price, and what it covers is said the same way everywhere", () => {
   const lib = read("api/_lib/supportfile.mjs"), price = +/PRICE_CENTS = (\d+)/.exec(lib)[1] / 100, people = +/PEOPLE_MAX = (\d+)/.exec(read("api/_lib/coverage.mjs"))[1]; assert.equal(price, 495); assert.equal(people, 4);
   for (const p of ["index.html", "web/pricing.html", "web/account.html", "web/paid.js", "web/account.js", "web/refund.html", "api/_lib/letters.mjs"]) { const h = read(p); assert.ok(h.includes("$495"), p); assert.ok(/Adviser toolkit/.test(h), p); assert.ok(!/\$(99|395|695)\b/.test(h), p); }
   assert.match(read("web/pricing.html"), /"price": "495"/); assert.match(read("web/pricing.html"), /Up to 5/); assert.match(read("index.html"), /up to 5 people/); assert.match(read("web/terms.html"), /up to four other people at the same advisory firm/); assert.match(read("web/account.html"), /Up to 4 colleagues/);
-  assert.match(read("web/terms.html"), /within 60 days before a purchase ends/); assert.match(read("api/_lib/coverage.mjs"), /EARLY_DAYS = 60/);
+  assert.match(read("web/terms.html"), /In the last 60 days of a purchase/); assert.match(read("api/_lib/coverage.mjs"), /EARLY_DAYS = 60/);
   const bt = read("web/backtest.html"); for (const w of ["$149", "$19", "$999", "3 seats", "first 20 managers"]) assert.ok(bt.includes(w), w); for (const w of ["$149 a year or $19 a month", "$999 a year", "for 3 people", "first 20 managers"]) assert.ok(read("web/pricing.html").includes(w), w);
 });
 
 test("the example on the home page is what the tool really shows", () => {
   const h = read("index.html"), r = F.check(F.sample("2026-12-26")), at = (t) => r.causes.find((c) => c.title === t);
-  assert.ok(h.includes(`${r.bad.length + r.loose.length} accounts to look at, out of ${r.rows.length}`)); for (const v of [r.over, r.under]) assert.ok(h.includes(F.usd(v)), F.usd(v));
+  assert.ok(h.includes(/\d+ accounts to look at, out of \d+/.exec(F.body(r, { sample: true, prepared: "x" }))[0])); for (const v of [r.over, r.under]) assert.ok(h.includes(F.usd(v)), F.usd(v));
   for (const m of h.matchAll(/<tr><td>([^<]+)<\/td><td>(\$[^<]+)<\/td><\/tr>/g)) assert.equal(F.usd(at(m[1]).over), m[2], m[1]);
 });
 

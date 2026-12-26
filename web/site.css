@@ -29,3 +29,5 @@ main.home section{margin:0 0 52px} main.home h2{font-size:26px; letter-spacing:-
 .cmp th[scope=row],.lst th[scope=row]{font-weight:400} .cmp td,.cmp thead th:not(:first-child){text-align:center; width:90px; padding-right:0} .cmp .y{color:var(--real); font-weight:700} .cmp .n{color:var(--faint)}
 .qa{border-top:1px solid var(--line); padding:4px 0} .qa summary{cursor:pointer; font-weight:600; padding:9px 0} .qa p{margin:4px 0 12px} .qa:last-of-type{border-bottom:1px solid var(--line)}
 .lst td:first-child{white-space:nowrap} .cmp td:first-child,.lst th[scope=row]{white-space:normal}
+
+@media (max-width:560px){ .per td:nth-child(2),.per th:nth-child(2),.per td:nth-child(3),.per th:nth-child(3),.per td:nth-child(4),.per th:nth-child(4){display:none} }   /* the saved record shows every column */

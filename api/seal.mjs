@@ -8,10 +8,11 @@ import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromE
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 import { coverageFor } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
-import { boundTo, choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, TOOLS } from './_lib/supportfile.mjs';
+import { localDay } from './_lib/letters.mjs';
+import { choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, strategyOf, TOOLS } from './_lib/supportfile.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
-const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
+const day = localDay;
 
 /** @param deps - test injection: { env, store, verify, purchases, signer, requestTimestamp, now } */
 export default async function handler(req, res, deps = {}) {
@@ -43,11 +44,11 @@ export default async function handler(req, res, deps = {}) {
   let purchases, files;
   try {
     purchases = await (deps.purchases || ((e) => coverageFor({ env, db: dbFrom(env), email: e, nowSec: Math.floor(now / 1000) })))(email);
-    files = await store.listFor(email, purchases.map((p) => p.id));        // what a colleague saved also counts towards the purchase
+    files = await store.listFor(email, purchases.flatMap((p) => [p.id, ...(p.renews || [])]));        // what a colleague saved also counts towards the purchase
   } catch (e) { console.error('seal: lookup failed', e && e.message); return down(); }
 
   if (method === 'GET') {
-    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: (boundTo(files, p.id)[0] || {}).strategy_key || null })),
+    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: strategyOf(p, files) })),
       files: files.filter((f) => f.email === email).map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
   }
 

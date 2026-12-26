@@ -5,9 +5,13 @@ import { compose } from './email.mjs';
 const SITE = 'https://www.overfitguard.com';
 export const URLS = { account: `${SITE}/account`, bill: `${SITE}/fee-billing`, check: `${SITE}/fee-check`, year: `${SITE}/fee-year`, sheet: `${SITE}/fact-sheet`, track: `${SITE}/track-record-check`, proof: `${SITE}/proof`, refund: `${SITE}/refund`, terms: `${SITE}/terms`, pricing: `${SITE}/pricing`, app: `${SITE}/web/` };
 export const day = (sec) => new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
+/** The same day as a date in our letters, as 2027-01-30. One time zone everywhere, so no two places disagree. */
+export const localDay = (sec) => new Date(sec * 1000).toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'America/Chicago' });
 export const money = (cents, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency: (currency || 'usd').toUpperCase() }).format((cents || 0) / 100);
 const TOOLS = [[URLS.bill, 'Bill your clients'], [URLS.check, 'Check fees already charged'], [URLS.year, 'Test a year of fees'], [URLS.sheet, 'Make a fact sheet'], [URLS.track, 'Check the returns in an ad'], [URLS.proof, 'Check a backtest']];
 const NAME = 'Adviser toolkit';
+/** The end of Stripe's long id: enough to find the order, short enough for a phone. */
+export const orderNo = (id) => String(id || '').replace(/[^A-Za-z0-9]/g, '').slice(-10).toUpperCase();
 
 export const accountCreated = () => compose({
   subject: 'Your OverfitGuard account is ready', title: 'Your account is ready', preview: 'What you can do now, and how to sign in again.',
@@ -20,7 +24,7 @@ export const accountCreated = () => compose({
 export const toolkitPurchase = (s) => compose({
   subject: `Your ${NAME}: receipt and how to start`, title: 'Thank you for your purchase', preview: `Payment confirmed. Covered until ${day(s.until)}.`,
   parts: [s.name ? `Hello ${s.name},` : 'Hello,', `Your payment of ${s.amount} is confirmed.`,
-    { rows: [['What you bought', `${NAME}, 12 months`], ...(s.firm ? [['Firm', s.firm]] : []), ['Paid', `${s.amount} on ${day(s.created)}`], ['Covers you until', day(s.until)], ['Renews', 'No. This was one payment.'], ['Order', s.id]] },
+    { rows: [['What you bought', `${NAME}, 12 months`], ...(s.firm ? [['Firm', s.firm]] : []), ['Paid', `${s.amount} on ${day(s.created)}`], ['Covers you until', day(s.until)], ['Renews', 'No. This was one payment.'], ['Order', orderNo(s.id)]] },
     s.pdf || s.receipt ? { links: [...(s.receipt ? [[s.receipt, 'View your invoice and receipt']] : []), ...(s.pdf ? [[s.pdf, 'Download the invoice (PDF)']] : [])] } : null,
     { list: ['Open a tool, add your file, and fix anything it flags.', `Sign in with this address (${s.email}) and save your files.`, 'Keep what you save with the files you added. We don\u2019t have a copy.'] },
     { button: [URLS.bill, 'Bill your clients'] }, { links: TOOLS.slice(1) },
@@ -29,21 +33,22 @@ export const toolkitPurchase = (s) => compose({
 
 export const bankPending = (s) => compose({
   subject: 'We have your order. Your bank payment is on its way', title: 'Your bank payment is on its way', preview: 'Bank payments usually take up to 4 business days.',
-  parts: [`Thank you. We have your order for ${s.what} (${s.amount}). Bank payments usually take up to 4 business days to arrive.`, 'We will email you as soon as it does, and your access turns on then. You don\u2019t need to do anything.', { rows: [['Order', s.id]] }] });
+  parts: [`Thank you. We have your order for ${s.what} (${s.amount}). Bank payments usually take up to 4 business days to arrive.`, 'We will email you as soon as it does, and your access turns on then. You don\u2019t need to do anything.', { rows: [['Order', orderNo(s.id)]] }] });
 
 export const bankFailed = (s) => compose({
   subject: 'Your payment didn\u2019t go through', title: 'Your payment didn\u2019t go through', preview: 'You haven\u2019t been charged. Here is how to try again.',
   parts: [`Your bank didn\u2019t complete the payment of ${s.amount} for ${s.what}, so your order was not finished.`, 'You can try again with a card or another account.', { button: [URLS.pricing, 'Try again'] }] });
 
-/** kind: '30' | '7' | 'end' */
-export function toolkitEnding({ kind, until, free }) {
-  const thing = free ? 'free access to the Adviser toolkit' : NAME, over = kind === 'end';
+/** kind: '30' | '7' | 'end'. `other` = until when another purchase still covers them, if one does. */
+export function toolkitEnding({ kind, until, free, other }) {
+  const thing = free ? 'free access to the Adviser toolkit' : NAME, over = kind === 'end', title = other ? `One of your toolkit purchases ${over ? 'ended' : 'ends'} on ${day(until)}` : `Your ${thing} ${over ? 'ended' : 'ends'} on ${day(until)}`;
+  if (other) return compose({ subject: title, title, preview: `Your other purchase covers you until ${day(other)}.`,
+    parts: [`Your other purchase covers you until ${day(other)}, so fee billing and fee checks ${over ? 'still work' : 'keep working'}.`, `The one strategy tied to the purchase that ${over ? 'ended can\u2019t get new files now' : 'ends can\u2019t get new files after that day'}. To keep making files for it, buy another 12 months for $495.`, { button: [`${URLS.account}#buy`, 'Open my account'] }, { small: 'If you don\u2019t need more files for that strategy, you don\u2019t need to do anything.' }] });
   return compose({
-    subject: over ? `Your ${thing} has ended` : `Your ${thing} ends on ${day(until)}`, title: over ? `Your ${thing} ended on ${day(until)}` : `Your ${thing} ends on ${day(until)}`,
-    preview: over ? 'Files you saved still check out. Buying again is optional.' : 'It does not renew by itself. Here is what changes.',
+    subject: over ? `Your ${thing} has ended` : title, title, preview: over ? 'Files you saved still check out. Buying again is optional.' : 'It does not renew by itself. Here is what changes.',
     parts: [over ? 'You can\u2019t save new files now. Nothing was charged, and nothing will be.' : 'It does not renew by itself, and you won\u2019t be charged. After that day you can\u2019t save new files.',
       { list: ['Files you already saved are yours, and their seals can still be checked.', 'The free checks keep working.', ...(over ? [] : ['Before it ends, save any bills, fee records or fact sheets you still need.'])] },
-      over ? 'To keep saving files, buy another 12 months for $495.' : 'To carry on, buy another 12 months for $495. If you buy now, they are added to the end, so you lose no time.', { button: [`${URLS.account}#buy`, 'Buy another 12 months'] },
+      over || free ? `To ${over ? 'keep' : 'go on'} saving files, buy 12 months for $495. They start the day you buy.` : 'To carry on, add another 12 months for $495 on your account page. They start when these end, so you lose no time.', { button: [`${URLS.account}#buy`, over || free ? 'Buy 12 months' : 'Add 12 months'] },
       { small: 'If you don\u2019t want to continue, you don\u2019t need to do anything.' }] });
 }
 
@@ -64,7 +69,7 @@ export const cancelled = ({ plan, until, ended }) => compose({
     ended ? null : 'Changed your mind? You can turn it back on from your account page before that day.', { button: [URLS.account, 'Open my account'] }, 'If something didn\u2019t work for you, reply and tell us. We read every message.'] });
 
 export const personAdded = ({ owner, firm }) => compose({
-  subject: firm ? `You can now use OverfitGuard at ${firm}` : 'You can now use your firm\u2019s OverfitGuard toolkit', title: 'You can now use your firm\u2019s toolkit', preview: 'How to sign in and what you can do.',
+  subject: 'You can now use your firm\u2019s OverfitGuard toolkit', title: 'You can now use your firm\u2019s toolkit', preview: 'How to sign in and what you can do.',
   parts: [`${owner} added you to the OverfitGuard Adviser toolkit${firm ? ` for ${firm}` : ''}. You can make client bills, check fees and save the records.`, 'Sign in with this email address. There is no password: we send you a code.', { button: [URLS.account, 'Sign in'] }, { links: TOOLS },
     { small: 'Don\u2019t know this person? You can ignore this email. Nothing happens unless you sign in.' }] });
 
@@ -79,4 +84,4 @@ export const messageReceived = () => compose({
 
 export const accountDeleted = () => compose({
   subject: 'Your OverfitGuard account is deleted', title: 'Your account is deleted', preview: 'What we removed and what we must keep.',
-  parts: ['We deleted your account and removed your email address from your saved files\u2019 records. The seals on those files can still be checked.', 'Our payment processor keeps payment records, because tax rules require it.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });
+  parts: ['We deleted your account and removed your email address from our records of the files you saved. The seals on those files can still be checked.', 'We won\u2019t send you reminders any more.', 'Our payment processor keeps payment records, because tax rules require it.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });
