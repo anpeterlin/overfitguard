@@ -13,7 +13,7 @@
   /** CSV with quotes, quoted line breaks, and the line each record starts on. */
   function records(text) {
     text = String(text || '').replace(/^\uFEFF/, ''); var best = null;
-    ['\t', ';', ','].forEach(function (d) { var r = split(text, d), n = r.filter(function (x) { return x.c.length > 1; }).length; if (!best || n > best.n * 1.05) best = { r: r, n: n }; }); return best.r;
+    ['\t', '|', ';', ','].forEach(function (d) { var r = split(text, d), n = r.filter(function (x) { return x.c.length > 1; }).length, w = r.slice(0, 40).reduce(function (m, x) { return Math.max(m, x.c.filter(function (y) { return /[a-z]/i.test(y) && !/\d/.test(y); }).length); }, 0); if (!best || n > best.n * 1.05 || n > best.n * 0.95 && w > best.w) best = { r: r, n: n, w: w, d: d }; }); best.r.mark = best.d; return best.r;      // when two marks split the rows equally well, the one that splits the headings is right
   }
   function split(t, d) {
     var out = [], row = [], cell = '', q = false, line = 1, at = 1, end = function () { row.push(cell.replace(/[\u200B\s]+/g, ' ').trim()); cell = ''; };
@@ -23,8 +23,24 @@
     if (cell || row.length) { end(); out.push({ c: row, line: at }); } return out.filter(function (r) { return r.c.some(Boolean); });
   }
 
+  /** Custodians' own exports, turned into one plain table. Some put the account in a title above its rows, not in a column:
+   *  "Positions for All-Accounts as of ...", then "Individual ...123", then headings and holdings. Others wrap the table in H and T records. */
+  var BANNER = /^(positions|transactions|balances|history|activity)\s+for\s+(?:accounts?\s+)?(.+?)\s+as of\s+(.+)$/i;
+  function reshape(R) {
+    var tops = R.filter(function (r) { return r.c[0] === 'H' && r.c.length > 4; }), t = R[R.length - 1]; if (tops.length && t.c[0] === 'T' && t.c.length <= 3) {
+      if (tops.length > 1) fail('There are ' + tops.length + ' reports in this one file. Save each as its own file and add them together.'); if (+t.c[1] > R.length) fail('This file is cut short. It says it has ' + t.c[1] + ' lines, but only ' + R.length + ' are there. Export it again.');
+      var day = tops[0].c[5] || ''; R = R.slice(R.indexOf(tops[0]) + 1, -1); if (/^\d{8}$/.test(day) && R.length && !R[0].c.some(function (x) { return /date/i.test(x); })) R = R.map(function (r, i) { return { c: r.c.concat(i ? day : 'As of date'), line: r.line }; }); return { rows: R, source: '' }; }
+    var full = function (r) { return r.c.filter(Boolean); }, heads = function (r) { var c = full(r); return c.length > 3 && c.filter(function (x) { return /^(symbol|date|action|description|quantity|price|amount)$/i.test(x); }).length > 2; }, b = null; R.slice(0, 5).some(function (r) { var c = full(r); return c.length === 1 && (b = BANNER.exec(c[0])); }); if (!b) return { rows: R, source: '' };
+    var every = /^all([\s-]*accounts?)?$/i, hd = null, order = null, used = {}, name = every.test(b[2]) ? '' : b[2], out = [], words = function (c) { return c.length < 4 && c.every(function (x) { return !isNum(x); }); }, title = function (n) { if (used[n]) fail('Two accounts in this file are both called \u201c' + n + '\u201d. Change one of the titles so we can tell them apart, or export them one at a time.'); used[n] = 1; name = n; }, when = I.parseDay(((/\d{4}[\/-]\d{1,2}[\/-]\d{1,2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{4}/).exec(b[3]) || [''])[0], false), holds = !/transactions|history|activity/i.test(b[1]) && isFinite(when);
+    R.forEach(function (r, i) { var c = full(r), m; if (c.length === 1 && (m = BANNER.exec(c[0]))) { if (!every.test(m[2]) && name !== m[2]) title(m[2]); else if (i && !every.test(m[2])) title(m[2]); return; } if (!heads(r) && (words(c) || c.length === 1 && /^\W*\d[\d\s-]{4,}$/.test(c[0])) && R[i + 1] && heads(R[i + 1])) return title(r.c.filter(Boolean).join(', ')); if (c.length === 1) return; if (heads(r)) { order = null; if (hd && hd.join('|') !== r.c.join('|')) order = hd.map(function (x) { return x ? r.c.indexOf(x) : -1; }); if (!hd) { hd = r.c; out.push({ c: ['Account'].concat(r.c, holds ? 'As of date' : []), line: r.line }); } return; } if (!hd || /\btotal$/i.test(r.c[0])) return; var row = order ? order.map(function (k) { return k < 0 ? '' : r.c[k] || ''; }) : r.c.slice(0, hd.length); while (row.length < hd.length) row.push(''); out.push({ c: [name].concat(row, holds ? new Date(when).toISOString().slice(0, 10) : []), line: r.line }); });
+    return out.length > 1 ? { rows: out, source: 'Schwab' } : { rows: R, source: '' };
+  }
+
+  // 1.250.000 can only be a whole number written the European way. 100.000 is one too when its column or its file says so.
+  var DOTS = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3}){2,}\)?$/, DOT3 = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3})+\)?$/;
+  function european(cells, mark) { var f = cells.filter(function (x) { return !blank(x) && /\d/.test(x); }); return I.isEuro(f) || f.length > 0 && f.every(function (x) { return DOT3.test(x) || /^[-+(]?\d{1,3}\)?$/.test(x); }) && f.some(function (x) { return DOTS.test(x) || mark === ';' && DOT3.test(x); }); }
   var LOOKS = {
-    text: function () { return true; }, money: isNum, ret: isNum, rate: function (s) { return isNum(s) || /standard|schedule|default|see /i.test(s); },
+    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { return isNum(s) || /standard|schedule|default|see /i.test(s); },
     date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
   };
   /** How well a column suits a role: 0 = not at all. */
@@ -38,7 +54,7 @@
   /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess
    *  -> {head, rows:[{c, line}], map, doubts:[{key, label, picked, other:[index]}], skipped:[{line, why}], at} */
   function read(text, roles, what, map) {
-    var R = records(text); if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
+    var R = records(text), mark = R.mark, shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
     var best = { n: 0 }; R.slice(0, 40).forEach(function (r, i) {
       var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return;
       var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(h.toLowerCase()) && !(role.not && role.not.test(h.toLowerCase())); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
@@ -68,8 +84,9 @@
       if (nums.length && nums.every(function (n) { return blank(c[M[n.key]]) || !LOOKS[n.kind](c[M[n.key]]); }) && c.filter(Boolean).length < 3 && id.length > 24) return skipped.push({ line: r.line, why: 'note' });
       rows.push(r);
     });
+    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = String(v); return { c: c, line: q.line }; }); });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
-    return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what };
+    return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
 
   // ---- reading cells ----
@@ -83,7 +100,7 @@
     return v.map(function (x, i) { return x == null ? null : !isFinite(x) ? NaN : /%/.test(raw[i]) ? x : bps ? x / 1e4 : Math.abs(x) >= 0.05 ? x / 100 : x; });
   }
   /** strict: "July 15" has no year, so it is not a date. */
-  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return r.c[j] || ''; }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true); return bad(b) < bad(a) ? b : a; }
+  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return (r.c[j] || '').replace(/^(\d{8})[;, ]+\d{4,6}$/, '$1'); }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true); return bad(b) < bad(a) ? b : a; }
   /** Excel shows a long account number as 1.2E+11 and loses its last digits. */
   function lostDigits(id) { return /^\d(\.\d+)?e\+\d+$/i.test(id); }
   var tight = function (s) { return String(s).toUpperCase().replace(/[\s\-_.]/g, ''); };
@@ -104,5 +121,5 @@
     el.innerHTML = h + '</details>'; el.hidden = false;
     Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.addEventListener('change', function (e) { e.stopPropagation(); if (s.dataset.extra) return onExtra(s.dataset.extra, s.value); var m = {}; Array.prototype.forEach.call(el.querySelectorAll('select[data-role]'), function (q) { m[q.dataset.role] = +q.value; }); g.roles.forEach(function (r) { if (m[r.key] == null) m[r.key] = g.map[r.key]; }); var v = +s.value; if (v >= 0) Object.keys(m).forEach(function (k) { if (k !== s.dataset.role && m[k] === v) m[k] = -1; }); onChange(m); }); });
   }
-  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL };
+  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL };
 });
