@@ -12,7 +12,13 @@ export const PRICE_CENTS = 49500;
 export const MAX_FILES = 500;          // per purchase; far above any real use
 // Fee checks cover the whole firm, so any live purchase allows them and saving one never uses up the choice of strategy.
 export const FIRM_KEY = crypto.createHash('sha256').update('overfitguard-firm:fee-check').digest('hex');
-export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY);
+// ('deleted' = a file whose owner deleted their account; it no longer says which strategy it was for.)
+export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY && f.strategy_key !== 'deleted');
+/** The strategy key a purchase is tied to, or null. A renewal takes over the strategy of the purchase it renews. */
+export function strategyOf(purchase, files) {
+  for (const id of [purchase.id, ...(purchase.renews || [])]) { const f = boundTo(files, id)[0]; if (f) return f.strategy_key; }
+  return null;
+}
 export const TOOLS = ['proof', 'track', 'sheet', 'fees', 'billing', 'year'];   // which page a file was saved from
 const lower = (e) => String(e || '').trim().toLowerCase();
 
@@ -29,18 +35,18 @@ export const SEAL_SCOPE = {
 export const onSale = (env) => env.SUPPORT_FILE_ON_SALE === 'true' && !!env.STRIPE_PRICE_SUPPORT_FILE && !!env.STRIPE_SECRET_KEY;
 
 /** Pure: paid Stripe sessions in, purchases that still allow new files out, the one that ends first first. */
-export const livePurchases = (sessions, nowSec) => toolkitPurchases(sessions, nowSec).filter((p) => p.state === 'active').map((p) => ({ id: p.id, until: p.until })).sort((a, b) => a.until - b.until);
+export const livePurchases = (sessions, nowSec) => toolkitPurchases(sessions, nowSec).filter((p) => p.state === 'active').map((p) => ({ id: p.id, until: p.until, renewed: p.renewed, renews: p.renews })).sort((a, b) => a.until - b.until);
 
 export async function purchasesFor({ secretKey, email, nowSec = Math.floor(Date.now() / 1000), fetchImpl = globalThis.fetch }) {
   return livePurchases(await completedSessions({ secretKey, email, fetchImpl }), nowSec);
 }
 
-/** Which purchase covers this strategy? One already used for it, else one not used yet, else null. */
+/** Which purchase covers this strategy? One already tied to it, else one not tied yet (my own before a colleague's), else null. */
 export function choosePurchase(purchases, files, strategyKey) {
   if (strategyKey === FIRM_KEY) return purchases[purchases.length - 1] || null;
-  const bound = (p) => boundTo(files, p.id);
-  const mine = purchases.filter((p) => bound(p).some((f) => f.strategy_key === strategyKey));
-  return mine[mine.length - 1] || purchases.find((p) => bound(p).length === 0) || null;     // the one that lasts longest
+  const tied = purchases.map((p) => [p, strategyOf(p, files)]), mine = tied.filter(([, k]) => k === strategyKey).map(([p]) => p);
+  if (mine.length) return mine[mine.length - 1];                                              // the one that lasts longest
+  const free = tied.filter(([p, k]) => k === null && !p.renewed).map(([p]) => p); return free.find((p) => p.mine !== false) || free[0] || null;
 }
 
 export function sealRecord({ id, sha256, issued_at, key_id, v = SEAL_VERSION }) {

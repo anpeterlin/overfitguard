@@ -17,6 +17,7 @@
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/site.css">
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 <style>
   code{font-family:var(--mono); font-size:.88em; background:var(--surface-2); border:1px solid var(--line); border-radius:5px; padding:1px 5px}
@@ -31,22 +32,22 @@
 </style>
 </head>
 <body>
-<header><div class="bar">
+<header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="/backtest">Backtest audit</a>
-    <a href="/methods">Methods</a>
-    <a href="/for-allocators">For allocators</a>
-    <a href="/about">About</a>
-    <a href="/how-to-use">How to use</a>
-    <a href="/web/">App</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
 <main class="wrap legal">
   <div class="eyebrow">Security</div>
   <h1>Vulnerability disclosure</h1>
-  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Found a security bug or weakness on this site? This page explains how to report it responsibly and what you'll hear back. If you're not a security researcher, you can safely skip this page.</p></aside>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Found a security bug or weakness on this site? This page explains how to report it responsibly and what you'll hear back. If you want to know how we handle your data, see <a href="/your-data">Your data</a>.</p></aside>
   <p class="updated">Found a security issue? Tell us before you tell the world — good-faith research is welcome here.</p>
 
   <p class="lead">OverfitGuard's whole premise is that you can verify what we claim. Security research is part of that, and we'd rather hear about a problem from you than read about it elsewhere. This page is our standing invitation and the ground rules. It's also published in machine-readable form at <a href="/.well-known/security.txt"><code>/.well-known/security.txt</code></a> (RFC 9116).</p>
@@ -83,7 +84,7 @@
 
   <h2>What to expect</h2>
   <ul>
-    <li>We aim to <strong>acknowledge</strong> your report within a few business days.</li>
+    <li>We aim to <strong>acknowledge</strong> your report within 1 business day.</li>
     <li>We'll investigate, keep you posted on progress, and tell you when it's fixed.</li>
     <li>We're happy to <strong>credit</strong> you by name once the issue is resolved — or keep you anonymous, your choice.</li>
     <li>We do <strong>not</strong> currently run a paid bug-bounty program, so there's no monetary reward — we're grateful for the report all the same, and we'll say so publicly if you'd like.</li>
@@ -95,25 +96,16 @@
   <p style="color:var(--muted); font-size:14px; margin-top:22px">For how the product is designed to be verified rather than trusted, see <a href="/about">About</a>; for what a Verified Report proves, <a href="/for-allocators">For allocators</a>; and the public record of issued reports is the <a href="/transparency">transparency log</a>.</p>
 </main>
 
-<footer><div class="wrap">
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
-  <div class="links">
-    <a href="/web/">App</a>
-    <a href="/methods">Methods</a>
-    <a href="/learn">Learn</a>
-    <a href="/for-managers">For managers</a>
-    <a href="/for-allocators">For allocators</a>
-    <a href="/faq">FAQ</a>
-    <a href="/glossary">Glossary</a>
-    <a href="/about">About</a>
-    <a href="/transparency">Transparency</a>
-    <a href="/security">Security</a>
-    <a href="/web/terms.html">Terms</a>
-    <a href="/web/privacy.html">Privacy</a>
-    <a href="/sitemap">Sitemap</a>
-    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
 </div></footer>
+<script defer src="/web/visit.js"></script>
 </body>
 </html>

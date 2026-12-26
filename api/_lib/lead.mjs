@@ -17,6 +17,8 @@
 // The GRANT is REQUIRED: this Supabase project does not auto-grant Data API privileges on new
 // tables, so without it every insert fails (PostgREST 401/403) and the form returns store_failed.
 
+import { cleanEmail } from './signin.mjs';
+
 const MAX = {
   name: 120, email: 320, firm: 200, strategy: 120, aum_stage: 80,
   timeline: 80, notes: 2000, source: 80, page_url: 500, user_agent: 400,
@@ -58,7 +60,7 @@ export function sanitizeLeadPayload(raw = {}) {
   if (clip(p.company_website ?? p.hp, 200)) return { spam: true };
 
   const email = clip(p.email, MAX.email);
-  if (!email || !EMAIL_RE.test(email)) return { error: 'invalid_email' };
+  if (!email || !cleanEmail(email)) return { error: 'invalid_email' };       // one plain address: "Name <a@b.co>" would get round the limits
 
   const aum = clip(p.aum_stage, MAX.aum_stage);
   const timeline = clip(p.timeline, MAX.timeline);

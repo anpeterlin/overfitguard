@@ -41,9 +41,9 @@ test('a new subscriber is sent the terms; the owner is told', async () => {
 async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, stripe = 200 } = {}) {
   const mails = [], fetchImpl = async (u, o = {}) => {
     if (u.includes('api.stripe.com')) return { ok: stripe < 400, status: stripe, json: async () => ({ data: u.includes('/subscriptions') ? [sub('year', 30)] : [], has_more: false }) };
-    if (/rest\/v1\/(toolkit_grants|accounts|email_log)/.test(u)) return { ok: true, status: 200, json: async () => [] };
+    if (/rest\/v1\/(toolkit_grants|accounts|email_log|no_email)/.test(u)) return { ok: true, status: 200, json: async () => [] };
     if (u.includes('renewal_notices')) {
-      if (o.method === 'DELETE') { claimed.clear(); return { ok: true, status: 204 }; }
+      if (o.method === 'DELETE') { claimed.delete(decodeURIComponent(u.split('key=eq.')[1])); return { ok: true, status: 204 }; }
       const { key } = JSON.parse(o.body); if (claimed.has(key)) return { ok: false, status: 409 }; claimed.add(key); return { ok: true, status: 201 };
     }
     const m = JSON.parse(o.body); mails.push(m); const s = m.to === 'support@overfitguard.com' ? 200 : mail; return { ok: s < 400, status: s };
@@ -56,7 +56,7 @@ async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, st
 test('daily job: sends once, retries tomorrow after a failure, tells the owner, and is closed to the public', async () => {
   const first = await runCron(); assert.deepEqual(first.res.body, { due: 1, sent: 1 }); assert.ok(first.claimed.has('ran:2026-12-23')); assert.equal(first.mails[0].to, 'ann@fund.com');
   const again = await runCron({ claimed: first.claimed }); assert.deepEqual(again.res.body, { due: 1, sent: 0 }); assert.equal(again.mails.length, 0);
-  const bad = await runCron({ mail: 500 }); assert.equal(bad.res.code, 500); assert.equal(bad.claimed.size, 0); assert.match(bad.mails.at(-1).subject, /need attention/);
+  const bad = await runCron({ mail: 500 }); assert.equal(bad.res.body.failed, 1); assert.deepEqual([...bad.claimed], ['ran:2026-12-23']); assert.match(bad.mails.at(-1).subject, /need attention/);
   assert.equal((await runCron({ stripe: 500 })).mails[0].to, 'support@overfitguard.com');
   for (const auth of ['', 'Bearer', 'Bearer nope']) assert.equal((await runCron({ auth })).res.code, 401);
 });

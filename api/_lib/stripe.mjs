@@ -184,12 +184,12 @@ export async function createCheckoutSession(args = {}) {
 }
 
 /** One payment for one support file (see supportfile.mjs). The consent wording is a legal text. */
-export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, fetchImpl = globalThis.fetch }) {
+export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, fetchImpl = globalThis.fetch }) {
   const auth = { Authorization: `Bearer ${secretKey}` };
   const pr = await fetchImpl(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: auth }), price = await pr.json().catch(() => ({}));
   if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
   if (price.recurring || price.unit_amount !== priceCents || price.currency !== 'usd') throw new Error('the Stripe price does not match the advertised price');
-  const metadata = { email, plan: 'support_file' };
+  const metadata = { email, plan: 'support_file', ...(renew ? { renew: 'true' } : {}) };
   const params = {
     mode: 'payment', line_items: [{ price: priceId, quantity: 1 }], success_url: successUrl, cancel_url: cancelUrl,
     customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },

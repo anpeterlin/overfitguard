@@ -182,3 +182,10 @@ test("every total in the record is the sum of its printed lines", () => {
     const t = /The two totals differ by (-?\$[\d,.]+): (.*?)\.<\/p>/.exec(h), n = [...t[2].matchAll(/(less )?(-?\$[\d,]+\.\d\d)/g)].reduce((v, m) => v + (m[1] ? -1 : 1) * money(m[2]), 0); assert.equal(n, money(t[1])); assert.equal(money(t[1]), sum(4) - sum(3));
   }
 });
+
+test("the headline counts accounts, never more than there are", () => {
+  const head = (r) => /(\d+) accounts? to look at, out of (\d+)/.exec(F.body(r, { prepared: "x" })).slice(1).map(Number);
+  // three billed accounts of which two can't be checked, and two more on the agreements list only
+  const r = go([["1001", 1250000, 3000], ["1002", 480000, 1200], ["1003", 900000, 1687.5]], "Account,Agreed rate,Flat yearly fee\n1001,,\n1002,,\n1003,0.75%,\n1004,,6000\n1005,1%,\n"), [n, all] = head(r); assert.equal(all, 5); assert.ok(n <= all);
+  for (const d of ["2026-12-26", "2027-05-01"]) { const s = F.check(F.sample(d)), [a, b] = head(s); assert.ok(a <= b); assert.equal(b, new Set(s.rows.concat(s.loose).map((x) => x.id)).size); }
+});

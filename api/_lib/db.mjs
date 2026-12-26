@@ -14,9 +14,11 @@ export function dbFrom(env, fetchImpl = globalThis.fetch) {
     /** -> true when the row is new, false when it was already there. */
     async insertNew(table, row) { const rows = await (await call(`/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(row) }, 'return=representation,resolution=ignore-duplicates')).json(); return rows.length > 0; },
     async insert(table, row) { await call(`/rest/v1/${table}`, { method: 'POST', body: JSON.stringify(row) }); },
+    async rpc(name, args) { await call(`/rest/v1/rpc/${name}`, { method: 'POST', body: JSON.stringify(args) }); },
     async update(table, params, patch) { await call(`/rest/v1/${table}?${q(params)}`, { method: 'PATCH', body: JSON.stringify(patch) }); },
     async remove(table, params) { if (!Object.keys(params).length) throw new Error('refusing to empty a table'); await call(`/rest/v1/${table}?${q(params)}`, { method: 'DELETE' }); },
     async users() { const all = []; for (let page = 1; page <= 20; page++) { const b = await (await call(`/auth/v1/admin/users?page=${page}&per_page=200`)).json(), l = b.users || []; all.push(...l); if (l.length < 200) break; } return all; },
+    async user(id) { const r = await fetchImpl(`${root}/auth/v1/admin/users/${encodeURIComponent(id)}`, { headers: auth }); if (r.status === 404) return null; if (!r.ok) throw new Error(`database user failed: ${r.status}`); return r.json(); },
     async removeUser(id) { await call(`/auth/v1/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
   };
 }

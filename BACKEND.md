@@ -187,10 +187,12 @@ grant select, insert, delete on renewal_notices to service_role;
 
 - `GET/POST /api/account` is the only source for `/account`: purchases and invoices (read from Stripe each time), sealed files,
   colleagues, firm name, the quarterly reminder and account deletion. It only ever answers about the signed-in address.
-- `api/_lib/coverage.mjs` decides what each toolkit purchase covers and until when. Buying again within 60 days of the end adds
-  12 months to the end. A buyer can let 4 colleagues use a purchase (`firm_people`).
+- `api/_lib/coverage.mjs` decides what each toolkit purchase covers and until when. "Add 12 months" on the account
+  page (Stripe metadata `renew=true`) adds 12 months to the end of the purchase that ends first and keeps its strategy. A purchase made
+  on a tool page is a new one. A buyer can let 4 colleagues use a purchase (`firm_people`).
 - `GET/POST /api/admin` feeds `/admin`. Only addresses in `ADMIN_EMAILS` (default `support@overfitguard.com`), signed in by an
   emailed code or link, are let in. It can give free toolkit access (`toolkit_grants`).
+- `POST /api/visit` adds one to a daily total for the page and the site the visitor came from (or `?from=name` in a link). Nothing about the visitor.
 - `GET /api/health?deep=1` checks the database, Stripe, the settings and the daily job. Monitor it for `"ok":true`.
 
 ### Every automatic email
@@ -225,6 +227,9 @@ create table firm_people (owner_email text not null, person_email text not null,
 create table toolkit_grants (id text primary key default 'grant_' || replace(gen_random_uuid()::text, '-', ''), email text not null, created_at timestamptz not null default now(), until timestamptz not null, note text);
 create table email_log (id bigint generated always as identity primary key, created_at timestamptz not null default now(), to_email text not null, kind text not null, ok boolean not null, error text);
 alter table proof_files add column tool text;
+alter table firm_people add column removed_at timestamptz;   -- plus a trigger that allows 4 people at a time per owner
+create table no_email (code text primary key, created_at timestamptz not null default now());   -- hashed addresses of deleted accounts
+create table page_views (day date, page text, source text default '', views int default 0, visits int default 0, primary key (day, page, source));   -- filled by count_view()
 grant update (email, strategy_key) on proof_files to service_role;   -- deleting an account unlinks its seals; nothing else in them may change
 grant update (email) on attestations to service_role;
 -- enable row level security on each, and grant select, insert, update, delete to service_role only

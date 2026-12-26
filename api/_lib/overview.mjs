@@ -1,10 +1,11 @@
 // The state of the business in one object, for the admin page, the Monday summary and the daily alert.
 import { chargeOf, completedSessions, toolkitPurchases } from './coverage.mjs';
-import { money } from './letters.mjs';
+import { ownerOf } from './email.mjs';
+import { localDay, money, orderNo } from './letters.mjs';
 import { orderOf } from './sale.mjs';
 import { onSale } from './supportfile.mjs';
 
-const DAY = 86400, iso = (sec) => new Date(sec * 1000).toISOString().slice(0, 10), stamp = (t) => String(t || '').slice(0, 16).replace('T', ' ');
+const DAY = 86400, iso = localDay, stamp = (t) => String(t || '').slice(0, 16).replace('T', ' ');
 const quiet = async (p, fallback) => { try { return await p; } catch (e) { return typeof fallback === 'function' ? fallback(e) : fallback; } };
 
 /** Settings the live site can't work without. Names only, never values. */
@@ -15,7 +16,7 @@ export function customerRows(sessions, nowSec) {
   const kit = Object.fromEntries(toolkitPurchases(sessions, nowSec).map((p) => [p.id, p])), seen = new Set();
   return sessions.filter((s) => !seen.has(s.id) && seen.add(s.id)).sort((a, b) => b.created - a.created).map((s) => {
     const o = orderOf(s), k = kit[s.id], c = chargeOf(s);
-    return { id: s.id, date: iso(s.created), created: s.created, email: o.email, name: o.name, firm: o.firm, what: o.what, amount: o.amount, cents: s.amount_total || 0, refunded_cents: c?.amount_refunded || 0, payment: o.payment || null, subscription: o.subscription || null,
+    return { id: s.id, order: orderNo(s.id), date: iso(s.created), created: s.created, email: o.email, name: o.name, firm: o.firm, what: o.what, amount: o.amount, cents: s.amount_total || 0, refunded_cents: c?.amount_refunded || 0, payment: o.payment || null, subscription: o.subscription || null,
       state: k ? k.state : c?.disputed ? 'disputed' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : s.mode === 'subscription' ? 'subscription' : 'paid', until: k ? iso(k.until) : null, until_sec: k ? k.until : null, renewed: !!k?.renewed };
   });
 }
@@ -36,22 +37,24 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
 
 export async function overview({ env, db, now = Date.now(), fetchImpl }) {
   const nowSec = Math.floor(now / 1000), ago = (d) => new Date(now - d * DAY * 1000).toISOString(); let stripeError = null;
-  const [sessions, dropped, accounts, users, files, checks, emails, errors, leads, ran, grants, people] = await Promise.all([
-    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, since: nowSec - 800 * DAY, fetchImpl }), (e) => { stripeError = e.message; return []; }),
+  const [sessions, dropped, accounts, users, files, checks, emails, errors, leads, ran, grants, people, views] = await Promise.all([
+    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }), (e) => { stripeError = e.message; return []; }),
     quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, since: nowSec - 30 * DAY, status: 'expired', expand: [], max: 3, fetchImpl }), []),
     db.select('accounts', { select: '*', order: 'created_at.desc', limit: '2000' }), quiet(db.users(), []), db.select('proof_files', { select: 'email,issued_at,tool', order: 'issued_at.desc', limit: '5000' }),
     db.select('proof_checks', { select: 'created_at', created_at: `gte.${ago(30)}`, limit: '10000' }), db.select('email_log', { select: '*', order: 'created_at.desc', limit: '200' }), db.select('client_errors', { select: 'created_at,message,context,page_url,release', order: 'created_at.desc', limit: '50' }),
-    db.select('leads', { select: 'created_at,name,email,firm,notes,source', order: 'created_at.desc', limit: '50' }), db.select('renewal_notices', { select: 'key', key: 'like.ran:*', order: 'key.desc', limit: '1' }), db.select('toolkit_grants', { select: '*', order: 'created_at.desc', limit: '200' }), db.select('firm_people', { select: 'owner_email,person_email', limit: '2000' })]);
+    db.select('leads', { select: 'created_at,name,email,firm,notes,source', order: 'created_at.desc', limit: '50' }), db.select('renewal_notices', { select: 'key', key: 'like.ran:*', order: 'key.desc', limit: '1' }), db.select('toolkit_grants', { select: '*', order: 'created_at.desc', limit: '200' }), db.select('firm_people', { select: 'owner_email,person_email', removed_at: 'is.null', limit: '2000' }), db.select('page_views', { select: '*', day: `gte.${ago(30).slice(0, 10)}`, limit: '20000' })]);
   const customers = customerRows(sessions, nowSec), last = Object.fromEntries(users.map((u) => [String(u.email || '').toLowerCase(), u.last_sign_in_at])), count = (l, k) => l.reduce((m, r) => { m[r[k]] = (m[r[k]] || 0) + 1; return m; }, {}), saved = count(files, 'email'), helpers = count(people, 'owner_email');
   const known = new Set(accounts.map((a) => a.email)), everyone = accounts.map((a) => ({ email: a.email, firm: a.firm || '', since: a.created_at.slice(0, 10) })).concat(users.filter((u) => u.email && !known.has(u.email.toLowerCase())).map((u) => ({ email: u.email.toLowerCase(), firm: '', since: String(u.created_at).slice(0, 10) })));
-  const paidIn = (d) => customers.filter((c) => c.created > nowSec - d * DAY && c.state !== 'processing'), sum = (l, k) => l.reduce((n, c) => n + c[k], 0), net = (d) => { const l = paidIn(d); return sum(l, 'cents') - sum(l, 'refunded_cents'); };
+  const paidIn = (d) => customers.filter((c) => c.created > nowSec - d * DAY && c.state !== 'processing' && c.state !== 'failed'), sum = (l, k) => l.reduce((n, c) => n + c[k], 0), net = (d) => { const l = paidIn(d); return sum(l, 'cents') - sum(l, 'refunded_cents'); };
+  const week = ago(7).slice(0, 10), visits = (l) => l.reduce((n, v) => n + v.visits, 0), group = (k) => Object.values(views.reduce((m, v) => { const g = m[v[k]] = m[v[k]] || { name: v[k], visits: 0, views: 0 }; g.visits += v.visits; g.views += v.views; return m; }, {}));
   const lastRun = ran[0] ? ran[0].key.slice(4) : null, finished = new Set(customers.map((c) => c.email.toLowerCase())), missing = missingSettings(env), sale = onSale(env);
   return {
     made: new Date(now).toISOString(), alerts: alerts({ customers, emails, errors, lastRun, missing, sale, nowSec, stripeError }),
     numbers: { sales_30: money(net(30)), sales_year: money(net(365)), new_sales_7: paidIn(7).length, new_accounts_7: everyone.filter((a) => a.since >= ago(7).slice(0, 10)).length, new_accounts_30: everyone.filter((a) => a.since >= ago(30).slice(0, 10)).length, accounts: everyone.length,
-      active_toolkits: customers.filter((c) => c.state === 'active' && !c.renewed).length, checks_7: checks.filter((c) => c.created_at > ago(7)).length, checks_30: checks.length, files: files.length },
+      active_toolkits: customers.filter((c) => c.state === 'active' && !c.renewed).length, checks_7: checks.filter((c) => c.created_at > ago(7)).length, checks_30: checks.length, visits_7: visits(views.filter((v) => v.day >= week)), visits_30: visits(views), files: files.length },
+    pages: group('page').map(({ name, views: n }) => ({ page: name, views: n })).sort((a, b) => b.views - a.views).slice(0, 40), sources: group('source').filter((g) => g.visits).map(({ name, visits: n }) => ({ source: name || 'Typed in, or not known', visits: n })).sort((a, b) => b.visits - a.visits).slice(0, 40),
     customers: customers.map(({ created, cents, refunded_cents, until_sec, ...c }) => ({ ...c, refunded: refunded_cents ? money(refunded_cents) : null })),
-    unfinished: dropped.map((s) => ({ date: iso(s.created), email: s.customer_details?.email || s.customer_email || '', what: orderOf(s).what, amount: orderOf(s).amount })).filter((s) => s.email && !finished.has(s.email.toLowerCase())),
+    unfinished: dropped.map((s) => ({ date: iso(s.created), email: s.customer_details?.email || s.customer_email || '', what: orderOf(s).what, amount: orderOf(s).amount })).filter((s) => s.email && s.email !== ownerOf(env) && !finished.has(s.email.toLowerCase())),
     accounts: everyone.map((a) => ({ ...a, last: String(last[a.email] || '').slice(0, 10), files: saved[a.email] || 0, people: helpers[a.email] || 0 })),
     grants: grants.map((g) => ({ id: g.id, email: g.email, from: g.created_at.slice(0, 10), until: g.until.slice(0, 10), live: Date.parse(g.until) > now, note: g.note || '' })),
     emails: emails.slice(0, 100).map((e) => ({ at: stamp(e.created_at), to: e.to_email, kind: e.kind, ok: e.ok, error: e.error })), errors: errors.map((e) => ({ at: stamp(e.created_at), message: String(e.message || '').slice(0, 300), where: e.context || '', page: e.page_url || '' })), leads: leads.map((l) => ({ at: stamp(l.created_at), name: l.name, email: l.email, firm: l.firm, notes: String(l.notes || '').slice(0, 500), source: l.source })),
@@ -65,6 +68,7 @@ export function weekly(o) {
   return { subject: act.length ? `Your week: ${act.length} ${act.length === 1 ? 'thing needs' : 'things need'} you` : `Your week: ${n.new_sales_7} ${n.new_sales_7 === 1 ? 'sale' : 'sales'}, nothing needs you`,
     text: `The last 7 days
 
+Visits to the site: ${n.visits_7}
 New sales: ${n.new_sales_7}
 New accounts: ${n.new_accounts_7}
 Checks finished on the site: ${n.checks_7}
