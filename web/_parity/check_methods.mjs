@@ -381,7 +381,7 @@ test("Manager Verification: refund terms published, referenced by Terms, surface
   assert.ok(rf.includes('id="manager-verification"'), "refund policy needs the engagement section");
   assert.ok(/Before we send your written review/.test(sec) && /does not pass the audit/.test(sec) && /14 days of the day we send your written review/.test(sec), "all three refund cases must be stated");
   assert.ok(/Verified Report has been issued[\s\S]*non-refundable/.test(sec), "post-issuance non-refundability must be stated");
-  assert.ok(read("web/terms.html").includes('href="refund.html#manager-verification"'), "Terms must route one-time services to the refund section");
+  assert.ok(read("web/terms.html").includes('href="/refund#manager-verification"'), "Terms must route one-time services to the refund section");
   const fm = read("web/for-managers.html");
   assert.ok(fm.includes('id="mgrRefundTerms" href="/web/refund.html#manager-verification"'), "offer must link the refund terms");
   assert.ok(fm.includes('id="mgrReserve" href="https://buy.stripe.com/'), "offer must have the direct founding-seat checkout");
