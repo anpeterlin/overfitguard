@@ -20,10 +20,11 @@
       if (g) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g, function (map) { S.opts.map = map; show(); o.changed(); }, more, function (id, v) { S.opts[id] = v; show(); o.changed(); }); if (was || r.err) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
       if (r.info && o.loaded) o.loaded();
     }
-    S.clear = function () { turn++; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = null; S.example = false; o.input.value = ''; o.panel.hidden = true; say(o.hint); };
-    S.set = function (f) { turn++; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = null; S.note = ''; S.example = !!f.example; S.sheet = ''; show(); };
+    S.clear = function () { turn++; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = S.raw = null; S.example = false; o.input.value = ''; o.panel.hidden = true; say(o.hint); };
+    S.set = function (f) { turn++; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = null; S.note = ''; S.example = !!f.example; S.sheet = ''; show(); };
     S.ready = function () { return !!S.info; };
-    S.reread = function () { if (S.csv) show(); };
+    /** Reads it again, after a setting that changes which columns matter. */
+    S.reread = function () { if (!S.csv) return; if (S.raw && o.join) { try { var one = o.join(S.raw); S.csv = one.csv; S.opts.map = one.map; } catch (e) { if (!(e instanceof OGProof.ProofError)) throw e; } } show(); };
     function open(f) {
       return f.arrayBuffer().then(function (buf) { return Promise.all([OGSeal.sha256(buf), TABLE.test(f.name) ? xlsx().then(function () {
         var all = OGIngest.readWorkbook(XLSX, XLSX.read(buf, { type: 'array', cellNF: true }), false).all.filter(function (s) { return s.csv.trim(); }), best = null; if (!all.length) throw new Error('That workbook is empty.');
@@ -32,8 +33,8 @@
     }
     if (o.join) o.input.multiple = true;
     o.input.addEventListener('change', function () {
-      var l = Array.prototype.slice.call(this.files), mine = ++turn; S.csv = S.info = null; S.parts = null; S.opts = {}; S.example = false; o.panel.hidden = true; o.changed(l[0]); if (!l.length) return say(o.hint); say('Reading\u2026');
-      Promise.all(l.map(open)).then(function (r) { if (mine !== turn) return; if (r.length > 1) { r.forEach(function (x, i) { if (r.some(function (y, j) { return j < i && y.sha256 === x.sha256; })) throw new Error('You added ' + x.name + ' twice.'); }); var one = o.join(r); S.csv = one.csv; S.opts.map = one.map; S.sheet = ''; S.note = ' From ' + r.length + ' files.' + (one.twice ? ' We skipped ' + one.twice + (one.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (one.said && one.said.length ? ' ' + one.said.join(' ') : ''); } else { S.csv = r[0].csv; S.sheet = r[0].sheet; S.note = ''; } S.parts = r.map(function (x) { return { name: x.name, sha256: x.sha256 }; }); S.sha256 = r[0].sha256; S.name = r[0].name; show(); })
+      var l = Array.prototype.slice.call(this.files), mine = ++turn; S.csv = S.info = null; S.parts = S.raw = null; S.opts = {}; S.example = false; o.panel.hidden = true; o.changed(l[0]); if (!l.length) return say(o.hint); say('Reading\u2026');
+      Promise.all(l.map(open)).then(function (r) { if (mine !== turn) return; if (r.length > 1) { r.forEach(function (x, i) { if (r.some(function (y, j) { return j < i && y.sha256 === x.sha256; })) throw new Error('You added ' + x.name + ' twice.'); }); var one = o.join(r); S.raw = r; S.csv = one.csv; S.opts.map = one.map; S.sheet = ''; S.note = ' From ' + r.length + ' files.' + (one.twice ? ' We skipped ' + one.twice + (one.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (one.said && one.said.length ? ' ' + one.said.join(' ') : ''); } else { S.csv = r[0].csv; S.sheet = r[0].sheet; S.note = ''; } S.parts = r.map(function (x) { return { name: x.name, sha256: x.sha256 }; }); S.sha256 = r[0].sha256; S.name = r[0].name; show(); })
         .catch(function (e) { if (mine === turn) say(e.message || 'We could not read that file.', 'no'); });
     });
     return S;
