@@ -158,12 +158,12 @@
 
     // Email a sign-in link and code. Resolves to { code: true } when the email includes a code. If our own
     // sender is unavailable, falls back to the auth provider's plain email so nobody is locked out.
-    sendLink: function (email) {
+    sendLink: function (email, page) {      // page 'account' = the link in the email opens /account, not the backtest app
       var self = this;
       return fetch((cfg().API_BASE || "") + "/api/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ email: email }),
+        body: JSON.stringify(page ? { email: email, page: page } : { email: email }),
       }).then(function (r) { return r.status; }, function () { return 0; }).then(function (status) {
         if (status === 200) return { code: true };
         if (status === 429) throw new Error("rate limit");
@@ -196,10 +196,15 @@
       var self = this;
       return fetch(cfg().SUPABASE_URL + "/auth/v1/verify", { method: "POST", headers: authHeaders(), body: JSON.stringify(body) }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (r.ok && d.access_token) { self.dropLink(); self.saveSession(sessionFromTokens(d, nowSec())); return true; }
+          if (r.ok && d.access_token) { self.dropLink(); self.saveSession(sessionFromTokens(d, nowSec())); self._hello(d.access_token); return true; }
           var e = new Error("signin"); e.refused = r.status >= 400 && r.status < 500 && r.status !== 429; throw e;
         });
       });
+    },
+
+    // Tell our server someone signed in. The first time, it sets up the account and sends one welcome email. Never holds anything up.
+    _hello: function (token) {
+      try { fetch((cfg().API_BASE || "") + "/api/account", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: '{"action":"hello"}' }).catch(function () {}); } catch (e) {}
     },
 
     // Exchange the refresh token for a fresh access token. Clears the session on failure.

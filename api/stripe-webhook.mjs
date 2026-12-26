@@ -3,6 +3,7 @@
 // stores the answer (see _lib/entitlements.mjs for why the event itself is not trusted). bodyParser is disabled so we read the exact raw bytes the signature was computed over.
 import { entitlementFromStripeEvent, verifyStripeSignature } from './_lib/stripe.mjs';
 import { addMonths, INCLUDED_PRO_MONTHS, lookupEntitlement, subjectFromEvent } from './_lib/entitlements.mjs';
+import { announceChange } from './_lib/lifecycle.mjs';
 import { announceSale } from './_lib/sale.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 
@@ -32,8 +33,8 @@ export default async function handler(req, res, deps = {}) {
   let event;
   try { event = JSON.parse(raw); } catch { return res.status(400).json({ error: 'invalid json' }); }
 
-  // Tell the owner, and welcome a Manager Verification buyer. Never throws: access must not depend on email.
-  await (deps.announce || announceSale)({ env, event });
+  // Email the customer and the owner. Never throws: access must not depend on email.
+  await Promise.all([(deps.announce || announceSale)({ env, event }), (deps.change || (deps.announce ? async () => {} : announceChange))({ env, event })]);
 
   const subject = subjectFromEvent(event);
   if (!subject) return res.status(200).json({ ok: true, ignored: true });

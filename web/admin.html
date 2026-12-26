@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Owner's page | OverfitGuard</title>
+<meta name="description" content="For the owner of OverfitGuard.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal wide">
+  <h1>Owner’s page</h1>
+  <p id="status">Loading&hellip;</p>
+  <div id="page" hidden>
+    <p class="hint" id="made"></p><div id="alerts"></div><div class="nums" id="nums"></div>
+    <section class="box"><h2>Customers</h2><div id="customers"></div></section>
+    <section class="box"><h2>Started paying but didn’t finish</h2><p class="hint">Last 30 days. They typed their email on the payment page and left.</p><div id="unfinished"></div></section>
+    <section class="box"><h2>Accounts</h2><div id="accounts"></div></section>
+    <section class="box"><h2>Messages from the contact form</h2><div id="leads"></div></section>
+    <section class="box"><h2>Give free access</h2><p class="hint">Gives the Adviser toolkit to an email address without payment. They are not emailed, so tell them yourself.</p>
+      <form id="grantForm" novalidate><div class="inline"><div class="fld"><label for="gMail">Email</label><input id="gMail" type="email" autocomplete="off"></div><div class="fld" style="flex:0 1 110px"><label for="gMonths">Months</label><input id="gMonths" inputmode="numeric" value="3"></div><div class="fld"><label for="gNote">Why</label><input id="gNote" maxlength="200" autocomplete="off"></div><button class="btn" type="submit" id="gBtn">Give access</button></div><p id="gMsg" class="hint" role="status"></p></form><div id="grants"></div></section>
+    <section class="box"><h2>Emails we sent</h2><div id="emails"></div></section>
+    <section class="box"><h2>Errors customers saw</h2><div id="errors"></div></section>
+    <section class="box"><h2>System</h2><div id="system"></div><p>More detail: <a href="https://dashboard.stripe.com/">payments</a>, <a href="https://resend.com/emails">email</a>, <a href="https://dashboard.uptimerobot.com/monitors">uptime</a>.</p></section>
+  </div>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
+  </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/admin.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

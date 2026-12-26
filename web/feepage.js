@@ -65,6 +65,7 @@
   $('tplT').onclick=function(){ OGPaid.save('sample-agreements.csv','Account,Agreed rate,Fee schedule,Household,Excluded,Opened,Closed,Account that pays,How the client pays,Flat yearly fee,Discount\n1001,,Standard,Family A,,,,,Deduct,,\n1002,,Standard,Family A,,,,1001,Deduct,,\n1003,0.75%,,,50000,2021-03-15,,,Invoice,,\n1004,,,,,,,,Invoice,6000,\n1005,,Standard,,,,,,Deduct,,10%\n','text/csv'); };
   $('tplF').onclick=function(){ OGPaid.save('sample-deposits.csv','Account,Date,Amount\n1001,2026-08-14,250000.00\n1003,2026-09-02,-100000.00\n','text/csv'); };
   if(BILL) $('tplE').onclick=function(){ OGPaid.save('sample-other-charges.csv','Account,Description,Amount,Hours,Hourly rate\n1001,Financial plan,1500.00,,\n1003,Tax planning,,2.5,250\n','text/csv'); };
+  if(/[?&]example=1/.test(location.search)) window.addEventListener('load', function(){ $('demo').click(); });
   function rate(){ var v=num('interest','Interest'); return v==null?0:v/100; }
   function base(){ if(YEAR) return 'fee-year-'+last.y.periods[last.y.periods.length-1].to.slice(0,4); return (BILL?'fees-':'fee-check-')+last.r.a.to; }
   var ex=[{role:BILL?'Account values':'Billing',name:'example.csv',sha256:hex0()},{role:'Agreements',name:'example-agreements.csv',sha256:hex0()}];

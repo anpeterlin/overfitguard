@@ -40,7 +40,8 @@ test('a new subscriber is sent the terms; the owner is told', async () => {
 
 async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, stripe = 200 } = {}) {
   const mails = [], fetchImpl = async (u, o = {}) => {
-    if (u.includes('api.stripe.com')) return { ok: stripe < 400, status: stripe, json: async () => ({ data: [sub('year', 30)], has_more: false }) };
+    if (u.includes('api.stripe.com')) return { ok: stripe < 400, status: stripe, json: async () => ({ data: u.includes('/subscriptions') ? [sub('year', 30)] : [], has_more: false }) };
+    if (/rest\/v1\/(toolkit_grants|accounts|email_log)/.test(u)) return { ok: true, status: 200, json: async () => [] };
     if (u.includes('renewal_notices')) {
       if (o.method === 'DELETE') { claimed.clear(); return { ok: true, status: 204 }; }
       const { key } = JSON.parse(o.body); if (claimed.has(key)) return { ok: false, status: 409 }; claimed.add(key); return { ok: true, status: 201 };
@@ -48,7 +49,7 @@ async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, st
     const m = JSON.parse(o.body); mails.push(m); const s = m.to === 'support@overfitguard.com' ? 200 : mail; return { ok: s < 400, status: s };
   };
   const res = { status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } }, err = console.error, log = console.log; console.error = console.log = () => {};
-  try { await cron({ headers: { authorization: auth } }, res, { nowSec: NOW, fetchImpl, env: { CRON_SECRET: 's3', STRIPE_SECRET_KEY: 's', SUPABASE_URL: 'https://p', SUPABASE_SERVICE_KEY: 'k', RESEND_API_KEY: 'r' } }); } finally { console.error = err; console.log = log; }
+  try { await cron({ headers: { authorization: auth } }, res, { nowSec: NOW, skipOwner: true, fetchImpl, env: { CRON_SECRET: 's3', STRIPE_SECRET_KEY: 's', SUPABASE_URL: 'https://p', SUPABASE_SERVICE_KEY: 'k', RESEND_API_KEY: 'r' } }); } finally { console.error = err; console.log = log; }
   return { res, mails, claimed };
 }
 

@@ -6,7 +6,9 @@
 import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
 import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromEnv, signingKeyFromEnv, signRecord, verifyCanonical } from './_lib/attest.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
-import { boundTo, choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, purchasesFor, sealRecord, sealStoreConfigured, sealStoreFromEnv } from './_lib/supportfile.mjs';
+import { coverageFor } from './_lib/coverage.mjs';
+import { dbFrom } from './_lib/db.mjs';
+import { boundTo, choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, TOOLS } from './_lib/supportfile.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const day = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -40,13 +42,13 @@ export default async function handler(req, res, deps = {}) {
   const email = String(who.email).trim().toLowerCase(), now = deps.now ? new Date(deps.now) : new Date();
   let purchases, files;
   try {
-    [purchases, files] = await Promise.all([
-      (deps.purchases || ((e) => purchasesFor({ secretKey: env.STRIPE_SECRET_KEY, email: e, nowSec: Math.floor(now / 1000) })))(email), store.listByEmail(email)]);
+    purchases = await (deps.purchases || ((e) => coverageFor({ env, db: dbFrom(env), email: e, nowSec: Math.floor(now / 1000) })))(email);
+    files = await store.listFor(email, purchases.map((p) => p.id));        // what a colleague saved also counts towards the purchase
   } catch (e) { console.error('seal: lookup failed', e && e.message); return down(); }
 
   if (method === 'GET') {
     return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: (boundTo(files, p.id)[0] || {}).strategy_key || null })),
-      files: files.map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
+      files: files.filter((f) => f.email === email).map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
   }
 
   let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
@@ -63,7 +65,7 @@ export default async function handler(req, res, deps = {}) {
   try { ts = await (deps.requestTimestamp || requestTimestamp)(sha256Hex(canonical), env.ATTEST_TSAS ? { tsas: env.ATTEST_TSAS.split(',').map((s) => s.trim()).filter(Boolean) } : {}); } catch { ts = null; }
   try {
     await store.create({ id: record.id, email, purchase_id: p.id, strategy_key: b.strategy, sha256: b.sha256, issued_at: record.issued_at, key_id: record.key_id,
-      canonical, signature, timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null });
+      canonical, signature, timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null, tool: TOOLS.includes(b.tool) ? b.tool : null });
   } catch { return down(); }
   return res.status(200).json({ seal: record, signature, timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null, until: day(p.until) });
 }

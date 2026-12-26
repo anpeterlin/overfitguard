@@ -5,16 +5,15 @@
 // so there is no second list of purchases that could disagree with it. The first file saved under a purchase fixes
 // which strategy that purchase covers.
 import crypto from 'node:crypto';
-import { addMonths } from './entitlements.mjs';
+import { completedSessions, MONTHS, PLAN, toolkitPurchases } from './coverage.mjs';
 
-export const PLAN = 'support_file';
+export { MONTHS, PLAN };
 export const PRICE_CENTS = 49500;
-export const MONTHS = 12;
 export const MAX_FILES = 500;          // per purchase; far above any real use
 // Fee checks cover the whole firm, so any live purchase allows them and saving one never uses up the choice of strategy.
 export const FIRM_KEY = crypto.createHash('sha256').update('overfitguard-firm:fee-check').digest('hex');
 export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY);
-const API = 'https://api.stripe.com/v1';
+export const TOOLS = ['proof', 'track', 'sheet', 'fees', 'billing', 'year'];   // which page a file was saved from
 const lower = (e) => String(e || '').trim().toLowerCase();
 
 // Signed into every seal. APPEND-ONLY, like SCOPE_BY_VERSION: a published version's text never changes.
@@ -29,33 +28,11 @@ export const SEAL_SCOPE = {
 /** On sale only when both the switch and the price are set, so half a configuration sells nothing. */
 export const onSale = (env) => env.SUPPORT_FILE_ON_SALE === 'true' && !!env.STRIPE_PRICE_SUPPORT_FILE && !!env.STRIPE_SECRET_KEY;
 
-/** Pure: paid Stripe sessions in, purchases that still allow new files out, oldest first. */
-export function livePurchases(sessions, nowSec) {
-  const seen = new Set();
-  return (sessions || []).filter((s) => {
-    if (seen.has(s.id) || s.mode !== 'payment' || s.payment_status !== 'paid' || s.metadata?.plan !== PLAN) return false;
-    seen.add(s.id);
-    const charge = s.payment_intent?.latest_charge;
-    return !charge?.refunded && !charge?.disputed && addMonths(s.created, MONTHS) > nowSec;
-  }).map((s) => ({ id: s.id, until: addMonths(s.created, MONTHS) })).sort((a, b) => a.until - b.until);
-}
+/** Pure: paid Stripe sessions in, purchases that still allow new files out, the one that ends first first. */
+export const livePurchases = (sessions, nowSec) => toolkitPurchases(sessions, nowSec).filter((p) => p.state === 'active').map((p) => ({ id: p.id, until: p.until })).sort((a, b) => a.until - b.until);
 
 export async function purchasesFor({ secretKey, email, nowSec = Math.floor(Date.now() / 1000), fetchImpl = globalThis.fetch }) {
-  if (!secretKey) throw new Error('purchasesFor requires secretKey');
-  const all = [];
-  for (const e of new Set([lower(email), String(email).trim()])) {
-    let after = null;
-    do {
-      const q = new URLSearchParams({ 'customer_details[email]': e, status: 'complete', limit: '100', 'expand[]': 'data.payment_intent.latest_charge' });
-      if (after) q.set('starting_after', after);
-      const r = await fetchImpl(`${API}/checkout/sessions?${q}`, { headers: { Authorization: `Bearer ${secretKey}` } });
-      const body = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(body?.error?.message || `stripe sessions failed (${r.status})`);
-      all.push(...(body.data || []));
-      after = body.has_more && body.data.length ? body.data[body.data.length - 1].id : null;
-    } while (after);
-  }
-  return livePurchases(all, nowSec);
+  return livePurchases(await completedSessions({ secretKey, email, fetchImpl }), nowSec);
 }
 
 /** Which purchase covers this strategy? One already used for it, else one not used yet, else null. */
@@ -76,6 +53,7 @@ export class MemorySealStore {
   async create(row) { this.rows.unshift(row); }
   async getById(id) { return this.rows.find((r) => r.id === id) || null; }
   async listByEmail(email) { return this.rows.filter((r) => r.email === lower(email)); }
+  async listFor(email, ids) { return this.rows.filter((r) => r.email === lower(email) || ids.includes(r.purchase_id)); }
 }
 /** Table proof_files: RLS on, no policies, service_role only. */
 export class SupabaseSealStore {
@@ -87,6 +65,12 @@ export class SupabaseSealStore {
   }
   async create(row) { await this._call('', { method: 'POST', body: JSON.stringify(row) }); }
   async getById(id) { return (await (await this._call(`?id=eq.${encodeURIComponent(id)}&select=id,sha256,issued_at,key_id,canonical,signature,timestamp,timestamp_tsa&limit=1`)).json())[0] || null; }
+  /** This person's files, and every file saved under these purchases by anyone at the firm. */
+  async listFor(email, ids) {
+    const safe = ids.filter((i) => /^[A-Za-z0-9_]+$/.test(i)), who = lower(email).replace(/["\\]/g, '');
+    const or = `(email.eq."${who}"${safe.length ? `,purchase_id.in.(${safe.join(',')})` : ''})`;
+    return (await this._call(`?or=${encodeURIComponent(or)}&select=id,email,purchase_id,strategy_key,sha256,issued_at,tool&order=issued_at.desc&limit=2000`)).json();
+  }
   async listByEmail(email) { return (await this._call(`?email=eq.${encodeURIComponent(lower(email))}&select=id,purchase_id,strategy_key,sha256,issued_at&order=issued_at.desc&limit=1000`)).json(); }
 }
 export const sealStoreConfigured = (env) => !!(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY);

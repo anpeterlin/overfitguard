@@ -17,17 +17,22 @@
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="legal.css">
+<link rel="stylesheet" href="/web/site.css">
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
 <body>
 <!-- Operating entity: Overfitguard, LLC (a Texas limited liability company).
      Data requests are handled by email or postal mail; the business mailing address (a USPS-registered
      commercial mail receiving agency mailbox) is published in the Contact section. -->
-<header><div class="bar">
-  <a class="brand" href="../"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="../">Home</a>
-    <a href="index.html">App</a>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
@@ -70,9 +75,11 @@
     <li><strong>Diagnostic error reports</strong> — if something goes wrong in the app, we record a limited error report to help us fix it. This may include the error message and technical details, the page URL, your browser type, and — if you are signed in — your email address, so we can correlate and resolve the issue. It never includes the strategy returns you analyze. These reports are deleted automatically after 90 days.</li>
     <li><strong>Saved audit history (Pro)</strong> — if you are signed in with Pro, each audit you run saves a summary to your account so you can see it on your other devices: the verdict, the Sharpe figures, the number of periods and the number of strategies tried. It does not include your returns. You can erase it at any time with “clear” in the app.</li>
     <li><strong>Verified Report submissions (opt-in, Pro)</strong> — if you choose to issue a Verified Report, your return series is transmitted once to our server so we can re-run the audit and sign the result. We process it in memory to compute and sign the attestation and then discard it; we do <strong>not</strong> store the raw returns. What we retain is only the attestation: the verdict, a few summary metrics, an opaque SHA-256 fingerprint of the sealed hold-out, the signature, the strategy or fund name and track-record dates if you entered them, and your account email (so you can see your own issued reports). <strong>The attestation is public and permanent.</strong> Everything in it except your email is shown on its verification page and listed in our public <a href="/transparency">transparency log</a>. You can leave the name and dates blank to issue an anonymous report.</li>
-    <li><strong>Support files</strong> — the files you check stay on your device. If you save a sealed file, we store its SHA-256 fingerprint, a code calculated from the strategy name (for fee billing and fee checks, the same code for every customer), the date, our signature, your purchase reference and your account email. We never receive the file, its contents or the strategy name itself. The code lets us match new files to your purchase. It is not anonymous: someone who already knew the name could calculate the same code. Anyone who has a sealed file or its seal number can see only the fingerprint, date and signature.</li>
+    <li><strong>Support files</strong> — the files you check stay on your device. If you save a sealed file, we store its SHA-256 fingerprint, a code calculated from the strategy name (for fee billing and fee checks, the same code for every customer), the date, which of our tools made the file, our signature, your purchase reference and your account email. We never receive the file, its contents or the strategy name itself. The code lets us match new files to your purchase. It is not anonymous: someone who already knew the name could calculate the same code. Anyone who has a sealed file or its seal number can see only the fingerprint, date and signature.</li>
     <li><strong>Count of completed checks</strong> — when a check is completed on the <a href="/proof">backtest check</a>, <a href="/track-record-check">track record check</a>, <a href="/fact-sheet">fact sheet</a>, <a href="/fee-check">fee check</a>, <a href="/fee-year">yearly fee test</a> or <a href="/fee-billing">fee billing</a> page, we record the time and nothing about the check, the files or you. Your browser stores a marker so that it is counted once.</li>
-    <li><strong>Contact requests</strong> — if you submit a contact form (for example, on our <a href="/for-managers">For managers</a> page), we collect the details you choose to provide — such as your name, email, firm or fund name, strategy, AUM or stage, timeline, and any notes — along with the page address and your browser type, so we can respond to and manage your inquiry. If you buy a Manager Verification, we also receive the audit report and notes you email us. We use them only for your review. We do not require your strategy data for this.</li>
+    <li><strong>Account details</strong> — the date you first signed in, your firm’s name if you enter it, whether you asked for a quarterly reminder, and the email addresses of colleagues you let use your purchase. We email each colleague once to tell them who added them. Colleagues do not see your payments.</li>
+    <li><strong>A log of automatic emails</strong> — the address, the kind of email, the time, and whether it was accepted for delivery. It does not hold the contents. Entries are deleted after 400 days.</li>
+    <li><strong>Contact requests</strong> — if you submit a contact form (for example, on our <a href="/contact">contact</a> page), we collect the details you choose to provide — such as your name, email, firm or fund name, strategy, AUM or stage, timeline, and any notes — along with the page address and your browser type, so we can respond to and manage your inquiry. If you buy a Manager Verification, we also receive the audit report and notes you email us. We use them only for your review. We do not require your strategy data for this.</li>
   </ul>
   <p>Outside of the opt-in Verified Report flow described above, we do <strong>not</strong> collect the strategy returns you analyze — that computation happens only in your browser. We do not knowingly collect sensitive personal information, and you should not submit it.</p>
 
@@ -80,7 +87,7 @@
   <ul>
     <li>To authenticate you and keep you signed in;</li>
     <li>To process payments and provide and manage your Pro subscription;</li>
-    <li>To send transactional email (sign-in links and billing/receipt notifications);</li>
+    <li>To send transactional email (sign-in codes, account and purchase confirmations, notices that a purchase is ending, billing and refund notices, and a quarterly reminder if you ask for one);</li>
     <li>To respond to your inquiries;</li>
     <li>To issue, publish, and let others verify the Verified Reports you choose to create;</li>
     <li>To operate, secure, debug, and improve the Service;</li>
@@ -122,6 +129,8 @@
   <ul>
     <li>Access or update your billing details and cancel your subscription from the “manage billing” portal in the app;</li>
     <li>Request a copy of, correction of, or deletion of the personal data we hold about you by emailing <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>;</li>
+    <li>Delete your account yourself on your <a href="/account">account page</a>;</li>
+    <li>Turn the quarterly reminder on or off on your account page, or by replying “stop” to it;</li>
     <li>Stop receiving transactional emails by closing your account (note: these emails are necessary to operate the Service while your account is open).</li>
   </ul>
   <p>We verify a rights request by reference to the email address on your account, and we will not discriminate against you for exercising any privacy right.</p>
@@ -147,18 +156,15 @@
   <p>Overfitguard, LLC<br>1710 Keller Parkway #2501<br>Keller, TX 76248<br>United States</p>
 </main>
 
-<footer><div class="wrap">
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. All free-tier computation happens locally in your browser — your strategy data is never uploaded or stored.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
-  <div class="links">
-    <a href="index.html">App</a><a href="/for-managers">For managers</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
-    <a href="refund.html">Refunds</a>
-    <a href="/sitemap">Sitemap</a>
-    <a href="mailto:support@overfitguard.com">Contact</a>
-    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
 </div></footer>
 </body>
 </html>

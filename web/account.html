@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My account | OverfitGuard</title>
+<meta name="description" content="Your purchases, receipts, sealed files and the people at your firm.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account" aria-current="page">My account</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <h1>My account</h1>
+  <p class="note" id="note" role="status" hidden></p>
+  <p id="loading">Loading your account&hellip;</p>
+  <noscript><p>This page needs JavaScript.</p></noscript>
+
+  <section id="fail" class="box" hidden><h2>We couldn’t load your account</h2><p id="failMsg"></p><p>Your purchases are safe. If this keeps happening, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p><button class="btn" type="button" id="retry">Try again</button></section>
+
+  <section id="confirmLink" class="box" hidden><h2>Sign in</h2><p>Press the button to finish signing in.</p><button class="btn btn-primary" type="button" id="useLink">Sign in</button><p id="linkMsg" class="hint" role="alert"></p></section>
+
+  <section id="out" class="box" hidden>
+    <p id="gone" class="note" hidden>Your account is deleted. We emailed you to confirm.</p>
+    <h2>Sign in or create an account</h2>
+    <p>Enter your work email and we send you a code. There is no password. If you are new, this creates your account. It’s free.</p>
+    <form id="signin" novalidate><div class="inline"><div class="fld"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" required></div><button class="btn btn-primary" type="submit" id="sendBtn">Email me a code</button></div><p id="inMsg" class="hint" role="alert"></p></form>
+    <form id="codeForm" hidden novalidate><div class="inline"><div class="fld"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code"></div><button class="btn btn-primary" type="submit" id="codeBtn">Sign in</button></div><p class="hint" id="codeHint"></p><p id="codeErr" class="hint" role="alert"></p><button class="linkish" type="button" id="again">Use another email or send a new code</button></form>
+    <p class="hint">By creating an account you agree to our <a href="/terms">terms</a>. See our <a href="/privacy">privacy policy</a>.</p>
+  </section>
+
+  <div id="inn" hidden>
+    <p>Signed in as <b id="mail"></b>. <span id="since" class="hint"></span> <button class="linkish" type="button" id="leave">Sign out</button> <a id="adminLink" href="/admin" hidden>Owner’s page</a></p>
+
+    <section class="box" id="buy"><h2>Adviser toolkit</h2><div id="kit"></div>
+      <div id="buyBox" hidden><div class="row" style="margin-bottom:0"><button class="btn btn-primary" type="button" id="buyBtn">Buy for $495</button><a href="/pricing">What it includes</a></div><p class="hint" id="buyNote"></p><p id="buyMsg" class="hint" role="alert"></p></div>
+      <p>Go to: <a href="/fee-billing">bill clients</a>, <a href="/fee-check">check fees</a>, <a href="/fee-year">yearly fee test</a>, <a href="/fact-sheet">fact sheet</a>, <a href="/track-record-check">track record check</a>, <a href="/proof">backtest check</a>.</p></section>
+
+    <section class="box" id="peopleBox" hidden><h2>People at your firm</h2><p>Up to 4 colleagues can use your toolkit, each with their own sign-in. They don’t see your payments.</p><ul id="people"></ul>
+      <form id="addForm" novalidate><div class="inline"><div class="fld"><label for="person">Their work email</label><input id="person" type="email" autocomplete="off"></div><button class="btn" type="submit" id="addBtn">Add</button></div></form><p id="personMsg" class="hint" role="status"></p></section>
+
+    <section class="box"><h2>Payments and receipts</h2><p id="noPays">No payments yet.</p>
+      <div class="tw"><table class="lst" id="payTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Invoice</th></tr></thead><tbody id="pays"></tbody></table></div>
+      <p class="hint">Need a W-9, a change to an invoice, or a refund? Write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>. We answer within 1 business day.</p></section>
+
+    <section class="box" id="subBox" hidden><h2>Subscription</h2><p id="subText"></p><button class="btn" type="button" id="portal">Manage my subscription</button><p class="hint">Change your card, see invoices, or cancel. There is no cancellation fee.</p><p id="subMsg" class="hint" role="alert"></p></section>
+
+    <section class="box"><h2>Files you sealed</h2><p id="noFiles">None yet. When you save a file from one of the tools, its seal is listed here.</p>
+      <div class="tw"><table class="lst" id="fileTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">Made with</th><th scope="col">Seal</th></tr></thead><tbody id="files"></tbody></table></div><p class="hint" id="moreFiles" hidden>These are the last 50.</p>
+      <p class="hint">We only have the seal: the date and a fingerprint. The files themselves are on your computer, and we have no copy. The seal number is printed at the end of each file.</p></section>
+
+    <section class="box"><h2>Details</h2><div class="inline"><div class="fld"><label for="firm">Firm name</label><input id="firm" autocomplete="organization" maxlength="120"></div><button class="btn" type="button" id="saveFirm">Save</button></div><p id="firmMsg" class="hint" role="status"></p>
+      <label class="tick" for="remind"><input type="checkbox" id="remind"><span>Email me each quarter when it’s time to bill and check fees</span></label><p id="remindMsg" class="hint" role="status"></p></section>
+
+    <details class="box"><summary><b>Delete my account</b></summary><p>This removes your account, your firm’s list of people and your email address from our records. You can’t undo it. You also lose what is left of your toolkit. The seals on files you saved can still be checked.</p>
+      <form id="delForm" novalidate><div class="inline"><div class="fld"><label for="delMail">Type your email address to confirm</label><input id="delMail" autocomplete="off"></div><button class="btn" type="submit" id="delBtn">Delete my account</button></div><p id="delMsg" class="hint" role="alert"></p></form></details>
+  </div>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
+  </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/account.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

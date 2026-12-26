@@ -1,20 +1,26 @@
 // What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
 // welcome email with the next steps. The review is done in writing: there are no calls.
-import { ADDRESS, button, escapeHtml, layout, sendEmail } from './email.mjs';
+import { completedSessions, MONTHS, toolkitPurchases } from './coverage.mjs';
+import { ADDRESS, button, deliver, escapeHtml, layout, ownerOf } from './email.mjs';
+import { addMonths } from './entitlements.mjs';
+import { bankPending, toolkitPurchase } from './letters.mjs';
 import { confirmationEmail, termsOf } from './renewals.mjs';
 
 export const REVIEW_DAYS = 5;
 const APP_URL = 'https://www.overfitguard.com/web/';
 const SIGNIN_URL = 'https://www.overfitguard.com/web/?signin=1';
 const REFUND_URL = 'https://www.overfitguard.com/web/refund.html';
-const OWNER = 'support@overfitguard.com';
 const clean = (v, n = 120) => (v == null ? '' : String(v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n));
 
+const DONE = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];   // the second: a bank payment cleared days later
 /** A completed purchase, or null for every other event (including a checkout that hasn't been paid). */
 export function saleFromEvent(event) {
-  if (event?.type !== 'checkout.session.completed') return null;
+  if (!DONE.includes(event?.type)) return null;
   const o = event.data?.object || {};
-  if (o.payment_status !== 'paid' && o.payment_status !== 'no_payment_required') return null;
+  return o.payment_status === 'paid' || o.payment_status === 'no_payment_required' ? orderOf(o) : null;
+}
+/** The facts of a checkout session that our emails use. */
+export function orderOf(o) {
   const names = o.collected_information || {};
   const offer = clean(o.metadata?.offer), cd = o.customer_details || {};
   const verification = /^manager_verification/.test(offer);
@@ -27,6 +33,7 @@ export function saleFromEvent(event) {
     firm: clean(names.business_name || cd.business_name),
     amount: new Intl.NumberFormat('en-US', { style: 'currency', currency: (o.currency || 'usd').toUpperCase() }).format((o.amount_total || 0) / 100),
     subscription: clean(typeof o.subscription === 'string' ? o.subscription : o.subscription?.id),
+    created: o.created || Math.floor(Date.now() / 1000), invoice: clean(typeof o.invoice === 'string' ? o.invoice : o.invoice?.id),
     payment: clean(typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id),
   };
 }
@@ -46,9 +53,11 @@ ${s.verification
 download from the free audit, and a short note of what they tested.
 When both arrive, the written review is due within ${REVIEW_DAYS} business days.
 Reply to this email to write to them.`
-    : 'Nothing to do. Their access turned on automatically.'}
+    : 'Nothing to do. Their access turned on automatically, and they were emailed how to start.'}
 ${s.payment ? `
-Payment in Stripe: https://dashboard.stripe.com/payments/${s.payment}` : ''}`.trim(),
+Payment in Stripe: https://dashboard.stripe.com/payments/${s.payment}` : ''}
+
+All customers: https://www.overfitguard.com/admin`.trim(),
   };
 }
 
@@ -101,21 +110,6 @@ ${h(3, 'Get your written review')}
   return { subject: 'Your Manager Verification: what to send us', text, html };
 }
 
-export function supportFileEmail(s) {
-  const hello = s.name ? `Hello ${s.name},` : 'Hello,';
-  const steps = ['Add your file on the page and fix anything it flags.', `Sign in with this address${s.email ? ` (${s.email})` : ''} and save your files.`, 'Keep what you save with the files you added. We don\u2019t have a copy.'];
-  const pages = [['Bill your clients', '/fee-billing'], ['Check fees already charged', '/fee-check'], ['Test a year of fees', '/fee-year'], ['Make a fact sheet', '/fact-sheet'], ['Check the returns in an ad', '/track-record-check'], ['Check a backtest', '/proof']].map(([t, p]) => [t, `https://www.overfitguard.com${p}`]);
-  const about = 'Your purchase covers fee billing and fee checks for your firm, and one strategy in the other tools. You can save new files for 12 months. This was one payment. It does not renew.';
-  return { subject: 'Your purchase: how to save your files',
-    text: `${hello}\n\nThank you. Your payment of ${s.amount} is confirmed.\n\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n${pages.map(([t, u]) => `${t}: ${u}`).join('\n')}\n\n${about}\nRefund policy: ${REFUND_URL}\n\n${ADDRESS}\nQuestions? Reply to this email.`,
-    html: layout({ title: 'Thank you for your purchase', preview: 'Payment confirmed. Here is how to save your files.',
-      body: `<p style="margin:0 0 12px">${escapeHtml(hello)}</p><p style="margin:0">Thank you. Your payment of ${escapeHtml(s.amount)} is confirmed.</p>
-<ol style="margin:16px 0;padding-left:20px">${steps.map((t) => `<li style="margin:0 0 6px">${escapeHtml(t)}</li>`).join('')}</ol>
-${button(pages[0][1], pages[0][0])}
-<p style="margin:14px 0 0">Or: ${pages.slice(1).map(([t, u]) => `<a href="${u}" style="color:#8f5609">${t.toLowerCase()}</a>`).join(', ')}.</p>
-<p style="margin:18px 0 0">${about}</p><p style="margin:14px 0 0;font-size:13px;color:#5b6773"><a href="${REFUND_URL}" style="color:#8f5609">Refund policy</a></p>` }) };
-}
-
 async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }) {
   const r = await fetchImpl(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } });
   if (!r.ok) throw new Error(`stripe subscription failed: ${r.status}`);
@@ -124,24 +118,47 @@ async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }
   return terms;
 }
 
+/** The invoice links, so the buyer has them whatever Stripe's own email settings are. Missing links never hold up the email. */
+async function invoiceLinks({ id, secretKey, fetchImpl = globalThis.fetch }) {
+  if (!id || !secretKey) return {};
+  try { const r = await fetchImpl(`https://api.stripe.com/v1/invoices/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } }); if (!r.ok) return {}; const b = await r.json(); return { receipt: b.hosted_invoice_url || null, pdf: b.invoice_pdf || null }; } catch { return {}; }
+}
+
+/** When a purchase ends. One bought just before the last ended starts when that one ends. */
+async function coveredUntil({ sale, secretKey, fetchImpl }) {
+  const plain = addMonths(sale.created, MONTHS); if (!secretKey) return plain;
+  try { return toolkitPurchases(await completedSessions({ secretKey, email: sale.email, fetchImpl }), sale.created).find((p) => p.id === sale.id)?.until || plain; } catch { return plain; }
+}
+
 /** Never throws. Stripe repeats events, so each email is keyed to the purchase and goes out once. */
 export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
-  let sale = null;
-  try { sale = saleFromEvent(event); } catch { /* an odd payload must not block access */ }
-  if (!sale || !env.RESEND_API_KEY) return { sent: 0 };
-  const jobs = [{ to: env.LEAD_NOTIFY_EMAIL || OWNER, replyTo: sale.email || OWNER, idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) }];
-  if (sale.verification && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
-  if (sale.support && sale.email) jobs.push({ to: sale.email, idempotencyKey: `sale-support-${sale.id}`, ...supportFileEmail(sale) });
-  if (sale.subscription && sale.email) {   // the renewal terms, in a form they can keep
-    jobs.push({ to: sale.email, idempotencyKey: `sale-terms-${sale.id}`,
+  let sale = null, waiting = null;
+  try {
+    sale = saleFromEvent(event); const o = event?.data?.object;
+    if (!sale && event?.type === 'checkout.session.completed' && o?.mode === 'payment' && o.payment_status === 'unpaid') waiting = orderOf(o);
+  } catch { /* an odd payload must not block access */ }
+  if (!env.RESEND_API_KEY) return { sent: 0 };
+  const jobs = [];
+  if (waiting && waiting.email) jobs.push({ kind: 'bank payment pending', to: waiting.email, idempotencyKey: `sale-waiting-${waiting.id}`, ...bankPending(waiting) });
+  if (sale) jobs.push({ kind: 'owner: sale', to: ownerOf(env), replyTo: sale.email || ownerOf({}), idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) });
+  if (sale?.verification && sale.email) jobs.push({ kind: 'verification: next steps', to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
+  if (sale?.support && sale.email) jobs.push({ kind: 'toolkit: receipt', to: sale.email, idempotencyKey: `sale-support-${sale.id}`,
+    make: async () => { const secretKey = env.STRIPE_SECRET_KEY, [until, links] = await Promise.all([coveredUntil({ sale, secretKey, fetchImpl }), invoiceLinks({ id: sale.invoice, secretKey, fetchImpl })]); return toolkitPurchase({ ...sale, until, ...links }); } });
+  if (sale?.subscription && sale.email) {   // the renewal terms, in a form they can keep
+    jobs.push({ kind: 'subscription: terms', to: sale.email, idempotencyKey: `sale-terms-${sale.id}`,
       make: async () => confirmationEmail({ paid: sale.amount, terms: await subscriptionTerms({ id: sale.subscription, secretKey: env.STRIPE_SECRET_KEY, fetchImpl }) }) });
   }
+  return { sent: await sendAll({ env, jobs, fetchImpl, wait }) };
+}
+
+/** Three tries each. An email that never goes out is in email_log, on the admin page and in the owner's daily alert. */
+export async function sendAll({ env, jobs, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const results = await Promise.all(jobs.map(async ({ make, ...job }) => {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...job, ...(make ? await make() : {}) }); return true; }
-      catch (e) { if (attempt === 2) console.error('[sale]', job.idempotencyKey, e && e.message); else await wait(400 * (attempt + 1)); }
+      try { await deliver(env, { fetchImpl, final: attempt === 2, ...job, ...(make ? await make() : {}) }); return true; }
+      catch (e) { if (attempt === 2) console.error('[email]', job.kind, e && e.message); else await wait(400 * (attempt + 1)); }
     }
     return false;
   }));
-  return { sent: results.filter(Boolean).length };
+  return results.filter(Boolean).length;
 }

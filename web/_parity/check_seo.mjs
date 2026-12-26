@@ -65,7 +65,7 @@ test("every sitemap URL is absolute, https, and on the canonical www host", () =
 });
 
 // --- JSON-LD structured data on the homepage ---
-const home = read("index.html");
+const home = read("web/backtest.html");
 const ld = (() => {
   const m = home.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(m, "homepage is missing a JSON-LD block");

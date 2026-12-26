@@ -42,7 +42,7 @@ test("the clean /methods URL is wired and discoverable", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/methods" && /methods\.html$/.test(r.destination)), "vercel /methods rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/methods<\/loc>/, "sitemap must list /methods");
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   assert.ok((home.match(/href="\/methods"/g) || []).length >= 2, "homepage should link to /methods (nav + footer/body)");
 });
 
@@ -61,7 +61,7 @@ test("the /for-allocators URL is wired and discoverable", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/for-allocators" && /for-allocators\.html$/.test(r.destination)), "vercel /for-allocators rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-allocators<\/loc>/, "sitemap must list /for-allocators");
-  assert.ok((read("index.html").match(/href="\/for-allocators"/g) || []).length >= 2, "homepage should link to /for-allocators");
+  assert.ok((read("web/backtest.html").match(/href="\/for-allocators"/g) || []).length >= 2, "homepage should link to /for-allocators");
   assert.ok(read("web/verify.html").includes('href="/for-allocators"'), "the verify page (where allocators land) should link to /for-allocators");
 });
 
@@ -80,7 +80,7 @@ test("the /learn URL is wired and the course links point on-site (not only GitHu
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/learn" && /learn\.html$/.test(r.destination)), "vercel /learn rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/learn<\/loc>/, "sitemap must list /learn");
-  assert.ok((read("index.html").match(/href="\/learn"/g) || []).length >= 2, "homepage should link to /learn (course CTA + footer)");
+  assert.ok((read("web/backtest.html").match(/href="\/learn"/g) || []).length >= 2, "homepage should link to /learn (course CTA + footer)");
 });
 
 test("faq.html answers the hard objections and binds the signature scope honestly", () => {
@@ -116,7 +116,7 @@ test("the /glossary URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/glossary" && /glossary\.html$/.test(r.destination)), "vercel /glossary rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/glossary<\/loc>/, "sitemap must list /glossary");
-  assert.ok(read("index.html").includes('href="/glossary"'), "homepage should link to /glossary");
+  assert.ok(read("web/backtest.html").includes('href="/glossary"'), "homepage should link to /glossary");
 });
 
 test("about.html makes the trust-by-verification case without authority claims", () => {
@@ -139,7 +139,7 @@ test("the /about URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/about" && /about\.html$/.test(r.destination)), "vercel /about rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/about<\/loc>/, "sitemap must list /about");
-  assert.ok(read("index.html").includes('href="/about"'), "homepage should link to /about");
+  assert.ok(read("web/backtest.html").includes('href="/about"'), "homepage should link to /about");
 });
 
 test("transparency.html publishes a recomputable, honestly-scoped hash-chain log", () => {
@@ -159,7 +159,7 @@ test("the /transparency URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/transparency" && /transparency\.html$/.test(r.destination)), "vercel /transparency rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/transparency<\/loc>/, "sitemap must list /transparency");
-  assert.ok(read("index.html").includes('href="/transparency"'), "homepage should link to /transparency");
+  assert.ok(read("web/backtest.html").includes('href="/transparency"'), "homepage should link to /transparency");
   // the API handler and its lib must exist
   assert.ok(existsSync(join(repo, "api/transparency.mjs")), "api/transparency.mjs missing");
   assert.ok(existsSync(join(repo, "api/_lib/transparency.mjs")), "api/_lib/transparency.mjs missing");
@@ -185,7 +185,7 @@ test("the /security URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/security" && /security\.html$/.test(r.destination)), "vercel /security rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/security<\/loc>/, "sitemap must list /security");
-  assert.ok(read("index.html").includes('href="/security"'), "homepage footer should link to /security");
+  assert.ok(read("web/backtest.html").includes('href="/security"'), "homepage footer should link to /security");
 });
 
 test("the Pro funnel is instrumented end-to-end for analytics", () => {
@@ -206,7 +206,7 @@ test("new Pro users get onboarding to issue their first Verified Report", () => 
 });
 
 test("the homepage has a working mobile menu to its key destinations", () => {
-  const h = read("index.html");
+  const h = read("web/backtest.html");
   assert.ok(/id="menuBtn"/.test(h) && /class="menu-btn"/.test(h), "hamburger button missing");
   assert.ok(/id="mobileMenu"/.test(h) && /class="mobile-menu"/.test(h), "mobile menu panel missing");
   // the panel must actually route to the content pages (the dead-end this fixed)
@@ -220,7 +220,7 @@ test("the /faq URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/faq" && /faq\.html$/.test(r.destination)), "vercel /faq rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/faq<\/loc>/, "sitemap must list /faq");
-  assert.ok(read("index.html").includes('href="/faq"'), "homepage footer should link to /faq");
+  assert.ok(read("web/backtest.html").includes('href="/faq"'), "homepage footer should link to /faq");
 });
 
 test("for-managers.html targets the ICP, wires the lead form, and is discoverable", () => {
@@ -242,7 +242,7 @@ test("for-managers.html targets the ICP, wires the lead form, and is discoverabl
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/for-managers" && /for-managers\.html$/.test(r.destination)), "vercel /for-managers rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-managers<\/loc>/, "sitemap must list /for-managers");
-  assert.ok((read("index.html").match(/href="\/for-managers"/g) || []).length >= 2, "homepage should link to /for-managers (nav + footer)");
+  assert.ok((read("web/backtest.html").match(/href="\/for-managers"/g) || []).length >= 2, "homepage should link to /for-managers (nav + footer)");
 });
 
 test("the lead-capture API and lib exist with the hardened contract", () => {
@@ -264,7 +264,7 @@ test("the business mailing address is published consistently (legal contact, abo
   }
   assert.ok(read("web/about.html").includes(ADDR), "about page must state the mailing address");
   // homepage Organization schema carries the legal name + PostalAddress
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   const ld = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   const org = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "Organization");
   assert.ok(org, "homepage Organization schema missing");
@@ -288,7 +288,7 @@ test("the business phone number is published consistently and clickable", () => 
     assert.ok(contact.includes(DISPLAY) && contact.includes(TEL), `${f}: Contact section must give the business phone`);
   }
   assert.ok(read("web/about.html").includes(TEL), "about page must give the business phone");
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   const ld = [...home.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
   const org = ld.flatMap((d) => d["@graph"] || [d]).find((n) => n["@type"] === "Organization");
   assert.equal(org.telephone, "+1-682-447-1212");
@@ -341,18 +341,18 @@ test("terms route service of process to the registered agent, not the mailbox", 
 });
 
 test("homepage hero offers managers a direct path to /for-managers", () => {
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   const hero = home.slice(0, home.indexOf('id="proof"'));
   assert.ok(/id="homeMgr" href="\/for-managers"/.test(hero), "hero must link raising-capital visitors to /for-managers");
   assert.ok(/name:"home_to_managers"/.test(home), "the hero manager link must be tracked");
 });
 
 test("homepage desktop nav is lean and names both audiences", () => {
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   const nav = home.slice(home.indexOf("<nav>"), home.indexOf("</nav>"));
   const desktop = [...nav.matchAll(/class="nav-hide" href="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(desktop.includes("/for-managers") && desktop.includes("/for-allocators"), "desktop nav must link both audiences");
-  assert.ok(desktop.length <= 7, `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
+  assert.ok(desktop.length <= 7 && desktop.includes("/"), `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
 });
 
 test("nothing on the site, in the emails or in the policies offers or requires a call", () => {
@@ -389,9 +389,9 @@ test("Manager Verification: refund terms published, referenced by Terms, surface
 });
 
 test("pricing copy only sells what exists; homepage pricing names the manager offer", () => {
-  const home = read("index.html"), app = read("web/index.html");
+  const home = read("web/backtest.html"), app = read("web/index.html");
   // SSO, shared workspace and API/CI are not built: they may appear only as roadmap items
-  for (const [f, h] of [["index.html", home], ["web/index.html", app]]) {
+  for (const [f, h] of [["web/backtest.html", home], ["web/index.html", app]]) {
     for (const m of h.matchAll(/[^.<>]*\bSSO\b[^.<>]*/g)) {
       assert.ok(/roadmap/i.test(m[0]), `${f}: SSO mentioned as a current feature: "${m[0].trim()}"`);
     }
@@ -401,7 +401,7 @@ test("pricing copy only sells what exists; homepage pricing names the manager of
 });
 
 test("graveyard results carry the 'not a verdict on your implementation' framing + manager path", () => {
-  for (const f of ["index.html", "web/learn.html"]) {
+  for (const f of ["web/backtest.html", "web/learn.html"]) {
     const h = read(f);
     const m = h.match(/<p id="graveNote"[\s\S]*?<\/p>/);
     assert.ok(m, `${f}: graveyard framing note missing`);
@@ -445,7 +445,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
 
 test("light-theme text tokens meet 4.5:1 on every light surface (WCAG AA)", () => {
   const surfaces = ["#ffffff", "#eef1f4", "#f6f8fa", "#f7f3ee", "#ede4d8"];
-  for (const f of ["web/legal.css", "web/index.html", "index.html"]) {
+  for (const f of ["web/legal.css", "web/index.html", "web/backtest.html"]) {
     const light = read(f).split(/prefers-color-scheme:\s*dark/)[0];
     for (const tok of ["faint", "muted", "accent", "accent-bright", "real", "mirage"]) {
       const m = light.match(new RegExp(`--${tok}:\\s*(#[0-9a-fA-F]{6})`));
@@ -456,21 +456,21 @@ test("light-theme text tokens meet 4.5:1 on every light surface (WCAG AA)", () =
 });
 
 test("status badges use --on-status (dark text in dark mode), in-text links are underlined, code block is focusable", () => {
-  for (const f of ["web/legal.css", "web/index.html", "index.html"]) {
+  for (const f of ["web/legal.css", "web/index.html", "web/backtest.html"]) {
     const s = read(f);
     assert.ok(/--on-status:\s*#0d1014/.test(s), `${f}: dark --on-status missing`);
     assert.ok(/p a:not\(\[class\*="btn"\]\)[^{]*\{text-decoration:underline/.test(s), `${f}: in-text link underline rule missing`);
   }
-  const home = read("index.html");
+  const home = read("web/backtest.html");
   assert.ok(!/\.vd\{[^}]*color:#fff/.test(home) && !/\.verdict-chip\{[^}]*color:#fff/.test(home), "homepage badges must not hard-code white text");
   assert.ok(/<pre tabindex="0"/.test(home), "scrollable <pre> must be keyboard-focusable");
   assert.ok(/\.pill\{[^}]*color:var\(--on-status/.test(read("web/dsr-calculator.html")), "DSR verdict pill must use --on-status");
 });
 
-test("branded 404 page routes lost visitors to the app, managers and allocators", () => {
+test("branded 404 page routes lost visitors to the adviser home, their account, the audit and allocators", () => {
   const h = read("404.html");
   assert.match(h, /<meta name="robots" content="noindex">/);
-  for (const id of ['id="nf-app" href="/web/"', 'id="nf-mgr" href="/for-managers"', 'id="nf-verify" href="/for-allocators"']) assert.ok(h.includes(id), `404 missing ${id}`);
+  for (const id of ['id="nf-home" href="/"', 'id="nf-account" href="/account"', 'id="nf-app" href="/backtest"', 'id="nf-help" href="/help"', 'id="nf-verify" href="/for-allocators"']) assert.ok(h.includes(id), `404 missing ${id}`);
   assert.ok(h.includes('href="/web/legal.css"'), "404 must use absolute asset paths");
 });
 
@@ -563,9 +563,9 @@ test("the Sharpe calculator does not claim more than one statistic can show", ()
 });
 
 test("no page claims the manager never saw the holdout; short records get a way forward", () => {
-  const files = ["index.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/index.html", "web/how-to-use.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
+  const files = ["index.html", "web/backtest.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/index.html", "web/how-to-use.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
   for (const f of files) assert.doesNotMatch(read(f), /can(?:'t|not) be the product of fitting|on data it (?:never saw|had never seen)|surveys consistently find|never touched until judgment|which the search never touched|sealed before the result was seen|half of such mirages/, f);
-  for (const f of ["index.html", "web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
+  for (const f of ["web/backtest.html", "web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
   const app = read("web/index.html"), src = app.slice(app.indexOf("function tooShort("), app.indexOf("// Interest earned on cash looks"));
   const tooShort = new Function(src + "\nreturn tooShort;")();
   assert.match(tooShort(36, 12), /36 monthly returns.*weekly or daily returns for the same period/); assert.match(tooShort(40, 252), /40 daily returns/);
@@ -616,7 +616,7 @@ test("FAQ answers given to search engines are the ones visitors see", () => {
 });
 
 test("the homepage's reproduce-it commands match the sample reports", () => {
-  const h = page("index.html");
+  const h = page("web/backtest.html");
   for (const [name, file] of [["mirage", "mirage_report"], ["sample", "sample_report"]]) {
     const trials = plainText(page(`examples/${file}.html`)).match(/Trials you tried\s*([\d,]+)/)[1];
     assert.match(h, new RegExp(`/examples/${name}_returns\\.csv"[^>]*>[^<]*</a> \\(<code>--trials ${trials}</code>`), name);

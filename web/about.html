@@ -17,6 +17,7 @@
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
 {"@type":"AboutPage","@id":"https://www.overfitguard.com/about#about","name":"About OverfitGuard","description":"Why you can trust OverfitGuard without trusting us: peer-reviewed methods, an open-source engine, two implementations that agree to 1e-7, and reports that verify offline even if the company disappeared.","url":"https://www.overfitguard.com/about","inLanguage":"en","author":{"@id":"https://www.overfitguard.com/about#albert-peterlin"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/","logo":{"@type":"ImageObject","url":"https://www.overfitguard.com/logo.png"}}},
@@ -49,21 +50,29 @@
 </style>
 </head>
 <body>
-<header><div class="bar">
+<header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="/">Home</a>
-    <a href="/methods">Methods</a>
-    <a href="/learn">Learn</a>
-    <a href="/for-allocators">For allocators</a>
-    <a href="/how-to-use">How to use</a>
-    <a href="/web/">App</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
 <main class="wrap legal">
-  <div class="eyebrow">About</div>
-  <h1>Why you can trust this — without trusting us</h1>
+  <div class="eyebrow">About us</div>
+  <h1>Arithmetic you can check, from people who say what it can’t do</h1>
+  <p class="lead">OverfitGuard makes two kinds of tools for the investment business. One bills and checks advisory fees. The other tests whether a trading strategy’s results are real. Both work the same way: they run on your computer, show their working, and say plainly what they don’t cover.</p>
+  <h2>Who runs it</h2>
+  <p>OverfitGuard was built by Albert Peterlin, a corporate attorney and compliance executive with more than 25 years in corporate transactions, litigation, compliance, auditing and data privacy. <a href="#albert">Full background</a>. The company is Overfitguard, LLC, in Texas. We don’t manage money, sell investments, or take a share of anyone’s fees.</p>
+  <h2>How the fee tools are tested</h2>
+  <p>We make up firms with known mistakes, run the tools, and compare the answers with a separate calculation. In those tests the <a href="/fee-check">fee check</a> found all 731 mistakes planted in 200 firms and raised none on the correct fees, and the <a href="/fee-billing">billing tool</a> agreed to the cent on every account of 800 firms. The tests run again before every release. They are our own tests. Nobody outside the company has audited them, and real files vary more, so compare a few accounts by hand before you rely on it. The code is public on <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>.</p>
+  <p><a href="/your-data">What happens to your data</a> &middot; <a href="/help">Questions and answers</a> &middot; <a href="/contact">Contact us</a></p>
+
+  <h2 id="audit" style="margin-top:52px;font-size:24px">The backtest audit: why you can trust it without trusting us</h2>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The short version of why you can trust this tool: the math is public and open-source, the checks were tested against both pure random noise and real failed strategies, and a real, named person stands behind it. This page explains all of that — and who built it.</p></aside>
   <p class="updated">A tool that audits other people's claims has to hold itself to the same standard.</p>
 
@@ -110,7 +119,7 @@
   </div>
 
   <div class="pillar">
-    <h2><span class="n">07</span> The person who built it</h2>
+    <h2 id="albert"><span class="n">07</span> The person who built it</h2>
     <p>Everything above argues that you shouldn't have to trust who we are — and you don't. But "who is responsible?" is a fair question, so here is the answer, plainly.</p>
     <p class="entity">OverfitGuard was built by <strong>Albert Peterlin</strong>, a corporate attorney and compliance executive. My career has centered on one discipline in three forms: <strong>due diligence and proof</strong>. As a corporate lawyer I've run diligence on transactions — verifying that an asset is what the seller claims before anyone commits capital. As a business litigator I've proven and tested claims with evidence before skeptical decision-makers. As a compliance and privacy executive I've built the audit and attestation programs that make a claim trustworthy to an outside party. OverfitGuard applies all three to the hardest claim in trading: <em>"my backtest's edge is real."</em></p>
     <p class="entity">I'm not a quant, and OverfitGuard doesn't pretend otherwise — the engine implements the published methods above, and it's open source, so you read the math rather than take my word for it. What I bring is what diligence lawyers and trial litigators are trained for: rigor, skepticism, evidence, and verification an outside party can actually trust. Before trusting it myself, I put it through the uncomfortable test — its defenses run against strategies manufactured from <em>pure noise</em> and against a <a href="/learn">graveyard of real, well-known strategy families</a>, where most "edges" died on the sealed out-of-sample holdout, exactly as they should (<a href="/methods#calibration">calibration evidence</a>).</p>
@@ -126,26 +135,15 @@
   <p class="entity" style="margin-top:14px">Want to kick the tires? Read <a href="https://github.com/anpeterlin/overfitguard">the source</a>, run <code>examples/calibration_stress_test.py</code>, or open a <span class="pill bad">failed</span> and a <span class="pill real">passing</span> example report — <a href="/examples/mirage_report.html">one that didn't survive</a>, <a href="/examples/sample_report.html">one that did</a>.</p>
 </main>
 
-<footer><div class="wrap">
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
-  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
-  <div class="links">
-    <a href="/web/">App</a>
-    <a href="/methods">Methods</a>
-    <a href="/learn">Learn</a>
-    <a href="/for-managers">For managers</a>
-    <a href="/for-allocators">For allocators</a>
-    <a href="/faq">FAQ</a>
-    <a href="/glossary">Glossary</a>
-    <a href="/about">About</a>
-    <a href="/transparency">Transparency</a>
-    <a href="/security">Security</a>
-    <a href="/web/terms.html">Terms</a>
-    <a href="/web/privacy.html">Privacy</a>
-    <a href="mailto:support@overfitguard.com">Contact</a>
-    <a href="/sitemap">Sitemap</a>
-    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
 </div></footer>
 </body>
 </html>

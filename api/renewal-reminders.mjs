@@ -1,8 +1,13 @@
-// GET /api/renewal-reminders: run daily by Vercel Cron (vercel.json). Emails subscribers whose plan is about to
-// renew. Each reminder is claimed in `renewal_notices` before it is sent, so it goes out once. If anything
+// GET /api/renewal-reminders: run daily by Vercel Cron (vercel.json). Emails subscribers whose plan is about to renew,
+// toolkit buyers whose 12 months are about to end, and people who asked for a quarterly note. On Mondays the owner gets
+// a summary of the week, and on any day something needs them, an alert. Each reminder is claimed in `renewal_notices` before it is sent, so it goes out once. If anything
 // fails, the owner is told: nobody else would notice a reminder that never went out.
 import crypto from 'node:crypto';
-import { sendEmail } from './_lib/email.mjs';
+import { completedSessions } from './_lib/coverage.mjs';
+import { dbFrom } from './_lib/db.mjs';
+import { deliver, ownerOf, sendEmail } from './_lib/email.mjs';
+import { overview, weekly } from './_lib/overview.mjs';
+import { dueQuarterly, dueToolkit } from './_lib/reminders.mjs';
 import { dueReminders, reminderEmail } from './_lib/renewals.mjs';
 
 async function listSubscriptions(secretKey, fetchImpl) {
@@ -18,7 +23,7 @@ async function listSubscriptions(secretKey, fetchImpl) {
   return all;
 }
 
-/** @param deps - test injection: { env, fetchImpl, nowSec } (production passes none). */
+/** @param deps - test injection: { env, fetchImpl, nowSec, skipOwner } (production passes none). */
 export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env, fetchImpl = deps.fetchImpl || globalThis.fetch;
   const given = Buffer.from(String((req.headers && req.headers.authorization) || '')), want = Buffer.from(`Bearer ${env.CRON_SECRET || ''}`);
@@ -27,14 +32,21 @@ export default async function handler(req, res, deps = {}) {
   const table = `${String(env.SUPABASE_URL || '').replace(/\/+$/, '')}/rest/v1/renewal_notices`;
   const db = { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json' };
   const failures = []; let sent = 0, due = [];
+  const nowSec = deps.nowSec ?? Math.floor(Date.now() / 1000), store = dbFrom(env, fetchImpl);
   try {
     if (!env.STRIPE_SECRET_KEY || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !env.RESEND_API_KEY) throw new Error('not configured');
-    due = dueReminders(await listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl), deps.nowSec ?? Math.floor(Date.now() / 1000));
+    // One list that can't be read must not stop the others from going out.
+    const lists = await Promise.allSettled([
+      listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl).then((l) => dueReminders(l, nowSec).map((d) => ({ key: d.key, kind: 'subscription: renews soon', to: d.to, ...reminderEmail(d) }))),
+      Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, since: nowSec - 800 * 86400, fetchImpl }), store.select('toolkit_grants', { select: '*' })]).then(([sessions, grants]) => dueToolkit({ sessions, grants, nowSec })),
+      store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec }))]);
+    for (const l of lists) if (l.status === 'fulfilled') due.push(...l.value); else failures.push(l.reason && l.reason.message ? l.reason.message : 'a list could not be read');
     for (const d of due) {
       const claim = await fetchImpl(table, { method: 'POST', headers: { ...db, Prefer: 'return=minimal' }, body: JSON.stringify({ key: d.key }) });
       if (claim.status === 409) continue;                                  // already sent
       if (!claim.ok) { failures.push(`${d.key}: claim ${claim.status}`); continue; }
-      try { await sendEmail({ key: env.RESEND_API_KEY, to: d.to, idempotencyKey: `renewal-${d.key}`, fetchImpl, ...reminderEmail(d) }); sent++; }
+      const { key, ...mail } = d;
+      try { await deliver(env, { idempotencyKey: `renewal-${key}`, fetchImpl, ...mail }); sent++; }
       catch (e) {
         failures.push(`${d.key}: ${e.message}`);
         await fetchImpl(`${table}?key=eq.${encodeURIComponent(d.key)}`, { method: 'DELETE', headers: db }).catch(() => {});   // try again tomorrow
@@ -42,15 +54,21 @@ export default async function handler(req, res, deps = {}) {
     }
   } catch (e) { failures.push(e && e.message ? e.message : 'failed'); }
 
+  // The owner's Monday summary, or an alert on any other day that something needs them. Never repeated within a day.
+  if (!deps.skipOwner) try {
+    const o = await overview({ env, db: store, now: nowSec * 1000, fetchImpl }), monday = new Date(nowSec * 1000).getUTCDay() === 1, urgent = o.alerts.filter((x) => x.today);
+    if (monday || urgent.length) await deliver(env, { kind: monday ? 'owner: weekly summary' : 'owner: alert', to: ownerOf(env), idempotencyKey: `owner-${new Date(nowSec * 1000).toISOString().slice(0, 10)}`, fetchImpl, ...weekly(o) });
+  } catch (e) { failures.push(`owner summary: ${e && e.message}`); }
+
   if (failures.length) {
     console.error('[renewals]', failures.join('; '));
     const text = `The daily renewal-reminder job had a problem:\n\n${failures.join('\n')}\n\nIt runs again tomorrow. If this repeats, subscribers may miss a renewal reminder.`;
-    await sendEmail({ key: env.RESEND_API_KEY, to: env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com', subject: 'Renewal reminders need attention', text, fetchImpl }).catch(() => {});
+    await sendEmail({ key: env.RESEND_API_KEY, to: ownerOf(env), subject: 'Renewal reminders need attention', text, fetchImpl }).catch(() => {});
     return res.status(500).json({ due: due.length, sent, failed: failures.length });
   }
   // Leave a trace: a job that silently stops looks the same as one with nothing to do. 409 = already ran today.
   console.log(`[renewals] ok: ${due.length} due, ${sent} sent`);
-  const ran = `ran:${new Date((deps.nowSec ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10)}`;
+  const ran = `ran:${new Date(nowSec * 1000).toISOString().slice(0, 10)}`;
   await fetchImpl(table, { method: 'POST', headers: { ...db, Prefer: 'return=minimal' }, body: JSON.stringify({ key: ran }) }).catch(() => {});
   return res.status(200).json({ due: due.length, sent });
 }

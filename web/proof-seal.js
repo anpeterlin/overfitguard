@@ -56,11 +56,11 @@
   // Fee checks cover the whole firm, not one strategy. The server knows this key and never ties a purchase to it.
   function firmKey() { return sha256('overfitguard-firm:fee-check'); }
   /** Seal a finished report; no strategy = a firm-wide fee check. -> {html, seal, until} or {_status, error} */
-  function seal(report, strategy) {
+  function seal(report, strategy, tool) {
     return Promise.all([sha256(report), strategy == null ? firmKey() : strategyKey(strategy)]).then(function (k) {
-      return signed('/api/seal', { sha256: k[0], strategy: k[1] }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r), seal: r.seal, until: r.until } : r; });
+      return signed('/api/seal', { sha256: k[0], strategy: k[1], tool: tool || null }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r), seal: r.seal, until: r.until } : r; });
     });
   }
   function count() { return fetch(base() + '/api/proof-check', { method: 'POST' }).catch(function () {}); }
-  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, check: check, offer: offer, mine: mine, buy: buy, seal: seal, count: count };
+  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, check: check, offer: offer, mine: mine, buy: buy, seal: seal, count: count, call: signed };
 });

@@ -37,7 +37,7 @@ export default async function handler(req, res, deps = {}) {
   try {
     await insert({ url, serviceKey, table, row: { email_hash } });   // no record, no email: the limits depend on it
     const { tokenHash, code } = await createSigninToken({ url, serviceKey, email, fetchImpl });
-    await sendSigninEmail({ key, to: email, link: signinUrl(SITE, tokenHash), code, fetchImpl });
+    await sendSigninEmail({ env, to: email, link: signinUrl(SITE, tokenHash, body.page), code, fetchImpl });
   } catch (e) {
     console.error('[signin]', e && e.message ? e.message : 'failed');   // status only, never the address or token
     return res.status(502).json({ error: 'unavailable' });
