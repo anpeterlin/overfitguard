@@ -23,6 +23,11 @@ test("every link inside the site leads somewhere, and every named place on a pag
   for (const r of V.rewrites) if (!r.source.includes(":")) { assert.ok(existsSync(new URL(r.destination.slice(1), R)), r.source); assert.ok(V.redirects.some((x) => x.source === r.source + "/" && x.destination === r.source), r.source + "/"); }
 });
 
+test("no page asks for a file by a relative address: pages are served at short addresses, where those break", () => {
+  for (const p of [...readdirSync(new URL("web/", R)).filter((f) => f.endsWith(".html") && f !== "index.html").map((f) => "web/" + f), "index.html", "404.html"])
+    for (const m of read(p).replace(/<script(?! src)[^>]*>[\s\S]*?<\/script>/g, "").matchAll(/\b(?:href|src)="([^"]*)"/g)) assert.match(m[1], /^(\/|#|https:|mailto:|tel:|data:)/, `${p}: ${m[1]}`);
+});
+
 test("one price, and what it covers is said the same way everywhere", () => {
   const lib = read("api/_lib/supportfile.mjs"), price = +/PRICE_CENTS = (\d+)/.exec(lib)[1] / 100, people = +/PEOPLE_MAX = (\d+)/.exec(read("api/_lib/coverage.mjs"))[1]; assert.equal(price, 495); assert.equal(people, 4);
   for (const p of ["index.html", "web/pricing.html", "web/account.html", "web/paid.js", "web/account.js", "web/refund.html", "api/_lib/letters.mjs"]) { const h = read(p); assert.ok(h.includes("$495"), p); assert.ok(/Adviser toolkit/.test(h), p); assert.ok(!/\$(99|395|695)\b/.test(h), p); }
