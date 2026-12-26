@@ -243,3 +243,15 @@ test("the last round: names once in billing files, headings for assets left out,
   const tbd = go(flat(() => 1600), "Account,Agreed rate,Effective date\nA,0.8%,\nA,TBD,2026-10-01\nB,1%,"); assert.deepEqual([tbd.clients.length, tbd.untested.map((u) => u.periods)], [0, [[3]]]); assert.match(tbd.untested[0].text, /TBD/); assert.match(one("Account,Agreed rate\nK,TBD\nB,1%", [["K", 3e5, 750], ["B", 3e5, 750]]).loose[0].issue, /TBD/);
   const na = go(flat((i) => (i < 2 ? 1600 : 2000)), "Account,Household,Agreed rate,Effective date\nA,,0.8%,\nA,Smith,n/a,2026-07-01\nB,,1%,"); assert.ok(na.notes.some((n) => /ended a term: A \(Agreed rate\)/.test(n)));
 });
+
+// A reader with a calculator must get our totals from our own lines.
+test("the yearly totals are the sums of their printed lines, and the example is a year that is over", () => {
+  const money = (t) => t === "\u2013" ? 0 : Math.round(+t.replace(/<[^>]+>|[$,]/g, "") * 100);
+  for (const [day, extra] of [["2026-12-26", {}], ["2027-02-01", { days: "365" }], ["2028-03-01", { tolerance: 25 }]]) {
+    const s = { ...Y.sample(day), ...extra }, r = Y.test(s), h = Y.reportHtml(r, { ...M, prepared: day, full: true }); assert.ok(r.periods[3].to < day, "the sample year is over");
+    const row = (t) => [...t.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1])), per = row(h.split("<h3>Each period</h3>")[1].split("</table>")[0]), all = per.pop(); assert.equal(all[0], "<b>All</b>");
+    for (const j of [2, 3, 4, 5]) assert.equal(per.reduce((n, c) => n + money(c[j]), 0), money(all[j]), day + " column " + j);
+    const who = row(h.split("<h3>Accounts charged the wrong fee</h3>")[1].split("</table>")[0]); for (const [j, v] of [[1, r.over], [2, r.under]]) assert.equal(who.reduce((n, c) => n + money(c[j]), 0), Math.round(v * 100));
+    const gap = /Charged less should be is (-?\$[\d,.]+)\. .*? and (-?\$[\d,.]+) in small/.exec(h); if (gap) assert.equal(money(gap[1].replace(/\.$/, "")), money(all[4]) - money(all[5]) + money(gap[2])); else assert.equal(money(all[2]) - money(all[3]), money(all[4]) - money(all[5]));
+  }
+});
