@@ -55,9 +55,9 @@
   <form id="f" novalidate>
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Used this before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new account values.</p></div>
-      <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and the value to charge on. Use account numbers, not client names. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
+      <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and value, or your custodian’s export of holdings. You can add several files at once, such as one from each custodian.</p><div class="map" id="billMap" hidden></div></div>
       <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, billing group (such as monthly or quarterly), how the client pays, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
-      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. If you bill in advance, add last period’s.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved. If you bill in advance, add last period’s.</p><div class="map" id="flowsMap" hidden></div></div>
       <div class="fld wide"><label for="extras">Other charges</label><input type="file" id="extras" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="extrasMsg">Optional. Financial plans, hourly work and other one-off charges to add to the bills. One row for each: account or client, description, and an amount or hours and rate.</p><div class="map" id="extrasMap" hidden></div></div>
       <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><button class="linkish" type="button" id="tplE">Sample other charges file</button></div>
     </div></fieldset>
@@ -73,7 +73,9 @@
       <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
       <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
       <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
-      <div class="fld"><label for="lowRate">Rate for cash or bonds, if lower (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowRate">Lower rate, for cash, bonds or other holdings (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowList">Holdings that pay that lower rate</label><input id="lowList" maxlength="600" placeholder="Such as CASH, BND"></div>
+      <div class="fld"><label for="leaveOut">Holdings you don’t charge for</label><input id="leaveOut" maxlength="600" placeholder="Such as CASH, SPAXX"></div>
       <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
       <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <input id="tol" type="hidden" value="1.00">
@@ -81,7 +83,7 @@
     <fieldset><legend>4. The bills</legend><div class="grid">
       <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
       <div class="fld"><label for="contact">Contact line</label><input id="contact" maxlength="110" placeholder="Address, phone or website"></div>
-      <div class="fld"><label for="custodian">Custodian</label><input id="custodian" maxlength="60" placeholder="Who takes the fee from the account"></div>
+      <div class="fld"><label for="custodian">Custodian</label><input id="custodian" maxlength="60" list="custodians" placeholder="Who takes the fee from the account"><datalist id="custodians"><option>Schwab</option><option>Fidelity</option><option>Pershing</option><option>Altruist</option><option>Interactive Brokers</option></datalist><p class="hint">Sets the layout of the fee file. If you use more than one, add a Custodian column to your values or agreements file.</p></div>
       <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
       <div class="fld"><label for="payDays">Days to pay, for clients who get a bill</label><input id="payDays" inputmode="numeric" placeholder="30"></div>
       <div class="fld wide"><label for="payTo">How those clients pay</label><textarea id="payTo" maxlength="400" style="min-height:70px" placeholder="Where to send a check, or your payment details"></textarea></div>
@@ -100,8 +102,20 @@
 
   <div id="checkBox"></div>
 
+  <h2>Files it knows</h2>
+  <p><b>Reading.</b> It adds up holdings exported from Schwab and Fidelity, and reads account values from Interactive Brokers. If an export shows only the end of an account number, it finds the full number in your agreements file. Files from other systems work too. It shows you how it read each one, and you can correct it.</p>
+  <p><b>Fee files.</b> Each custodian gets its own file:</p>
+  <div class="tw"><table class="adt"><thead><tr><th scope="col">Custodian</th><th scope="col">Layout</th><th scope="col">Where it comes from</th></tr></thead><tbody>
+    <tr><td>Schwab</td><td>Account and amount, no headings</td><td><a href="https://support.billfin.com/portal/en/kb/articles/schwab-payment-file-requirements-19-10-2021">A billing company’s guide, 2021</a></td></tr>
+    <tr><td>Fidelity</td><td>Account and amount, separated by a tab</td><td><a href="https://static.fmgsuite.com/media/documents/e6631b59-7686-4db1-9e3f-2179b3aa76dd.pdf">Fidelity’s guide for its Separate Account Network, 2023</a></td></tr>
+    <tr><td>Pershing</td><td>Account Number, Short Name, Amount</td><td><a href="https://altruist.com/news/october-2023/">Altruist’s Pershing export, 2023</a></td></tr>
+    <tr><td>Altruist</td><td>Account Number, Fee Amount</td><td><a href="https://altruist.com/news/november-2024/">Altruist’s fee import, 2024</a></td></tr>
+    <tr><td>Interactive Brokers</td><td>Client Account Number, Amount</td><td><a href="https://www.interactivebrokers.com/campus/trading-lessons/advisor-fees-manual-invoicing/">Interactive Brokers’ lesson on invoices</a></td></tr>
+  </tbody></table></div>
+  <p>We haven’t uploaded a file to a custodian ourselves. Custodians change their layouts, so compare the first file with your custodian’s own template. Any other custodian gets a plain list of accounts and amounts.</p>
+
   <h2>What this does not do</h2>
-  <p>It doesn’t move money, send the bills, or read your agreements for you. It works for fees based on a percentage of assets, not on performance. Custodians differ in the file they accept, so check yours before you upload the list.</p>
+  <p>It doesn’t move money, send the bills, or read your agreements for you. It works for fees based on a percentage of assets, not on performance.</p>
   <p>You are responsible for what you charge. Compare a few bills with the signed agreements before you send them, above all the first time.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
   <p>In our own tests, a separate day-by-day calculation agreed to the cent on every account of 800 made-up firms. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>

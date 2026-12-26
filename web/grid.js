@@ -13,7 +13,7 @@
   /** CSV with quotes, quoted line breaks, and the line each record starts on. */
   function records(text) {
     text = String(text || '').replace(/^\uFEFF/, ''); var best = null;
-    ['\t', ';', ','].forEach(function (d) { var r = split(text, d), n = r.filter(function (x) { return x.c.length > 1; }).length; if (!best || n > best.n * 1.05) best = { r: r, n: n }; }); return best.r;
+    ['\t', '|', ';', ','].forEach(function (d) { var r = split(text, d), n = r.filter(function (x) { return x.c.length > 1; }).length; if (!best || n > best.n * 1.05) best = { r: r, n: n }; }); return best.r;
   }
   function split(t, d) {
     var out = [], row = [], cell = '', q = false, line = 1, at = 1, end = function () { row.push(cell.replace(/[\u200B\s]+/g, ' ').trim()); cell = ''; };
@@ -21,6 +21,17 @@
       if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else { cell += c; if (c === '\n') line++; } continue; }
       if (c === '"' && !cell.trim()) { q = true; cell = ''; } else if (c === d) end(); else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; end(); out.push({ c: row, line: at }); row = []; line++; at = line; } else cell += c; }
     if (cell || row.length) { end(); out.push({ c: row, line: at }); } return out.filter(function (r) { return r.c.some(Boolean); });
+  }
+
+  /** Custodians' own exports, turned into one plain table. Some put the account in a title above its rows, not in a column:
+   *  "Positions for All-Accounts as of ...", then "Individual ...123", then headings and holdings. Others wrap the table in H and T records. */
+  var BANNER = /^(positions|transactions|balances|history|activity)\s+for\s+(?:accounts?\s+)?(.+?)\s+as of\s+(.+)$/i;
+  function reshape(R) {
+    var h = R[0], t = R[R.length - 1], day = ''; if (R.length > 3 && h.c[0] === 'H' && t.c[0] === 'T' && t.c.length <= 3) { day = h.c[5] || ''; R = R.slice(1, -1); if (/^\d{8}$/.test(day) && !R[0].c.some(function (x) { return /date/i.test(x); })) R = R.map(function (r, i) { return { c: r.c.concat(i ? day : 'As of date'), line: r.line }; }); return { rows: R, source: '' }; }
+    var full = function (r) { return r.c.filter(Boolean); }, heads = function (r) { var c = full(r); return c.length > 3 && c.filter(function (x) { return /^(symbol|date|action|description|quantity|price|amount)$/i.test(x); }).length > 2; }, b = null; R.slice(0, 5).some(function (r) { var c = full(r); return c.length === 1 && (b = BANNER.exec(c[0])); }); if (!b) return { rows: R, source: '' };
+    var hd = null, name = /^all/i.test(b[2]) ? '' : b[2], out = [], when = I.parseDay(((/\d{4}[\/-]\d{1,2}[\/-]\d{1,2}|\d{1,2}[\/-]\d{1,2}[\/-]\d{4}/).exec(b[3]) || [''])[0], false), holds = !/transactions|history|activity/i.test(b[1]) && isFinite(when);
+    R.forEach(function (r, i) { var c = full(r), m; if (c.length === 1) { if ((m = BANNER.exec(c[0]))) { if (!/^all/i.test(m[2])) name = m[2]; } else if (R[i + 1] && heads(R[i + 1])) name = c[0]; return; } if (heads(r)) { if (!hd) { hd = r.c; out.push({ c: ['Account'].concat(r.c, holds ? 'As of date' : []), line: r.line }); } return; } if (!hd || /\btotal$/i.test(r.c[0])) return; var row = r.c.slice(0, hd.length); while (row.length < hd.length) row.push(''); out.push({ c: [name].concat(row, holds ? new Date(when).toISOString().slice(0, 10) : []), line: r.line }); });
+    return out.length > 1 ? { rows: out, source: 'Schwab' } : { rows: R, source: '' };
   }
 
   var LOOKS = {
@@ -38,7 +49,7 @@
   /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess
    *  -> {head, rows:[{c, line}], map, doubts:[{key, label, picked, other:[index]}], skipped:[{line, why}], at} */
   function read(text, roles, what, map) {
-    var R = records(text); if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
+    var R = records(text), shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
     var best = { n: 0 }; R.slice(0, 40).forEach(function (r, i) {
       var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return;
       var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(h.toLowerCase()) && !(role.not && role.not.test(h.toLowerCase())); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
@@ -69,7 +80,7 @@
       rows.push(r);
     });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
-    return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what };
+    return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
 
   // ---- reading cells ----
