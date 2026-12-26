@@ -104,7 +104,7 @@ ${h(3, 'Get your written review')}
 export function supportFileEmail(s) {
   const hello = s.name ? `Hello ${s.name},` : 'Hello,';
   const steps = ['Add your file on the page and fix anything it flags.', `Sign in with this address${s.email ? ` (${s.email})` : ''} and save your files.`, 'Keep what you save with the files you added. We don\u2019t have a copy.'];
-  const pages = [['Bill your clients', '/fee-billing'], ['Check fees already charged', '/fee-check'], ['Make a fact sheet', '/fact-sheet'], ['Check the returns in an ad', '/track-record-check'], ['Check a backtest', '/proof']].map(([t, p]) => [t, `https://www.overfitguard.com${p}`]);
+  const pages = [['Bill your clients', '/fee-billing'], ['Check fees already charged', '/fee-check'], ['Test a year of fees', '/fee-year'], ['Make a fact sheet', '/fact-sheet'], ['Check the returns in an ad', '/track-record-check'], ['Check a backtest', '/proof']].map(([t, p]) => [t, `https://www.overfitguard.com${p}`]);
   const about = 'Your purchase covers fee billing and fee checks for your firm, and one strategy in the other tools. You can save new files for 12 months. This was one payment. It does not renew.';
   return { subject: 'Your purchase: how to save your files',
     text: `${hello}\n\nThank you. Your payment of ${s.amount} is confirmed.\n\n${steps.map((t, i) => `${i + 1}. ${t}`).join('\n')}\n\n${pages.map(([t, u]) => `${t}: ${u}`).join('\n')}\n\n${about}\nRefund policy: ${REFUND_URL}\n\n${ADDRESS}\nQuestions? Reply to this email.`,

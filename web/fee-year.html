@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yearly fee test for investment advisers | OverfitGuard</title>
+<meta name="description" content="Test a year of client fees. Find overcharges, missed refunds and skipped bills, and keep one record for your compliance review. Free; files stay with you.">
+<link rel="canonical" href="https://www.overfitguard.com/fee-year">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Did you bill every client correctly this year?">
+<meta property="og:description" content="Test a year of client fees. Find overcharges, missed refunds and skipped bills, and keep one record for your compliance review. Free; files stay with you.">
+<meta property="og:url" content="https://www.overfitguard.com/fee-year">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Did you bill every client correctly this year?">
+<meta name="twitter:description" content="Test a year of client fees. Find overcharges, missed refunds and skipped bills, and keep one record for your compliance review. Free; files stay with you.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/fee-year#app","name":"OverfitGuard yearly fee test","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/fee-year","description":"Test a year of client fees. Find overcharges, missed refunds and skipped bills, and keep one record for your compliance review. Free; files stay with you.","publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Yearly fee test","item":"https://www.overfitguard.com/fee-year"}]}
+]}
+</script>
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body data-job="year">
+<header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/faq">FAQ</a>
+    <a href="/how-to-use">How to use</a>
+    <a href="/web/">App</a>
+  </nav>
+</div></div></header>
+
+<main class="wrap legal">
+  <div class="eyebrow">For investment advisers</div>
+  <h1>Did you bill every client correctly this year?</h1>
+  <p class="lead">Add a year of billing files. This page works out every fee again, follows each account through the year, and gives you one record for your yearly compliance review.</p>
+  <ul>
+    <li><b>Test every fee, not a sample.</b> It checks each period, then looks for what only a year can show: refunds that never came, fees after an account closed, and periods you forgot to bill.</li>
+    <li><b>See what is already settled.</b> If a later bill put a mistake right, it says so, and doesn’t count it again.</li>
+    <li><b>Track each correction until it is done.</b> Mark it refunded, collected or not owed, with a date and a note. In 2026 SEC staff said some advisers found problems in their yearly reviews but <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t fix them, or didn’t keep records of the tests</a>.</li>
+    <li><b>Compare your billing with your brochure.</b> It lists the terms your year’s fees show, ready to hold beside Form ADV and your agreements. <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">SEC staff have found fees that didn’t match them</a>.</li>
+  </ul>
+  <p>Your files stay on your computer. Nothing is uploaded, and the test is free and needs no account. We count how many tests are run, with no details about them.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
+
+  <form id="f" novalidate>
+    <fieldset><legend>1. Your files</legend><div class="grid">
+      <div class="fld wide"><label for="last">Tested fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It brings back your files, settings and corrections. A record from the one-period check fills in your settings and agreements.</p></div>
+      <div class="fld wide" id="againBox" hidden><label for="again2">With this record</label><select id="again2"><option value="same">Go on with that year</option><option value="next">Start the next year, and carry over what is still open</option></select></div>
+      <div class="fld"><label for="first">First day of the year</label><input id="first" type="date"></div>
+      <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option></select></div>
+      <div class="fld wide"><label for="bill">Fees you charged, for the whole year</label><input type="file" id="bill" multiple accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods,.html,.htm"><p class="hint" id="billMsg">Excel or CSV. Add one file for each period, a workbook with a sheet for each, or one file with a period or date column. Each needs one row for each account, with its value and its fee. Records saved from the fee check or fee billing pages work too. Use account numbers, not client names.</p><div id="billList" hidden></div><div id="billMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate, fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, billing group (such as monthly or quarterly). If a rate changed during the year, add a second row for the account with the new rate and an “Effective date”. Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One list for the whole year, with a row for each: account, date, amount. Or add your custodian’s lists of all activity, and we use only the money that moved.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button></div>
+    </div></fieldset>
+    <fieldset><legend>2. How you bill</legend><div class="grid">
+      <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option></select></div>
+      <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
+    </div></fieldset>
+    <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
+      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does.</p>
+      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
+      <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowRate">Lower rate, for cash, bonds or other holdings (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowList">Holdings that pay that lower rate</label><input id="lowList" maxlength="600" placeholder="Such as CASH, BND"></div>
+      <div class="fld"><label for="leaveOut">Holdings you don’t charge for</label><input id="leaveOut" maxlength="600" placeholder="Such as CASH, SPAXX"></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
+      <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
+      <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Test the year</button></div>
+  </form>
+
+  <section id="res" hidden aria-live="polite">
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of each period to today.</p></div>
+    <div class="row"><button class="btn" type="button" id="exLetters" hidden>Save the example letters</button><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the record</button></span></div>
+    <div id="fix" class="box" hidden></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>What this does not do</h2>
+  <p>It checks arithmetic for accounts charged a percentage of their value. It doesn’t test fees based on performance, or fee reductions you promised for payments you receive from others. It doesn’t read your agreements or brochure for you, or decide what a client is owed. It can support your yearly compliance review, but it doesn’t replace it.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p id="measured">In our own test on 200 made-up firms with a full year of bills, it found all 804 planted mistakes, with the right periods and amounts, and raised none on the correct fees. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>Only need to test one billing period? Use the <a href="/fee-check">fee check</a>. Haven’t billed yet? <a href="/fee-billing">Fee billing</a> works out the fees and makes the bills.</p>
+</main>
+
+<footer><div class="wrap">
+  <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial or legal advice. This page runs in your browser. Your files are never uploaded or stored.</p>
+  <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
+  <div class="links">
+    <a href="/web/">App</a>
+    <a href="/methods">Methods</a>
+    <a href="/learn">Learn</a>
+    <a href="/is-my-backtest-overfit">Is my backtest overfit?</a>
+    <a href="/tools/deflated-sharpe-ratio-calculator">DSR calculator</a>
+    <a href="/for-managers">For managers</a>
+    <a href="/for-allocators">For allocators</a>
+    <a href="/faq">FAQ</a>
+    <a href="/glossary">Glossary</a>
+    <a href="/sitemap">Sitemap</a>
+    <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
+  </div>
+</div></footer>
+
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/grid.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/composite.js"></script>
+<script src="/web/feecheck.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/paid.js"></script>
+<script src="/web/fileslot.js"></script>
+<script src="/web/feeyear.js"></script>
+<script src="/web/feeyearpage.js"></script>
+<script src="/web/feepage.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
