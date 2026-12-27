@@ -73,3 +73,11 @@ test("the spreadsheet reader is the version we say it is, without the known flaw
   const { createHash } = await import("node:crypto"), f = readFileSync(new URL("web/vendor/xlsx.full.min.js", R)), note = read("web/vendor/README.md"); assert.ok(note.includes(createHash("sha256").update(f).digest("hex")));
   const v = /\.version\s*=\s*["'](\d+)\.(\d+)\.(\d+)/.exec(f.toString("utf8")); assert.ok(+v[1] > 0 || +v[2] > 20 || +v[2] === 20 && +v[3] >= 2, v[0]); assert.ok(note.includes(`v${v[1]}.${v[2]}.${v[3]}`));
 });
+
+test("a mistyped address goes to the page it means, and never to another site", () => {
+  const js = readFileSync(new URL("../../404.html", import.meta.url), "utf8").match(/<script>(\/\* An address[\s\S]*?)<\/script>/)[1];
+  const go = (pathname) => { let to = null; new Function("location", js)({ pathname, search: "?a=B", hash: "", replace: (x) => (to = x) }); return to; };
+  assert.equal(go("/Pricing"), "/pricing?a=B"); assert.equal(go("/fee-check.html"), "/fee-check?a=B"); assert.equal(go("/pricing."), "/pricing?a=B");
+  for (const p of ["/nope", "/verify/AbC", "/web/Foo.html", "/"]) assert.equal(go(p), null, p);
+  for (const p of ["//Evil.com", "///Evil.com/x.html", "/\\\\Evil.com"]) assert.match(go(p), /^\/[^\/\\]/, p);
+});

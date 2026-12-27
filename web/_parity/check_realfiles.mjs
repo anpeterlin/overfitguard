@@ -182,3 +182,16 @@ test("records saved before this version still open, for billing, the check and t
   const b = bill("Account,Value\nA,100000", "Account,Agreed rate\nA,1%"), html = B.reportHtml(b, M), old = html.replace('"v":2', '"v":1'); assert.notEqual(old, html); const s = F.readSnapshot(old); assert.equal(s.settings.ppy, 4); const next = bill("Account,Value\nA,100001", s.terms, { previous: s, from: "2026-10-01", to: "2026-12-31", maps: { terms: s.termsMap } }); assert.equal(fees(next).A, 250); assert.throws(() => F.readSnapshot(html.replace('"v":2', '"v":3')));
   const y = Y.test(Y.sample("2026-12-25")), h = Y.reportHtml(y, { firm: "F", prepared: "2026-12-25", full: true, files: [] }); assert.equal(Y.readSnapshot(h.replace('"v":2', '"v":1')).periods.length, 4);
 });
+
+test("35. rows hidden in Excel are read, and the person is told", async () => {
+  const H = ["Account", "Value"], root = { XLSX: X }; new Function("window", "OGIngest", "OGProof", "OGGrid", "OGSeal", "XLSX", "document", read("fileslot.js"))(root, I, P, { panel() {} }, { sha256: async () => "h" }, X, {});
+  const file = (hide) => { const ws = X.utils.aoa_to_sheet([H, ["A1", 5], ["A2", 6], ["A3", 7], [null, null]]); ws["!rows"] = []; hide.forEach((i) => { ws["!rows"][i] = { hidden: true }; }); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Q3"); return { name: "v.xlsx", arrayBuffer: async () => X.write(wb, { type: "array", bookType: "xlsx" }) }; };
+  const r = async (h) => { const l = await root.OGFile.sheets(file(h), () => true); assert.match(l[0].csv, /A2,6/); return root.OGFile.tucked(l); };
+  assert.equal(await r([]), ""); assert.equal(await r([4]), "", "an empty hidden row is nothing"); assert.equal(await r([2]), " We also read 1 row that is hidden in Excel. Delete it from the file if it doesn\u2019t belong."); assert.match(await r([2, 3]), /2 rows that are hidden in Excel\. Delete them/);
+});
+
+test("36. a relative that opened during the period counts for all of it, and the bill says so when it matters", () => {
+  const t = "Account,Household,Opened\nA,Lee,\nB,Lee,2026-08-15\nC,,2026-08-15\n", v = (a, b) => `Account,Value\nA,${a}\nB,${b}\nC,500000\n`;
+  assert.match(says(bill(v(900000, 900000), t)), /B: It was open for only part of the period\. We counted its value in its family\u2019s total/); assert.doesNotMatch(says(bill(v(900000, 900000), t)), /C: It was open/);
+  assert.doesNotMatch(says(bill(v(100000, 100000), t)), /only part of the period/, "below the first step it changes nothing"); assert.doesNotMatch(says(bill(v(900000, 900000), t, { schedules: [ONE] })), /only part of the period/);
+});
