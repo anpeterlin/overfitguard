@@ -40,7 +40,7 @@
       if (r.info && !wait && o.loaded) o.loaded();
     }
     S.clear = function () { turn++; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = S.raw = S.sheets = null; S.example = false; o.input.value = ''; o.input.mine = false; o.panel.hidden = true; say(o.hint); };
-    S.set = function (f) { turn++; o.input.mine = false; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = S.sheets = null; S.note = ''; S.example = !!f.example; S.sheet = ''; show(); };
+    S.set = function (f) { turn++; o.input.mine = false; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = S.sheets = null; S.note = f.note || ''; S.example = !!f.example; S.sheet = ''; show(); };
     S.ready = function () { return !!S.info; };
     /** Reads it again, after a setting that changes which columns matter. */
     S.reread = function () { if (!S.csv) return; if (S.raw && o.join) { try { var one = o.join(S.raw); S.csv = one.csv; S.opts.map = one.map; } catch (e) { if (!(e instanceof OGProof.ProofError)) throw e; return show(e); } } show(); };

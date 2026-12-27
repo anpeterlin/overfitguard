@@ -86,3 +86,11 @@ test("9: a browser that blocks storage can still sign in and save, and is told w
   w = await go("/account", { store: false, other }); w.type("email", "pat@firm.com"); await w.press("sendBtn"); w.type("code", "12345678"); await w.press("codeBtn"); assert.ok(w.shown("inn")); assert.match(w.$("note").textContent, /blocking storage/);
   w = await go("/account", { session: PAT, other }); assert.ok(w.shown("inn") && !w.shown("note")); await w.press("leave"); assert.equal(w.OGAuth.getSession(), null);
 });
+
+test("10: rates in the account values file: the page stops and asks, and does what it is told", async () => {
+  const csv = "Household,Account Number,Billable Value,Annual Fee %,Quarterly Fee,Adjustments\nLee,10004,3200000,0.85%,6800,5\nSmith,10001,980000,1.00%,2450,\nSmith,10002,500000,,1250,\n", start = async () => { const w = await go("/fee-billing"); w.type(rate(w), "1"); await w.add("bill", ["orion.csv", csv]); w.$("billMap").querySelector("[data-skip]").value = "ok"; w.$("billMap").querySelector("[data-skip]").fire("change"); await w.submit(); return w; }, q = (w) => w.$("billMap").querySelector("[data-extra=rates]");
+  let w = await start(); assert.ok(!w.shown("res")); assert.match(w.$("err").textContent, /10004 has 0\.85% in the file and 1\.00% by your schedule/); assert.ok(q(w)); await w.submit(); assert.match(w.$("err").textContent, /Answer the question/);
+  q(w).value = "yes"; q(w).fire("change"); await w.submit(); assert.ok(w.shown("res"), w.$("err").textContent); assert.match(w.$("out").textContent, /\$6,800\.00/); assert.match(w.$("out").textContent, /10002Smith/); assert.match(w.$("termsMsg").textContent, /Read 3 accounts\. These are the rates in your account values file/); assert.ok(!q(w));
+  await w.add("bill", ["orion.csv", csv.replace("0.85%", "0.80%")]); assert.match(w.$("termsMsg").textContent, /^Needed unless/, "a corrected file asks again");
+  w = await start(); q(w).value = "no"; q(w).fire("change"); await w.submit(); assert.match(w.$("out").textContent, /\$8,000\.00/); assert.match(w.$("out").textContent, /you said clients didn’t agree/);
+});
