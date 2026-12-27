@@ -53,10 +53,11 @@ function fixture() {
 test('publicLogEntry exposes only public fields — never email or signature', () => {
   const { rows } = fixture();
   const e = publicLogEntry(rows[0]);
-  assert.deepEqual(Object.keys(e).sort(), ['commitment', 'id', 'issued_at', 'key_id', 'leaf', 'subject', 'verdict'].sort());
+  assert.deepEqual(Object.keys(e).sort(), ['canonical', 'commitment', 'id', 'issued_at', 'key_id', 'leaf', 'subject', 'verdict'].sort());
   assert.equal('email' in e, false);
   assert.equal('signature' in e, false);
-  assert.equal('canonical' in e, false);
+  assert.equal(crypto.createHash('sha256').update(e.canonical).digest('hex'), e.leaf);
+  assert.ok(!e.canonical.includes('@'));
   assert.equal(e.subject, 'Alpha Fund');
 });
 

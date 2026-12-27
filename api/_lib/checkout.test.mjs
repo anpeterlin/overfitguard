@@ -105,7 +105,7 @@ test('a valid email but unconfigured Stripe returns 503, not 200', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('team plan maps to the team price and tier', async () => {
+test('the Team plan is no longer sold: its seats were never built', async () => {
   const { calls, createSession } = captureSession();
   const res = mockRes();
   await handler(
@@ -113,9 +113,8 @@ test('team plan maps to the team price and tier', async () => {
     res,
     { env: ENV, createSession },
   );
-  assert.equal(res.statusCode, 200);
-  assert.equal(calls[0].priceId, 'price_team');
-  assert.equal(calls[0].plan, 'team');
+  assert.equal(res.statusCode, 410);
+  assert.equal(calls.length, 0);
 });
 
 // ---- return-URL origin allowlist: a forged Origin must not turn Stripe into an open redirect ----

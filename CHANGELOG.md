@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.5.2] — 2026-12-23
+## [0.5.2] — not yet on PyPI (0.5.1 is the newest there)
 
 ### Fixed
 - **Trade lists.** TradingView writes an entry and an exit row for each trade and repeats the profit on both, so every

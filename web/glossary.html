@@ -179,7 +179,7 @@
 
   <dl class="term" id="bootstrap">
     <dt>Circular moving-block bootstrap</dt>
-    <dd>The resampling method under the Reality Check. Instead of shuffling individual returns (which would destroy their time structure), it resamples <em>blocks</em> of consecutive returns, wrapping around the end — preserving the short-horizon autocorrelation that real return series have. Default block length 20.</dd>
+    <dd>The resampling method under the Reality Check. Instead of shuffling individual returns (which would destroy their time structure), it resamples <em>blocks</em> of consecutive returns, wrapping around the end — preserving the short-horizon autocorrelation that real return series have. The block length is the cube root of the number of returns.</dd>
   </dl>
 
   <dl class="term" id="kfold">
@@ -216,7 +216,7 @@
 
   <dl class="term" id="commitment">
     <dt>Commitment (hash commitment)</dt>
-    <dd>A SHA-256 hash of the sealed holdout, recorded at issuance. Because a hash can't be reversed or edited to match a different dataset, it fixes <em>which</em> holdout was used before the result was known — so no one can quietly re-roll the split and present a luckier one as the original.</dd>
+    <dd>A SHA-256 hash of the returns, their frequency and the number of versions tried, signed into a Verified Report. It shows whether a file someone gives you later is the same data. It doesn’t show whether the issuer had tried other dates or versions first. Reports issued before December 27, 2026 cover only the final 35%.</dd>
   </dl>
 
   <dl class="term" id="timestamp">

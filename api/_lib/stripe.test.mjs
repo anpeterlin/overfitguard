@@ -269,9 +269,9 @@ test('checkout handler: maps {plan} to the configured price and passes the tier;
     return res;
   };
   await call({ plan: 'pro_monthly' }); assert.equal(seen.priceId, 'price_monthly'); assert.equal(seen.plan, 'pro');
-  await call({ plan: 'team' });        assert.equal(seen.priceId, 'price_team');    assert.equal(seen.plan, 'team');
+  seen = null; assert.equal((await call({ plan: 'team' })).statusCode, 410); assert.equal(seen, null);
   await call({ plan: 'pro_annual' });  assert.equal(seen.priceId, 'price_annual');  assert.equal(seen.plan, 'pro');
-  await call(JSON.stringify({ plan: 'team' })); assert.equal(seen.priceId, 'price_team');   // body as a JSON string
+  await call(JSON.stringify({ plan: 'pro_monthly' })); assert.equal(seen.priceId, 'price_monthly');   // body as a JSON string
   await call({ plan: 'bogus' });       assert.equal(seen.priceId, 'price_legacy');  // unknown → legacy fallback
   await call(undefined);               assert.equal(seen.priceId, 'price_annual');  // no body → default annual
 });

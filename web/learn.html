@@ -75,7 +75,7 @@
   <div class="eyebrow">Learn · Free course</div>
   <h1>Fooled by Backtests</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>A short, plain-spoken course on how smart people get fooled by good-looking backtests — and how not to be. No heavy math, just the ideas and habits that separate a real edge from a lucky-looking mirage.</p></aside>
-  <p class="lead2">A short, honest course on why your trading strategy probably isn't real — and how to know when it is. Every other quant course shows you a <em>winning</em> backtest. This one hands you a <strong>graveyard of honest failures</strong> and the tools that dug the graves — because knowing what <em>doesn't</em> work, and being able to <em>prove</em> it, is rarer and worth more than one more curve that goes up and to the right.</p>
+  <p class="lead2">A short, honest course on why your trading strategy probably isn't real — and how to know when it is. Many quant courses show you a <em>winning</em> backtest. This one hands you a <strong>graveyard of honest failures</strong> and the tools that dug the graves — because knowing what <em>doesn't</em> work, and being able to <em>prove</em> it, is rarer and worth more than one more curve that goes up and to the right.</p>
 
   <div class="stats">
     <div class="stat"><b>9,308</b><span>signals in one exhaustive search. 14 beat a stringent multiple-testing bar&hellip;</span></div>
@@ -110,13 +110,13 @@
 
   <section class="ch">
     <h2 id="ch2" class="chh"><span class="num">02</span> The four defenses</h2>
-    <p>If a high in-sample Sharpe isn't evidence, what is? Four things — each attacks one way you fool yourself, and OverfitGuard implements all four.</p>
+    <p>If a high in-sample Sharpe isn't evidence, what is? Four things — each attacks one way you fool yourself. OverfitGuard runs the statistical ones. Taking out costs is up to you: give it returns after costs.</p>
     <h3>1 · Out-of-sample — decode the next message</h3>
     <p>Search, tune, and choose using only the earlier data. Then, once, at the very end, check the later part you sealed away. A real edge survives unseen data; a fitted mirage falls apart. The one thing multiplicity can't fake — you never touched the holdout. The catch: a single holdout is noisy, and if you peek even once, it stops being sealed. Discipline is the whole game.</p>
     <h3>2 · The Deflated Sharpe Ratio — pay for every key you tried</h3>
     <p>You tried 300 configurations. The Deflated Sharpe (Bailey &amp; López de Prado) asks how good the <em>best of 300 worthless</em> strategies would look by luck, and makes your winner clear <em>that</em> bar, not zero. A grid of 20 parameters × 15 thresholds is <strong>300 trials, not one</strong> — under-report it and you've disabled your own smoke detector.</p>
     <pre class="code"><span class="c"># honest trial count matters</span>
-validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># P(real) after 300 trials</span></pre>
+validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># 0.95 or more: luck alone gives this about 1 time in 20</span></pre>
     <h3>3 · White's Reality Check — judge the whole search at once</h3>
     <p>When you have 500 candidate strategies rather than one, the Reality Check bootstraps the whole family under the null that none has an edge, and asks whether your champion beats what that many random tries throw up. It counts the trials <em>for</em> you, so it can't be fooled by an optimistic count.</p>
     <h3>4 · Costs — subtract the friction</h3>
@@ -131,7 +131,7 @@ print(result.report())
 
   <section class="ch">
     <h2 id="ch3" class="chh"><span class="num">03</span> The graveyard</h2>
-    <p>Theory is cheap. Here is a real research program that applied the four defenses — honestly, pre-registered, net of costs, with sealed holdouts — to roughly a dozen strategy families and one exhaustive search. This is what disciplined research actually looks like: mostly graves. Every headstone is a strategy someone, somewhere, is selling as a system.</p>
+    <p>Theory is cheap. Here is our own research program, which applied the four defenses after costs, with sealed holdouts, to roughly a dozen strategy families and one exhaustive search. This is what disciplined research actually looks like: mostly graves. Every headstone is a strategy someone, somewhere, is selling as a system.</p>
     <div class="tscroll"><table class="grave">
       <tr><th>Strategy</th><th>What it promised</th><th>Honest verdict</th></tr>
       <tr><td>Single-name technical signals</td><td>chart patterns predict returns</td><td><span class="v null">NULL</span> no cost-surviving edge</td></tr>
@@ -165,7 +165,7 @@ print(result.report())
     <h3>The three real edges (none is a secret formula)</h3>
     <ul>
       <li><strong>Risk-premium harvesting</strong> — get <em>paid to bear risk</em> (the equity premium itself; with eyes open, carry and volatility premia). Real, but it's compensation for risk, not alpha. You will have bad years.</li>
-      <li><strong>Judgment</strong> — understanding a specific business better than the market. The one edge a diligent individual can genuinely have (small/mid-caps are under-covered, and you can be patient). But it's skill and years, not a formula — and ~85% of active managers underperform the index over 15 years.</li>
+      <li><strong>Judgment</strong> — understanding a specific business better than the market. The one edge a diligent individual can genuinely have (small/mid-caps are under-covered, and you can be patient). But it's skill and years, not a formula — and most active managers have trailed their index over long periods.</li>
       <li><strong>Behavior</strong> — not panic-selling the crash, not overtrading, a long horizon. Unglamorous, and the edge most available to everyone.</li>
     </ul>
     <p>Your real edge over the professionals is not speed, data, or a secret signal. <strong>It's patience and a long time horizon</strong> — you can hold through a drawdown that would force a leveraged fund to liquidate. A genuine, durable advantage that costs nothing but discipline.</p>

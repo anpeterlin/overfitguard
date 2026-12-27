@@ -9,7 +9,7 @@ import { AWAY, callerOf } from './_lib/auth.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import {
   ATTESTATION_VERSION, attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
-  makeAttestationId, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv,
+  makeAttestationId, publicKeysFromEnv, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv, tokenTime,
 } from './_lib/attest.mjs';
 import { checkPeriod, IssueError, recomputeForAttestation } from './_lib/recompute.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
@@ -102,8 +102,8 @@ export default async function handler(req, res, deps = {}) {
     }
 
     // Best-effort RFC 3161 timestamp over the signed bytes: an independent third party (a public TSA)
-    // attests the report existed at time T, so no one can backdate it. NEVER blocks or fails issuance —
-    // a report with no timestamp is still a fully valid signed attestation.
+    // attests the report existed at time T, so no one can backdate it. Never blocks issuance: a report without
+    // one says so, everywhere it is shown.
     const requestTs = deps.requestTimestamp || requestTimestamp;
     const tsas = env.ATTEST_TSAS ? env.ATTEST_TSAS.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
     let ts = null;
@@ -129,7 +129,8 @@ export default async function handler(req, res, deps = {}) {
 
     return res.status(200).json({
       id, attestation: record, signature, verify_url: `${baseUrl(env)}/verify/${id}`,
-      timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null,
+      timestamp: ts ? ts.token : null, timestamp_tsa: ts ? ts.tsa : null, timestamp_time: ts ? tokenTime(ts.token) : null, timestamp_digest: ts ? sha256Hex(canonical) : null,
+      canonical, public_key: publicKeysFromEnv(env)[record.key_id] || null,
       sealed_data: facts.sealed ?? null,   // the issuer's only copy; we don't keep one
     });
   }

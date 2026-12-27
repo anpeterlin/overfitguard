@@ -385,13 +385,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-ghost" id="download">Download report</button>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
-        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>.</p>
+        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>. The report prints both dates, so a reader can see whether it covers your whole track record.</p>
         <div id="issueMeta" style="display:none;margin-top:12px">
           <label for="attSubject">Name on the report <span style="text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></label>
           <input type="text" id="attSubject" maxlength="120" placeholder="e.g. Acme Capital — Momentum" autocomplete="off">
           <div class="row" style="margin-top:10px">
-            <div class="field"><label for="attStart">Track record from</label><input type="date" id="attStart"></div>
-            <div class="field"><label for="attEnd">to</label><input type="date" id="attEnd"></div>
+            <div class="field"><label for="attStart">First date of these returns</label><input type="date" id="attStart" required></div>
+            <div class="field"><label for="attEnd">Last date</label><input type="date" id="attEnd" required></div>
           </div>
           <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report. <b>Reports are public and permanent.</b> The report, with any name and dates you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
         </div>
@@ -444,7 +444,6 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <label class="po"><input type="radio" name="plan" value="pro_annual" checked> <span><b>Annual</b> — $149/year <span class="save">save 35%</span></span></label>
           <label class="po"><input type="radio" name="plan" value="pro_monthly"> <span><b>Monthly</b> — $19/month</span></label>
         </div>
-        <p class="sub" style="margin-top:8px;font-size:12.5px">Running a team or fund? <a href="mailto:support@overfitguard.com?subject=OverfitGuard%20Team%20plan">Team plan — $999/year, named seats →</a></p>
         <div class="actions">
           <a class="btn btn-primary" id="buyPro" href="#" target="_blank" rel="noopener">Get Pro</a>
           <button class="linklike" id="haveAccount">Sign in</button>
@@ -527,7 +526,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
-        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro (<b>$149/year</b> or $19/month) adds the hosted multi-candidate <b>search screener</b> (White's Reality Check) with no command line, <b>saved history</b>, and priority support. A <b>Team/Fund</b> plan ($999/year) adds named seats for your research team; shared workspace, API/CI access and SSO are on the roadmap. Raising capital? See <a href="/for-managers">Manager Verification</a>.</div>
+        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro (<b>$149/year</b> or $19/month) adds the hosted multi-candidate <b>search screener</b> (White's Reality Check) with no command line, and <b>saved history</b>. Raising capital? See <a href="/for-managers">Manager Verification</a>.</div>
       </details>
       <details>
         <summary>How do I cancel or get a refund?</summary>
@@ -923,6 +922,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // The returns are used only to generate the signed report and are not stored.
     // Optional issuer-asserted identity/dates ride along; the server labels + binds them (not verified).
     var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
+    if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
@@ -951,7 +951,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Build the signed, printable report HTML for an issued attestation and trigger a download.
   function downloadVerifiedReport(resp){
     if(!(window.OGVReport && resp)) return;
-    var html = OGVReport.verifiedReportHtml({ attestation: resp.attestation, signature: resp.signature, verify_url: resp.verify_url, timestamp: resp.timestamp, timestamp_tsa: resp.timestamp_tsa });
+    var html = OGVReport.verifiedReportHtml(resp);
     var blob = new Blob([html], { type:'text/html' });
     var url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = 'overfitguard-verified-report-' + (resp.id||'') + '.html';
@@ -959,10 +959,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   }
 
-  // The sealed part of the returns, exactly as fingerprinted. The issuer's only copy: we don't store it.
+  // The returns, exactly as fingerprinted. The issuer's only copy: we don't store it.
   function downloadSealed(resp){
     var url = URL.createObjectURL(new Blob([resp.sealed_data], { type:'application/json' })), a = document.createElement('a');
-    a.href = url; a.download = 'overfitguard-sealed-data-' + resp.id + '.json'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    a.href = url; a.download = 'overfitguard-returns-' + resp.id + '.json'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   }
 
@@ -976,8 +976,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + '<div class="ao-link"><a href="'+esc(vu)+'" target="_blank" rel="noopener">'+esc(vu)+'</a>'
       + '<button class="linklike" id="copyVerify">copy link</button></div>'
       + '<div class="ao-actions"><button class="btn btn-primary" id="dlVerified">Download signed report</button>'
-      + (resp.sealed_data ? '<button class="btn btn-ghost" id="dlSealed">Save sealed data</button>' : '') + '</div>'
-      + (resp.sealed_data ? '<p class="ao-sub" style="margin-top:10px"><b>Save your sealed data now. We don\u2019t keep a copy.</b> If an allocator asks to see the returns behind this report, that file is how they confirm it. It contains about the last 35% of your returns, so share it only with people you choose.</p>' : '');
+      + (resp.sealed_data ? '<button class="btn btn-ghost" id="dlSealed">Save the returns file</button>' : '') + '</div>'
+      + (resp.sealed_data ? '<p class="ao-sub" style="margin-top:10px"><b>Save the returns file now. We don\u2019t keep a copy.</b> If an allocator asks to see the returns behind this report, that file is how they confirm it. It contains all the returns you audited, so share it only with people you choose.</p>' : '');
     el.style.display = 'block';
     var dl = $('dlVerified'); if(dl) dl.addEventListener('click', function(){ downloadVerifiedReport(resp); });
     var ds = $('dlSealed'); if(ds) ds.addEventListener('click', function(){ downloadSealed(resp); ds.textContent='Saved \u2713'; });
@@ -1056,7 +1056,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var id = b.getAttribute('data-id'), base = (window.OG_CONFIG||{}).API_BASE || '';
         fetch(base + '/api/verify?id=' + encodeURIComponent(id)).then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.json(); }).then(function(j){
           var row = rows.filter(function(r){ return r.id===id; })[0] || {};
-          downloadVerifiedReport({ id:id, attestation:j.attestation, signature:j.signature, verify_url:row.verify_url, timestamp:j.timestamp, timestamp_tsa:j.timestamp_tsa });
+          downloadVerifiedReport(Object.assign({}, j, { id:id, verify_url:row.verify_url }));
         }).catch(function(){ showBanner('Could not download that report. Please try again.', 'warn'); });
       }); });
     }).catch(function(){ el.innerHTML='<div class="empty">We couldn\u2019t load your reports just now. They are safe, and their verify links still work. Please refresh in a minute.</div>'; });

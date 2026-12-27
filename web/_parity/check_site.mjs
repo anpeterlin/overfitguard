@@ -33,7 +33,7 @@ test("one price, and what it covers is said the same way everywhere", () => {
   for (const p of ["index.html", "web/pricing.html", "web/account.html", "web/paid.js", "web/account.js", "web/refund.html", "api/_lib/letters.mjs"]) { const h = read(p); assert.ok(h.includes("$495"), p); assert.ok(/Adviser toolkit/.test(h), p); assert.ok(!/\$(99|395|695)\b/.test(h), p); }
   assert.match(read("web/pricing.html"), /"price": "495"/); assert.match(read("web/pricing.html"), /Up to 5/); assert.match(read("index.html"), /up to 5 people/); assert.match(read("web/terms.html"), /up to four other people at the same advisory firm/); assert.match(read("web/account.html"), /Up to 4 colleagues/);
   assert.match(read("web/terms.html"), /In the last 60 days of a purchase/); assert.match(read("api/_lib/coverage.mjs"), /EARLY_DAYS = 60/);
-  const bt = read("web/backtest.html"); for (const w of ["$149", "$19", "$999", "3 seats", "first 20 managers"]) assert.ok(bt.includes(w), w); for (const w of ["$149 a year or $19 a month", "$999 a year", "for 3 people", "first 20 managers"]) assert.ok(read("web/pricing.html").includes(w), w);
+  const bt = read("web/backtest.html"); for (const w of ["$149", "$19", "first 20 managers"]) assert.ok(bt.includes(w), w); for (const w of ["$149 a year or $19 a month", "first 20 managers"]) assert.ok(read("web/pricing.html").includes(w), w); for (const p of ["web/backtest.html", "web/pricing.html", "web/index.html", "web/refund.html"]) assert.ok(!/\$999|\bseats\b|Team plan/.test(read(p)), p + ": Team is not sold");
 });
 
 test("the example on the home page is what the tool really shows", () => {

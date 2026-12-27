@@ -28,7 +28,7 @@ export class IssueError extends Error {}
 
 /** Do the dates the issuer states fit the number of returns at this frequency? Throws IssueError if not. */
 export function checkPeriod({ start, end, n, ppy }) {
-  if (!start || !end) return;
+  if (!start || !end) throw new IssueError('Enter the first and last date of the returns. They are printed on the report, so a reader can see whether it covers the whole track record.');
   if (Date.parse(end) > Date.now() + 31 * 86400000) throw new IssueError('The track record end date is in the future. Check the dates.');
   if (ppy === 12) {      // months can be counted exactly, so a record with months left out is refused
     const [a, b] = [new Date(start), new Date(end)], months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
@@ -65,13 +65,11 @@ export function recomputeForAttestation(returns, opts = {}) {
 
   const res = OG.validate(nums, { nTrials, periodsPerYear: ppy });
 
-  // The sealed out-of-sample segment the engine evaluated — same split, so the commitment is a
-  // reproducible fingerprint anyone can recompute from the revealed data + the open-source algorithm.
+  // A fingerprint of everything the verdict depends on, so whoever is shown this file can work the verdict out again.
   const n = nums.length;
   let split = pyRound(n * (1 - HOLDOUT_FRAC));
   split = Math.min(Math.max(split, 30), n - 30);
-  const oos = nums.slice(split);
-  const sealed = JSON.stringify({ oos, split, n, ppy });
+  const sealed = JSON.stringify({ returns: nums, split, n, ppy, trials: nTrials });
   const commitment = crypto.createHash('sha256').update(sealed).digest('hex');
 
   return {
