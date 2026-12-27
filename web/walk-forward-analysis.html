@@ -15,6 +15,8 @@
 <meta name="twitter:title" content="Walk-forward analysis, explained">
 <meta name="twitter:description" content="Rolling optimize-then-test, and the overfitting traps it does and doesn't catch.">
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","@id":"https://www.overfitguard.com/walk-forward-analysis#article","headline":"Walk-forward analysis, explained — and its overfitting traps","description":"How walk-forward analysis works (anchored vs rolling), walk-forward efficiency, the overfitting it catches and the overfitting it doesn't, and how it relates to a sealed out-of-sample holdout and k-fold cross-validation.","inLanguage":"en","url":"https://www.overfitguard.com/walk-forward-analysis","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},{"@type":"FAQPage","@id":"https://www.overfitguard.com/walk-forward-analysis#faq","mainEntity":[{"@type":"Question","name":"What is walk-forward analysis?","acceptedAnswer":{"@type":"Answer","text":"You optimize a strategy's parameters on an in-sample window, test the chosen parameters on the next unseen out-of-sample window, and roll that pair forward across the record. Stitching the out-of-sample segments gives an equity curve made only of data the parameters were never fit on."}},{"@type":"Question","name":"What is the difference between anchored and rolling walk-forward?","acceptedAnswer":{"@type":"Answer","text":"Anchored (expanding) keeps the start fixed and grows the in-sample window; rolling uses a fixed-length window that slides forward, dropping the oldest data. Rolling adapts faster to regime change; anchored is more stable because it uses more history."}},{"@type":"Question","name":"What is walk-forward efficiency?","acceptedAnswer":{"@type":"Answer","text":"The ratio of out-of-sample to in-sample performance (e.g. OOS Sharpe ÷ IS Sharpe). Near or above 1 suggests the edge generalizes; a low value means most of the in-sample performance was fitting that didn't survive."}},{"@type":"Question","name":"Does walk-forward analysis prevent overfitting?","acceptedAnswer":{"@type":"Answer","text":"It reduces single-period parameter fitting but doesn't eliminate overfitting. Try many walk-forward designs and keep the best, and you've overfit the design. The out-of-sample result still needs deflating for the number of designs tried. Deflated Sharpe calculator →"}}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Walk-forward analysis","item":"https://www.overfitguard.com/walk-forward-analysis"}]}]}</script>
@@ -41,6 +43,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
@@ -52,7 +55,7 @@
   </nav>
 </div></div></header>
 
-<main class="wrap legal">
+<main id="main" class="wrap legal">
   <div class="eyebrow">Concept</div>
   <h1>Walk-forward analysis, explained</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Walk-forward analysis is a fairer way to test a strategy: tune it on an early stretch of history, test it on the next stretch it has never seen, then roll forward and repeat. It copies how you'd really trade — decide from the past, then face the future. A strategy that only looks good when it can peek at the answers gets exposed.</p></aside>
