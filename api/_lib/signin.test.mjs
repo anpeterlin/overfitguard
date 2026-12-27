@@ -46,7 +46,8 @@ test('limits: repeats wait, many at the same moment send one, plus-addresses sha
   assert.ok(!JSON.stringify(w.tables.signin_requests).includes('1.1.1.1'));
   const row = (x) => ({ email_hash: 'e', ip_hash: 'i', kind: 'signin', created_at: new Date(Date.now() - 600e3).toISOString(), ...x }), d = (before, x = {}) => signinDecision({ before, email_hash: 'e', ip_hash: 'i', ...x }).do;
   assert.equal(d([]), 'send'); assert.equal(d(Array(5).fill(row())), 'send'); assert.equal(d(Array(6).fill(row())), 'wait');
-  assert.equal(d(Array(9).fill(row({ email_hash: 'z' }))), 'send'); assert.equal(d(Array(10).fill(row({ email_hash: 'z' }))), 'wait'); assert.equal(d(Array(29).fill(row({ email_hash: 'z' })), { known: true }), 'send'); assert.equal(d(Array(30).fill(row({ email_hash: 'z' })), { known: true }), 'wait');
+  for (const known of [true, false]) { const z = (n) => Array(n).fill(row({ email_hash: 'z' })); assert.equal(d(z(24), { known }), 'send'); assert.equal(d(z(25), { known }), 'visitor'); assert.equal(d([], { known, here: 40 }), 'visitor'); }        // the same for addresses we know and don't
+  assert.equal(d([], { device: true, sent: 94 }), 'send'); assert.equal(d([], { device: true, sent: 95 }), 'full');
 });
 
 test('bad input and cross-site forms are refused; failures return 5xx so the browser can fall back', async () => {

@@ -252,7 +252,7 @@ test("curves are recognised by how they move; smoothed monthly returns are not m
     for (const rho of [0, 0.4, 0.8]) if (I.analyzeInput(smooth(84, 0.0085, 0.002, rho)).kind !== "ok") alarms++;               // private credit, decimals
     if (I.analyzeInput(smooth(84, 0.85, 0.2, 0.4)).kind !== "bigpct") alarms++;                                                    // the same as 0.85 for 0.85%
   }
-  assert.ok(missed <= 9, "missed " + missed); assert.equal(alarms, 0);
+  assert.ok(missed <= 9, "missed " + missed); assert.ok(alarms <= 1, "alarms " + alarms);        // 1.00 for 1.00% every month can also be a growth factor, so the page may ask
   const credit = I.parseInput(file("credit")); assert.deepEqual([I.prepare(credit, 12).kind, I.prepare(credit, 12).scaled], ["ok", true]);
 });
 
@@ -280,4 +280,10 @@ test("dates that can't be read, and markets that never close, are said out loud"
   const bad = I.parseInput(table([...Array(40)].map((_, i) => (i === 7 ? "31.31.2020" : eom(i))))); assert.match(I.dateProblem(bad), /could not read one of your dates \(\u201c31\.31\.2020\u201d\)/);
   assert.match(I.dateProblem(I.parseInput(table([...Array(40)].map((_, i) => "wk" + i + " of year"), "Date,Return"))), /could not read 40 of your dates/);
   const all = I.parseInput(table([...Array(70)].map((_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toISOString().slice(0, 10)))); assert.match(I.describe(all, 252), /weekends too.*about 17% too low\. The verdict is the same\./);
+});
+
+test("growth factors (1.004, 100.4) are asked about, converted right, and not confused with returns", () => {
+  const x = steps.slice(0, 300), near1 = x.map((v) => 1 + v), near100 = x.map((v) => 100 + 100 * v), close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  for (const v of [near1, near100]) { assert.equal(I.analyzeInput(v).kind, "factor"); assert.ok(close(I.factorToReturns(v), x)); assert.match(I.candidatesAsReturns({ A: x, B: v }).error, /growth factors/); }
+  assert.equal(I.analyzeInput(x).kind, "ok"); let e = 100; assert.notEqual(I.analyzeInput(x.map((v) => (e *= 1 + v))).kind, "factor");
 });

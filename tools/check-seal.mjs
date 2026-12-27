@@ -25,8 +25,14 @@ console.log('file unchanged:', before && after);
 if (before && !after) console.log('  The part after the seal mark is not what our site wrote. Text was changed or added there. Do not rely on it.');
 console.log('signature ours:', signed);
 if (signed && before && after) console.log('date:', s.issued_at);
-const text = body.toString('utf8').replace(/<script type="application\/json"(?: id="[a-z0-9-]+")?>[^<]*<\/script>/g, '');
-if (/<(?:script|iframe|frame|object|embed|link|base|img|image|svg|video|audio|source|form|input)\b|<[^>]*\son[a-z]+\s*=|http-equiv|url\s*\(|@import/i.test(text)) console.log('warning: this file holds code, pictures or outside addresses, which our tools never write. What it shows can change after the seal.');
+// Our tools write these tags and nothing else (the same test as in web/proof-seal.js).
+const TAG = /^<(?:!doctype html|\/?(?:html|head|meta|title|style|body|section|div|span|h[1-6]|p|ul|ol|li|table|caption|thead|tbody|tfoot|tr|th|td|b|i|em|strong|small|u|mark|code|pre|br|hr|dl|dt|dd)(?:\s+(?:class|id|style|scope|lang|charset|name|content|colspan|rowspan|title|data-[a-z-]+)="[^"<>]*")*\s*\/?)>/i;
+function foreign(body) {
+  var s = String(body).replace(/<script type="application\/json"(?: id="[a-z0-9-]+")?>[^<]*<\/script>/g, ''), i = -1;
+  while ((i = s.indexOf('<', i + 1)) >= 0) if (!TAG.test(s.slice(i, i + 4000))) return true;
+  return (s.match(/<style[^>]*>[^<]*|\sstyle="[^"]*"/gi) || []).some(function (c) { return /(?:url|src)\s*\(|@import|image-set|[\\&]/i.test(c); });
+}
+if (foreign(body.toString('utf8'))) console.log('warning: this file holds code, pictures or outside addresses, which our tools never write. What it shows can change after the seal.');
 // The seal does not sign the outside timestamp: a token proves itself. So don't take the name from the file, check the token.
 const token = d.timestamp ? Buffer.from(String(d.timestamp), 'base64') : null;
 if (!token) console.log('outside timestamp: none');

@@ -51,7 +51,10 @@ export default async function handler(req, res, deps = {}) {
 async function settleAccess({ env, event, deps, about }) {
   const db = deps.db || dbFrom(env, deps.fetchImpl), o = event.data?.object || {}, secretKey = env.STRIPE_SECRET_KEY;
   const left = await leftUs(db, o); about.closed = left.closed ? Date.parse(left.closed.created_at) || 0 : null;
-  about.gone = await left.gone(o.customer_details?.email || o.customer_email || o.metadata?.email || o.billing_details?.email || o.receipt_email);
+  const buyer = o.customer_details?.email || o.customer_email || o.metadata?.email || o.billing_details?.email || o.receipt_email;
+  about.gone = await left.gone(buyer);
+  // They deleted their account, and now they have paid for something new: they are a customer again. An order from before was closed by the deletion.
+  if (db && about.gone && !left.closed && buyer && /^checkout\.session\.(completed|async_payment_succeeded)$/.test(event.type) && o.payment_status !== 'unpaid') { await db.insertNew('accounts', { email: String(buyer).trim().toLowerCase() }); about.gone = false; }
   // The 12 months of a bank payment start on the day it arrived. Stripe's own lists don't keep that day.
   if (db && event.type === 'checkout.session.async_payment_succeeded' && o.id) await db.insertNew('bank_payments', { purchase_id: o.id, paid_at: new Date((event.created || Math.floor(Date.now() / 1000)) * 1000).toISOString() });
   // Note how the buyer typed their address: Stripe finds their payments only by that spelling.

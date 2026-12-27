@@ -574,9 +574,14 @@ def pick_column(frame: pd.DataFrame, column: str | None = None) -> str:
 # --- what the numbers are ------------------------------------------------------------------------------------------
 
 
+FACTOR = ("looks like growth factors, such as 1.004 for a gain of 0.4%, not returns.\n"
+          "Subtract 1 from each value (if they are near 100, divide by 100 first). If 1.004 means\n"
+          "1.004%, add percent signs.")
+
+
 def kind_of(values: np.ndarray) -> str:
-    """Are these returns, or 'levels' (balances, prices, growth of $1), a running 'total', 'money' or whole
-    'percent's? Same rules as the website."""
+    """Are these returns, or 'factor's (1.004 for a gain of 0.4%, or 100.4), 'levels' (balances, prices, growth of
+    $1), a running 'total', 'money' or whole 'percent's? Same rules as the website."""
     v = np.asarray(values, dtype=float)
     n = len(v)
     if n < 3:
@@ -588,6 +593,8 @@ def kind_of(values: np.ndarray) -> str:
     dev, step = float(((v - v.mean()) ** 2).sum()), np.abs(np.diff(v))
     loose = n * float((step ** 2).sum()) / dev / 2 if dev > 0 else float(n)
     free = n >= 30 and loose > 25                          # a fund that gains every month, not a curve
+    if free and positive >= 0.98 and (abs(mid - 1) <= 0.02 or abs(mid - 100) <= 2):
+        return "factor"
     if not free and (positive >= 0.98 and mid > 1.5 or positive >= 0.99 and 0.5 <= mid <= 1.8 and v.min() > 0.2):
         return "levels"
     if n >= 30 and loose < (25 if n >= 200 else 14) and np.abs(v).mean() >= 0.02 \
@@ -656,6 +663,8 @@ def candidates_as_returns(frame: pd.DataFrame, table: Table | None = None) -> tu
         if kind in ("ytd", "qtd", "mtd", "cumpnl"):
             raise SystemExit(f"Column {str(c)!r} is a running total. Leave it out, or replace it with each period's "
                              "own return.")
+        if kind == "factor":
+            raise SystemExit(f"Column {str(c)!r} {FACTOR}")
         if kind == "total":
             named = bool(re.search(r"%|percent", str(c), re.IGNORECASE))
             units = total_units(nums.to_numpy(), c in signed or named)

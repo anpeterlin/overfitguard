@@ -502,6 +502,8 @@
     // A balance or a running total starts each period where the last one ended, so its steps are small beside its
     // range. `loose` counts how far a series is from that: a few units for any such curve, about n for real returns.
     var loose = dev>0 ? n*turn/dev/2 : n, free = n>=30 && loose>25;      // free: a fund that gains every month, not a curve
+    // 1.004 for a gain of 0.4%, or 100.4: every value sits near 1 or 100, and none depends on the one before.
+    if(free && posFrac >= 0.98 && (Math.abs(med-1) <= 0.02 || Math.abs(med-100) <= 2)) return {kind:'factor', base: med > 50 ? 100 : 1};
     if(!free && posFrac >= 0.98 && med > 1.5) return {kind:'levels'};                                // account balances / prices
     if(!free && posFrac >= 0.99 && med >= 0.5 && med <= 1.8 && mn > 0.2) return {kind:'cumulative'};  // growth-of-$1 / cumulative return curve
     steps.sort(function(a,b){ return a-b; });
@@ -510,6 +512,9 @@
     if(med > 0.2) return {kind:'bigpct'};                                                    // returns typed as whole percents
     return {kind:'ok'};
   }
+
+  /** Growth factors to returns: 1.004 is 0.004, and 100.4 is 0.004. */
+  function factorToReturns(v) { var b = analyzeInput(v).base || 1; return v.map(function (x) { return x / b - 1; }); }
 
   // What a running total may mean: 'level' (1.05 times the start), 'decimal' (0.05 is up 5%), 'percent' (5 is up 5%).
   // More than one: the numbers alone can't settle it, so ask. `signed`: the cells carry percent signs.
@@ -549,7 +554,8 @@
         var units = totalUnits(nums, signed[n] || /%|percent/i.test(n));
         if (units.length !== 1) error = error || 'The column \u201c' + n + '\u201d looks like a return added up since the start. Replace it with each period\u2019s own return.';
         else { totals++; done[n] = 1; out[n] = totalToReturns(!signed[n] && /%|percent/i.test(n) ? v.map(function (x) { return x / 100; }) : v, units[0]); }
-      } else if (kind === 'levels' || kind === 'cumulative') { levels++; done[n] = 1; out[n] = totalToReturns(v, 'level'); }      // rows stay aligned
+      } else if (kind === 'factor') error = error || 'The column \u201c' + n + '\u201d looks like growth factors, such as 1.004 for a gain of 0.4%. Subtract 1 from each value (if they are near 100, divide by 100 first), and add the file again. If 1.004 means 1.004%, add percent signs.';
+      else if (kind === 'levels' || kind === 'cumulative') { levels++; done[n] = 1; out[n] = totalToReturns(v, 'level'); }      // rows stay aligned
       else { out[n] = v; if (kind === 'dollar') money++; if (kind === 'bigpct') big++; }
     });
     if (error) return fail(error);
@@ -642,5 +648,5 @@
 
   return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
-    analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, basisOf: basisOf };
+    analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf };
 });

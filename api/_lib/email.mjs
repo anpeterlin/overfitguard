@@ -74,8 +74,8 @@ export async function deliver(env, { kind, fetchImpl, final = true, gone = false
 /** How many emails a day our plan at Resend allows. One setting: raise EMAIL_DAILY_LIMIT when the plan is upgraded. */
 export const emailLimit = (env) => { const n = Number(env.EMAIL_DAILY_LIMIT); return Number.isFinite(n) && n >= 1 ? n : 100; };
 /** Who may use how much of a day's emails. Strangers can fill the first part only, so that customers can always sign in and get their receipts.
- *  confirm: "we got your message"; stranger: sign-in for an address we don't know, and notices of messages; known: sign-in for one we do. alert: the owner hears. */
-export const SHARE = { confirm: 0.4, stranger: 0.6, alert: 0.6, known: 0.85 };
+ *  confirm: "we got your message"; stranger: sign-in for an address we don't know, and notices of messages; known: sign-in for one we do; device: sign-in on a browser used before, so that receipts still go out. alert: the owner hears. */
+export const SHARE = { confirm: 0.4, stranger: 0.6, alert: 0.6, known: 0.85, device: 0.95 };
 /** Emails sent in the last 24 hours, or null when we can't count. */
 export const emailsToday = ({ env, now, fetchImpl, count = countRecent }) => count({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY, table: 'email_log', minutes: 1440, now, fetchImpl });
 export const ownerOf = (env) => env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com';

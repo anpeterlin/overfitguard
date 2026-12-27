@@ -143,7 +143,7 @@
       if (parsed.access_token && Date.now() - asked > 864e5) this.linkError = "other_browser";
       else if (parsed.access_token) {
         var s = sessionFromTokens(parsed, nowSec());
-        if (s) { this.saveSession(s); captured = true; }
+        if (s) { this.saveSession(s); captured = true; this._hello(s.access_token); }
       }
       // Strip the auth payload from the URL either way (also clears an error fragment).
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
@@ -180,6 +180,7 @@
         if (status === 200 && a.b.recent) return { code: true, note: "We already emailed a code to " + email + " a short while ago. Use the newest one, and check your junk folder too. If you have used it, ask again in " + n + (n === 1 ? " minute." : " minutes.") };
         if (status === 200) return { code: true };
         if (status === 429 && a.b.error === "busy") throw new Error("We can\u2019t send a sign-in email to this address right now. Please try again later today, or write to support@overfitguard.com.");
+        if (status === 429 && a.b.error === "visitor") throw new Error("Many sign-in emails were asked for from your network. Please try again in an hour, or write to support@overfitguard.com.");
         if (status === 429) throw new Error("rate limit");
         if (status === 400) throw new Error("Enter a valid email address.");
         return self._sendProviderLink(email).then(function () { return { code: false }; });

@@ -293,3 +293,14 @@ def test_the_html_report_carries_the_notes(tmp_path):
     page = out.read_text(encoding="utf-8")
     assert "Read 90 monthly returns" in page and "newest date first" in page and "assumes you only ever tried 1" in page
     assert "For information. This does not change the verdict." in page
+
+
+def test_growth_factors_are_refused_with_what_to_do(tmp_path):
+    x = np.random.default_rng(3).normal(0, 0.01, 300)
+    for v in (1 + x, 100 + 100 * x):
+        assert kind_of(v) == "factor"
+        path = tmp_path / "f.csv"
+        pd.DataFrame({"r": v}).to_csv(path, index=False)
+        with pytest.raises(SystemExit, match="growth factors"):
+            main(["validate", str(path), "--trials", "1", "--periods", "252"])
+    assert kind_of(x) == "returns"

@@ -21,6 +21,7 @@ import { lookupEntitlement } from './entitlements.mjs';
 import { toolkitEnding } from './letters.mjs';
 import { alerts } from './overview.mjs';
 import { allowVisitor, HOURLY, visitorCode } from './ratelimit.mjs';
+import { checkPeriod, recomputeForAttestation } from './recompute.mjs';
 import { dueQuarterly, dueToolkit } from './reminders.mjs';
 import { reminderEmail, termsOf } from './renewals.mjs';
 import { deviceCode, inboxOf } from './signin.mjs';
@@ -115,8 +116,9 @@ test('nobody is sold a second subscription, and a signed-out visitor isn\u2019t 
   assert.match((await buy(world(people({ id: 's1', status: 'unpaid' })), true))[1], /last payment didn\u2019t go through/);
   const known = [world(people(active)), world({ customers: [], tables: { entitlements: [{ email: PAT, pro: true, plan: 'pro' }] } }), world({ customers: [], tables: { accounts: [{ email: PAT }] } }), world({ customers: [], tables: { buyers: [{ email: PAT, spelling: PAT }] } })];
   for (const w of known) assert.deepEqual((await buy(w, false)).slice(0, 2), [409, 'sign_in_first']);       // one answer for all of them
-  const fresh = await buy(world({ customers: [] }), false); assert.equal(fresh[0], 200); assert.equal(fresh[2][0].customerId, undefined);
-  const back = await buy(world(people()), true); assert.equal(back[0], 200); assert.equal(back[2][0].customerId, 'cus_1'); const out = await buy(world(people()), false); assert.equal(out[2][0].customerId, undefined);        // Stripe's page would show a stranger the name and address
+  assert.deepEqual((await buy(world({ customers: [] }), false)).slice(0, 2), [409, 'sign_in_first']);        // and for someone we have never heard of
+  const kept = world({ customers: [] }); assert.equal((await buy(kept, true))[0], 200); assert.deepEqual(kept.tables.accounts.map((a) => a.email), [PAT]);        // what they pay for has an account to go to
+  const back = await buy(world(people()), true); assert.equal(back[0], 200); assert.equal(back[2][0].customerId, 'cus_1');
   assert.equal((await buy(world({ stripe: 500 }), true))[0], 502);
   let form; await createCheckoutSession({ secretKey: 's', priceId: 'p', email: PAT, customerId: 'cus_1', successUrl: 's', cancelUrl: 'c', fetchImpl: async (u, o) => { if (o.body) form = decodeURIComponent(o.body); return { ok: true, json: async () => ({ unit_amount: 1, currency: 'usd', recurring: { interval: 'year' } }) }; } }); assert.match(form, /customer=cus_1/); assert.match(form, /customer_update\[address\]=auto/); assert.doesNotMatch(form, /customer_email/);
 });
@@ -135,10 +137,11 @@ test('two subscriptions: the portal opens the one that would charge again, and t
   const day = world({ now: NOW, customers: cus, tables: { entitlements: [{ email: PAT, pro: true }], renewal_notices: [{ key: 'ran:2027-01-14' }] } }); await job(day); await job(day); assert.equal(day.sent.filter((x) => /has 2 subscriptions/.test(x.subject)).length, 1);        // one that was there before
 });
 
-test('Pro whose end we never heard of is switched off by the daily job; what Stripe doesn\u2019t know or can\u2019t say is left alone', async () => {
-  const row = (x) => ({ pro: true, plan: 'pro', status: 'active', pro_until: null, updated_at: '2027-01-01', ...x }), cus = (email, status) => ({ id: `cus_${email[0]}`, email, subscriptions: { data: status ? [{ id: `sub_${email[0]}`, status }] : [] } });
-  const make = (x) => world({ now: NOW, customers: [cus('a@x.co', 'active'), cus('b@x.co', null)], tables: { renewal_notices: [{ key: 'ran:2027-01-14' }], entitlements: [row({ email: 'a@x.co' }), row({ email: 'b@x.co' }), row({ email: 'c@x.co' })] }, ...x }), pro = (w) => w.tables.entitlements.map((e) => [e.email, e.pro]);
-  const w = make(); await job(w); await job(w); const latest = Object.fromEntries(pro(w)); assert.deepEqual(latest, { 'a@x.co': true, 'b@x.co': false, 'c@x.co': true }); assert.deepEqual(w.sent.map((m) => [m.to, /b@x\.co still had Pro/.test(m.text), /c@x\.co has Pro here/.test(m.text)]), [['support@overfitguard.com', true, false], ['support@overfitguard.com', false, true]]);
+test('Pro whose end we never heard of is switched off by the daily job; without proof that it ended it is left alone', async () => {
+  const row = (x) => ({ pro: true, plan: 'pro', status: 'active', pro_until: null, updated_at: '2027-01-01', ...x }), cus = (email, status, past) => ({ id: `cus_${email[0]}`, email, subscriptions: { data: status ? [{ id: `sub_${email[0]}`, status }] : [] }, past }), ended = (day) => [{ id: 'sub_old', status: 'canceled', ended_at: Date.parse(day) / 1000 }];
+  const make = (x) => world({ now: NOW, customers: [cus('a@x.co', 'active'), cus('b@x.co', null, ended('2027-01-10')), cus('d@x.co', null), cus('e@x.co', null, ended('2026-06-01'))], tables: { renewal_notices: [{ key: 'ran:2027-01-14' }], entitlements: [row({ email: 'a@x.co' }), row({ email: 'b@x.co' }), row({ email: 'c@x.co' }), row({ email: 'd@x.co' }), row({ email: 'e@x.co' })] }, ...x }), pro = (w) => w.tables.entitlements.map((e) => [e.email, e.pro]);
+  const w = make(); await job(w); await job(w); const latest = Object.fromEntries(pro(w)); assert.deepEqual(latest, { 'a@x.co': true, 'b@x.co': false, 'c@x.co': true, 'd@x.co': true, 'e@x.co': true });       // d bought only the toolkit; e's old one ended before the owner gave it again
+  assert.equal(w.sent.filter((m) => /b@x\.co still had Pro/.test(m.text)).length, 1); for (const e of ['c', 'd', 'e']) assert.equal(w.sent.filter((m) => m.text.startsWith(`${e}@x.co has Pro here`)).length, 1, e); assert.equal(w.sent.length, 4);
   const down = make({ stripe: 500 }); await job(down); assert.ok(down.tables.entitlements.every((e) => e.pro));
 });
 
@@ -161,7 +164,7 @@ test('strangers can\u2019t use up the day\u2019s emails: customers still sign in
     for (const e of ['real@customer.com', 'helper@customer.com']) assert.equal((await ask(w, '9.9.9.9', e, { env })).code, 200, e);
   }
   assert.equal(emailLimit({}), 100); assert.equal(emailLimit({ EMAIL_DAILY_LIMIT: 'x' }), 100);
-  const v = world(); let ok = 0; for (let i = 0; i < 30; i++) ok += (await ask(v, '1.1.1.1', `n${i}@example.com`)).code === 200; assert.equal(ok, 10);
+  const v = world(); let ok = 0; for (let i = 0; i < 30; i++) ok += (await ask(v, '1.1.1.1', `n${i}@example.com`)).code === 200; assert.equal(ok, 25);
   const said = (n, limit) => alerts({ customers: [], emails: [], errors: [], lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec, limit, sentToday: n }).filter((a) => /emails in the last day/.test(a.text)); assert.equal(said(400, 1000).length, 0); assert.match(said(600, 1000)[0].text, /stops at 1000 a day/);
 });
 
@@ -238,4 +241,39 @@ test('the server\u2019s own files are not on the website, and nothing in the bui
   const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'), ignored = read('.vercelignore').split('\n'); for (const f of ['/db', '/tools', '/LICENSE']) assert.ok(ignored.includes(f), f);
   for (const f of ['ci', 'publish']) { const y = read(`.github/workflows/${f}.yml`); for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /@[0-9a-f]{40}$/, u); assert.match(y, /^permissions:\n {2}contents: read/m); }
   const p = read('.github/workflows/publish.yml').split(/^ {2}(?=[a-z-]+:\n)/m), mint = p.filter((j) => /id-token: write/.test(j)); assert.equal(mint.length, 1); assert.doesNotMatch(mint[0], /run:|checkout@/); assert.match(mint[0], /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/); assert.doesNotMatch(read('.github/workflows/publish.yml'), /pip install (build|twine)( |$)/m);
+});
+
+test('Pro that is paid for and missing here is switched on by the daily job, but not for someone who deleted their account', async () => {
+  const sub = (id, email) => ({ id, status: 'active', customer: { id: `cus_${id}`, email }, items: { data: [] } }), subs = [sub('n', 'New@x.co'), sub('g', 'gone@x.co')];
+  const w = world({ now: NOW, subscriptions: subs, customers: subs.map((s) => ({ id: s.customer.id, email: s.customer.email.toLowerCase(), subscriptions: { data: [s] } })), tables: { renewal_notices: [{ key: 'ran:2027-01-14' }], purchase_rules: [{ purchase_id: 'cus_g', closed: true, created_at: '2027-01-01' }] } });
+  await job(w); assert.deepEqual(w.tables.entitlements.map((e) => [e.email, e.pro]), [['new@x.co', true]]); assert.equal(w.sent.filter((m) => /new@x\.co pays for Pro/.test(m.text)).length, 1);
+});
+
+test('someone who deleted their account and buys again gets what they paid for, with or without an account record', async () => {
+  const s = { id: 'cs_new', created: sec, mode: 'subscription', payment_status: 'paid', customer: 'cus_1', customer_details: { email: 'Pat@Firm.com' }, amount_total: 14900, currency: 'usd', metadata: { plan: 'pro' } }, closed = (id) => ({ purchase_id: id, closed: true, created_at: '2026-12-01' }), cus = [{ id: 'cus_1', email: PAT, subscriptions: { data: [{ id: 'sub_1', status: 'active' }] } }];
+  const w = world({ now: NOW, customers: cus, tables: { purchase_rules: [closed('cus_1')] } }); await hook(w, 'checkout.session.completed', s); assert.deepEqual(w.tables.entitlements.map((e) => [e.email, e.pro]), [[PAT, true]]); assert.equal(w.tables.accounts.length, 1);
+  const old = world({ now: NOW, customers: cus, tables: { purchase_rules: [closed('cus_1'), closed('cs_new')] } }); await hook(old, 'checkout.session.completed', s); assert.equal(old.tables.entitlements.length, 0); assert.equal(old.tables.accounts.length, 0);       // news about an order from before the deletion
+});
+
+test('one visitor can\u2019t use up the day\u2019s emails, even with mailboxes of their own', async () => {
+  const w = world({ tables: { accounts: ['a', 'b', 'c', 'd'].map((x) => ({ email: `${x}@eve.co` })) } }); let last;
+  for (let h = 0; h < 12; h++) for (const x of ['a', 'b', 'c', 'd']) for (let i = 0; i < 6; i++) { last = await ask(w, '6.6.6.6', `${x}@eve.co`, { devices: [deviceCode(`${x}@eve.co`, 'k')] }); older(w, 61e3 + (i === 5 ? 1200e3 : 0)); }
+  assert.ok(w.sent.length <= 40, String(w.sent.length)); assert.equal(last.body.error, 'visitor'); assert.equal((await ask(w, '9.9.9.9', 'new@firm.com')).code, 200);
+  const known = world({ tables: { accounts: [{ email: PAT }] } }); for (let i = 0; i < 25; i++) await ask(known, '1.1.1.1', `n${i}@x.co`); assert.deepEqual([(await ask(known, '1.1.1.1', PAT)).body, (await ask(known, '1.1.1.1', 'z@x.co')).body], [{ error: 'visitor' }, { error: 'visitor' }]);        // the same answer, so it doesn't say who is a customer
+});
+
+test('a refund letter for a subscription goes to the customer, not to whoever owns the card', async () => {
+  const w = world({ invoices: { in_1: { id: 'in_1', subscription: 'sub_1' } }, subscriptions: [{ id: 'sub_1', status: 'active', metadata: { email: PAT } }] });
+  await hook(w, 'charge.refunded', { id: 'ch_1', customer: 'cus_1', invoice: 'in_1', refunded: true, amount: 14900, amount_refunded: 14900, currency: 'usd', billing_details: { email: 'boss@card.com' } }); assert.equal(w.sent.filter((m) => m.to === PAT).length, 1); assert.equal(w.sent.filter((m) => m.to === 'boss@card.com').length, 0);
+});
+
+test('the offline script and the page call the same files foreign', () => {
+  const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8'), page = read('web/proof-seal.js'), script = read('tools/check-seal.mjs'), flat = (s) => s.replace(/\s+/g, '');
+  const tag = /var TAG = (.*);/.exec(page)[1], body = /function foreign\(body\) \{([\s\S]*?)\n {2}\}/.exec(page)[1]; assert.ok(script.includes(`const TAG = ${tag};`)); assert.ok(flat(script).includes(flat(body)));
+});
+
+test('a record of growth factors, or with a Sharpe ratio no strategy has, is never signed', () => {
+  let a = 5; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, x = Array.from({ length: 750 }, () => (r() - 0.5) * 0.03), sign = (v) => () => recomputeForAttestation(v, { nTrials: 1, ppy: 252 });
+  assert.throws(sign(x.map((v) => 1 + v)), /growth factors/); assert.throws(sign(x.map((v) => 100 + 100 * v)), /growth factors/); assert.throws(sign(x.map((v) => 0.5 + v)), /Sharpe ratio far above/); assert.notEqual(sign(x)().verdict, 'LIKELY_REAL');
+  assert.throws(() => checkPeriod({ start: '1724-01-01', end: '1726-12-31', n: 750, ppy: 252 }), /before 1900/);
 });

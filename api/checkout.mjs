@@ -1,17 +1,10 @@
 // POST /api/checkout — start a Stripe Checkout Session.
-// Two paths, both bind the session to a single email so the webhook's entitlement mapping is reliable:
-//   1. Signed in: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`; we
-//      verify it and use the caller's email (this path is unchanged and takes precedence).
-//   2. Pay-first (no session): the browser sends {email} in the body. Stripe PREFILLS that email
-//      read-only and collects payment, so the email that pays == the email we stamp == the entitlement
-//      key. No account is required before paying; the buyer signs in with this email afterward to use
-//      Pro. Accepting an unauthenticated email is safe: paying only ever grants Pro to that same email
-//      (keyed on the webhook), never free access, and Stripe confirms it on its hosted page.
+// Buyers sign in first: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`, and we use the caller's email. So what is
+// paid for always has an account to go to, nobody can pay twice unseen, and a stranger learns nothing about an address.
 import { AWAY, callerOf } from './_lib/auth.mjs';
 import { completedSessions, customersOf, isLive, knownAs, subscriptionsOf, toolkitPurchases } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { allowVisitor } from './_lib/ratelimit.mjs';
-import { isKnown } from './_lib/signin.mjs';
 import { createCheckoutSession, createSupportFileSession, onlyOneOpen } from './_lib/stripe.mjs';
 import { onSale, PLAN as SUPPORT_FILE, PRICE_CENTS } from './_lib/supportfile.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
@@ -19,6 +12,8 @@ import { baseUrlFrom } from './_lib/baseurl.mjs';
 
 // Return URLs come from baseUrlFrom(), which honors the Origin header only for our own hosts
 // (otherwise a forged Origin would turn Stripe into an open redirect). See _lib/baseurl.mjs.
+
+const TEAM = 'The Team plan is not on sale.';
 
 /**
  * @param deps - test injection: { env, verify, createSession, createSupportFileSession, customers, oneOpen, store, db, bought, fetchImpl } (all optional; production passes none).
@@ -36,23 +31,18 @@ export default async function handler(req, res, deps = {}) {
   try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { body = {}; }
   const plan = (body && typeof body.plan === 'string') ? body.plan : 'pro_annual';
 
-  // Resolve the buyer's email. A valid signed-in session wins (trusted); otherwise accept a well-formed
-  // email from the body (pay-first). Only the body email is lowercased, to keep the signed-in path's
-  // behavior byte-identical; the webhook lowercases for entitlement keying regardless.
-  let email = null, who = null;
-  try { who = await callerOf(req, env, deps.verify); } catch { if (plan === SUPPORT_FILE) return res.status(503).json({ error: AWAY }); }
-  if (who) email = String(who.email);
-  if (!email) {
-    const be = body && typeof body.email === 'string' ? body.email.trim() : '';
-    if (be.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(be)) email = be.toLowerCase();
-  }
-  if (!email) return res.status(401).json({ error: 'unauthenticated' });
+  let who = null;
+  try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!who && plan === 'team') return res.status(410).json({ error: TEAM });
+  if (!who) return res.status(plan === SUPPORT_FILE || !body.email ? 401 : 409).json({ error: plan === SUPPORT_FILE || !body.email ? 'unauthenticated' : 'sign_in_first' });
+  const email = String(who.email);
+  // What they pay for needs an account. The browser makes one at the first sign-in, but that request can fail.
+  if (db) await db.insertNew('accounts', { email: email.trim().toLowerCase() }).catch((e) => console.error('checkout: account', e && e.message));
 
   const secretKey = env.STRIPE_SECRET_KEY;
 
   if (plan === SUPPORT_FILE) {
     if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
-    if (!who) return res.status(401).json({ error: 'unauthenticated' });      // the file is saved to an account, so sign in first
     // Someone whose bank payment is still on its way must not pay twice. If we can't tell, sell.
     try {
       const bought = await (deps.bought || (async () => completedSessions({ secretKey, db, emails: (await knownAs(db, email)).emails, fetchImpl: deps.fetchImpl })))();
@@ -76,22 +66,19 @@ export default async function handler(req, res, deps = {}) {
     pro_monthly: env.STRIPE_PRICE_PRO_MONTHLY,
   };
   const priceId = priceByPlan[plan] || env.STRIPE_PRICE_ID;
-  if (plan === 'team') return res.status(410).json({ error: 'The Team plan is not on sale.' });      // its seats were never built; old Team subscriptions still work
+  if (plan === 'team') return res.status(410).json({ error: TEAM });      // its seats were never built; old Team subscriptions still work
   if (!secretKey || !priceId) return res.status(503).json({ error: 'checkout not configured' });
 
-  // Never sell a second subscription. Someone signed out whom we already know signs in first: the answer is the same for every such
-  // address, so it doesn't say who has Pro. Our own database being away doesn't stop a sale; Stripe is asked in any case.
-  const signInFirst = () => res.status(409).json({ error: 'sign_in_first' });
+  // Never sell a second subscription. Our own database being away doesn't stop a sale; Stripe is asked in any case.
   try {
     const have = await (deps.store || storeFromEnv(env)).get(email);
-    if (have && have.pro) return who ? res.status(409).json({ error: 'already_pro' }) : signInFirst();
-    if (!who && await isKnown({ db, env, email })) return signInFirst();
+    if (have && have.pro) return res.status(409).json({ error: 'already_pro' });
   } catch { /* checkout still works without it */ }
   let customerId = null;
   try {
     const known = await knownAs(db, email).catch(() => ({ emails: [email], customers: [] })), people = await (deps.customers || customersOf)({ secretKey, ...known, fetchImpl: deps.fetchImpl }), live = subscriptionsOf(people).filter(isLive);
-    if (live.length) return !who ? signInFirst() : res.status(409).json({ error: live.some((s) => s.status === 'active' || s.status === 'trialing') ? 'already_pro' : 'You already have a subscription, but its last payment didn\u2019t go through. Open \u201cManage my subscription\u201d on your account page to pay, use another card or cancel it.' });
-    if (who) customerId = people.find((c) => String(c.email || '').trim().toLowerCase() === email.trim().toLowerCase())?.id || null;
+    if (live.length) return res.status(409).json({ error: live.some((s) => s.status === 'active' || s.status === 'trialing') ? 'already_pro' : 'You already have a subscription, but its last payment didn\u2019t go through. Open \u201cManage my subscription\u201d on your account page to pay, use another card or cancel it.' });
+    customerId = people.find((c) => String(c.email || '').trim().toLowerCase() === email.trim().toLowerCase())?.id || null;
   } catch (e) {
     console.error('checkout: subscriptions', e && e.message);
     return res.status(502).json({ error: 'Checkout didn\u2019t start. Please try again.' });

@@ -25,3 +25,4 @@ node_modules/
 
 # large generated lab search (regenerate via course/labs/make_data.py)
 course/labs/data/candidates.csv
+*.log

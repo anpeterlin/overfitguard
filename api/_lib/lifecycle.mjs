@@ -9,7 +9,7 @@ const planOf = (o) => (o.metadata?.plan === 'team' ? 'OverfitGuard Team' : 'Over
 const productOf = (o) => (o.metadata?.plan === 'support_file' ? 'the Adviser toolkit' : /^manager_verification/.test(o.metadata?.offer || '') ? 'your Manager Verification' : null);
 
 /** What was refunded? The charge often doesn't say: a payment link's details are on its checkout session, and a subscription's on its
- *  invoice. -> {what, to} for a one-time purchase, {subscription, running} for a subscription, {} when Stripe has neither. Throws when Stripe can't answer. */
+ *  invoice. -> {what, to} for a one-time purchase, {subscription, running, to} for a subscription, {} when Stripe has neither. Throws when Stripe can't answer. */
 export async function whatWasPaid({ secretKey, charge, fetchImpl }) {
   if (!secretKey || productOf(charge)) return {};
   const pi = id(charge.payment_intent), get = (path, params) => stripeGet(secretKey, path, new URLSearchParams(params), fetchImpl).catch((e) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) return null; throw e; });
@@ -17,8 +17,8 @@ export async function whatWasPaid({ secretKey, charge, fetchImpl }) {
   if (s && s.mode === 'payment') return { what: productOf(s) || 'your purchase', to: s.customer_details?.email || s.customer_email || null };
   const inv = id(charge.invoice) ? await get(`/invoices/${encodeURIComponent(id(charge.invoice))}`, {}) : pi ? (await get('/invoice_payments', [['payment[type]', 'payment_intent'], ['payment[payment_intent]', pi], ['expand[]', 'data.invoice']]))?.data?.[0]?.invoice : null;
   const from = id(inv?.subscription || inv?.parent?.subscription_details?.subscription), cus = id(charge.customer);
-  if (from) { const sub = await get(`/subscriptions/${encodeURIComponent(from)}`, {}); return { subscription: from, running: sub ? chargesAgain(sub) : true }; }
-  if (!inv && cus) { const live = subscriptionsOf(await customersOf({ secretKey, customers: [cus], fetchImpl })).filter(chargesAgain); if (live.length) return { subscription: live[0].id, running: true }; }
+  if (from) { const sub = await get(`/subscriptions/${encodeURIComponent(from)}`, {}); return { subscription: from, running: sub ? chargesAgain(sub) : true, to: sub?.metadata?.email || null }; }
+  if (!inv && cus) { const live = subscriptionsOf(await customersOf({ secretKey, customers: [cus], fetchImpl })).filter(chargesAgain); if (live.length) return { subscription: live[0].id, running: true, to: live[0].metadata?.email || null }; }
   return {};
 }
 

@@ -398,7 +398,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <div class="field"><label for="attStart">First date of these returns</label><input type="date" id="attStart" required></div>
             <div class="field"><label for="attEnd">Last date</label><input type="date" id="attEnd" required></div>
           </div>
-          <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report. <b>Reports are public and permanent.</b> The report, with any name and dates you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
+          <div class="hint">The dates are required. The name is optional. Both go into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period. Leave the name blank if you don’t want one shown. <b>Reports are public and permanent.</b> The report, with the dates and any name you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
         </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">✓ This passed — now turn it into proof you can show</div>
@@ -442,7 +442,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <li><span>▸</span><div><b>Verified Reports</b> — turn a passing audit into a cryptographically <b>signed attestation</b> that your strategy cleared a sealed out-of-sample test. Share a public verify link or a one-page signed report that an allocator, LP, or auditor can confirm independently — no account needed on their end.</div></li>
           <li><span>▸</span><div><b>Search screener</b> — run White's Reality Check across a whole grid of candidates and see whether the best one beats what luck alone would produce.</div></li>
           <li><span>▸</span><div><b>Cloud-synced history</b> — every audit you run, kept, comparable, and available on any device you sign in from.</div></li>
-          <li><span>▸</span><div><b>Priority support</b> and early access to new Pro features as they ship.</div></li>
+          <li><span>▸</span><div>New Pro features as they ship.</div></li>
         </ul>
         <p class="sub">The free audit above is fully functional and always will be. Pro adds what a fund actually needs when it's raising or reporting: <b>third-party-verifiable proof</b> you tested honestly — not just another number you computed yourself.</p>
         <div class="planpick" role="radiogroup" aria-label="Choose a Pro plan">
@@ -459,7 +459,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="payEmail" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email for your receipt and Pro access">
             <button class="btn btn-primary" id="payGo">Continue to payment →</button>
           </div>
-          <p class="sub" style="margin-top:8px">Straight to secure payment (Stripe) — <b>no account needed first</b>. After you pay, we’ll email a link to sign in with this address and unlock Pro.</p>
+          <p class="sub" style="margin-top:8px">We’ll email you a code to sign in, so that Pro goes to this address. After that you go straight to secure payment (Stripe).</p>
         </div>
         <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
         <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
@@ -732,6 +732,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +(one ? 'Convert it?' : 'Your last value is '+num(last)+'. What does it mean?')
         +'<div class="inote-act">'+ready.units.map(function(u){ return '<button type="button" class="btn btn-primary noticeUnit" data-unit="'+u+'">'+(one ? 'Convert to returns &amp; run' : means[u])+'</button>'; }).join('')
         +(lastRead.basis ? '' : '<button type="button" class="linklike" id="noticeAsis">They already are the return of each period</button>')+'</div>';
+    } else if(kind==='factor'){
+      var near1=OGIngest.analyzeInput(raw).base===1;
+      html='<b>These look like growth factors, not returns.</b> '+(near1 ? 'Does 1.004 mean up 0.4%, or up 1.004%?' : 'Does 100.4 mean up 0.4%?')
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeFactor">'+(near1 ? '1.004 means up 0.4%' : 'Yes, convert &amp; run')+'</button><button type="button" class="linklike" id="noticePct">'+(near1 ? '1.004 means up 1.004%' : 'No, 100.4 means up 100.4%')+'</button></div>';
+    } else if(kind==='huge'){
+      html='<b>These don\u2019t look like the returns of a strategy.</b> Their Sharpe ratio would be '+Math.round(ready).toLocaleString('en-US')+', far above almost any real record. Check that you added the column of returns, not a win rate, a price or a score.'
+        +'<div class="inote-act"><button type="button" class="linklike" id="noticeAsis">They are returns. Show the result</button></div>';
     } else if(kind==='levels'){
       html='<b>These look like account balances or prices \u2014 not returns.</b> OverfitGuard needs <em>returns</em> (the percent change each period). Want me to convert them?'+twoBtn;
     } else if(kind==='cumulative'){
@@ -751,6 +758,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       carryRead=lastRead; $('data').value=fmtBack(out); run();
     }; });
     if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } carryRead=lastRead; $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
+    if($('noticeFactor')) $('noticeFactor').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(OGIngest.factorToReturns(raw)); hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ _ogRanAsIs=true; hideNotice(); run(); };
     if($('noticePct')) $('noticePct').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(raw.map(function(x){ return x/100; })); hideNotice(); run(); };
     if($('noticeDismiss')) $('noticeDismiss').onclick=function(){ hideNotice(); };
@@ -774,14 +782,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var soFar = { ytd:'the year so far', qtd:'the quarter so far', mtd:'the month so far', cumpnl:'a running total of profit' }[info.kind];
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
     if(!_ogRanAsIs && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', info.scaled ? read.values.map(function(x){ return x/100; }) : read.values, info); return; }
-    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
-    _ogRanAsIs=false;
+    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
+    var sure = _ogRanAsIs; _ogRanAsIs=false;
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     if(!freqTouched) $('freq').value = String(read.ppy || 252);   // what the dates say, never what the last file was
     var ppy = Number($('freq').value) || 252;
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
+      if(!sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       addTrialsNote(res, returns, trials, ppy);
@@ -1416,10 +1425,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         return;
       }
       if(err && err.message==='sign_in_first'){
-        // We know this address. Signing in first keeps anyone from paying twice; checkout then goes on by itself (afterSignIn).
+        // Checkout goes on by itself after the sign-in (afterSignIn).
         setCheckoutIntent(plan);
         var sf=$('signinBox'); if(sf) sf.style.display='block';
-        showBanner('We already know this email address, so please sign in first. After that we go straight on.', 'info');
+        showBanner('Please sign in first, so that Pro goes to your account. After that we go straight on to payment.', 'info');
         $('email').value=email; $('sendLink').click(); toEmail();
         return;
       }
