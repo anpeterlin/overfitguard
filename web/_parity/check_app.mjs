@@ -20,11 +20,11 @@ function stage(html) {
   for (const [, id, v] of html.matchAll(/<input[^>]*\bid="([^"]+)"[^>]*\bvalue="([^"]*)"/g)) $(id).value = v; for (const [, id, body] of html.matchAll(/<select id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) $(id).value = (/value="([^"]*)" selected/.exec(body) || /value="([^"]*)"/.exec(body))[1];
   return { $, el, js: (has) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((x) => x.includes(has)), doc: { documentElement: el(), head: el(), body: el(), getElementById: $, createElement: () => el(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} } };
 }
-function app() {
+function app(win = {}) {
   const { $, js, doc } = stage(HTML), store = { getItem: () => null, setItem() {}, removeItem() {} };
   $("boot").value = "200"; $("result").style.display = $("screenResult").style.display = "none";
   class FileReader { readAsArrayBuffer(f) { this.onload({ target: { result: Uint8Array.from(Buffer.from(f.bytes)).buffer } }); } }
-  new Function("window", "document", "localStorage", "sessionStorage", "location", "matchMedia", "history", "FileReader", "setTimeout", "OverfitGuard", "OGIngest", "XLSX", js("function loadSample("))({ XLSX: {} }, doc, store, store, { search: "", pathname: "/web/", hash: "" }, () => ({ matches: false }), { replaceState() {} }, FileReader, (f) => f(), OG, ING, require("../vendor/xlsx.full.min.js"));
+  new Function("window", "document", "localStorage", "sessionStorage", "location", "matchMedia", "history", "FileReader", "setTimeout", "OverfitGuard", "OGIngest", "XLSX", js("function loadSample("))({ XLSX: {}, ...win }, doc, store, store, { search: "", pathname: "/web/", hash: "" }, () => ({ matches: false }), { replaceState() {} }, FileReader, (f) => f(), OG, ING, require("../vendor/xlsx.full.min.js"));
   return { $, shown: (id = "result") => $(id).style.display === "block" && !$(id).classList.contains("stale"), file: (bytes, name = "r.csv", id = "file") => { $(id).files = [{ name, bytes }]; $(id).fire("change"); } };
 }
 const LOSING = Array.from({ length: 90 }, (_, i) => (i % 2 ? 0.004 : -0.005)).join("\n");
@@ -106,4 +106,49 @@ test("dates on the report, the log and the report list are written out the same 
 
 test("missing trading days are said beside the verdict and in the downloaded report", () => {
   const h = read("web/index.html"); assert.match(h, /var dates = OGIngest\.dateProblem\(read\); if\(dates\) res\.notes\.unshift\(/); assert.match(h, /res\.notes\.map\(function\(n\)\{ return "<li style='margin:5px 0'>"\+esc\(n\)/);
+});
+
+// A daily New York record, a monthly one, and what the page says about them.
+const NYSE = (() => { const o = []; for (let t = Date.UTC(2021, 0, 4); t <= Date.UTC(2023, 11, 29); t += 864e5) if (ING.tradingDay(t)) o.push(new Date(t).toISOString().slice(0, 10)); return o; })(), wave = (i) => Math.sin(i * 7.3) * 0.01 + 0.0006;
+const MONTHLY = "Month,Account Value\n" + (() => { let v = 1000; return [...Array(100)].map((_, i) => new Date(Date.UTC(2015, i + 1, 0)).toISOString().slice(0, 10) + "," + (v *= 1.008 + 3 * wave(i)).toFixed(2)).join("\n"); })();
+
+test("converted numbers keep the file's frequency, dates and warnings through every later run", () => {
+  const a = app(), again = (t) => { if (t) a.$("trials").set(t); a.$("run").fire("click"); assert.ok(a.shown(), a.$("err").textContent); return a.$("readNote").textContent; };
+  a.file(MONTHLY, "fund.csv"); a.$("run").fire("click"); assert.ok(!a.shown()); a.$("noticeConvert").fire("click"); const first = a.$("readNote").textContent;
+  assert.match(first, /^We read 99 monthly returns from the column “Account Value”, 2015-02-28 to 2023-04-30\. They were converted.*From the file “fund\.csv”/); assert.equal(again(20), first); assert.equal(again(300), first); assert.equal(a.$("freq").value, "12");
+  // five days left out, percents without a sign: the warning outlives "Divide by 100"
+  const cut = "Date,Return\n" + NYSE.map((d, i) => d + "," + (wave(i) * 100).toFixed(3)).filter((_, i) => i % 140 !== 70).join("\n"); a.file(cut, "d.csv"); assert.match(again(1), /5 trading days are missing/); a.$("noticePct").fire("click"); assert.match(again(), /5 trading days are missing/); assert.match(again(3), /2021-01-04 to 2023-12-29.*5 trading days are missing/);
+  // bare numbers are not taken for daily after a monthly record, nor for monthly after a daily one
+  a.file(MONTHLY); a.$("run").fire("click"); a.$("noticeConvert").fire("click"); a.$("data").set(a.$("data").value + "\n0.01"); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /have no dates\. Choose how often/);
+  a.$("freq").set(12); assert.match(again(), /^We read 100 monthly returns\./); a.$("samplePass").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /^We read 1,200 daily returns/); a.$("clear").fire("click"); a.$("data").set(LOSING); assert.match(again(), /^We read 90 daily returns/);
+});
+
+test("a file with several possible columns gets no verdict until the person has chosen one, and the choice can be changed", () => {
+  const a = app(), sheet = "Date,Gross,Net,60/40 Blend\n" + NYSE.map((d, i) => [d, wave(i) + 0.0002, wave(i), wave(i + 9)].map((x) => (typeof x === "number" ? x.toFixed(5) : x)).join(",")).join("\n");
+  a.file(sheet, "gips.csv"); a.$("run").fire("click"); assert.ok(!a.shown()); const ask = a.$("inputNotice").innerHTML;
+  assert.match(ask, /Which column is your strategy\?/); assert.match(ask, /value="2" checked[^>]*>[^]*?<b>Net<\/b>[^]*?first entry 0\.00060/); assert.match(ask, /<b>60\/40 Blend<\/b>/); a.$("run").fire("click"); assert.ok(!a.shown(), "pressing Run again is not an answer");
+  a.$("noticeColumn").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /from the column “Net”/); assert.equal(a.$("otherColumn").style.display, ""); a.$("trials").set(50); a.$("run").fire("click"); assert.ok(a.shown(), "asked once");
+  a.$("otherColumn").fire("click"); assert.ok(!a.shown()); a.$("noticeColumn").fire("click"); a.$("data").set(sheet + "\n2024-01-02,0.01,0.01,0.01"); a.$("run").fire("click"); assert.ok(!a.shown(), "another file, another question");
+  a.file("Date,Return,S&P 500\n" + NYSE.map((d, i) => d + "," + wave(i).toFixed(5) + "," + wave(i + 5).toFixed(5)).join("\n")); a.$("run").fire("click"); assert.ok(a.shown(), "one obvious column: no question"); assert.equal(a.$("otherColumn").style.display, "none");
+  // converting the chosen column and choosing again brings the whole file back
+  const both = "Date,Equity,Return\n" + NYSE.map((d, i) => d + "," + (1000 + i * 3 + 9 * Math.sin(i)).toFixed(2) + "," + wave(i).toFixed(5)).join("\n"); a.file(both); a.$("run").fire("click"); a.$("data").value = a.$("data").value; a.$("noticeColumn").fire("click"); assert.match(a.$("readNote").textContent, /“Return”/);
+});
+
+test("a Verified Report is asked for with the date of each return, and never with other dates than the file's", async () => {
+  const sent = [], never = new Promise(() => {}); globalThis.OGAuth = new Proxy({ configured: () => true, getSession: () => ({}), currentEmail: () => "a@b.c", getEntitlement: () => Promise.resolve({ pro: true, plan: "pro" }), handleRedirect: () => Promise.resolve(null), attestIssue: (p) => (sent.push(p), never) }, { get: (o, k) => o[k] || (() => never) });
+  const a = app({ OGAuth: globalThis.OGAuth, OGVReport: {} }), go = () => { sent.length = 0; a.$("topBanner").textContent = ""; a.$("issueReport").fire("click"); return a.$("topBanner").textContent; };
+  for (let i = 0; i < 9; i++) await null;
+  const good = (i) => (wave(i) + 0.0015).toFixed(5), levels = (() => { let v = 1000; return NYSE.map((d, i) => d + "," + (v *= 1 + +good(i)).toFixed(4)); })();
+  a.file("Date,Return\n" + NYSE.map((d, i) => d + "," + good(i)).reverse().join("\n"), "r.csv"); a.$("trials").set(1); a.$("run").fire("click"); assert.equal(a.$("verdict").textContent, "LIKELY REAL"); assert.equal(a.$("attStart").value, NYSE[0]);
+  assert.equal(go(), ""); assert.deepEqual([sent[0].dates, sent[0].returns.length, sent[0].period_end], [NYSE, NYSE.length, NYSE.at(-1)]);
+  a.$("attStart").set("2018-01-03"); assert.match(go(), /^Your file runs from 2021-01-04 to 2023-12-29\. Enter those dates/); assert.equal(sent.length, 0); a.$("attStart").set("2021-01-01"); assert.equal(go(), ""); assert.equal(sent.length, 1);
+  a.file("Date,NAV\n" + levels.join("\n"), "n.csv"); a.$("run").fire("click"); a.$("noticeConvert").fire("click"); a.$("run").fire("click"); assert.equal(go(), ""); assert.deepEqual(sent[0].dates, NYSE.slice(1), "converted from balances: the first return is the second day's");
+  a.$("data").set(NYSE.map((d, i) => good(i)).join("\n")); a.$("run").fire("click"); a.$("attStart").set(NYSE[0]); a.$("attEnd").set(NYSE.at(-1)); assert.equal(go(), ""); assert.equal(sent[0].dates, undefined, "no dates to send"); delete globalThis.OGAuth;
+});
+
+test("large numbers may be percents, not money, and the screener names the benchmark it left out", () => {
+  const a = app(), pct = "Quarter,Return\n" + [...Array(70)].map((_, i) => `Q${i % 4 + 1} ${2005 + (i >> 2)},${(8 * Math.sin(i * 7.3) + 1).toFixed(2)}`).join("\n");
+  a.file(pct); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("inputNotice").innerHTML, /Are they percents instead\?.*Yes, 1 means 1%/); a.$("noticePct").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /^We read 70 quarterly returns from the column “Return”, 2005-01-01 to 2022-06-30/);
+  a.file("Date,PnL\n" + NYSE.map((d, i) => d + "," + (wave(i) * 1e5).toFixed(2)).join("\n")); a.$("run").fire("click"); assert.doesNotMatch(a.$("inputNotice").innerHTML, /percents/, "a loss of 900 is no percent");
+  a.$("screenData").set("Date,A,B,S&P 500\n" + NYSE.map((d, i) => [d, wave(i), wave(i + 4), wave(i + 9) + 0.01].join(",")).join("\n")); a.$("runScreen").fire("click"); assert.ok(a.shown("screenResult"), a.$("screenErr").textContent); assert.match(a.$("sBlurb").textContent, /We left out “S&P 500”/); assert.match(a.$("sMetrics").innerHTML, /Candidates<\/span>[^]*?>2</);
 });

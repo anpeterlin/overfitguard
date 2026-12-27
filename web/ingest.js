@@ -131,29 +131,102 @@
   }
   /** Was New York open? */
   function tradingDay(d) { var x = new Date(d); return x.getUTCDay() % 6 > 0 && !holidays(x.getUTCFullYear())[d] && ONCE.indexOf(d) < 0; }
-  /** What a daily record's own rows say about when its market was open: New York, other countries, a row every weekday, every day of the week,
-   *  or a week of its own such as Sunday to Friday. Which days of the week it trades is learned year by year, because markets change them.
+  function easter(y) { return goodFriday(y) + 2 * DAY; }
+  // The weekdays a market is closed in a year: { day: the name of its rule }. '?' marks a day that was moved or added once, or differs between
+  // sources: a row there is neither missing nor too much. 'xmas' closes only for New Year's Day and Christmas, as futures markets and some reports do.
+  var SHUTS = {};
+  function shuts(market, y) {
+    var k = market + y; if (SHUTS[k]) return SHUTS[k];
+    var o = SHUTS[k] = {}, day = function (m, d) { return Date.UTC(y, m - 1, d); }, wd = function (t) { return new Date(t).getUTCDay(); }, put = function (name, t) { if (wd(t) % 6) o[t] = name; }, mon = function (m, n) { return nth(y, m - 1, 1, n); };
+    var last = function (m) { var t = Date.UTC(y, m, 0); return t - (wd(t) + 6) % 7 * DAY; }, next = function (t) { return wd(t) === 6 ? t + 2 * DAY : wd(t) === 0 ? t + DAY : t; }, maybe = function (l) { l.split(' ').forEach(function (s) { if (+s.slice(0, 4) === y) put('?', Date.parse(s)); }); };
+    var boxing = function () { var c = day(12, 25), w = wd(c); put('xmas', w === 6 || w === 0 ? c + 2 * DAY : c); put('boxing', w === 5 ? c + 3 * DAY : w === 6 ? c + 3 * DAY : c + DAY); };
+    if (market === 'ny' || market === 'bond') {
+      Object.keys(holidays(y)).forEach(function (t) { var x = new Date(+t); put(+t === goodFriday(y) ? 'good friday' : 'ny' + x.getUTCMonth() + (x.getUTCMonth() === 11 || x.getUTCDate() > 24 ? 'b' : ''), +t); });
+      ONCE.forEach(function (t) { if (new Date(t).getUTCFullYear() === y) put(market === 'bond' ? '?' : 'once', t); });
+      if (market === 'bond') { var v = day(11, 11); put('columbus', mon(10, 2)); put('veterans', wd(v) === 0 ? v + DAY : v); if (wd(v) === 6) put('?', v - DAY); }
+    } else if (market === 'xmas') {
+      put('new year', day(1, 1)); put('xmas', day(12, 25)); [day(1, 1), day(12, 25)].forEach(function (t) { if (!(wd(t) % 6)) { put('?', t + DAY * (wd(t) ? 2 : 1)); put('?', t - DAY * (wd(t) ? 1 : 2)); } });
+    } else if (market === 'london') {
+      put('new year', next(day(1, 1))); put('good friday', easter(y) - 2 * DAY); put('easter', easter(y) + DAY); put('may', mon(5, 1)); put('spring', last(5)); put('summer', last(8)); boxing();
+      maybe('1995-05-01 1995-05-08 1999-12-31 2002-05-27 2002-06-03 2002-06-04 2011-04-29 2012-05-28 2012-06-04 2012-06-05 2020-05-04 2020-05-08 2022-05-30 2022-06-02 2022-06-03 2022-09-19 2023-05-08');
+    } else if (market === 'toronto') {
+      put('new year', next(day(1, 1))); if (y >= 2008) put('family', mon(2, 3)); put('good friday', easter(y) - 2 * DAY); var q = day(5, 24); put('victoria', q - (wd(q) + 6) % 7 * DAY); put('canada', next(day(7, 1))); put('civic', mon(8, 1)); put('labour', mon(9, 1)); put('thanks', mon(10, 2)); boxing();
+    } else if (market === 'frankfurt') {
+      [[1, 1], [5, 1], [12, 24], [12, 25], [12, 26], [12, 31]].forEach(function (x) { put('' + x, day(x[0], x[1])); }); put('good friday', easter(y) - 2 * DAY); put('easter', easter(y) + DAY); put('?', easter(y) + 50 * DAY); put('?', day(10, 3));
+    } else if (market === 'tokyo') {
+      var spring = Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)), autumn = Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)), fixed = [[2, 11], [2, 23], [3, spring], [4, 29], [5, 3], [5, 4], [5, 5], [9, autumn], [11, 3], [11, 23], [12, 23]], unsure = { 3: 1, 9: 1, 12: 1 }; if (y < 2020) unsure[2] = 1;
+      if (y >= 2016) fixed.push([8, 11]); if (y < 2003) fixed.push([9, 15]); if (y >= 1996 && y < 2003) fixed.push([7, 20]); if (y < 2000) fixed.push([1, 15], [10, 10]);
+      fixed.forEach(function (x) { put(unsure[x[0]] && x[1] !== 11 ? '?' : '' + x, day(x[0], x[1])); }); if (y >= 2000) { put('age', mon(1, 2)); put('sports', mon(10, 2)); } if (y >= 2003) { put('marine', mon(7, 3)); put('aged', mon(9, 3)); }
+      fixed.forEach(function (x) { var t = day(x[0], x[1]); if (wd(t) === 0) { while (o[t] || wd(t) === 0) t += DAY; put('?', t); } }); var a = mon(9, 3), e = day(9, autumn); if (y >= 2003 && e - a === 2 * DAY) put('?', a + DAY);
+      [[1, 1], [1, 2], [1, 3], [12, 31]].forEach(function (x) { put('new year' + x, day(x[0], x[1])); });
+      maybe('2019-04-30 2019-05-01 2019-05-02 2019-10-22 2020-07-20 2020-07-23 2020-07-24 2020-08-10 2020-08-11 2020-10-12 2021-07-19 2021-07-22 2021-07-23 2021-08-09 2021-08-11 2021-10-11 2020-10-01'); if (wd(day(1, 1)) === 0 || wd(day(1, 2)) === 0) { put('?', day(1, 3)); put('?', day(1, 2)); }
+    }
+    return o;
+  }
+  /** What a daily record's own rows say about when its market was open: New York, the US bond market, London, Toronto, Frankfurt, Tokyo, another
+   *  country, a row every weekday, every day of the week, or a week of its own such as Sunday to Friday. Which days of the week it trades is learned
+   *  year by year, because markets change them. `R`, if given, is the return in each row: a row of 0 on a closed day means nothing.
    *  -> {sure: we know which days to expect, ny: it keeps New York's holidays, due(a, b): the days after a, up to and including b, when a row is
-   *  expected, missed(a, b): those with no row} */
-  function calendar(D) {
-    var has = {}, a = D[0], b = D[D.length - 1], y0 = new Date(a).getUTCFullYear(), y1 = new Date(b).getUTCFullYear(), tally = {}, all = blank(), d, w; D.forEach(function (d) { has[d] = 1; });
-    function blank() { return { of: [0, 0, 0, 0, 0, 0, 0], on: [0, 0, 0, 0, 0, 0, 0] }; }
-    for (d = a; d <= b; d += DAY) { w = new Date(d).getUTCDay(); var t = tally[new Date(d).getUTCFullYear()] = tally[new Date(d).getUTCFullYear()] || blank(); [t, all].forEach(function (x) { x.of[w]++; if (has[d]) x.on[w]++; }); }
+   *  expected, missed(a, b): those with no row, extra(a, b): the days, a and b included, with a return although the market was closed} */
+  function calendar(D, R) {
+    var has = {}, live = {}, a = D[0], b = D[D.length - 1], y0 = new Date(a).getUTCFullYear(), y1 = new Date(b).getUTCFullYear(), tally = {}, all = blank(), d, w;
+    var mid = R ? R.map(Math.abs).filter(Boolean).sort(function (x, y) { return x - y; }) : [], tiny = R ? 0.02 * (mid[Math.floor(mid.length / 2)] || 0) : 0;
+    D.forEach(function (d, i) { has[d] = 1; if (!R || Math.abs(R[i]) > tiny) live[d] = R ? R[i] : 1; });
+    function blank() { return { of: [0, 0, 0, 0, 0, 0, 0], on: [0, 0, 0, 0, 0, 0, 0], live: [0, 0, 0, 0, 0, 0, 0] }; }
+    for (d = a; d <= b; d += DAY) { w = new Date(d).getUTCDay(); var t = tally[new Date(d).getUTCFullYear()] = tally[new Date(d).getUTCFullYear()] || blank(); [t, all].forEach(function (x) { x.of[w]++; if (has[d]) x.on[w]++; if (d in live) x.live[w]++; }); }
+    var busy = 0, listed = 0; for (w = 1; w < 6; w++) { busy += all.live[w]; listed += all.on[w]; } busy = listed ? busy / listed : 1;      // how often a weekday row has a return at all
     // a weekend day trades when half of them have rows. A weekday is closed only where a weekend day trades and it never has one.
     var week = function (t) { var ends = [0, 6].filter(function (w) { return t.on[w] > t.of[w] / 2; }); return [0, 1, 2, 3, 4, 5, 6].map(function (w) { return w % 6 ? !(ends.length && t.of[w] > 3 && t.on[w] <= t.of[w] * 0.05) : ends.indexOf(w) >= 0; }); };
     var usual = week(all), weeks = {}; for (var y = y0; y <= y1; y++) weeks[y] = tally[y] && tally[y].of[1] > 7 ? week(tally[y]) : usual;
-    var trades = function (d) { var x = new Date(d); return weeks[Math.min(y1, Math.max(y0, x.getUTCFullYear()))][x.getUTCDay()]; }, every = usual.every(Boolean);
-    var bond = function (d) { var x = new Date(d), y = x.getUTCFullYear(), v = Date.UTC(y, 10, 11); return d === nth(y, 9, 1, 2) || d === (new Date(v).getUTCDay() === 0 ? v + DAY : v); };        // Columbus Day and Veterans Day close the bond market only
-    var n = 0, hol = 0, bonds = 0, open = 0; for (d = a; d <= b; d += DAY) if (new Date(d).getUTCDay() % 6 && trades(d)) { if (!tradingDay(d)) { n++; if (has[d]) hol++; } if (bond(d)) { bonds++; if (has[d]) open++; } }
-    var ny = hol <= n / 4, noBonds = ny && bonds > 1 && open <= bonds / 4;
-    // elsewhere, a date that never has a row in any other year is a holiday there
-    var never = function (d) { var x = new Date(d), seen = 0; for (var y = y0; y <= y1; y++) { var t = Date.UTC(y, x.getUTCMonth(), x.getUTCDate()); if (t === d || t < a || t > b || !trades(t)) continue; if (has[t]) return false; seen++; } return seen > 0; };
+    var weekOf = function (d) { return weeks[Math.min(y1, Math.max(y0, new Date(d).getUTCFullYear()))]; }, trades = function (d) { return weekOf(d)[new Date(d).getUTCDay()]; }, every = usual.every(Boolean);
+    // far fewer returns than a weekday's rows have, beyond chance
+    var quiet = function (live, rows) { var e = busy * rows; return live < 0.9 * e - 2 * Math.sqrt(e * (1 - busy)); };
+    // rows are listed on a weekend day, but nearly all are 0: shown, not traded
+    var asleep = function (d) { var t = tally[new Date(d).getUTCFullYear()] || all, w = new Date(d).getUTCDay(); return w % 6 === 0 && t.live[w] < 0.5 * t.on[w] && quiet(t.live[w], t.on[w]) && all.live[w] < 0.5 * all.on[w] && quiet(all.live[w], all.on[w]); };
+    // Which market's closed days fit best? New York, unless a few days say otherwise. Every weekday without a row that it calls open counts against it, and every return on a day it calls closed.
+    var fits = {}, best = null, start = Math.max(a, Date.UTC(1986, 0, 1)), sleepy = Math.max(0, 1 - 5 * (1 - busy));
+    ['ny', 'bond', 'none', 'xmas', 'london', 'toronto', 'frankfurt', 'tokyo'].forEach(function (m) {
+      var f = fits[m] = { rules: {}, cost: m === 'ny' ? 0 : m === 'none' || m === 'xmas' ? 2.5 : 0.5, shut: 0, on: 0, open: {} }, y, k, rows = 0, lives = 0;
+      if (m !== 'none') for (y = y0; y <= y1; y++) { var s = shuts(m, y); for (k in s) if (+k >= start && +k <= b && trades(+k) && !weekOf(+k).every(Boolean) && s[k] !== '?') { var u = f.rules[s[k]] = f.rules[s[k]] || { n: 0, on: 0, live: 0 }; u.n++; if (has[k]) u.on++; if (k in live) u.live++; } }
+      // a holiday that has a return every time is a trading day here
+      for (k in f.rules) { u = f.rules[k]; if (u.n > 1 && u.on === u.n && u.live && !quiet(u.live, u.n)) { f.open[k] = 1; f.cost += u.n; } else { rows += u.on; lives += u.live; } f.shut += u.n; }
+      var shown = quiet(lives, rows); f.on = shown ? lives : rows; for (k in f.open) f.on += f.rules[k].on;      // rows of 0 on its holidays say nothing
+      for (var d = start; d <= b; d += DAY) if (new Date(d).getUTCDay() % 6 && trades(d) && !weekOf(d).every(Boolean)) { var r = m === 'none' ? undefined : shuts(m, new Date(d).getUTCFullYear())[d]; if (r === '?' || f.open[r]) continue; if (r) { if (shown ? d in live : has[d]) f.cost++; } else if (!has[d]) f.cost++; else if (R && !(d in live)) f.cost += sleepy; }
+      if (!best || f.cost < fits[best].cost) best = m;
+    });
+    var fit = fits[best], ny = best === 'ny' || best === 'bond', named = !every && best !== 'none' && best !== 'xmas' && fit.on <= fit.shut / 3;
+    // elsewhere, a day that never has a row on the same date, the same Monday of the month or the same day after Easter in other years is a holiday there
+    var known = {}, never = function (d) {
+      if (d in known) return known[d]; var x = new Date(d), y = x.getUTCFullYear(), w = x.getUTCDay(), n = Math.floor((x.getUTCDate() - 1) / 7) + 1, tail = x.getUTCDate() + 7 > new Date(Date.UTC(y, x.getUTCMonth() + 1, 0)).getUTCDate();
+      var rules = [function (y) { return nth(y, x.getUTCMonth(), w, n); }, function (y) { return easter(y) + (d - easter(x.getUTCFullYear())); }].concat(tail ? function (y) { var t = nth(y, x.getUTCMonth(), w, 5); return new Date(t).getUTCMonth() === x.getUTCMonth() ? t : t - 7 * DAY; } : [], [0, 1, 2].map(function (s) { return function (y) { var z = new Date(d - s * DAY); return Date.UTC(y, z.getUTCMonth(), z.getUTCDate()); }; }));
+      return known[d] = rules.some(function (rule) { var seen = 0; for (var k = y0; k <= y1; k++) { if (k === y) continue; var t = rule(k), wt = new Date(t).getUTCDay(); if (wt === 6) t += (has[t - DAY] ? 2 : -1) * DAY; else if (wt === 0) t += DAY; if (t < a || t > b) continue; if (has[t]) return false; seen++; } return seen > 0; });
+    };
+    var closed = function (d) { var r = best === 'none' ? undefined : shuts(best, new Date(d).getUTCFullYear())[d]; return r && !fit.open[r] ? r : ''; };
     var expected = function (d) {
-      var x = new Date(d), w = weeks[Math.min(y1, Math.max(y0, x.getUTCFullYear()))]; if (!w[x.getUTCDay()]) return false; if (w.every(Boolean)) return true;
-      if (x.getUTCDay() % 6 ? !tradingDay(d) : /-(12-2[45]|12-31|01-01)$/.test(x.toISOString().slice(0, 10))) return false;
-      return !(noBonds && bond(d)) && (ny || !!has[d] || !never(d)); };
+      var x = new Date(d), iso = x.toISOString().slice(0, 10); if (!trades(d)) return false; if (weekOf(d).every(Boolean)) return true;
+      if (/-(12-25|01-01)$/.test(iso) || x.getUTCDay() % 6 === 0 && /-(12-24|12-31)$/.test(iso)) return false;      // no market needs a row then
+      return x.getUTCDay() % 6 === 0 || !closed(d) && (named || !!has[d] || !never(d)); };
     var due = function (from, to) { var o = []; for (var d = from + DAY; d <= to; d += DAY) if (expected(d)) o.push(d); return o; };
-    return { sure: every || ny, ny: ny && !every, due: due, missed: function (from, to) { return due(from, to).filter(function (d) { return !has[d]; }); }, has: function (d) { return !!has[d]; } };
+    // Days that are open here although markets were not: month ends that fall on one, and holidays with a return every time. Honest ones are
+    // ordinary days. If they are far better than the rest, they are listed after all.
+    var off = function (d) { return new Date(d + DAY).getUTCDate() === 1 && (!trades(d) || !!closed(d)); }, ends = D.filter(off), endless = 0; for (d = a; d <= b; d += DAY) if (off(d)) endless++;
+    var normal = function (l) { if (!R || l.length < 2) return true; var m = 0, s = 0; R.forEach(function (x) { m += x / R.length; }); R.forEach(function (x) { s += (x - m) * (x - m) / R.length; }); return l.reduce(function (t, d) { return t + (live[d] || 0) - m; }, 0) <= 3.5 * Math.sqrt(s * l.length); };
+    // copies of good days hide best where every such day has a row
+    var inNy = function (d) { return d >= start && new Date(d).getUTCDay() % 6 > 0 && !tradingDay(d); }, holy = !normal(D.filter(inNy)), sunny = [6, 0].filter(function (w) { return !normal(D.filter(function (d) { return new Date(d).getUTCDay() === w; })); });
+    var monthly = ends.length >= endless * 0.9 && ends.length > 1 && normal(ends), holiday = normal(D.filter(function (d) { return best !== 'none' && fit.open[shuts(best, new Date(d).getUTCFullYear())[d]]; }));
+    var over = function (d) {
+      if (!(d in live) || monthly && off(d)) return false; var x = new Date(d), w = x.getUTCDay();
+      if (w % 6 === 0) return !trades(d) || asleep(d) || sunny.indexOf(w) >= 0;
+      if (holy && inNy(d)) return true; if (d < start || weekOf(d).every(Boolean) && !asleep(d + (6 - w) * DAY)) return false; if (!trades(d)) return true; if (!named) return false;
+      var r = best === 'none' ? '' : shuts(best, x.getUTCFullYear())[d]; return !!r && r !== '?' && (!fit.open[r] || !holiday); };
+    return { sure: every || named, ny: ny && named, due: due, missed: function (from, to) { return due(from, to).filter(function (d) { return !has[d]; }); }, extra: function (from, to) { return D.filter(function (d) { return d >= from && d <= to && over(d); }); }, has: function (d) { return !!has[d]; } };
+  }
+
+  /** The days a daily record leaves out, and those with a return although its market was closed. D: days (ms, ascending), R: the return in each row.
+   *  -> { missing: [days], extra: [days], sure: false when another country's holidays could explain them, so ask } */
+  function dayCheck(D, R) {
+    var cal = calendar(D, R), first = Math.max(D[0], Date.UTC(1986, 0, 1));      // New York's older holidays aren't in our calendar
+    return { missing: cal.missed(D[0], D[D.length - 1]).filter(function (d) { return d >= first; }), extra: cal.extra(D[0], D[D.length - 1]), sure: cal.sure };
   }
 
   /** What a file really is, whatever its name says: 'pdf', 'book' (Excel), 'html', 'image', 'word' or 'text'. */
@@ -287,22 +360,12 @@
     return { ppy: ppy, days: ppy ? null : med };
   }
 
-  // The rows a daily file should have and doesn't. One with a row every weekday has New Year's Day too, which no country's market does. New York's calendar is only known from 1986. Another country's holidays are not, so a file
-  // from there is questioned only when far more weekdays are missing than its holidays can explain.
-  function missedDays(days) {
-    var cal = calendar(days), last = days[days.length - 1], rows = [0, 0, 0, 0, 0, 0, 0], closed = 0, open = 0, first = 0, from = Math.max(days[0], Date.UTC(1986, 0, 1));
-    days.forEach(function (d) { rows[new Date(d).getUTCDay()]++; });
-    for (var d = from; d <= last; d += DAY) if (new Date(d).getUTCDay() % 6 && !tradingDay(d)) { closed++; if (cal.has(d)) open++; if (new Date(d).getUTCMonth() === 0 && new Date(d).getUTCDate() === 1) first += cal.has(d) ? 1 : -1; }
-    var gone = cal.missed(days[0], last).filter(function (d) { return d >= from && rows[new Date(d).getUTCDay()] > 0.01 * days.length; });
-    return cal.sure || first > 0 && open >= 0.9 * closed || gone.length > 10 + 6 * (last - from) / (365.25 * DAY) ? gone : [];
-  }
-
   // What an honest record shouldn't have: stretches with no returns, periods listed twice, dates still to
   // come. `days` ascends. Leaving out bad months flatters a record, so silence here would be a false clean bill.
   function checkDates(info, days) {
     var gaps = [], i;
     for (i = 1; i < days.length; i++) gaps.push(Math.round((days[i] - days[i - 1]) / DAY));
-    var step = { 252: [0.5, 12, 1.4], 52: [4, 11, 7], 12: [15, 45, 30.44], 4: [60, 115, 91.3] }[info.ppy], gone = info.ppy === 252 ? missedDays(days) : [], after = function (t) { info.gapAfter = new Date(t).toISOString().slice(0, 10); };   // [repeat below, gap above, days per period]
+    var kinds = ['levels', 'cumulative', 'total'], v = info.values, step = { 252: [0.5, 12, 1.4], 52: [4, 11, 7], 12: [15, 45, 30.44], 4: [60, 115, 91.3] }[info.ppy], check = info.ppy === 252 ? dayCheck(days, info.basis === 'cum' || info.basis === 'cumpnl' || kinds.indexOf(analyzeInput(v).kind) >= 0 ? v.map(function (x, i) { return i ? x - v[i - 1] : 0; }) : v) : { missing: [], extra: [], sure: true }, gone = check.missing, after = function (t) { info.gapAfter = new Date(t).toISOString().slice(0, 10); };   // [repeat below, gap above, days per period]
     if (step) gaps.forEach(function (g, j) {
       if (g < step[0]) info.repeats++;
       else if (g > step[1] && !(info.ppy === 252 && days[j] >= Date.UTC(1986, 0, 1) && gone.length)) {
@@ -311,6 +374,7 @@
       }
     });
     if (gone.length) { info.missing += gone.length; if (!info.gapAfter) after(days.filter(function (d) { return d < gone[0]; }).pop()); }
+    info.extra = check.extra.length; info.extraDays = check.extra.slice(0, 3); info.unsure = !check.sure;
     info.future = days.filter(function (d) { return d > Date.now() + 31 * DAY; }).length;   // a month-end label for the current month is fine
   }
 
@@ -365,12 +429,19 @@
         else if (byYear[yr] && (yr === first || yr === last)) continue;    // blanks collapsed: can't tell which months
         missing += hi - lo - n;
       }
-      return { values: out, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: years[0], to: years[years.length - 1], ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0, signed: all.some(hasPct) };
+      var edge = function (y, end) { var l = byYear[y]; if (l.length < 12) return y; var on = l.map(function (v) { return isFinite(cleanNum(v, euro)); }), m = end ? on.lastIndexOf(true) + 1 : on.indexOf(true); return m < 0 || end && !m ? y : new Date(Date.UTC(+y, m, end ? 0 : 1)).toISOString().slice(0, 10); };
+      return { values: out, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: edge(years[0]), to: edge(years[years.length - 1], true), ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0, signed: all.some(hasPct) };
     }
     return null;
   }
 
   var NOT_THE_STRATEGY = /bench|s ?& ?p|\bspx?\b|\bspy\b|nasdaq|\bqqq\b|msci|russell|\bindex\b|risk ?free|\brf\b|alpha|\bbeta\b|cumul|\bcum\b|\bytd\b|\bitd\b|draw ?down|\bdd\b|volume|factor|\btrades?\b|\bcount\b|quantity|\bqty\b|\bfees?\b|commission|\bswap\b/;
+  // Columns that stand beside a strategy: other benchmarks, accounts and assets, risk figures, and the rest of a price or trade list.
+  var BESIDE = /bloomberg|barclays|aggregate|\bagg\b|\bblend|\bacwi\b|\beafe\b|ftse|\bdow\b|\bdjia\b|\bvix\b|stoxx|nikkei|topix|\bdax\b|hang seng|wilshire|\bcrsp\b|t ?bills?\b|treasur|libor|\bsofr\b|\b(iwm|vti|voo|ivv|bnd|eem|efa|tlt)\b|\d\d ?\/ ?\d\d\b|\baccounts\b|\bassets\b|\baum\b|\bflows?\b|deposits?\b|withdraw|contribut|dispersion|std\b|deviation|volatil|sharpe|\bweight|exposure|turnover|leverage|\bshares?\b|\bunits?\b|\blots?\b|\btax|dividend|^(open|high|low)( price)?$|\border\b|ticket|\bs ?\/ ?l\b|\bt ?\/ ?p\b|\bstop\b|\btarget\b|\bmae\b|\bmfe\b|run ?up|duration|\bbars\b/;
+  function beside(name) { name = name.replace(/\b(net|gross|after|before)( of)?( all| advisory| management)* fees?\b/g, '$1'); return NOT_THE_STRATEGY.test(name) || BESIDE.test(name); }
+  // "Net", "Composite Net", "Net of fees": what clients earned. Not net assets, net flows or net profit in money.
+  var NO_RETURN = /asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|dividend/;
+  function isNet(name) { return /\bnet\b|after( all| advisory| management)* fees?/.test(name) && !NO_RETURN.test(name) && !basisOf(name) && !beside(name); }
   // Does a heading say the column is a running total? 'cum' since the start, 'cumpnl' the same in money, 'ytd', 'qtd'
   // or 'mtd' for the year, quarter or month so far. Only a month-end 'mtd' figure is a period's own return.
   function basisOf(name) {
@@ -383,15 +454,30 @@
     if (!name) return 9;
     var basis = basisOf(name);
     if (basis === 'mtd') return 3.7;
-    if (/total return/.test(name) && !basis && !NOT_THE_STRATEGY.test(name)) return 3.5;      // often the total since the start, so a daily or monthly column wins
-    if (basis && !NOT_THE_STRATEGY.test(name)) return 22;
+    if (isNet(name)) return /%|percent|pct/.test(name) ? 1.3 : 1.5;
+    if (/total return/.test(name) && !basis && !beside(name)) return 3.5;      // often the total since the start, so a daily or monthly column wins
+    if (basis && !beside(name)) return 22;
     var ret = /return|\brets?\b|performance/.test(name), pct = /%|percent|pct|\bchange\b|\bchg\b|\bgain/.test(name);
     var rank = ret ? 2 : pct ? 3 : /pnl|p ?& ?l|p\/l|profit/.test(name) ? 4 :
-      /adj.*close/.test(name) ? 5 : /equity|balance|\bnav\b|net liq|account value|total value/.test(name) ? 6 : /\bclose\b|\bprice\b/.test(name) ? 7 : 9;
-    if (rank === 9) return NOT_THE_STRATEGY.test(name) ? 20 : 9;
+      /adj.*close/.test(name) ? 5 : /equity|balance|\bnav\b|net asset value|net liq|account value|total value/.test(name) ? 6 : /\bclose\b|\bprice\b/.test(name) ? 7 : 9;
+    if (rank === 9 && /\bgross\b|before( all| advisory| management)* fees?/.test(name) && !NO_RETURN.test(name)) rank = 2.7;
+    if (rank === 9) return beside(name) ? 20 : /\bstrateg|\bfund\b|portfolio|composite|\bmodel\b/.test(name) ? 8.5 : 9;
     if (/\bnet|after fee/.test(name)) rank -= 0.5;
     if (ret && pct) rank -= 0.2;
-    return NOT_THE_STRATEGY.test(name) ? rank + 20 : rank;
+    return beside(name) && !/account|adj.*close/.test(name) ? rank + 20 : rank;
+  }
+  // Which of these columns ({ i, name }) is the strategy? { col: our best guess, ask: more than one could be, plain: one is plainly
+  // the strategy's own return, so a program that can't ask may take it }. A guess is never good enough to sign.
+  function strategyColumn(list, trades) {
+    var best = null, own = [], nets = [], unknown = 0, returns = 0, close = list.some(function (x) { return /adj.*close/.test(x.name); }), better = list.some(function (x) { return columnRank(x.name) < 3.7; });
+    list.forEach(function (x) {
+      var r = columnRank(x.name); if (close && /^close$/.test(x.name)) r += 20;
+      if (!best || r < best.r || r === best.r && r >= 9) best = { i: x.i, r: r };      // named columns: the first; unnamed: the last
+      if (r >= 20 || trades && r > 4.5 || r === 3.7 && better) return;      // the month so far stands beside a return as the year so far does
+      own.push(x); if (r >= 9) unknown++; if (r < 4) returns++; if (isNet(x.name)) nets.push(x);
+    });
+    var alone = own.length === 1 && !(unknown && list.length > 1), ask = list.length > 1 && !alone;
+    return { col: best ? best.i : -1, rank: best ? best.r : Infinity, ask: ask, plain: !ask || nets.length === 1 || !nets.length && returns === 1 && !unknown };
   }
 
   // Rows of a trade list or account statement that aren't results: the opening half of a trade (TradingView
@@ -461,7 +547,8 @@
     return r[1].messy < r[0].messy || (r[1].messy === r[0].messy && r[1].uneven * 2 < r[0].uneven) ? r[1] : r[0];
   }
 
-  function parseInput(text) {
+  /** `pick`: the column the person chose, when the file has several that could be the strategy (see `choices` and `ask`). */
+  function parseInput(text, pick) {
     var none = { values: [], rank: 99, layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
     var t = toRows(text), rows = t.rows;
     if (!rows.length) return none;
@@ -480,12 +567,14 @@
 
     var found = findDates(data, header, ncol), dates = found.raw, notReturns = found.cols;
 
-    var c, col = -1, best = Infinity;
-    for (c = ncol - 1; c >= 0; c--) {
-      if (notReturns.indexOf(c) >= 0 || ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.8) continue;
-      var rk = header ? columnRank(header[c]) : 9;
-      if (rk < best || (rk === best && rk < 9)) { best = rk; col = c; }   // named columns: first match; unnamed: last column
+    var c, list = [], choices = [], counts = function (c) { var v = column(c).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
+    for (c = 0; c < ncol; c++) {
+      if (notReturns.indexOf(c) >= 0 || ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.8 || c === 0 && ncol > 1 && counts(c)) continue;
+      list.push({ i: c, name: header && header[c] || '' });
+      choices.push({ col: c, name: header && rows[head][c] || 'Column ' + (c + 1), eg: column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); })[0] });
     }
+    var guess = strategyColumn(list, !!(pairs || listed)), best = guess.rank, col = guess.col, chosen = choices.some(function (x) { return x.col === pick; });
+    if (chosen) { col = pick; best = header ? columnRank(header[col]) : 9; }
     if (col < 0) col = ncol - 1;
 
     var cells = column(col), euro = isEuro(cells), pts = [], skipped = 0;
@@ -494,7 +583,7 @@
       if (isFinite(x)) pts.push({ x: x, raw: dates ? dates[k] : null });
       else skipped++;
     }
-    var info = { values: pts.map(function (p) { return p.x; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, basis: header ? basisOf(header[col]) : null,
+    var info = { values: pts.map(function (p) { return p.x; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: guess.ask, plain: guess.plain, dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, basis: header ? basisOf(header[col]) : null,
       signed: cells.some(hasPct), percent: !!header && /%|percent|\bpct\b/.test(header[col] || '') && !cells.some(hasPct), points: !!header && BPS.test(header[col] || '') && !cells.some(hasPct) };
     if (!dates || pts.length < 2) return info;
 
@@ -520,7 +609,11 @@
     if (rd.down) { info.values.reverse(); days = days.slice().reverse(); info.order = 'reversed'; } else info.order = 'asc';
     info.from = new Date(days[0]).toISOString().slice(0, 10);
     info.to = new Date(days[days.length - 1]).toISOString().slice(0, 10);
-    info.next = new Date(days[1]).toISOString().slice(0, 10); info.spacing = often.days;
+    info.next = new Date(days[1]).toISOString().slice(0, 10); info.spacing = often.days; info.days = days;
+    if ((info.ppy === 12 || info.ppy === 4) && pts.every(function (p) { return NO_DAY.test(String(p.raw).trim()); })) {      // "Nov 2026" is all of November
+      var month = function (d, n, day) { var x = new Date(d); return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, day)).toISOString().slice(0, 10); }, back = info.ppy === 4 ? -2 : 0;
+      info.from = month(days[0], back, 1); info.next = month(days[1], back, 1); info.to = month(days[days.length - 1], 1, 0);
+    }
     if (days.length > 4) {
       checkDates(info, days);
       info.weekends = info.ppy === 252 && days.filter(function (d) { return new Date(d).getUTCDay() % 6 === 0; }).length > 0.2 * days.length;
@@ -530,6 +623,15 @@
   }
 
   function parseReturns(text) { return parseInput(text).values; }
+
+  /** The date of each of these returns (2024-01-31), or undefined when the file didn't have them. */
+  function datesFor(read, returns) { return read && read.days && read.days.length === returns.length ? read.days.map(function (d) { return new Date(d).toISOString().slice(0, 10); }) : undefined; }
+
+  /** The same check for returns that come with their days (ms, ascending): { ppy, problem }. */
+  function checkDays(days, values) {
+    var often = spacingOf(days), info = { values: values, ppy: often.ppy, spacing: often.days, basis: null, missing: 0, repeats: 0, gapAfter: null };
+    checkDates(info, days); return { ppy: often.ppy, problem: dateProblem(info) };
+  }
 
   // Screener: every numeric column is one candidate, except dates and a running row number. A repeated
   // name gets a suffix: merging two candidates would understate how many were tried. Rows come back oldest first;
@@ -567,9 +669,14 @@
     if (info.unread && info.unread.why === 'shared') return 'Several rows have the same date (such as \u201c' + info.unread.eg + '\u201d), so the dates don\u2019t show how often your returns are measured. Give each row its full date. Until then, check that the oldest row is first.';
     if (info.unread) return 'We could not read ' + (info.unread.n === 1 ? 'one of your dates' : info.unread.n + ' of your dates') + (info.unread.eg ? ' (\u201c' + info.unread.eg + '\u201d)' : '') + '. Correct ' + (info.unread.n === 1 ? 'it' : 'them')
       + ' (2024-01-31 always works) and run it again. Until then, check that the return frequency is right and that the oldest row is first.';
+    if (info.missing && info.unsure && info.ppy === 252) return 'Your file has no row for ' + many(info.missing, 'weekday') + (info.missing === 1 ? ', after ' : ', the first after ') + info.gapAfter + '. Was your market closed ' + (info.missing === 1 ? 'that day' : 'on those days') + '? If so, enter 0 for '
+      + (info.missing === 1 ? 'it' : 'them') + '. If not, add the missing returns: leaving days out can make a record look better than it was.' + (info.extra ? ' It also has a return on ' + many(info.extra, 'day') + ' when its market was closed.' : '');
     if (info.missing) return many(info.missing, unit) + (info.missing === 1 ? ' is' : ' are') + ' missing'
       + (info.gapAfter ? (info.missing === 1 ? ' after ' : ', starting after ') + info.gapAfter : ' from the middle of your record') + '. Add the missing returns, or enter 0 for any ' + unit
-      + ' with no trading. Leaving periods out can make a record look better than it was.';
+      + ' with no trading. Leaving periods out can make a record look better than it was.' + (info.extra ? ' Your file also has a return on ' + many(info.extra, 'day') + ' when its market was closed.' : '');
+    if (info.extra) { var named = info.extraDays.map(function (d) { return new Date(d).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }); })[0];
+      return 'Your file has a return on ' + (info.extra === 1 ? 'a day when its market was closed: ' + named : info.extra.toLocaleString('en-US') + ' days when its market was closed, such as ' + named) + '. Correct the date' + (info.extra === 1 ? '' : 's')
+        + ', or remove ' + (info.extra === 1 ? 'that row' : 'those rows') + ' if ' + (info.extra === 1 ? 'it was' : 'they were') + ' copied. If your market does trade on such days, add a row for every one of them, with 0 where nothing changed.'; }
     if (info.repeats) return many(info.repeats, unit) + (info.repeats === 1 ? ' appears' : ' appear') + ' more than once. Keep one return for each ' + unit + '.';
     if (info.future) return many(info.future, 'date') + (info.future === 1 ? ' is' : ' are') + ' in the future. Check the dates, and leave out any projected returns.';
     if (info.spacing) return 'Your dates are ' + (info.spacing >= 360 && info.spacing <= 370 ? 'yearly' : 'about ' + many(info.spacing, 'day') + ' apart')
@@ -633,9 +740,46 @@
     return { kind: curve ? 'total' : kind, values: v, scaled: scale, by: by, units: kind === 'total' || curve ? totalUnits(v, info.signed || scale, curve) : [] };
   }
 
+  // What is known about the text in a box: how it was read, the frequency the person chose, the column, the file it came from. All of it
+  // belongs to that text. Converting the numbers keeps it; any other change drops it.
+  function memory() {
+    var m = { text: '', read: null, freq: null, sure: false, col: null, file: null, seen: false }, next = null, last = 252;
+    function at(text) {
+      if (m.text !== text) m = { text: text, read: null, freq: m.text.trim() ? null : m.freq, sure: false, col: null, file: next && next.text === text ? next : null, seen: false };      // a frequency chosen for an empty box waits for the numbers
+      return m;
+    }
+    return {
+      at: at,
+      loaded: function (text, file) { next = Object.assign({}, file, { text: text }); return at(text); },
+      read: function (text) { var k = at(text); return k.read ? Object.assign({}, k.read, { values: parseInput(text).values }) : parseInput(text, k.col); },
+      // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.
+      replace: function (from, text, read, later) {
+        m = Object.assign({}, at(from), { source: at(from).source || from, text: text, sure: false, read: Object.assign({}, read, { basis: null, percent: false, points: false, signed: false, converted: true }, later && read.next ? { from: read.next, days: (read.days || []).slice(1) } : {}) });
+      },
+      // Periods a year: what the person chose, what the dates say, or daily for bare numbers. null: ask. Bare numbers after a monthly file
+      // may be monthly too, so they are asked about.
+      frequency: function (text, read) { return last = at(text).freq || read.ppy || (read.dated && !read.tradeLog || last !== 252 ? null : 252); },
+      forget: function (text) { at(text).freq = null; last = 252; }
+    };
+  }
+
   // The screener compares columns, so a balance or price column would win every
   // time. Convert what can be converted, say so, and refuse money amounts, which need an account size.
+  // "S&P 500", "Benchmark", "Russell 2000 TR": a column with only a benchmark's name isn't one of the versions tried. "SPY" may be, beside other tickers.
+  var BENCHMARK = /^(the )?(bench(mark)?|index|market|risk ?free|rf|s ?& ?p( ?500)?|sp ?500|nasdaq([ -]?100| composite)?|(msci )?(acwi|eafe)|msci( all country)? (world|em|emerging markets|usa)|russell ?[123],?000|dow( jones)?( industrial average)?|djia|ftse ?(100|all[ -]share)|(bloomberg )?(barclays )?(us )?agg(regate)?( bond)?|t[ -]?bills?|vix|spx|spy|qqq)( index)?( (total|net|price))?( (return|ret)s?| tr| %| \(%\))*$/;
+  function benchmarks(names) {
+    var plain = function (n) { return n.toLowerCase().replace(/_/g, ' ').trim(); }, known = names.filter(function (n) { return BENCHMARK.test(plain(n)); }), rest = names.filter(function (n) { return known.indexOf(n) < 0; });
+    if (rest.some(function (n) { return /^[A-Z]{2,5}$/.test(n.trim()); })) known = known.filter(function (n) { return !/^[A-Z]{2,5}$/.test(n.trim()); });
+    return rest.length ? known : [];
+  }
+
   function candidatesAsReturns(cols, seen) {
+    var left = benchmarks(Object.keys(cols)), rest = {}; Object.keys(cols).forEach(function (n) { if (left.indexOf(n) < 0) rest[n] = cols[n]; });
+    var r = toReturns(rest, seen); if (r.error || !left.length) return r;
+    r.note = 'We left out ' + left.map(function (n) { return '\u201c' + n + '\u201d'; }).join(' and ') + ', because ' + (left.length === 1 ? 'it is a benchmark' : 'they are benchmarks') + ' and not a version you tried. If you did try ' + (left.length === 1 ? 'it, give the column' : 'them, give the columns') + ' another name.' + (r.note ? ' ' + r.note : '');
+    return r;
+  }
+  function toReturns(cols, seen) {
     var out = {}, done = {}, levels = 0, totals = 0, money = 0, big = 0, names = Object.keys(cols), error = '', signed = seen && seen.signed || {}, order = seen && seen.order, given = cols;
     if (names.some(function (n) { return BPS.test(n.toLowerCase()) && !signed[n]; })) { cols = Object.assign({}, cols); signed = Object.assign({}, signed); names.forEach(function (n) { if (BPS.test(n.toLowerCase()) && !signed[n]) { cols[n] = cols[n].map(function (x) { return x / 10000; }); signed[n] = true; } }); }
     var fail = function (e) { return { cols: given, note: '', error: e }; };
@@ -722,7 +866,7 @@
       if (info.from) s += ', ' + info.from + ' to ' + info.to;
     }
     s += '.';
-    if (converted) s += ' They were converted from the amounts in your file.';
+    if (converted || info.converted) s += ' They were converted from the amounts in your file.';
     if (scaled) s += info.points ? ' We read the numbers as basis points (40 means 0.4%).' : ' We read the numbers as percents (0.4 means 0.4%).';
     if (info.order === 'reversed') s += ' Your file lists the newest first, so we put it in date order.';
     if (info.order === 'unsorted') s += ' The dates are not in order. Sort your file by date and run it again: the test depends on the most recent data being last.';
@@ -739,7 +883,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
-    missedDays: missedDays, parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
-    analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, dateCells: dateCells, missedDays: missedDays };
+  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, checkDays: checkDays, datesFor: datesFor, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
+    analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, dateCells: dateCells, dayCheck: dayCheck };
 });
