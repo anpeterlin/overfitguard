@@ -49,9 +49,9 @@
   <p class="lead">Add the fees you charged and the rates your clients agreed to. This page works out every fee again and shows which accounts paid too much, which paid too little, and the likely reason.</p>
   <ul>
     <li><b>Find missed income.</b> A $1 million account billed at 0.80% instead of 1.00% costs your firm $2,000 a year.</li>
-    <li><b>Find overcharges before a client or the SEC does.</b> In <a href="https://www.sec.gov/files/exams-risk-alert-fee-calculations.pdf">SEC exams that looked at fees</a>, staff found double billing, missed family discounts, wrong rates and no refunds for closed accounts.</li>
-    <li><b>Put it right the same day.</b> You get a refund letter to finish for each client who paid too much, and a list of corrections.</li>
-    <li><b>Keep proof that you test.</b> In 2026 SEC staff said some advisers had no way to <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">test for calculation errors</a>, and some <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t keep records of the tests they ran</a>.</li>
+    <li><b>Find overcharges before a client or the SEC does.</b> In <a href="https://www.sec.gov/files/exams-risk-alert-fee-calculations.pdf">SEC exams that looked at fees</a>, staff found double billing, missed household discounts, wrong rates, and prepaid fees not refunded when accounts closed.</li>
+    <li><b>Correct it the same day.</b> You get a refund letter to finish for each client who paid too much, and a list of corrections.</li>
+    <li><b>Keep proof that you test.</b> In 2026 SEC staff said some advisers had no way to <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">test for calculation errors</a>, and some <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t keep the testing records from their annual compliance reviews</a>.</li>
   </ul>
   <p>Your files stay on your computer. Nothing is uploaded, and the check is free and needs no account. We count how many checks are run, with no details about them.</p>
   <p class="note" id="paidNote" hidden></p>
@@ -61,27 +61,27 @@
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
       <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
-      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, billing group (such as monthly or quarterly). Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, smallest or largest yearly fee for that client, billable yes or no, billing group (such as monthly or quarterly). Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
       <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved.</p><div class="map" id="flowsMap" hidden></div></div>
-      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><span class="hint" style="margin:0">The samples go together. To try them, enter 1% as the schedule.</span></div>
     </div></fieldset>
     <fieldset><legend>2. How you bill</legend><div class="grid">
       <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
       <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
       <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
       <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
-      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option><option value="actual">Days in the period, out of the days in the year (actual/actual)</option><option value="30/360">Months of 30 days, out of 360 (30/360)</option></select></div>
       <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
     </div></fieldset>
-    <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
+    <fieldset><legend>3. Your fee schedule</legend><p class="hint" style="margin-top:0">One rate for everyone, or tiered rates (breakpoints) that fall as the balance grows.</p><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
       <div class="fld" id="typeRateBox" style="max-width:420px;margin-top:12px" hidden><label for="typeRate">Clients with their own agreed rate pay it on</label><select id="typeRate"><option value="">Choose</option><option value="rest">Everything except holdings with their own schedule</option><option value="all">Everything in the account</option></select></div>
       <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does. Different rates for bonds, cash or other holdings? Add a schedule for each and choose “Only certain holdings”. Your files need to list the holdings, or have a column with the amount of each kind.</p>
-      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
+      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"><p class="hint">For a client with its own smallest or largest fee, use a column in your agreements file.</p></div>
       <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowRate">Lower rate, for cash, bonds or other holdings (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowList">Holdings that pay that lower rate</label><input id="lowList" maxlength="600" placeholder="Such as CASH, BND"></div>
       <div class="fld"><label for="leaveOut">Holdings you don’t charge for</label><input id="leaveOut" maxlength="600" placeholder="Such as CASH, SPAXX"></div>
-      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select><p class="hint">Each day is charged at the rate for that day’s balance, so money that crosses a rate step is priced correctly.</p></div>
       <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
       <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
@@ -102,7 +102,7 @@
   <p>It checks arithmetic for accounts charged a percentage of their value. It doesn’t handle fees based on performance, read your agreements for you, or decide what a client is owed.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
   <p id="measured">In our own test on 200 made-up firms, it found all 731 planted mistakes, named the right cause for every one, and raised none on the correct fees. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
-  <p>Doing your yearly compliance review? The <a href="/fee-year">yearly fee test</a> checks every period at once and follows each account through the year.</p>
+  <p>Doing your annual compliance review (Rule 206(4)-7)? The <a href="/fee-year">yearly fee test</a> checks every period at once and follows each account through the year.</p>
   <p>Haven’t billed yet? <a href="/fee-billing">Fee billing</a> works out the fees and makes the bills.</p>
   <p>Have the same account values handy? The <a href="/fact-sheet">fact sheet builder</a> turns them into a track record you can show.</p>
 </main>
@@ -128,6 +128,7 @@
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script src="/web/feepage.js"></script>

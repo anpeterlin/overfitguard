@@ -183,21 +183,23 @@
     var gaps = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (x, y) { return x - y; }), med = gaps[gaps.length >> 1];
     var ppy = med <= 4 ? 252 : med <= 8 ? 52 : med <= 31 ? 12 : 0; if (!ppy) fail('The price file needs daily, weekly or monthly rows.');
     var unit = { 252: 'day', 52: 'week', 12: 'month' }[ppy], lag = a.dateMeans === 'open' ? 0 : 1;
+    // A file with a row for every weekday has about 261 rows a year, not 252. Its own dates say how many, once there are enough of them.
+    var py = ppy; if (ppy === 252 && D.length > 120) { var real = (D.length - 1) / ((D[D.length - 1] - D[0]) / DAY / 365.25); if (Math.abs(real - 252) > 3) py = Math.round(real * 10) / 10; }
     if (H[H.length - 1].day < D[0] || H[0].day > D[n1(D)]) fail('The holdings and price files do not overlap in time. Check the dates.');
     H = H.filter(function (h) { return h.day <= D[n1(D)]; }); if (!H.length) fail('The holdings and price files do not overlap in time. Check the dates.');
     if (H[0].day < D[0]) { var before = H.filter(function (h) { return h.day < D[0]; }); H = H.slice(before.length - 1); H[0] = { day: D[0], w: H[0].w }; if (H[1] && H[1].day === H[0].day) H.shift(); }
 
-    var same = simulate(H, M, 0, 0, 0, ppy), next = simulate(H, M, lag, 0, 0, ppy), cost = simulate(H, M, lag, a.cost, 0, ppy), net = simulate(H, M, lag, a.cost, a.fee, ppy);
+    var same = simulate(H, M, 0, 0, 0, py), next = simulate(H, M, lag, 0, 0, py), cost = simulate(H, M, lag, a.cost, 0, py), net = simulate(H, M, lag, a.cost, a.fee, py);
     var s0 = next.start, cut = function (x) { return x.r.slice(s0 - x.start); }, span = D.slice(s0);          // all rows over the same dates
     var B = null, bs = a.benchmark ? sym(a.benchmark) : '';
     if (bs) { if (!M.r[bs]) fail('The benchmark ' + bs + ' has no column in the price file.'); B = M.r[bs].slice(s0); if (B.some(function (x) { return !isFinite(x); })) fail('The benchmark ' + bs + ' has missing prices during the period.'); }
-    var rows = { same: cut(same), next: cut(next), cost: cut(cost), net: cut(net) }, S = {}; Object.keys(rows).forEach(function (k) { S[k] = stats(rows[k], ppy); }); if (B) S.bench = stats(B, ppy);
+    var rows = { same: cut(same), next: cut(next), cost: cut(cost), net: cut(net) }, S = {}; Object.keys(rows).forEach(function (k) { S[k] = stats(rows[k], py); }); if (B) S.bench = stats(B, py);
     var Y = years(span, { gross: rows.next, net: rows.net, bench: B });
 
     // 1. does the claim match, and which calculation does it match?
     var checks = [];
     if (a.claimAnnual != null && isFinite(a.claimAnnual)) {
-      var c = a.claimAnnual, near = function (x) { return Math.abs(x - c) <= 0.0015; }, k = near(S.net.annual) ? 'net' : near(S.cost.annual) ? 'cost' : near(S.next.annual) ? 'next' : lag && (near(S.same.annual) || near(stats(same.r, ppy).annual)) ? 'same' : null;
+      var c = a.claimAnnual, near = function (x) { return Math.abs(x - c) <= 0.0015; }, k = near(S.net.annual) ? 'net' : near(S.cost.annual) ? 'cost' : near(S.next.annual) ? 'next' : lag && (near(S.same.annual) || near(stats(same.r, py).annual)) ? 'same' : null;
       checks.push({ claim: pct(c) + ' a year', result: pct(S.next.annual) + ' before costs and fees, ' + pct(S.net.annual) + ' after', ok: k === 'net' || k === 'cost' || k === 'next', partly: k === 'cost' ? 'before the fee' : k === 'next' ? 'before costs and fees' : '' });
       if (k === 'same') F.push({ level: 'fix', id: 'timing', title: 'The advertised return only works if trades use prices they could not have known', text: 'The claim of ' + pct(c) + ' matches a calculation that credits each ' + unit + '\u2019s return to holdings chosen at the end of that same ' + unit + '. Starting them the next ' + unit + ' gives ' + pct(S.next.annual) + '.' });
       else if (!k) F.push({ level: 'fix', id: 'claim', title: 'The advertised return cannot be reproduced from these files', text: 'The claim is ' + pct(c) + ' a year. The holdings give ' + pct(S.next.annual) + ' before costs and fees. These files run from ' + iso(span[0]) + ' to ' + iso(span[span.length - 1]) + '. If the claim covers other dates, use files for those dates. Otherwise correct the claim.' });
@@ -228,7 +230,7 @@
     var drag = S.same.annual - S.net.annual;
     if (lag && S.same.annual - S.next.annual > 0.005 && !F.some(function (f) { return f.id === 'timing'; })) F.push({ level: 'check', id: 'lagnote', title: 'The result depends heavily on trade timing', text: 'Trading the same ' + unit + ' would show ' + pct(S.same.annual) + ' instead of ' + pct(S.next.annual) + '. State clearly when trades are assumed to happen.' });
     if (!lag) F.push({ level: 'check', id: 'open', title: 'You told us the holdings were in place before each ' + unit + ' began', text: 'We took that as given. Keep evidence of when each signal was calculated and traded. If they were chosen at the end of the ' + unit + ', the result is wrong.' });
-    var active = B ? rows.net.map(function (x, i) { return x - B[i]; }) : rows.net, V = OG.validate(active, { nTrials: a.trials, periodsPerYear: ppy }), one = OG.validate(active, { nTrials: 1, periodsPerYear: ppy });
+    var active = B ? rows.net.map(function (x, i) { return x - B[i]; }) : rows.net, V = OG.validate(active, { nTrials: a.trials, periodsPerYear: py }), one = OG.validate(active, { nTrials: 1, periodsPerYear: py });
     var luck = { verdict: V.verdict, confidence: V.deflatedSharpe, ifOne: one.deflatedSharpe, n: active.length, against: B ? bs : 'zero' };
     var what = B ? 'an advantage over ' + bs : 'a return above zero';
     if (V.verdict === 'INSUFFICIENT_DATA') F.push({ level: 'check', id: 'luck', title: 'There is too little history to test for luck', text: 'The test needs at least 60 ' + unit + 's.' });
@@ -236,7 +238,7 @@
     if (a.trials > 1) F.push({ level: 'check', id: 'trials', title: plural(a.trials, 'version') + ' were tested and one is shown', text: 'The best of many tries looks good partly by luck. We know of no SEC rule that requires disclosing the number, but it changes how a reader should weigh the result. Ask your counsel.' });
     F.push({ level: 'check', id: 'policy', title: 'What this file does not cover', text: 'Your firm\u2019s written policies on hypothetical performance, who receives it, and the wording of your disclosures. The SEC\u2019s 2023 and 2024 cases about advertised hypothetical performance were mostly about missing policies.' });
     var order = { fix: 0, check: 1 }; F.sort(function (x, y) { return order[x.level] - order[y.level]; });
-    return { findings: F, fixes: F.filter(function (f) { return f.level === 'fix'; }).length, checks: checks, stats: S, years: Y, luck: luck, turnover: cost.turnover, ppy: ppy, unit: unit, lag: lag, drag: drag, benchmark: bs || null,
+    return { findings: F, fixes: F.filter(function (f) { return f.level === 'fix'; }).length, checks: checks, stats: S, years: Y, luck: luck, turnover: cost.turnover, ppy: ppy, perYear: py, unit: unit, lag: lag, drag: drag, benchmark: bs || null,
       from: iso(span[0]), to: iso(span[span.length - 1]), periods: span.length, rebalances: H.length, symbols: Object.keys(held).sort(), kind: M.kind, asPercent: hold.asPercent, returnsAsPercent: M.asPercent, fromValues: !!hold.fromValues, daily: net.daily.map(function (d, i) { return { day: iso(d.day), gross: d.gross, traded: d.trade, net: d.net, bench: B ? B[i] : null }; }) };
   }
   function n1(x) { return x.length - 1; }
@@ -345,12 +347,14 @@
     var seed = 2024, rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; };
     var g = function () { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd()); };
     var px = { STOCKS: 100, BONDS: 100, TECH: 100, BALANCED: 100 }, past = [], P = ['Date,STOCKS,BONDS,TECH,BALANCED'], H = ['Date,STOCKS,BONDS,TECH'], held = '';
-    for (var t = Date.UTC(2015, 11, 31), i = 0; t <= Date.UTC(2025, 11, 31); t += DAY) {
-      var wd = new Date(t).getUTCDay(); if (!wd || wd === 6) continue;
+    // the days markets were open, about 252 a year, counted back from the end of 2025
+    var open = [], shut = '01-01 01-19 02-16 04-03 05-25 06-19 07-03 07-04 09-07 11-26 12-24 12-25'; for (var t = Date.UTC(2025, 11, 31); open.length < 2610; t -= DAY) if (new Date(t).getUTCDay() % 6 && shut.indexOf(iso(t).slice(5)) < 0) open.unshift(t);
+    for (var i = 0; i < open.length;) {
+      t = open[i];
       if (i++) { var z = g(), s = 0.00036 + 0.0095 * z, b = 0.0001 + 0.0024 * g(), k = 0.0004 + 0.011 * z + 0.006 * g(); px.STOCKS *= 1 + s; px.BONDS *= 1 + b; px.TECH *= 1 + k; px.BALANCED *= 1 + 0.6 * s + 0.4 * b; }
       past.push(px.STOCKS); P.push([iso(t), px.STOCKS.toFixed(4), px.BONDS.toFixed(4), px.TECH.toFixed(4), px.BALANCED.toFixed(4)].join(','));
       var a = past.slice(-90), avg = a.reduce(function (x, y) { return x + y; }, 0) / a.length, up = px.STOCKS >= avg;
-      var w = !up ? '0.2,0.8,0' : t > Date.UTC(2020, 5, 1) && t < Date.UTC(2020, 9, 1) ? '0.7,0,0.3' : '1,0,0';
+      var w = !up ? '0.2,0.8,0' : i > 1153 && i < 1241 ? '0.7,0,0.3' : '1,0,0';
       if (w !== held) { H.push(iso(t) + ',' + w); held = w; }
     }
     return { firm: 'Example Advisers (not a real firm)', strategy: 'Trend Rotation', holdings: H.join('\n') + '\n', market: P.join('\n') + '\n', benchmark: 'BALANCED', dateMeans: 'close', cost: 0.001, fee: 0.01, trials: 40, allowed: 'STOCKS, BONDS', claimAnnual: SAMPLE_CLAIM, claimYearsWon: 9, claimYearsOf: 10 };

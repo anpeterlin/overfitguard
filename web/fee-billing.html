@@ -48,10 +48,10 @@
   <h1>Work out your fees and make the bills</h1>
   <p class="lead">Add your account values. This page works out each client’s fee, makes a bill for every client or family, and gives you the list of amounts for your custodian.</p>
   <ul>
-    <li><b>No spreadsheet to keep right.</b> It handles rate steps, different rates for bonds or cash, family discounts, agreed rates, flat fees, assets left out, minimum fees, deposits, and accounts that open or close during the period.</li>
-    <li><b>Every kind of client on one run.</b> Some fees come out of the account, some clients pay a bill. Financial plans and hourly work go on the same bill.</li>
+    <li><b>No spreadsheet to keep right.</b> It handles tiered rates (breakpoints), householding, negotiated rates, separate rates for bonds or cash, flat, minimum and maximum fees, assets left out, and fees prorated for deposits and for accounts that open or close partway.</li>
+    <li><b>Clients who pay from the account and clients who pay a bill, in one run.</b> Financial plans and hourly work go on the same bill.</li>
     <li><b>Bills that show their working.</b> Each one gives the formula, the assets and the period, line by line, so a client can check it with a calculator. If your firm is licensed by a state, not registered with the SEC, your state may require this each time you take a fee. <a href="https://www.law.cornell.edu/regulations/california/10-CCR-260.237">California</a>, <a href="https://www.law.cornell.edu/regulations/florida/Fla-Admin-Code-Ann-R-69W-600-0132">Florida</a> and <a href="https://www.law.cornell.edu/regulations/washington/WAC-460-24A-106">Washington</a> do, and the details differ. Check your own state’s rule.</li>
-    <li><b>Next quarter takes minutes.</b> Add your last record and the new values. If you bill in advance, it works last period out again and corrects for clients who joined, left or moved money. Nothing is billed twice.</li>
+    <li><b>Next quarter takes minutes.</b> Add your last record and the new values. If you bill in advance, it recalculates last period for clients who joined, left or moved money. Only the difference is added to the next bill.</li>
   </ul>
   <p>Your files stay on your computer. Nothing is uploaded, and seeing the fees is free and needs no account. We count how many times this is used, with no details.</p>
   <p class="note" id="paidNote" hidden></p>
@@ -61,28 +61,29 @@
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Used this before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new account values.</p></div>
       <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and value, or your custodian’s export of holdings. You can add several files at once, such as one from each custodian.</p><div class="map" id="billMap" hidden></div></div>
-      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, billing group (such as monthly or quarterly), how the client pays, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Needed unless every client pays your standard schedule. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, smallest or largest yearly fee for that client, billable yes or no, billing group (such as monthly or quarterly), how the client pays, account that pays, name for the bill. Take them from the signed agreements.</p><div class="map" id="termsMap" hidden></div></div>
       <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved. If you bill in advance, add last period’s.</p><div class="map" id="flowsMap" hidden></div></div>
       <div class="fld wide"><label for="extras">Other charges</label><input type="file" id="extras" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="extrasMsg">Optional. Financial plans, hourly work and other one-off charges to add to the bills. One row for each: account or client, description, and an amount or hours and rate.</p><div class="map" id="extrasMap" hidden></div></div>
-      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><button class="linkish" type="button" id="tplE">Sample other charges file</button></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample values file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><button class="linkish" type="button" id="tplE">Sample other charges file</button><span class="hint" style="margin:0">The samples go together. To try them, enter 1% as the schedule.</span></div>
     </div></fieldset>
     <fieldset><legend>2. How you bill</legend><div class="grid">
       <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
       <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
+      <div class="fld wide" id="againBox" hidden><p class="hint no" id="againWhat"></p><label style="display:flex;gap:9px;align-items:center;margin-top:8px"><input type="checkbox" id="replaces" style="width:auto;flex:none"> This replaces the earlier run</label><p class="hint">Tick this only if the earlier bills were not sent and no fees were taken. If they were, charge only the difference.</p></div>
       <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
       <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
-      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option><option value="actual">Days in the period, out of the days in the year (actual/actual)</option><option value="30/360">Months of 30 days, out of 360 (30/360)</option></select></div>
       <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
     </div></fieldset>
-    <fieldset><legend>3. Your fee schedule</legend><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
+    <fieldset><legend>3. Your fee schedule</legend><p class="hint" style="margin-top:0">One rate for everyone, or tiered rates (breakpoints) that fall as the balance grows.</p><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
       <div class="fld" id="typeRateBox" style="max-width:420px;margin-top:12px" hidden><label for="typeRate">Clients with their own agreed rate pay it on</label><select id="typeRate"><option value="">Choose</option><option value="rest">Everything except holdings with their own schedule</option><option value="all">Everything in the account</option></select></div>
       <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does. Different rates for bonds, cash or other holdings? Add a schedule for each and choose “Only certain holdings”. Your files need to list the holdings, or have a column with the amount of each kind.</p>
-      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"></div>
+      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"><p class="hint">For a client with its own smallest or largest fee, use a column in your agreements file.</p></div>
       <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowRate">Lower rate, for cash, bonds or other holdings (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
       <div class="fld"><label for="lowList">Holdings that pay that lower rate</label><input id="lowList" maxlength="600" placeholder="Such as CASH, BND"></div>
       <div class="fld"><label for="leaveOut">Holdings you don’t charge for</label><input id="leaveOut" maxlength="600" placeholder="Such as CASH, SPAXX"></div>
-      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select><p class="hint">Each day is charged at the rate for that day’s balance, so money that crosses a rate step is priced correctly.</p></div>
       <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <input id="tol" type="hidden" value="1.00">
       </div></fieldset>
@@ -93,6 +94,9 @@
       <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
       <div class="fld"><label for="payDays">Days to pay, for clients who get a bill</label><input id="payDays" inputmode="numeric" placeholder="30"></div>
       <div class="fld wide"><label for="payTo">How those clients pay</label><textarea id="payTo" maxlength="400" style="min-height:70px" placeholder="Where to send a check, or your payment details"></textarea></div>
+      <div class="fld"><label for="by">Prepared by</label><input id="by" maxlength="60" autocomplete="name"><p class="hint">Shown on the record, not on the bills.</p></div>
+      <div class="fld"><label for="approved">Approved by</label><input id="approved" maxlength="60"><p class="hint">Fill this in once someone has checked the run. Until then the record says “Not yet approved”.</p></div>
+      <div class="fld wide"><label style="display:flex;gap:9px;align-items:center"><input type="checkbox" id="mask" style="width:auto;flex:none"> Show only the last 4 characters of account numbers on the bills</label></div>
       <div class="fld wide"><label for="note">Note on every bill</label><textarea id="note" maxlength="600" style="min-height:70px"></textarea><p class="hint">Optional.</p></div>
     </div></fieldset>
     <p id="err" role="alert" hidden></p>
@@ -118,7 +122,7 @@
     <tr><td>Altruist</td><td>Account Number, Fee Amount</td><td><a href="https://altruist.com/news/november-2024/">Altruist’s fee import, 2024</a></td></tr>
     <tr><td>Interactive Brokers</td><td>Client Account Number, Amount</td><td><a href="https://www.interactivebrokers.com/campus/trading-lessons/advisor-fees-manual-invoicing/">Interactive Brokers’ lesson on invoices</a></td></tr>
   </tbody></table></div>
-  <p>We haven’t uploaded a file to a custodian ourselves. Custodians change their layouts, so compare the first file with your custodian’s own template. Any other custodian gets a plain list of accounts and amounts.</p>
+  <p>We haven’t uploaded a file to a custodian ourselves. Custodians change their layouts, so compare the first file with your custodian’s own template. Any other custodian gets a plain list of accounts and amounts. We are not affiliated with or endorsed by these firms.</p>
 
   <h2>What this does not do</h2>
   <p>It doesn’t move money, send the bills, or read your agreements for you. It works for fees based on a percentage of assets, not on performance.</p>
@@ -147,6 +151,7 @@
 <script src="/web/composite.js"></script>
 <script src="/web/feecheck.js"></script>
 <script src="/web/sheetdraw.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/feebill.js"></script>
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>

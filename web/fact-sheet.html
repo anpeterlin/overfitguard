@@ -126,6 +126,7 @@
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script>
@@ -138,7 +139,7 @@
   function clear(){ last=null; made=null; $('res').hidden=true; $('err').hidden=true; }
   function known(e){ return e instanceof OGProof.ProofError; }
   function unitsQ(raw,o){ return raw&&(!raw.sure||o.units)?[{id:'units',label:'The numbers are',value:raw.units,options:[['percent','Percents (1.2 means 1.2%)'],['fraction','Fractions (0.012 means 1.2%)'],['value','Account values or an index']],ask:!o.units&&(raw.close||raw.units==='value'),hint:'The file doesn\u2019t show a % sign, so please check this.'}]:[]; }
-  function dates(e){ var was=$('asof').value; $('asof').innerHTML=''; e.dates.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}); $('asof').appendChild(o); }); $('asof').value=e.dates.indexOf(was)>=0?was:e.pick; $('asof').disabled=false; $('coverBox').hidden=!!e.accounts; $('leftBox').hidden=!!e.accounts||$('cover').value!=='some'; }
+  function dates(e){ var was=$('asof').value; $('asof').innerHTML=''; e.dates.forEach(function(d){ var o=document.createElement('option'); o.value=d; o.textContent=new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',year:'numeric',month:'long',day:'numeric'}); $('asof').appendChild(o); }); $('asof').value=e.dates.indexOf(was)>=0?was:e.pick; $('asof').disabled=false; $('leftBox').hidden=$('cover').value!=='some'; }
   function told(e){ return 'Read '+e.rows.toLocaleString('en-US')+' '+e.unit+'s of results from '+e.from+(e.accounts?', combined from '+e.accounts+' accounts':'')+'.'; }
   var ret=OGFile.slot({ input:$('ret'), msg:$('retMsg'), panel:$('retMap'), hint:$('retMsg').textContent, use:function(csv,o){ return OGSheet.endings(csv,today(),o); }, size:function(e){ return e.rows; }, told:told, grid:function(e){ return e.src.grid; }, extra:function(e,o){ return unitsQ(e.src.raw,o); }, changed:function(f){ clear(); if(sampled&&f) unsample('ret'); }, loaded:function(){ after(); } });
   var ben=OGFile.slot({ input:$('ben'), msg:$('benMsg'), panel:$('benMap'), hint:$('benMsg').textContent, use:function(csv,o){ if(!ret.ready()){ var g=OGSheet.benchColumns(csv,o.map); return {g:g,n:g.rows.length}; } var b=OGSheet.benchmark(csv,ret.info.src.R,o); return {g:b.grid,n:b.grid.rows.length,raw:b.read}; }, size:function(b){ return b.n; }, told:function(b){ return 'Read '+b.n.toLocaleString('en-US')+' rows.'; }, grid:function(b){ return b.g; }, extra:function(b,o){ return unitsQ(b.raw,o); }, changed:clear });
@@ -156,15 +157,15 @@
   function run(){
     $('err').hidden=true; made=null;
     try{
-      if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
+      if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
       var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:ret.name,sha256:ret.sha256}].concat(ben.csv?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
       $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
     }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
   }
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
-  function hex0(){ return '0'.repeat(64); }
   $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()); before=null; logo=null; ['logo','last'].forEach(function(k){ $(k).value=''; }); TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color; ben.clear(); ret.clear();
-    ret.set({name:'example-accounts.csv',sha256:hex0(),csv:s.returns,example:true}); ben.set({name:'example-benchmark.csv',sha256:hex0(),csv:s.bench,example:true}); dates(ret.info); sampled=true; run(); });
+    Promise.all([OGSeal.sha256(s.returns),OGSeal.sha256(s.bench)]).then(function(h){ ret.set({name:'example-accounts.csv',sha256:h[0],csv:s.returns,example:true}); ben.set({name:'example-benchmark.csv',sha256:h[1],csv:s.bench,example:true}); dates(ret.info); sampled=true; run(); }); });
+  var ex=[]; $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()), pdf=OGSheet.pdf(OGSheet.build(s),'EXAMPLE'); Promise.all([OGSeal.sha256(s.returns),OGSeal.sha256(pdf)]).then(function(h){ ex=[{role:'Client accounts',name:'example-accounts.csv',sha256:h[0]},{role:'Fact sheet',name:'example-fact-sheet.pdf',sha256:h[1]}]; }); });
   $('tplA').onclick=function(){ OGPaid.save('sample-accounts.csv', 'Month,Account,Value,Flow,Fee,Include,Reason\n2025-12-31,A-101,500000,0,0,Yes,\n2026-01-31,A-101,508000,0,417,Yes,\n2026-02-28,A-101,531500,20000,423,Yes,\n2025-12-31,A-102,250000,0,0,Yes,\n2026-01-31,A-102,253900,0,208,Yes,\n2026-02-28,A-102,0,-255100,212,Yes,\n', 'text/csv'); };
   $('tplR').onclick=function(){ OGPaid.save('sample-returns.csv', 'Month,Gross,Net\n2025-12-31,1.10%,1.02%\n2026-01-31,-0.40%,-0.48%\n2026-02-28,2.05%,1.97%\n', 'text/csv'); };
   function base(){ return (last.s.a.strategy.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.s.a.asOf; }
@@ -175,7 +176,7 @@
     state:function(){ return last&&{ sample:!!last.sample, strategy:last.s.a.strategy, base:base(), csv:OGSheet.csv(last.s) }; }, readPrevious:OGSheet.readSnapshot,
     report:function(prev){ var L=last, pdf=OGSheet.pdf(L.s,''), name=base()+'-fact-sheet.pdf'; return OGSeal.sha256(pdf).then(function(h){ made=[{label:'fact sheet',name:name,data:pdf,type:'application/pdf'}]; if(L.s.comp) made.push({label:'account list',name:base()+'-accounts.csv',data:OGComposite.membersCsv(L.s.comp),type:'text/csv'}); return record(L.s, L.files.concat({role:'Fact sheet',name:name,sha256:h}), prev||before, false); }); },
     files:function(){ return made||[]; },
-    example:function(){ var s=OGSheet.build(OGSheet.sample(today())); return record(s, [{role:'Client accounts',name:'example-accounts.csv',sha256:hex0()},{role:'Fact sheet',name:'example-fact-sheet.pdf',sha256:hex0()}], null, true); } });
+    example:function(){ var s=OGSheet.build(OGSheet.sample(today())); return record(s, ex, null, true); } });
   $('save').onclick=function(){ OGPaid.save(base()+'-fact-sheet.pdf', OGSheet.pdf(last.s,last.sample?'EXAMPLE':''), 'application/pdf'); };
   $('saveEx').onclick=function(){ OGPaid.save('example-fact-sheet.pdf', OGSheet.pdf(last.s,'EXAMPLE'), 'application/pdf'); };
 })();

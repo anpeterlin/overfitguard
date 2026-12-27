@@ -90,7 +90,7 @@
   <h2>What this does not do</h2>
   <p>It does not write your policies or your disclosures, or decide who may see the backtest. It does not confirm that the prices you supply are right. It is not legal advice.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
-  <p>This is a first version. If it reads your file wrongly or misses something, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>If it reads your file wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
 </main>
 
 <footer class="site"><div class="wrap">
@@ -110,6 +110,7 @@
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/paid.js"></script>
 <script>
 (function(){
@@ -131,8 +132,8 @@
       var f=this.files[0]; clear(); delete files[id]; if(!f) return; say(id,'Reading\u2026');
       var token=files[id+'T']=(files[id+'T']||0)+1;
       f.arrayBuffer().then(function(buf){
-        var sheet=/\.(xls[xmb]?|ods)$/i.test(f.name);
-        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ return OGProof.pickSheet(OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), true).all, what); }) : {csv:new TextDecoder().decode(buf)}]);
+        var kind=OGIngest.sniff(buf), sheet=kind==='book'||kind==='html'; if(kind==='pdf'||kind==='image'||kind==='word') throw new Error('That is '+({pdf:'a PDF',image:'a picture',word:'a document'})[kind]+', not a spreadsheet. Export the data as Excel or CSV and add that.');
+        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ var all=OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true,sheetStubs:true}), true).all, seen=all.filter(function(s){ return !s.hidden; }); if(!seen.length) throw new Error('Every sheet in that workbook is hidden. Unhide the one to use, save the file, and add it again.'); if(seen.some(function(s){ return s.stale; })) throw new Error('The formulas in that workbook have never been worked out, so those cells look empty to us. Open it in Excel, save it, and add it again.'); return OGProof.pickSheet(seen, what); }) : {csv:OGIngest.decode(buf)}]);
       }).then(function(r){
         if(files[id+'T']!==token) return;
         var note=describe(what, r[1].csv);
@@ -170,12 +171,13 @@
   });
   ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
   function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
+  var ex=[]; (function(){ var s=OGProof.sample(), enc=new TextEncoder(); Promise.all([hex(enc.encode(s.holdings)), hex(enc.encode(s.market))]).then(function(h){ ex=h; }); })();
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), focusName:function(){ $('strategy').focus(); },
     state:function(){ return last&&{ sample:!!files.sample, strategy:last.m.strategy, base:base(), csv:last.daily }; }, readPrevious:OGProof.readSnapshot,
     report:function(prev){ return OGProof.reportHtml(last.p, Object.assign({}, last.m, {full:true, previous:prev})); },
     facts:'A list of facts your ad should tell the reader, filled in from your results.',
-    example:function(){ var s=OGProof.sample(), p=OGProof.build(s), z='0'.repeat(64); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:z},{role:'Prices or returns',name:'example-prices.csv',sha256:z}]}); } });
+    example:function(){ var s=OGProof.sample(), p=OGProof.build(s); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:ex[0]},{role:'Prices or returns',name:'example-prices.csv',sha256:ex[1]}]}); } });
 
   $('save').onclick=function(){ save(base()+'-support-file.html', OGProof.reportHtml(last.p,last.m), 'text/html'); track('proof_saved'); };
   $('saveCsv').onclick=function(){ save(base()+'-daily-figures.csv', last.daily, 'text/csv'); };
