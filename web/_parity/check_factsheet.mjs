@@ -66,15 +66,21 @@ test("composite spreadsheets that list accounts and assets are read as returns, 
   const two = "Month,Account,Value,Flow\n" + Array.from({ length: 48 }, (_, i) => ["A", "B"].map((a) => `${me(2023, i + 1)},${a},${i < 20 ? 100 : 130},0`).join("\n")).join("\n"); stops(() => go({ asOf: "2025-12-31", returns: two }), /Every Flow in your file is 0, yet account A changed by 30%/); assert.equal(S.still(S.source(two, {}).comp, {})[0].must, true); assert.deepEqual(S.still(S.source(two, {}).comp, { flow: "yes" }), []); assert.ok(go({ asOf: "2025-12-31", returns: two, read: { flow: "yes" } }).per["1"]);
 });
 
+test("one account with money in or out is an accounts file, and strategy names in a heading don't hide its returns", () => {
+  const x = { asOf: "2025-12-31" }; for (const h of ["Net Additions", "Net Activity", "Net Investment", "Net Money In", "Net Adds", "Net New Money", "Net Flow"]) { let v = 1e6; const t = `Date,Account,Ending Value,${h},Fee\n` + Array.from({ length: 144 }, (_, i) => `${me(2014, i + 1)},A1,${(v *= 1.005).toFixed(4)},${i % 40 ? 0 : 0.01},0`).join("\n"), s = go({ ...x, returns: t }); assert.ok(s.comp, h); near(s.per["1"].gross, 1.005 ** 12 - 1, h, 1e-6); }
+  const r = (i) => (((i * 7) % 11) - 4) / 5, want = Array.from({ length: 12 }, (_, i) => r(132 + i)).reduce((v, y) => v * (1 + y / 100), 1) - 1; for (const n of ["Dividend Growth", "Equity Income", "Asset Allocation", "Multi-Asset", "Cash Management", "New Horizons", "Investment Grade", "Core"]) for (const [g, k] of [["Gross", "Net"], ["(Gross)", "(Net)"], ["Gross of Fees", "Net of Fees"], ["- Gross Return", "- Net Return"]]) { const t = `Date,${n} ${g},${n} ${k},S&P 500 Index\n` + Array.from({ length: 144 }, (_, i) => `${me(2014, i + 1)},${r(i).toFixed(3)}%,${(r(i) - 0.08).toFixed(3)}%,1%`).join("\n"), m = S.source(t, {}).grid.map; assert.deepEqual([m.gross, m.net, m.bench], [1, 2, 3], n + " " + g); near(go({ ...x, returns: t, benchName: "S&P 500" }).per["1"].gross, want, n); }
+  for (const h of ["Total Assets Net", "Net Assets", "Dividend Income, Net", "Net Flows", "Net Shares"]) assert.equal(S.source(`Date,Gross,Net,"${h}"\n` + Array.from({ length: 24 }, (_, i) => `${me(2024, i + 1)},1%,0.9%,5000`).join("\n"), {}).grid.open.length, 0, h);
+});
+
 test("when two columns could fill one role, nothing is shown until the person chooses, and a rolling return is never our guess", () => {
   const x = { asOf: "2025-12-31" }, m = (i) => ((i * 7) % 11 - 4) / 5, f = (h, c) => "Date," + h + "\n" + Array.from({ length: 144 }, (_, i) => me(2014, i + 1) + "," + c(i).map((v) => v.toFixed(4) + "%").join()).join("\n"), want = Array.from({ length: 12 }, (_, i) => m(132 + i)).reduce((v, r) => v * (1 + r / 100), 1) - 1;
   for (const [h, j, c] of [["3 Month Net,1 Month Net,1 Year Net", 2, (i) => [m(i) * 3, m(i), m(i) * 8]], ["Net 3Y Ann,Net", 2, (i) => [m(i) * 3, m(i)]], ["Net 12m,Net Monthly", 2, (i) => [m(i) * 8, m(i)]], ["Net (Institutional),Net (Retail)", 1, (i) => [m(i), m(i) - 0.1]], ["Gross,Net,Net after tax", 2, (i) => [m(i) + 0.1, m(i), m(i) - 0.1]]]) {
-    const t = f(h, c), g = S.source(t, {}).grid, q = T.questions(g).find((k) => k.id === "col-net"); assert.ok(q && q.must && q.value === "?", h); assert.equal(g.map.net, j, h); assert.equal(q.options[1][0], String(j)); assert.ok(q.options.some((o) => o[0] === "-1")); stops(() => go({ ...x, returns: t }), /More than one column in your returns file could hold “returns after fees”/);
-    const o = T.answer({ "col-net": String(j) }); S.source(t, o); assert.deepEqual(T.questions(S.source(t, o).grid), [], h); near(go({ ...x, returns: t, read: o, fee: 0 }).per["1"].net, want, h); }
-  // in the panel, changing one role leaves the question about another open
-  const t = f("Gross A,Gross B,Net A,Net B", (i) => [m(i), m(i), m(i), m(i)]), g = S.source(t, {}).grid, all = { ...g.map, gross: 2 }, o = { map: all, page: true }; assert.deepEqual(S.source(t, o).grid.open.map((q) => q.key), ["net"]);
+    const t = f(h, c), M = S.mainTable, g = S.source(t, {}).grid, l = M.columns(g), at = l.filter((q) => q.use === null); assert.ok(at.length > 1 && at.some((q) => q.j === j), h); assert.equal(g.map.net, j, h); assert.match(M.unsaid(l), /Choose a use for the \d marked columns first/); stops(() => go({ ...x, returns: t }), /More than one column in your returns file could hold “returns after fees”/);
+    const done = M.choose(l, j, "net"); assert.equal(M.unsaid(done), "", h); assert.ok(done.every((q) => q.use !== null)); const o = { map: M.mapOf(done) }; near(go({ ...x, returns: t, read: o, fee: 0 }).per["1"].net, want, h); }
+  // choosing one role leaves the columns for another open
+  const t = f("Gross A,Gross B,Net A,Net B", (i) => [m(i), m(i), m(i), m(i)]), l = S.mainTable.choose(S.mainTable.columns(S.source(t, {}).grid), 2, "gross"); assert.deepEqual(l.map((q) => q.use), ["when", "", "gross", null, null]);
   for (const h of ["Net Assets,Net Flows,Net Income,Net Dividends,Net Exposure,Net Return", "Gross Exposure,Gross Income,Returns gross of fees,Returns net of fees"]) { const n = h.split(",").length, g = S.source(f(h, (i) => Array(n).fill(m(i))), {}).grid; assert.deepEqual(g.open, [], h); assert.equal(g.map.net, n); }
-  const b = "Date,S&P 500,Russell 2000\n" + Array.from({ length: 170 }, (_, i) => me(2013, i + 1) + ",1%,2%").join("\n"); stops(() => go({ returns: months(2014, 153, () => "1%"), bench: b, benchName: "I" }), /More than one column in your benchmark file/); near(go({ returns: months(2014, 153, () => "1%"), bench: b, benchName: "I", readBench: T.answer({ "col-bench": "2" }) }).per["1"].bench, 1.02 ** 12 - 1);
+  const b = "Date,S&P 500,Russell 2000\n" + Array.from({ length: 170 }, (_, i) => me(2013, i + 1) + ",1%,2%").join("\n"); stops(() => go({ returns: months(2014, 153, () => "1%"), bench: b, benchName: "I" }), /More than one column in your benchmark file/); near(go({ returns: months(2014, 153, () => "1%"), bench: b, benchName: "I", readBench: { map: { bench: 2 } } }).per["1"].bench, 1.02 ** 12 - 1);
 });
 
 test("what the sheet says about the fees, the accounts and the benchmark comes from an answer or from the file", () => {
@@ -158,7 +164,7 @@ test("a daily file that stops early can't be dated to the month end, and missing
 test("a FRED download works as the benchmark, a bad cell is named by its own heading and line, and accounts may be dated 201801", () => {
   const days = []; for (let d = Date.UTC(2013, 11, 31); d <= Date.UTC(2026, 8, 30); d += DAY) if (new Date(d).getUTCDay() % 6) days.push(iso(d)); let v = 100; const px = days.map((d) => (I.tradingDay(Date.parse(d)) ? (v *= 1.0004).toFixed(6) : null)), at = (d) => +px[days.findLastIndex((x, i) => x <= d && px[i])], r = months(2014, 153, () => "1%");
   for (const b of ["", "."]) near(go({ returns: r, benchName: "S&P 500", bench: "observation_date,SP500\n" + days.map((d, i) => d + "," + (px[i] ?? b)).join("\n") }).per["5"].bench, (at("2026-09-30") / at("2021-09-30")) ** 0.2 - 1, "", 1e-7);
-  stops(() => go({ returns: r, benchName: "S&P 500", bench: "Title one\nTitle,two\n\nobservation_date,SP500\n" + days.map((d, i) => d + "," + (d === "2014-01-07" ? "" : px[i] ?? "")).join("\n") }), /“SP500” in the benchmark file has nothing on line 10 \(2014-01-07\)/);
+  stops(() => go({ returns: r, benchName: "S&P 500", bench: "Title one\nTitle,two\n\nobservation_date,SP500\n" + days.map((d, i) => d + "," + (d === "2014-01-07" ? "x" : px[i] ?? "")).join("\n") }), /“SP500” in the benchmark file has no readable number on line 10 \(2014-01-07\)/);
   const a = "Month,Account,Value,Flow\n" + Array.from({ length: 144 }, (_, i) => `${iso(Date.UTC(2014, i, 1)).slice(0, 7).replace("-", "")},A,${(1000 * 1.01 ** i).toFixed(6)},0`).join("\n"), s = go({ asOf: "2025-12-31", returns: a }); near(s.per["1"].gross, 1.01 ** 12 - 1, "", 1e-7);
 });
 
@@ -258,4 +264,32 @@ test("copied good days dated on Saturdays are something to fix, in the returns a
   const all = open("2015-12-31", "2025-12-31"), sats = Array.from({ length: 12 }, (_, i) => iso(Date.UTC(2021, 0, 2 + 14 * i))), bad = daily([...all, ...sats].sort(), (d) => (sats.includes(d) ? "1.10%" : wave(d))), lvl = (s, id) => (s.findings.find((f) => f.id === id) || {}).level;
   assert.equal(lvl(go({ ...y25, returns: bad }), "closed"), "fix"); assert.equal(lvl(go({ ...y25, returns: daily(all, wave) }), "closed"), undefined);
   assert.equal(lvl(go({ ...y25, returns: daily(all, wave), benchName: "Index", bench: bad }), "benchclosed"), "fix");
+});
+
+test("an accounts file with a year and a month in two columns reads as the same file with one date", () => {
+  const f = (h, d) => h + ",Account,Value,Flow\n" + Array.from({ length: 48 }, (_, i) => `${d(2024 + Math.floor(i / 24), ((i >> 1) % 12) + 1)},A${i % 2},${(1000 * 1.01 ** (i >> 1)).toFixed(2)},0`).join("\n"), a = S.source(f("Month", (y, m) => `${y}-${String(m).padStart(2, "0")}`), {}), b = S.source(f("Year,Month", (y, m) => `${y},${m}`), {});
+  assert.deepEqual(b.R.gross, a.R.gross); assert.deepEqual(b.comp.rows, a.comp.rows); assert.deepEqual(S.mainTable.columns(b.grid).map((q) => q.fixed || q.use), ["Part of the date", "when", "account", "value", "flow"]);
+});
+
+test("what changed since the last sheet names a new answer about fees, dividends or accounts, also against an older record", () => {
+  const two = months(2014, 153, () => "1%,0.9%", "Month,Gross,Net"), rec = (x, m) => S.reportHtml(go({ returns: two, ...x }), { prepared: "x", full: true, files: [], ...m }), older = (h) => h.replace(/,\["(Fees in the returns after fees|Dividends and interest|Accounts in the returns)","[^"]*"\]/g, ""), paid = rec({ feeKind: "paid" }), was = older(paid); assert.notEqual(was, paid); assert.doesNotMatch(was, /"Dividends and interest"/);
+  for (const h of [paid, was]) { const previous = S.readSnapshot(h); assert.match(rec({ feeKind: "paid" }, { previous }), /No figures changed/); assert.match(rec({ feeKind: "model" }, { previous }), /Fees in the returns after fees<\/th><td>the fees clients paid<\/td><td>a model fee</); assert.match(rec({ feeKind: "paid", dividends: "no" }, { previous }), /Dividends and interest<\/th><td>included<\/td><td>not included</); }
+  const g = months(2014, 153, () => "1%", "Month,Gross"), h = older(S.reportHtml(go({ returns: g }), { prepared: "x", full: true, files: [] })); assert.match(S.reportHtml(go({ returns: g }), { prepared: "y", full: true, files: [], previous: S.readSnapshot(h) }), /No figures changed/);
+});
+
+test("a benchmark with blanks on its own market's holidays is read, and says so; blank returns are named all at once", () => {
+  const days = []; for (let d = Date.UTC(2015, 11, 28); d <= Date.UTC(2025, 11, 31); d += DAY) if (new Date(d).getUTCDay() % 6) days.push(iso(d)); const off = (d, i) => /-(01-0[123]|02-11|05-0[345]|11-03|12-31)$/.test(d), r = months(2016, 120, () => "1%"); let v = 100; const px = days.map((d, i) => (off(d) ? "" : (v *= 1 + (((i * 7) % 11) - 4.9) / 900).toFixed(6))), at = (d) => +px[days.findLastIndex((x, i) => x <= d && px[i])], file = (f) => "observation_date,NIKKEI225\n" + days.map((d, i) => d + "," + f(d, i)).join("\n"), x = { asOf: "2025-12-31", returns: r, benchName: "Nikkei 225" };
+  const s = go({ ...x, bench: file((d, i) => px[i]) }), k = s.findings.find((f) => f.id === "benchblank"); near(s.per["1"].bench, at("2025-12-30") / at("2024-12-31") - 1, "", 1e-6); near(s.per["5"].bench, (at("2025-12-30") / at("2020-12-31")) ** 0.2 - 1, "", 1e-6);
+  assert.match(k.title, /^The benchmark has no value on \d+ days$/); assert.match(k.text, /stays where it was the day before\. If the market was open, add the value\./);
+  stops(() => go({ ...x, bench: file((d, i) => (d > "2020-03-02" && d < "2020-03-20" ? "" : px[i] || "1")) }), /nothing on 13 lines: /);      // weeks of values lost
+  stops(() => go({ ...x, bench: file((d, i) => (off(d) ? "" : (((i * 7) % 11) / 10 - 0.45).toFixed(2) + "%")) }), /“NIKKEI225” in the benchmark file has nothing on \d+ lines: \d+(, \d+){5} and \d+ more\. If your market was closed on those days, delete those rows\./);
+  stops(() => T.read(file((d, i) => (/^2020-02-1[12]/.test(d) ? "" : "0.1%")).replace("NIKKEI225", "Gross"), {}), /“Gross” in the returns file has nothing on 2 lines: \d+ and \d+\./);
+});
+
+test("a monthly file labelled by the first of the month may end with a row for the day it was made", () => {
+  const n = 144, lab = (i) => iso(Date.UTC(2014, i, 1)), lv = (i) => (100 * 1.01 ** (i + 1)).toFixed(6), r = months(2014, n, () => "1%"), base = "Date,Adj Close\n2013-12-01,100\n" + Array.from({ length: n }, (_, i) => lab(i) + "," + lv(i)).join("\n"), x = { asOf: "2025-12-31", today: "2026-01-28", returns: r, benchName: "Index" };
+  const b = (t) => go({ ...x, bench: t }), note = (s) => (s.findings.find((f) => f.id === "benchpart") || {}).text;
+  for (const [t, re] of [[base, null], [base + "\n2026-01-01,480\n2026-01-23,480", /rows dated 2026-01-01 and 2026-01-23, because the month was not over\.$/], [base + "\n2026-01-23,480", /row dated 2026-01-23, because the month was not over/], [base + "\n2025-12-31," + lv(n - 1), null]]) { const s = b(t); near(s.per["10"].bench, 1.01 ** 12 - 1, t.slice(-30), 1e-6); if (re) assert.match(note(s), re); else assert.equal(note(s), undefined); }
+  stops(() => b(base + "\n2025-12-31,999"), /two rows for 2025-12/);
+  const q = "Date,Gross\n" + Array.from({ length: 24 }, (_, i) => iso(Date.UTC(2020, i * 3, 1)) + ",1%").join("\n"); assert.deepEqual(T.read(q + "\n2026-01-01,3%\n2026-02-20,3%", {}).D, T.read(q, {}).D); assert.deepEqual(T.read(q + "\n2025-12-31,1%", {}).D, T.read(q, {}).D);
 });

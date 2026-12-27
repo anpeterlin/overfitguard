@@ -219,3 +219,14 @@ test("returns dated on days the market was closed are reported; ordinary records
   assert.equal(look(["2021-07-04"]).level, "check"); assert.equal(look([]), undefined);
   assert.equal(go({ returns: daily(open("2015-12-31", "2025-12-31", () => true), wave) }).findings.find((f) => f.id === "closed"), undefined);
 });
+
+test("a year and a month in two columns make one date, however they are written, and a year merged over its months counts for each", () => {
+  const N = ["Jan", "Feb.", "March", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "December"], r = (i) => (((i * 7) % 11) - 4) / 5, file = (h, f, n = 36) => h + "\n" + Array.from({ length: n }, (_, i) => f(2023 + Math.floor(i / 12), (i % 12) + 1, i) + `,${r(i)}%,${(r(i) - 0.1).toFixed(2)}%`).join("\n");
+  const two = (n) => String(n).padStart(2, "0"), want = T.read(file("Date,Gross,Net", (y, m) => `${y}-${two(m)}-28`), {}).gross;
+  for (const [h, f] of [["Year,Month", (y, m) => `${y},${m}`], ["Year,Month", (y, m) => `${m === 1 ? y : ""},${N[m - 1]}`], ["Month,Year", (y, m) => `${N[m - 1]},${y}`], ["YEAR,MONTH", (y, m) => `${y} (one merged cell over 12 rows),${two(m)}`], ["Year,Month,Day", (y, m) => `${y},${m},28`]]) {
+    const g = T.read(file(h + ",Gross,Net", f), {}); assert.deepEqual(g.gross, want, h); assert.equal(g.ppy, 12); const l = T.columnTable.columns(g.grid); assert.equal(l.find((q) => /year/i.test(q.name)).fixed, "Part of the date"); assert.ok(T.columnTable.plain(l), h); assert.equal(new Date(g.start).getUTCFullYear(), 2022);
+  }
+  assert.equal(T.read(file("Year,Quarter,Gross,Net", (y, m, i) => `${2015 + (i >> 2)},Q${(i % 4) + 1}`, 20), {}).ppy, 4);
+  assert.deepEqual(T.read(file("Date,Year,Month,Gross,Net", (y, m) => `${y}-${two(m)}-28,1999,x`), {}).gross, want, "a whole date in the file is the one we use");
+  assert.throws(() => T.read(file("Year,Month,Gross,Net", (y, m) => `,${m}`), {}), /couldn\u2019t find the Date column/); assert.throws(() => T.read(file("Year,Month,Gross,Net", (y, m) => `2023,${m}`), {}), /more than once/);
+});

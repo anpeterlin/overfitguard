@@ -315,3 +315,8 @@ test("a returns file with returns on closed days is reported; a price file isn't
   const ds = open("2016-01-04", "2024-12-31"), sats = Array.from({ length: 12 }, (_, i) => iso(Date.UTC(2021, 0, 2 + 14 * i))), H = "Date,AAA\n2016-01-04,1", ret = (l) => "Date,AAA\n" + l.map((d, i) => d + "," + (sats.includes(d) ? 0.011 : i % 2 ? 0.006 : -0.005)).join("\n");
   assert.equal(lvl(run(H, ret([...ds, ...sats].sort())), "closed"), "fix"); assert.equal(lvl(run(H, ret(ds)), "closed"), undefined);
 });
+
+test("a year, a month and a day in their own columns make one date, and none of them is taken for a symbol", () => {
+  const D = bdays(60), split = (h, t) => h + "\n" + t.trim().split("\n").slice(1).map((l) => { const [d, ...x] = l.split(","), [y, m, k] = d.split("-").map(Number); return [y, m, k, ...x].join(); }).join("\n"), m = "Date,A,B\n" + D.map((d, i) => `${d},${100 + ((i * 7) % 11)},${50 + (i % 3)}`).join("\n"), h = `Date,A,B\n${D[0]},0.6,0.4\n${D[30]},0.5,0.5\n`;
+  assert.deepEqual(P.readMarket(split("Year,Month,Day,A,B", m)), P.readMarket(m)); assert.deepEqual(P.readHoldings(split("Year,Month,Day,A,B", h)), P.readHoldings(h));
+});
