@@ -73,10 +73,9 @@ export default async function handler(req, res, deps = {}) {
   const priceByPlan = {
     pro_annual: env.STRIPE_PRICE_PRO_ANNUAL,
     pro_monthly: env.STRIPE_PRICE_PRO_MONTHLY,
-    team: env.STRIPE_PRICE_TEAM,
   };
   const priceId = priceByPlan[plan] || env.STRIPE_PRICE_ID;
-  const tier = plan === 'team' ? 'team' : 'pro';
+  if (plan === 'team') return res.status(410).json({ error: 'The Team plan is not on sale.' });      // its seats were never built; old Team subscriptions still work
   if (!secretKey || !priceId) return res.status(503).json({ error: 'checkout not configured' });
 
   // Never sell a second subscription to someone who already has Pro (typically signed out, or on a new
@@ -92,7 +91,7 @@ export default async function handler(req, res, deps = {}) {
     const session = await createSession({
       secretKey,
       priceId,
-      plan: tier,
+      plan: 'pro',
       email,
       successUrl: `${base}/web/?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${base}/web/?checkout=cancel`,

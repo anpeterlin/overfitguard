@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deflated Sharpe Ratio Calculator (free) | OverfitGuard</title>
-<meta name="description" content="Free Deflated Sharpe Ratio calculator. Enter your Sharpe, trials tried and sample length to get the probability your edge is real (Bailey &amp; López de Prado).">
+<meta name="description" content="Free Deflated Sharpe Ratio calculator. Enter your Sharpe, trials tried and sample length to see how far your result stands above luck (Bailey &amp; López de Prado).">
 <link rel="canonical" href="https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Deflated Sharpe Ratio Calculator — free">
@@ -74,7 +74,7 @@
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The 'Sharpe ratio' is a popular score for how good a strategy looks. But if you tried many versions, the best score is inflated — the more you tried, the luckier your winner probably is. This calculator deflates that score for how many versions you tested and tells you the chance your strategy is genuinely good rather than lucky. Enter your Sharpe, how long your track record is, and how many versions you tried.</p></aside>
   <p class="updated">How much of your Sharpe survives once you account for how many strategies you tried?</p>
 
-  <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> is the probability that a strategy's true Sharpe ratio is positive <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual bar: at that point luck alone is an unlikely explanation. Well below it, the result is probably a product of selection, not skill.</p>
+  <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> says how far a strategy's Sharpe ratio stands above what luck alone would give, <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual bar: at that point luck alone is an unlikely explanation. Well below it, the result is probably a product of selection, not skill.</p>
 
   <div class="calc">
     <div class="grid">
@@ -117,7 +117,7 @@
 
   <h2>Common questions</h2>
   <p class="q">What is a good Deflated Sharpe Ratio?</p>
-  <p>0.95 is the conventional threshold: a DSR ≥ 0.95 means there's at least a 95% probability the edge is real given how many strategies you tried. Between 0.5 and 0.95 is "promising but not proven"; below 0.5 is likely overfit.</p>
+  <p>0.95 is the conventional threshold: a strategy with no edge at all would score 0.95 or more only about 5% of the time, given how many versions you tried. It is not the chance that yours is real: that also depends on how common real edges are. Between 0.5 and 0.95 is "promising but not proven"; below 0.5 is likely overfit.</p>
   <p class="q">Why is my DSR so much lower than my Sharpe suggested?</p>
   <p>Because the Sharpe ratio alone ignores selection. The best of many tries is high by construction. The DSR subtracts the Sharpe you'd expect from luck across N trials — which is often most of it.</p>
   <p class="q">Does the Deflated Sharpe Ratio prove my strategy will make money?</p>

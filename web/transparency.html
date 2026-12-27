@@ -63,10 +63,10 @@
 <main id="main" class="wrap legal">
   <div class="eyebrow">Transparency log</div>
   <h1>Every Verified Report we've signed</h1>
-  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Every Verified Report this site has ever signed is listed here publicly, in order, in a way that can't be quietly edited later. That means no one — including us — can fake or back-date a report without it being obvious.</p></aside>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Every Verified Report we have signed is listed here, in order. If you save today’s head (the long code below), you can prove later whether anything before it was changed. Without a saved head, you are taking our word for it.</p></aside>
   <p class="updated">The complete list, published as a tamper-evident hash chain you can recompute yourself.</p>
 
-  <p class="lead">A trust product shouldn't get to issue reports in private. This is the full, public record of <strong>every</strong> <span class="pill real">Verified Report</span> OverfitGuard has ever signed — no hidden issuance, no selective disclosure. The list is published as a <strong>SHA-256 hash chain</strong>: each entry is hashed together with the one before it, so you (or your own engineers) can recompute the running <em>head</em> from the entries below and confirm that nothing was altered, removed, or reordered. The head is also <strong>signed</strong> with our Ed25519 key, so you know the log is genuinely ours — and keeping a copy of a signed head lets you detect any later rewrite. It carries no personal data: only what's already public on each report's <a href="/for-allocators">verify page</a>.</p>
+  <p class="lead">A trust product shouldn't get to issue reports in private. This is the full, public record of <strong>every</strong> <span class="pill real">Verified Report</span> OverfitGuard has ever signed The list is published as a <strong>SHA-256 hash chain</strong>: each entry is hashed together with the one before it, so you (or your own engineers) can recompute the running <em>head</em> from the entries below and confirm that the list agrees with it. The head is also <strong>signed</strong> with our Ed25519 key, so you know the list is ours — and keeping a copy of a signed head lets you detect any later rewrite. It carries no personal data: only what's already public on each report's <a href="/for-allocators">verify page</a>.</p>
 
   <div id="status" class="status wait"><div class="ic">…</div><div><div class="t">Loading the log…</div><div class="d">Fetching <code>/api/transparency</code> and recomputing the chain in your browser.</div></div></div>
 
@@ -99,7 +99,7 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
   let h=H(d.seed); for(const e of d.entries) h=H(h+e.leaf);
   console.log(h===d.head ? "OK head="+h : "MISMATCH");'</pre>
 
-  <p class="muted" style="font-size:13.5px">What this proves and doesn't: the chain proves the <em>integrity</em> of the published list (no silent edits), and the signature proves it's <em>ours</em>. It does not, by itself, prove we never ran a report we chose to omit before it was first published — which is why the head is signed and timestamped at issuance and why you should keep the heads you see. Each individual report's full guarantees are on its <a href="/for-allocators">verify page</a>, and the methodology is in <a href="/methods">Methods</a>.</p>
+  <p class="muted" style="font-size:13.5px">What this proves and doesn't: the chain proves the <em>integrity</em> of the published list against a head you saved earlier, and the signature proves it's <em>ours</em>. On its own, today’s list can’t prove that we never changed or left out a report, because we could rebuild the whole chain. That is why you should keep the heads you see. The time in a signed head is our own clock. Each individual report's full guarantees are on its <a href="/for-allocators">verify page</a>, and the methodology is in <a href="/methods">Methods</a>.</p>
 
   <p class="muted" id="emptynote" style="display:none">No reports have been issued yet, so the log shows only its genesis head. Every future Verified Report will appear here automatically.</p>
 </main>
@@ -156,12 +156,17 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
       if (d.keys_source) $('keysrc').href = d.keys_source;
 
       // live client-side integrity check: recompute the chain and compare to the published head
-      var recomputed = await recomputeHead(d.seed, d.entries || []);
-      if (recomputed === d.head){
-        setStatus('ok','✓','Chain verified in your browser',
-          'Recomputed the head from all ' + d.count + ' entr' + (d.count===1?'y':'ies') + ' and it matches the published head. Nothing in this list was altered, removed, or reordered.');
+      // and that what we show for each report is what was signed
+      var recomputed = await recomputeHead(d.seed, d.entries || []), odd = [];
+      for (var k=0;k<(d.entries||[]).length;k++){ var e=d.entries[k], c={}; try{ c=JSON.parse(e.canonical); }catch(_){}
+        if (await sha256hex(e.canonical||'') !== e.leaf || c.id !== e.id || c.verdict !== e.verdict || c.issued_at !== e.issued_at || ((c.asserted||{}).subject||null) !== (e.subject||null)) odd.push(e.id); }
+      if (odd.length){
+        setStatus('bad','✗','Some entries don’t match what was signed', 'Do not trust these: ' + esc(odd.join(', ')) + '.');
+      } else if (recomputed === d.head){
+        setStatus('ok','✓','The list agrees with its head',
+          'Recomputed the head from all ' + d.count + ' entr' + (d.count===1?'y':'ies') + ' and it matches. To find out later whether anything here was changed, save this head now and compare.');
       } else {
-        setStatus('bad','✗','Chain did NOT verify',
+        setStatus('bad','✗','The list does not agree with its head',
           'The head recomputed from the entries does not match the published head. Do not trust this log — recomputed ' + shortHex(recomputed) + ' vs published ' + shortHex(d.head) + '.');
       }
 

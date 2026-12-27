@@ -1,6 +1,7 @@
 // verifiedReportHtml(data) — builds a standalone, print-ready "Verified Report" document from an
 // issued attestation. Fully self-contained (inline CSS + inline QR SVG, no external refs), so the
-// saved HTML prints to a clean one-pager and verifies offline-to-online via the QR / link. It carries
+// saved HTML prints to a clean one-pager. It carries the signed bytes, the public key and the timestamp token too,
+// so it can be checked without our website. It contains
 // ONLY public attestation data (no email). UMD: browser global (OGVReport) + node require (tests).
 // NB: the browser global is OGVReport, not OGReport — the app already uses window.OGReport for
 // client-error logging; these must not collide.
@@ -20,6 +21,7 @@
   function int(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.trunc(Number(x)).toLocaleString('en-US'); }
   function dsrPct(x) { return (x == null || !isFinite(Number(x))) ? '—' : Math.min(99.9, Number(x) * 100).toFixed(1) + '%'; }
   var FREQ = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
+  var token = function (t) { return String(t || '').replace(/^https?:\/\//, '').split('/')[0]; };
   function utc(iso) { try { return new Date(iso).toUTCString(); } catch (e) { return esc(iso); } }
 
   /**
@@ -89,7 +91,7 @@
       + '</div></div>'
       + '<div class="metrics">'
       + cell('Verdict', '<span class="pill">' + esc(a.verdict || '—') + '</span>')
-      + cell('P(SR &gt; deflated null)', dsrPct(m.dsr))
+      + cell('Deflated Sharpe', dsrPct(m.dsr))
       + cell('Out-of-sample Sharpe, annualized', num(m.oos_sharpe))
       + cell('In-sample Sharpe, annualized', num(m.in_sharpe))
       + cell('Returns', int(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : ''))
@@ -100,16 +102,27 @@
       + assertedRows
       + row('Attestation', esc(a.id))
       + row('Issued', utc(a.issued_at))
-      + row('Holdout commit', esc(a.commitment))
+      + row(a.v >= 4 ? 'Fingerprint of the returns' : 'Fingerprint of the final 35%', esc(a.commitment))
       + row('Signing key', esc(a.key_id))
-      + (data.timestamp ? row('Timestamp', 'RFC 3161 · ' + esc(String(data.timestamp_tsa || '').replace(/^https?:\/\//, '')) + ' <span style="color:#157f3c">· independent</span>') : '')
+      + row('Outside timestamp', data.timestamp ? esc(token(data.timestamp_tsa)) + (data.timestamp_time ? ', ' + esc(utc(data.timestamp_time)) : '') : 'None. The issue time rests on OverfitGuard\u2019s record alone.')
+      + row('Paid for by', 'The issuer paid OverfitGuard for the service that produced this report.')
       + '<div class="sig"><div class="rk">Ed25519 signature</div><pre>' + esc(data.signature || '') + '</pre></div>'
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
       + '</div>'
       + '<div class="disc">' + disc + '</div>'
+      + offline(data)
       + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'
       + '</div></body></html>';
+  }
+
+  // Everything needed to check the report when our website is gone.
+  function offline(d) {
+    if (!d.canonical || !d.public_key) return '';
+    var pre = function (t, v) { return '<div class="rk">' + t + '</div><pre>' + esc(v) + '</pre>'; };
+    return '<div class="sig off"><h2 style="font-size:15px;margin:26px 0 6px">To check this report without our website</h2><div class="rk">1. The signature above must be valid for the signed text, using the public key (Ed25519). 2. The key must match the copy at github.com/anpeterlin/overfitguard, in .well-known/attest-keys.json.'
+      + (d.timestamp ? ' 3. Save the timestamp token, base64-decoded, as token.tsr and run: openssl ts -verify -digest ' + esc(d.timestamp_digest) + ' -in token.tsr -CAfile (the timestamping company\u2019s root certificate).' : '') + '</div>'
+      + pre('Signed text', d.canonical) + pre('Public key', d.public_key) + (d.timestamp ? pre('Timestamp token (base64)', d.timestamp) : '') + '</div>';
   }
 
   function cell(k, v) { return '<div class="cell"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }

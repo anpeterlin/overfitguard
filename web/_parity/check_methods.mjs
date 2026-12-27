@@ -52,7 +52,7 @@ test("for-allocators.html exists, addresses the recipient, and is honest about l
   assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/for-allocators"/);
   assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
   assert.ok(/Not proven|does.?n.?t prove|What it proves/i.test(h), "must state what a report does NOT prove");
-  assert.ok(/real trading/i.test(h) && /holdout commitment/i.test(h), "names the returns-provenance gap + the mitigation");
+  assert.ok(/real trading/i.test(h) && /returns file/i.test(h) && /manager pays us/.test(h) && /picked the dates/.test(h), "names the returns-provenance gap + the mitigation");
   assert.ok(/60 seconds|verify it yourself|openssl/i.test(h), "gives a self-verification path");
   assert.doesNotMatch(h, /href="(terms|privacy|refund|index|legal)\.(html|css)"/, "relative links would break under the rewrite");
 });

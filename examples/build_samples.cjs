@@ -30,8 +30,7 @@ const pct = (x) => Math.min(99.9, x * 100).toFixed(1) + '%';
 const issued = new Date(a.issued_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 
 // ---------- 1. sample Verified Report (the real renderer, real signed data) ----------
-let vr = verifiedReportHtml({ attestation: a, signature: data.signature, verify_url: VERIFY_URL,
-  timestamp: data.timestamp, timestamp_tsa: data.timestamp_tsa }, { generatedAt: GENERATED });
+let vr = verifiedReportHtml({ ...data, verify_url: VERIFY_URL }, { generatedAt: GENERATED });
 const banner = '<div style="max-width:760px;margin:18px auto 0;padding:10px 14px;border:1px solid #e2a13c;border-radius:10px;background:#fff8ec;color:#5c4100;font:13px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif">'
   + '<strong>Sample.</strong> This is a real, signed demo attestation rendered exactly as a manager receives it. '
   + 'Scan the code or open <a href="/verify/' + esc(a.id) + '">the verify link</a> to watch the signature check live. '
@@ -102,18 +101,19 @@ li{margin:3px 0}
 <div class="sheet">
   <div class="top"><div class="brand"><span class="dot"></span>OverfitGuard</div><div class="kick">Allocator packet · overfitting diligence</div></div>
 
-  <h1>Independent overfitting audit: summary for due diligence</h1>
+  <h1>Overfitting audit by OverfitGuard: summary for due diligence</h1>
   <p class="sub">For the track-record / research-process section of a DDQ or data room.</p>
 
   <div class="ident">
     <div class="k">Fund / strategy</div><div>Example Systematic Fund, LP: cross-asset futures trend <span class="tag">· manager-asserted · illustrative</span></div>
     <div class="k">Attestation ID</div><div class="mono">${esc(a.id)}</div>
-    <div class="k">Issued</div><div>${esc(issued)} (independently timestamped, RFC 3161)</div>
+    <div class="k">Issued</div><div>${esc(issued)}. The report’s page shows any outside timestamp.</div>
+    <div class="k">Paid for by</div><div>The manager paid OverfitGuard for this review and report</div>
     <div class="k">Verify</div><div class="mono"><a href="/verify/${esc(a.id)}">${esc(VERIFY_URL)}</a></div>
   </div>
 
   <div class="verdict"><span class="pill">${esc(a.verdict)}</span>
-    <p><strong>The strategy passed a sealed out-of-sample audit.</strong> After penalizing its Sharpe ratio for the number of configurations searched, the result is unlikely to be a product of data-mining, and the edge held on the final ${HOLDOUT_FRAC * 100}% of the record, which was sealed and fingerprinted before the verdict was computed.</p>
+    <p><strong>The strategy passed the audit.</strong> After penalizing its Sharpe ratio for the number of configurations searched, luck alone would rarely give a result this good, and the edge held on the final ${HOLDOUT_FRAC * 100}% of the record, which was scored separately.</p>
   </div>
 
   <h2>The numbers, and what each one means</h2>
@@ -122,7 +122,7 @@ li{margin:3px 0}
     <tr><td>Configurations searched</td><td class="n">${m.n_trials}</td><td>The size of the search the result is penalized for. Documented by the search-grid disclosure below.</td></tr>
     <tr><td>In-sample Sharpe</td><td class="n">${m.in_sharpe.toFixed(2)}</td><td>Performance on the portion of the record the research could see.</td></tr>
     <tr><td>Out-of-sample Sharpe (sealed)</td><td class="n">${m.oos_sharpe.toFixed(2)}</td><td>Performance on the final ${holdout.toLocaleString('en-US')} periods, judged on their own. The manager states whether research used this period.</td></tr>
-    <tr><td>Deflated Sharpe probability</td><td class="n">${pct(m.dsr)}</td><td>Probability that the true Sharpe exceeds the best one would expect from ${m.n_trials} configurations with no edge at all (Bailey &amp; López de Prado, 2014).</td></tr>
+    <tr><td>Deflated Sharpe</td><td class="n">${pct(m.dsr)}</td><td>How far the result stands above the best that ${m.n_trials} configurations with no edge would be expected to give. No-edge searches reach 95% about 1 time in 20. It is not the chance that the edge is real (Bailey &amp; López de Prado, 2014).</td></tr>
     <tr><td>Return periods analysed</td><td class="n">${m.n_periods.toLocaleString('en-US')}</td><td>${(m.n_periods - holdout).toLocaleString('en-US')} in-sample + ${holdout.toLocaleString('en-US')} sealed out-of-sample.</td></tr>
   </table>
 
@@ -139,12 +139,12 @@ li{margin:3px 0}
   <div class="cols">
     <div><ul class="yes">
       <li>The overfitting audit ran, and its result was recomputed by OverfitGuard rather than asserted by the manager.</li>
-      <li>The out-of-sample slice was sealed and fingerprinted before the verdict was produced.</li>
-      <li>The report existed on the date shown and cannot have been backdated or altered since.</li>
+      <li>The final ${HOLDOUT_FRAC * 100}% of the record was scored separately, and the data was fingerprinted, so it cannot be swapped now.</li>
+      <li>The report has not been altered since it was signed. If its page shows an outside timestamp, it existed by that time.</li>
       <li>The signing key is OverfitGuard's genuine key.</li>
     </ul></div>
     <div><ul class="no">
-      <li>That the manager hadn't already seen or tuned on the sealed period. Ask.</li>
+      <li>That the manager hadn't already seen or tuned on the final ${HOLDOUT_FRAC * 100}%, or picked the dates that looked best. Ask, and check that the dates cover the whole track record.</li>
       <li>That the returns came from real trading. Reconcile them to administrator or broker statements.</li>
       <li>That the strategy is live, has capacity, or will keep working.</li>
       <li>Anything about the manager's operations, risk controls or suitability.</li>
@@ -156,7 +156,7 @@ li{margin:3px 0}
     <ol>
       <li>Scan the code or open the link. The page re-checks the Ed25519 signature live; "invalid" means do not rely on the report.</li>
       <li>Confirm the key fingerprint shown there matches the copy published in OverfitGuard's public repository:<br><span class="mono">${esc(data.fingerprint_alg)}: ${esc(data.fingerprint)}</span></li>
-      <li>Optionally, ask the manager to reveal the sealed out-of-sample series and confirm its SHA-256 hash matches the holdout commitment:<br><span class="mono">${esc(a.commitment)}</span></li>
+      <li>Optionally, ask the manager for the returns file saved with the report and choose it on the report’s page. Its fingerprint must be:<br><span class="mono">${esc(a.commitment)}</span></li>
       <li>Confirm the attestation appears in the public transparency log at overfitguard.com/transparency.</li>
     </ol>
     <div class="qr">${qr}<div class="mono" style="max-width:140px;font-size:10px;margin-top:6px">${esc(VERIFY_URL)}</div></div>
@@ -165,7 +165,7 @@ li{margin:3px 0}
   <h2>Suggested DDQ response (for the manager to adapt)</h2>
   <div class="ddq">
     <div class="q">Q: Describe how you guard against overfitting or data-mining in strategy research.</div>
-    <div>Every configuration we evaluated during research is recorded in a fixed search grid (${total} configurations for this strategy). Before presenting results, we submitted the strategy's return series to an independent overfitting audit by OverfitGuard. The audit penalizes the Sharpe ratio for the full number of configurations searched (Deflated Sharpe Ratio: ${pct(m.dsr)}) and evaluates performance on the final ${HOLDOUT_FRAC * 100}% of the record, which was sealed before the result was computed (out-of-sample Sharpe: ${m.oos_sharpe.toFixed(2)}). The signed attestation can be verified independently at ${esc(VERIFY_URL)}. [State whether any part of that period was used in research.] We are happy to provide the sealed out-of-sample series so you can confirm it matches the attestation's holdout commitment.</div>
+    <div>Every configuration we evaluated during research is recorded in a fixed search grid (${total} configurations for this strategy). We paid OverfitGuard, an outside software company, to audit the strategy's return series for overfitting. The audit penalizes the Sharpe ratio for the full number of configurations searched (Deflated Sharpe Ratio: ${pct(m.dsr)}) and evaluates performance on the final ${HOLDOUT_FRAC * 100}% of the record, which was scored separately (out-of-sample Sharpe: ${m.oos_sharpe.toFixed(2)}). The signed attestation can be checked at ${esc(VERIFY_URL)}. [State whether any part of the final ${HOLDOUT_FRAC * 100}% was used in research, whether the audit was run on other dates or versions first, and whether these dates cover the whole track record.] We are happy to provide the returns file saved with the report so you can check it against the attestation.</div>
   </div>
 
   <div class="disc">OverfitGuard is a research and due-diligence tool, not an investment adviser. This packet and the attestation it summarizes are a statistical attestation about data supplied by the manager. They are not investment advice, a recommendation, a performance guarantee, or an endorsement of the manager or fund, and they are not GIPS compliance or verification. Fund identity, dates and research-process facts are manager-asserted. Diligence remains the allocator's responsibility.</div>
