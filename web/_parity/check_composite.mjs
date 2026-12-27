@@ -12,6 +12,7 @@ test("months run over the end of a year, in any row order, and the record starts
   const c = go([HEAD, ONE[3], ONE[1], ONE[2]]); assert.deepEqual(c.rows.map((r) => r.m), ["2025-12", "2026-01"]); assert.deepEqual(c.R.D.map(iso), ["2025-12-31", "2026-01-31"]); assert.equal(iso(c.R.start), "2025-11-30"); assert.equal(c.R.ppy, 12); assert.equal(c.unit, "month"); near(c.R.net[0], 0.1); near(c.R.net[1], 0); assert.equal(c.accounts, 1); assert.equal(c.R.bench, null);
   const feb = go([HEAD, ["2024-01-31", "A", 100, 0, 0], ["2024-02-29", "A", 103, 0, 0]]); assert.equal(iso(feb.R.D[0]), "2024-02-29"); assert.equal(iso(feb.R.start), "2024-01-31");
   const q = go([HEAD, ["2025-09-30", "A", 100, 0, 0], ["2025-12-31", "A", 110, 0, 0], ["2026-03-31", "A", 121, 0, 0]]); assert.deepEqual(q.R.D.map(iso), ["2025-12-31", "2026-03-31"]); assert.equal(iso(q.R.start), "2025-09-30"); assert.equal(q.R.ppy, 4); assert.equal(q.unit, "quarter"); near(q.R.net[1], 0.1);
+  const two = go([HEAD, ONE[1], ["2026-02-28", "A", 1100, 0, 0]]); assert.equal(two.unit, "quarter"); near(two.R.net[0], 0.1);      // two rows three months apart are one quarter
 });
 
 test("weights, money moved and fees: two accounts worked out on paper", () => {
@@ -82,4 +83,22 @@ test("big money moves are counted and odd returns are listed", () => {
 
 test("a file of accounts is told from a file of returns", () => {
   assert.equal(C.looksLike(csv(ONE)), true); assert.equal(C.looksLike("Date,Return\n2026-01-31,1%\n2026-02-28,2%\n"), false); assert.equal(C.looksLike("Date,Account,Return\n2026-01-31,A,1%\n2026-02-28,A,2%\n"), false); assert.equal(C.looksLike("Date,Value\n2026-01-31,100\n2026-02-28,101\n"), false); assert.equal(C.looksLike(""), false);
+});
+
+test("any column may come first in the file", () => {
+  const head = ["Date", "Account", "Value", "Contributions", "Withdrawals", "Fee", "Include", "Exclude"], rows = [["2026-01-31", "A", 1000, 0, 0, 0, "yes", ""], ["2026-02-28", "A", 1155, 100, 0, 5, "yes", ""], ["2026-01-31", "B", 500, 0, 0, 0, "yes", ""], ["2026-02-28", "B", 500, 0, 60, 0, "yes", ""], ["2026-01-31", "C", 900, 0, 0, 0, "no", ""], ["2026-02-28", "C", 990, 0, 0, 0, "no", ""], ["2026-01-31", "D", 900, 0, 0, 0, "yes", "yes"], ["2026-02-28", "D", 990, 0, 0, 0, "yes", "yes"]];
+  for (let k = 0; k < head.length; k++) { const turn = (r) => [...r.slice(k), ...r.slice(0, k)], text = [head, ...rows].map(turn), c = go(text); assert.equal(c.rows[0].n, 2, head[k]); near(c.R.net[0], (55 + 60) / (1050 + 470)); near(c.R.gross[0], 120 / 1520); assert.equal(C.looksLike(csv(text)), true, head[k]); }
+  near(go([["Flow", "Date", "Account", "Value"], [0, "2026-01-31", "A", 1000], [100, "2026-02-28", "A", 1155]]).rows[0].gross, 55 / 1050); stops([["Date", "Account", "Value"], ["2026-01-31", "A", 1000], ["2026-02-28", "A", 1100]], /Flow/); stops([["Notes", "Date", "Account", "Value"], ["", "2026-01-31", "A", 1000], ["", "2026-02-28", "A", 1100]], /Add a column named Flow/);
+});
+
+test("an empty flow is no flow, and an account funded from nothing starts the month after", () => {
+  near(go([["Date", "Account", "Value", "Flow"], ["2026-01-31", "A", 10, ""], ["2026-02-28", "A", 11, ""]]).rows[0].gross, 0.1);
+  const c = go([HEAD, ["2026-01-31", "A", 100, 0, 0], ["2026-02-28", "A", 100, 0, 0], ["2026-03-31", "A", 100, 0, 0], ["2026-01-31", "B", 0, 0, 0], ["2026-02-28", "B", 130, 100, 0], ["2026-03-31", "B", 143, 0, 0]]); assert.deepEqual(c.rows.map((r) => r.n), [1, 2]); near(c.rows[0].net, 0); near(c.rows[1].net, 13 / 230); assert.deepEqual([c.members[1].from, c.members[1].count, c.members[1].left], ["2026-03", 1, 0]);
+  stops([HEAD, ["2026-01-31", "A", 100, 0, 0], ["2026-02-28", "A", 100, 0, 0], ["2026-05-31", "A", 100, 0, 0]], /no row for 2026-03\. .*for the month it closed/);      // as many long steps as short ones: months, with some missing
+});
+
+test("a reason given once is kept, and columns that only sound like a strategy don't stop the file", () => {
+  const c = go([["Date", "Account", "Value", "Flow", "Include", "Reason"], ["2026-01-31", "A", 100, 0, "yes", ""], ["2026-02-28", "A", 110, 0, "yes", ""], ["2026-01-31", "B", 100, 0, "no", "Too small"], ["2026-02-28", "B", 100, 0, "no", ""]]); assert.equal(c.members[1].why, "Too small");
+  const f = (head, a, b, acct = "Account") => [["Date", acct, "Value", "Flow", head], ["2026-01-31", "A", 100, 0, a], ["2026-02-28", "A", 110, 0, a], ["2026-01-31", "B", 100, 0, b], ["2026-02-28", "B", 100, 0, b]];
+  near(go(f("Strategy start date", "2020-01-01", "2021-05-01")).rows[0].gross, 0.05); near(go(f("Follows the model", "Yes", "No")).rows[0].gross, 0.05); near(go(f("Notes", "", "", "Model account")).rows[0].gross, 0.05);
 });

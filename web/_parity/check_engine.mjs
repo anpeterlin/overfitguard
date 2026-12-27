@@ -45,23 +45,23 @@ test("probabilistic and deflated Sharpe agree with scipy", () => {
   // The best of N worthless tries, from the paper: the largest of 100 standard normals is 2.51 on average, and its formula gives 0.4228 x 2.326 + 0.5772 x 2.680 = 2.53
   near(OG.deflatedSharpeFromStats({ sharpe: 0, periods: 1001, trials: 100 }).srStarPerPeriod * Math.sqrt(1000), 2.5306, 1e-3); near(OG.deflatedSharpeFromStats({ sharpe: 0, periods: 1001 }).dsr, 0.5);
   assert.equal(OG.deflatedSharpeRatio([0.01, 0.02], 1), 0); assert.equal(OG.probabilisticSharpeRatio([0.01, 0.02]), 0);
-  for (const n of [1e6, 1e15, 1e20]) assert.ok(Number.isFinite(OG.deflatedSharpeFromStats({ sharpe: 0.1, periods: 1000, trials: n }).dsr), n);
+  for (const n of [1e6, 1e15, 1e20]) assert.ok(Number.isFinite(OG.deflatedSharpeFromStats({ sharpe: 0.1, periods: 1000, trials: n }).srStarPerPeriod), n);
 });
 
 test("carry-over between periods: measured as numpy does, used only when it is clearly there, and capped", () => {
   const c = OG.autocorrelationInflation(C); near(c.rho, 0.7726554359152483); near(c.factor, 7.797219357549366); const a = OG.autocorrelationInflation(A); near(a.rho, -0.2619156806278771); assert.equal(a.factor, 1);
-  assert.deepEqual(OG.autocorrelationInflation([0.1, 0.2]), { rho: 0, factor: 1 }); assert.deepEqual(OG.autocorrelationInflation(many(80, () => 0.1)), { rho: 0, factor: 1 }); near(OG.autocorrelationInflation([1, 2, 3]).rho, 0);
+  assert.deepEqual(OG.autocorrelationInflation([0.1, 0.2]), { rho: 0, factor: 1 }); assert.deepEqual(OG.autocorrelationInflation(many(80, () => 0.1)), { rho: 0, factor: 1 }); near(OG.autocorrelationInflation([1, 2, 4]).rho, -1 / 42);      // distances -4/3, -1/3, 5/3: (4 - 5) over (16 + 1 + 25)
   const cut = 1.645 / Math.sqrt(400), v = (rho) => OG.deflatedSharpeFromStats({ sharpe: 0.1, periods: 400, trials: 1, autocorrelation: rho }).variance; near(v(cut), v(0)); near(v(cut + 1e-9), v(0) * (1 + cut) / (1 - cut), 1e-6); near(v(0.99), v(0) * 39);      // (1+0.95)/(1-0.95)
 });
 
 test("the audit: split, figures and confidence agree with numpy and scipy", () => {
   const c = OG.validate(C, { nTrials: 10 }); assert.equal(c.nPeriods, 200); near(c.inSampleSharpe, 3.3831731627419153); near(c.outOfSampleSharpe, 4.640380042085405); near(c.fullSharpe, 3.8364922977114717); near(c.oosRetention, 4.640380042085405 / 3.3831731627419153); near(c.deflatedSharpe, 0.3619417355045156, PROB);
-  assert.equal(c.verdict, "LIKELY_OVERFIT"); assert.match(c.notes.join(" "), /autocorrelation 0\.77.*adjusted for that.*10 trials.*only 36\.2%/s); assert.equal(c.holdoutFrac, 0.35); near(OG.validate(C).deflatedSharpe, 0.8890184820192433, PROB); assert.equal(OG.validate(C).nTrials, 1);
+  assert.equal(c.verdict, "LIKELY_OVERFIT"); assert.match(c.notes.join(" "), /autocorrelation 0\.77\).*adjusted for that.*10 trials.*only 36\.2%/s); assert.equal(c.holdoutFrac, 0.35); near(OG.validate(C).deflatedSharpe, 0.8890184820192433, PROB); assert.equal(OG.validate(C).nTrials, 1);
   const a = OG.validate(A, { nTrials: 2 }); near(a.inSampleSharpe, -1.0599356427646298); near(a.outOfSampleSharpe, -0.2905105865587752); assert.ok(Number.isNaN(a.oosRetention)); near(a.deflatedSharpe, 0.10564099387617593, PROB); assert.equal(a.verdict, "FAILS_OUT_OF_SAMPLE"); assert.doesNotMatch(a.notes.join(" "), /autocorrelation/);
   near(OG.validate(C, { periodsPerYear: 12 }).fullSharpe, 3.8364922977114717 * Math.sqrt(12 / 252));
   // Where the record is cut: 65% of it, halves to the even number as Python does, and never fewer than 30 on either side. The switch from 0 to 1 shows which side each return is on.
-  for (const [n, frac, cut] of [[100, 0.35, 65], [90, 0.35, 58], [70, 0.35, 40], [60, 0.35, 30], [101, 0.5, 50], [103, 0.5, 52], [100, 0.9, 30], [100, 0.1, 70]]) { const x = many(n, (i) => (i < cut ? 0.01 : 0.02) + (i % 2 ? 1e-5 : -1e-5)), r = OG.validate(x, { holdoutFrac: frac }); assert.ok(r.inSampleSharpe > 1e4 && r.outOfSampleSharpe > 2e4, `${n}: ${r.inSampleSharpe} ${r.outOfSampleSharpe}`); }
-  const few = OG.validate(many(59, (i) => (i % 3) / 100)); assert.equal(few.verdict, "INSUFFICIENT_DATA"); assert.equal(few.nPeriods, 59); assert.equal(few.deflatedSharpe, 0); assert.notEqual(OG.validate(many(60, (i) => (i % 3) / 100)).verdict, "INSUFFICIENT_DATA"); assert.equal(OG.validate([null, "", ...many(59, (i) => i % 3)]).nPeriods, 59, "a blank is not a 0% return");
+  for (const [n, frac, cut] of [[100, 0.35, 65], [90, 0.35, 58], [70, 0.35, 40], [60, 0.35, 30], [95, 0.35, 62], [103, 0.35, 67], [127, 0.35, 83], [101, 0.5, 50], [103, 0.5, 52], [100, 0.9, 30], [100, 0.1, 70]]) { const x = many(n, (i) => (i < cut ? 0.01 : 0.02) + (i % 2 ? 1e-5 : -1e-5)), r = OG.validate(x, { holdoutFrac: frac }); assert.ok(r.inSampleSharpe > 1e4 && r.outOfSampleSharpe > 2e4, `${n}: ${r.inSampleSharpe} ${r.outOfSampleSharpe}`); }
+  const few = OG.validate(many(59, (i) => (i % 3) / 100)); assert.equal(few.verdict, "INSUFFICIENT_DATA"); assert.equal(few.nPeriods, 59); assert.deepEqual([few.deflatedSharpe, few.fullSharpe, few.inSampleSharpe, few.outOfSampleSharpe], [0, 0, 0, 0]); assert.equal(OG.validate(null).nPeriods, 0); assert.match(few.notes[0], /60/); assert.notEqual(OG.validate(many(60, (i) => (i % 3) / 100)).verdict, "INSUFFICIENT_DATA"); assert.equal(OG.validate([null, "", ...many(59, (i) => i % 3)]).nPeriods, 59, "a blank is not a 0% return");
 });
 
 test("the audit: each verdict, from records made to deserve it", () => {
@@ -69,6 +69,10 @@ test("the audit: each verdict, from records made to deserve it", () => {
   assert.equal(go(up(400, 0.003)).verdict, "LIKELY_REAL"); assert.equal(go([...up(260, 0.004), ...up(140, 0.001)]).verdict, "SURVIVES_DEFLATION_BUT_DECAYS_OOS"); assert.equal(go([...up(260, 0.004), ...up(140, -0.001)]).verdict, "FAILS_OUT_OF_SAMPLE"); assert.equal(go(up(400, 0.0005)).verdict, "INCONCLUSIVE"); assert.equal(go(up(400, 0.0005), { nTrials: 100 }).verdict, "LIKELY_OVERFIT");
   assert.equal(go([...up(260, 0.004), ...up(140, 0.0021)]).verdict, "LIKELY_REAL"); assert.equal(go([...up(260, 0.004), ...up(140, 0.0019)]).verdict, "SURVIVES_DEFLATION_BUT_DECAYS_OOS");      // keeps at least half
   assert.equal(go([...up(260, 0.004), ...up(140, 0)]).verdict, "FAILS_OUT_OF_SAMPLE"); const late = go([...up(260, -0.0002), ...up(140, 0.004)]); assert.match(late.notes.join(" "), /nothing for the final stretch to confirm/); assert.ok(Number.isNaN(late.oosRetention)); assert.doesNotMatch(go(up(400, 0.003)).notes.join(" "), /nothing for the final stretch/);
+  const weak = go([...up(260, 0.0003), ...up(140, 0.0006)]); assert.ok(weak.inSampleSharpe > 0 && weak.inSampleSharpe < 1); near(weak.oosRetention, 2, 0.01); assert.doesNotMatch(weak.notes.join(" "), /nothing for the final stretch/);      // a small edge is still an edge
+  // Either side of the two bars, by scipy: 0.9470 and 0.9511 after one try; 0.5085 after ten and 0.4896 after eleven
+  for (const [m, n, dsr, v] of [[0.00081, 1, 0.9469488780215819, "INCONCLUSIVE"], [0.00083, 1, 0.951125351785845, "LIKELY_REAL"], [0.0008, 10, 0.5085425089713003, "INCONCLUSIVE"], [0.0008, 11, 0.4895538862429343, "LIKELY_OVERFIT"]]) { const x = go(up(400, m), { nTrials: n }); near(x.deflatedSharpe, dsr, PROB); assert.equal(x.verdict, v, `${m} after ${n}`); }
+  const s = noise(21, 400); for (let i = 1; i < 400; i++) s[i] += 0.2 * s[i - 1]; const f = OG.autocorrelationInflation(s).factor; assert.ok(f > 1 && f < 2); assert.match(OG.validate(s).notes.join(" "), /adjusted for that/);
 });
 
 test("the audit: a benchmark is used only when it covers the same periods", () => {
@@ -83,14 +87,14 @@ test("k-fold: folds cut and scored as numpy does, with and without a gap between
   run(C, 3, 0, [0.2330839805253556, 1.4489547759891064, 0.8557434152642721], 0.8459273905929113, 0.6079948302170628); run(C, 7, 2, [-0.515650999957554, 1.2928135621483943, 1.1454216196864668, 2.544246363330648, -0.6473130757287995, 1.1230075961493842, 1.3034886517591235], 0.8922876739125234, 1.1201521472228975);
   const d = OG.kfoldOosSharpe(C); assert.equal(d.k, 5); near(d.foldSharpes[0], 0.2542457157513192 * Math.sqrt(21)); assert.equal(OG.kfoldOosSharpe(C, 1).k, 2); assert.equal(OG.kfoldOosSharpe(C, 5, { embargo: -3 }).embargo, 0);
   const flat = OG.kfoldOosSharpe([...many(20, () => 0), ...many(200, (i) => 0.01 + (i % 2) / 100)], 11); assert.equal(flat.foldSharpes[0], 0); assert.equal(flat.consistent, false, "a fold that made nothing is not a positive one"); assert.equal(flat.fracFoldsPositive, 10 / 11);
-  assert.equal(OG.kfoldOosSharpe(C.slice(0, 10), 5).foldSharpes.length, 5); const no = OG.kfoldOosSharpe(C.slice(0, 9), 5); assert.deepEqual([no.foldSharpes.length, no.meanSharpe, no.consistent, no.nPeriods], [0, 0, false, 9]); assert.equal(OG.kfoldOosSharpe(C.slice(0, 29), 5, { embargo: 2 }).foldSharpes.length, 0); assert.equal(OG.kfoldOosSharpe(C.slice(0, 30), 5, { embargo: 2 }).foldSharpes.length, 5);
+  assert.equal(OG.kfoldOosSharpe(C.slice(0, 10), 5).foldSharpes.length, 5); const no = OG.kfoldOosSharpe(C.slice(0, 9), 5); assert.deepEqual([no.foldSharpes.length, no.meanSharpe, no.consistent, no.nPeriods], [0, 0, false, 9]); assert.deepEqual([no.minSharpe, no.stdSharpe, no.fracFoldsPositive], [0, 0, 0]); assert.equal(OG.kfoldOosSharpe(C.slice(0, 29), 5, { embargo: 2 }).foldSharpes.length, 0); assert.equal(OG.kfoldOosSharpe(C.slice(0, 30), 5, { embargo: 2 }).foldSharpes.length, 5);
 });
 
 test("screener: the figures shown for the best candidate", () => {
   const r = OG.screen({ low: A, best: C, flat: many(200, () => 0.05) }, { nBootstrap: 200, periodsPerYear: 12 }); assert.equal(r.bestName, "best"); near(r.bestSharpeAnnual, 3.8364922977114717 / Math.sqrt(21)); near(r.bestMeanAnnual, C.reduce((s, x) => s + x, 0) / 200 * 12); assert.equal(r.bestLossShare, C.filter((x) => x < 0).length / 200); assert.deepEqual([r.nCandidates, r.nPeriods, r.nBootstrap, r.block], [3, 200, 200, 6]);      // the cube root of 200 is 5.85
-  const d = OG.screen({ C }); near(d.bestSharpeAnnual, 3.8364922977114717); assert.equal(d.nBootstrap, 1000); assert.equal(OG.screen({ C: C.slice(0, 125) }).block, 5); assert.equal(OG.screen({ C }, { block: 7.9, nBootstrap: 50 }).block, 7);
+  const d = OG.screen({ C }); near(d.bestSharpeAnnual, 3.8364922977114717); assert.equal(d.nBootstrap, 1000); assert.equal(OG.screen({ C: C.slice(0, 125) }).block, 5); assert.equal(OG.screen({ C }, { block: 7.9, nBootstrap: 50 }).block, 7); assert.equal(OG.screen({ C }, { block: 0, nBootstrap: 50 }).block, 1);
   const holes = OG.screen({ a: [null, "", "x", ...C], b: [0.01, 0.01, 0.01, ...A] }, { nBootstrap: 50 }); assert.equal(holes.nPeriods, 200, "a row is used only when every candidate has a number"); assert.equal(OG.screen({ a: C, b: A.slice(0, 90) }, { nBootstrap: 50 }).nPeriods, 90);
-  const few = OG.screen({ C: C.slice(0, 59) }); assert.deepEqual([few.verdict, few.realityCheckPValue, few.nPeriods, few.bestSharpeAnnual], ["INSUFFICIENT_DATA", 1, 59, 0]); assert.notEqual(OG.screen({ C: C.slice(0, 60) }, { nBootstrap: 50 }).verdict, "INSUFFICIENT_DATA"); for (const none of [{}, null, undefined, "x"]) assert.equal(OG.screen(none).verdict, "INSUFFICIENT_DATA");
+  const few = OG.screen({ C: C.slice(0, 59) }); assert.deepEqual(few, { verdict: "INSUFFICIENT_DATA", bestName: "", realityCheckPValue: 1, bestMeanAnnual: 0, bestSharpeAnnual: 0, bestLossShare: 0, nCandidates: 1, nPeriods: 59, nBootstrap: 1000, block: 4 }); assert.notEqual(OG.screen({ C: C.slice(0, 60) }, { nBootstrap: 50 }).verdict, "INSUFFICIENT_DATA"); for (const none of [{}, null, undefined, "x"]) assert.equal(OG.screen(none).verdict, "INSUFFICIENT_DATA");
   const flat = OG.screen({ a: many(80, () => 0.1), b: many(80, () => 0.1 + 0.2) }, { nBootstrap: 100 }); assert.equal(flat.bestSharpeAnnual, 0); assert.equal(flat.realityCheckPValue, 1); assert.equal(flat.verdict, "NO_STRATEGY_BEATS_LUCK");
 });
 
@@ -103,6 +107,17 @@ test("screener: the p-value is the one probability theory gives, for one try, fo
   assert.equal(OG.screen(crowd(1.645, 1 + 4), O).verdict, "NO_STRATEGY_BEATS_LUCK"); assert.equal(OG.screen({ a: withT(noise(3, n), 1.9) }, O).verdict, "BEST_IS_SIGNIFICANT"); assert.equal(OG.screen({ a: withT(noise(3, n), 1.4) }, O).verdict, "NO_STRATEGY_BEATS_LUCK");
   // Carry-over: resampling day by day can't see it, so the spread is widened by the same factor as in the audit
   const s = noise(21, n); for (let i = 1; i < n; i++) s[i] += 0.6 * s[i - 1]; const slow = withT(s, 3), f = OG.autocorrelationInflation(slow).factor; assert.ok(f > 2.5 && f < 6); near(p({ a: slow }), one(3, f), 0.02); assert.ok(p({ a: slow }, { block: 40 }) > 0.02, "and longer blocks see it themselves");
+  // The order of the columns can't matter, and the verdict follows the p-value, also close to 5%
+  const a = noise(5, n), b = withT(noise(6, n), 1); assert.equal(p({ a, slow, b }), p({ slow, a, b })); assert.equal(p({ a, b, slow }), p({ slow, a, b })); let close = 0;
+  for (let t = 1.55; t < 1.75; t += 0.01) { const x = OG.screen({ a: withT(noise(3, n), t) }, O); assert.equal(x.verdict === "BEST_IS_SIGNIFICANT", x.realityCheckPValue < 0.05); if (Math.abs(x.realityCheckPValue - 0.0525) < 0.0025) close++; } assert.ok(close, "none was close");
+  const fall = many(80, (i) => (i ? 0.01 - i / 1e5 : 0.02)); assert.ok(OG.screen({ fall }, { nBootstrap: 50 }).bestSharpeAnnual > 10, "a record that starts at its best is not a flat one");
   // A certain winner: no resample reaches it, so the smallest p is 1 in (tries + 1), never 0
   near(p({ a: withT(noise(3, n), 12) }, { nBootstrap: 199 }), 1 / 200, 1e-12);
+});
+
+test("the calculators' figures: the page's own worked example, and what they assume when a box is empty", () => {
+  const S = (o) => OG.deflatedSharpeFromStats(o), x = S({ sharpe: 2, periods: 1000, trials: 100, ppy: 252 }); near(x.srStarAnnual, 1.2760218597536155); near(x.dsr, 0.9244691421226459, PROB); near(x.srPerPeriod, 2 / Math.sqrt(252));
+  const y = S({ sharpe: 1.2, periods: 60, trials: 8, ppy: 12, skew: -1, kurtosis: 6 }); near(y.srStarAnnual, 0.8049138935505147); near(y.dsr, 0.7630495237331663, PROB); near(S({ sharpe: 0.5, periods: 3 }).dsr, 0.7475074624530771, PROB); near(S({ sharpe: 0.5, periods: 3 }).variance, 1.125 / 2);      // (1 + 0.5 squared / 2) over 2
+  for (const bad of [{ periods: 2 }, { periods: 100, trials: 0 }, { periods: 100, trialVariance: 0 }, { periods: 100, autocorrelation: -1 }, { periods: 100, autocorrelation: 1 }, { periods: 100, sharpe: NaN }, { periods: 100, sharpe: 1, skew: 2, kurtosis: 1 }, { periods: 100, sharpe: 1, skew: 2, kurtosis: 5 }]) { const r = S({ sharpe: 0.5, ...bad }); assert.equal(r.ok, false, JSON.stringify(bad)); assert.ok(Number.isNaN(r.dsr)); }
+  assert.equal(S({ sharpe: 0.5, periods: 100, autocorrelation: -0.5 }).ok, true);
 });
