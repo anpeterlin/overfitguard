@@ -23,7 +23,7 @@
     if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') s = s.slice(1, -1).replace(/""/g, '"').trim();
     if (!s) return NaN;
     var pct = /%/.test(s);
-    s = s.replace(/[\u2212\u2012\u2013\u2014]/g, '-').replace(/^(usd|eur|gbp|chf)\s*/i, '').replace(/[%\s$\u00A3\u20AC\u00A5\u20B9'\u2019]/g, '');
+    s = s.replace(/[\u2212\u2012\u2013\u2014]/g, '-').replace(/^(usd|eur|gbp|chf|cad|aud|nzd|hkd|sgd|jpy|inr|sek|nok|dkk|mxn|ils|zar)\s*/i, '').replace(/[%\s$\u00A3\u20AC\u00A5\u20B9'\u2019]/g, '');
     var neg = false;
     if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }          // (123) and (0.40%)
     else if (/^[\d.,]+-$/.test(s)) { neg = true; s = s.slice(0, -1); }    // 123.45-
@@ -436,22 +436,39 @@
 
   // Workbook -> { csv, sheet, others }. Excel cells carry two values: the number, and the text shown after
   // formatting. Take the number ("2%" on screen may be 0.0189) and write dates so they can't be misread.
-  // `candidates` is for the screener, which wants the sheet with the most columns to compare.
-  function readWorkbook(XLSX, wb, candidates) {
+  // `candidates` is for the screener, which wants the sheet with the most columns to compare. `signs` keeps the sign of a currency other
+  // than the dollar: "€200000" where the cell shows € 200,000.
+  var CODES = { 'C$': 'CAD', 'CA$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'S$': 'SGD' };
+  function currency(z) {
+    z = String(z || '').split(';')[0]; var m = /\[\$([^\]-]*)/.exec(z), t = (m ? m[1] + ' ' : '') + z.replace(/\[[^\]]*\]/g, ' ').replace(/[_*]./g, ' ').replace(/[\\"]/g, ''), q;
+    if ((q = /[\u00A3\u20AC\u00A5\u20B9]/.exec(t))) return q[0]; if ((q = /\b(EUR|GBP|CHF|JPY|CAD|AUD|NZD|HKD|SGD|SEK|NOK|DKK|MXN|INR|CNY|ILS|ZAR)\b/.exec(t))) return q[1] + ' '; q = /(?:^|[^A-Z])((?:CA?|AU?|NZ|HK|S)\$)/.exec(t); return q ? CODES[q[1]] + ' ' : '';
+  }
+  // One number in a cell merged down several rows: an amount for all of them together, or the same for each? A date, a rate, a year or an
+  // account number is the same for each. An amount could be either, so its rows get words that no reader takes for a number.
+  function shared(ws, XLSX, m, top) {
+    if (top.t !== 'n' || typeof top.v !== 'number' || /%/.test(String(top.z || '')) || top.z && XLSX.SSF.is_date(String(top.z))) return false; var any = false;
+    for (var r = m.s.r - 1; r >= 0; r--) {      // the nearest heading above it that says what the column holds
+      var x = ws[XLSX.utils.encode_cell({ r: r, c: m.s.c })], h = x && x.t === 's' ? String(x.v) : ''; if (!/[a-z]/i.test(h)) continue; any = true;
+      if (/\brates?\b|percent|\bbps\b/i.test(h)) return false; if (/value|balance|asset|amount|\bfees?\b|charge|cash|bond|equity|exclu|flat|retainer|minimum|maximum|smallest|largest|total|\baum\b|\$/i.test(h)) return true;
+      if (/\b(year|month|quarter|date)\b|period|open|clos|since|effective|account|acct|client|household|family|relationship|custod|group|number|cusip|symbol|\bno\b|\bids?\b|#/i.test(h)) return false;
+    }
+    return any || !(top.v % 1 === 0 && top.v > 1899 && top.v < 2101);
+  }
+  function readWorkbook(XLSX, wb, candidates, signs) {
     var shift = wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904 ? 1462 : 0;
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
     var stale = {}, tucked = {}, sheets = wb.SheetNames.map(function (name, i) {
       var ws = wb.Sheets[name];
       if (ws['!rows'] && ws['!ref']) { var box = XLSX.utils.decode_range(ws['!ref']); ws['!rows'].forEach(function (h, q) { if (!h || !h.hidden) return; for (var c = box.s.c; c <= box.e.c; c++) { var x = ws[XLSX.utils.encode_cell({ r: q, c: c })]; if (x && x.v != null && String(x.v).trim()) { tucked[i] = (tucked[i] || 0) + 1; return; } } }); }      // rows hidden by hand or by a filter are still read, so the person is told
-      (ws['!merges'] || []).forEach(function (m) { if (m.s.c !== m.e.c || m.e.r === m.s.r) return; var top = ws[XLSX.utils.encode_cell(m.s)]; if (top) for (var q = m.s.r + 1; q <= m.e.r; q++) ws[XLSX.utils.encode_cell({ r: q, c: m.s.c })] = Object.assign({}, top); });      // a name merged down several rows belongs to all of them
+      (ws['!merges'] || []).forEach(function (m) { if (m.e.r === m.s.r) return; var top = ws[XLSX.utils.encode_cell(m.s)]; if (top && shared(ws, XLSX, m, top)) { var w = String(top.v) + ' (one merged cell over ' + (m.e.r - m.s.r + 1) + ' rows)'; for (var k = m.s.r; k <= m.e.r; k++) ws[XLSX.utils.encode_cell({ r: k, c: m.s.c })] = { t: 's', v: w, w: w }; return; } if (top && m.s.c === m.e.c) for (var q = m.s.r + 1; q <= m.e.r; q++) ws[XLSX.utils.encode_cell({ r: q, c: m.s.c })] = Object.assign({}, top); });      // a name merged down several rows belongs to all of them
       Object.keys(ws).forEach(function (k) {
         var c = ws[k]; if (k[0] !== '!' && c && c.f && c.t === 'z') stale[i] = (stale[i] || 0) + 1;      // a formula that no one has opened in Excel yet has no value
         if (k[0] === '!' || !c || c.t !== 'n' || typeof c.v !== 'number') return;
-        if (/^0{3,}([-\s]0+)*$/.test(String(c.z || ''))) { c.w = XLSX.SSF.format(String(c.z), c.v); return; }                       // an account number shown as 01234567
+        if (/^(?=.*0.*0.*0)0+([-\s]0+)*$/.test(String(c.z || '').replace(/[\\"]/g, ''))) { c.w = XLSX.SSF.format(String(c.z), c.v); return; }                       // an account number shown as 01234567
         if (c.z && XLSX.SSF.is_date(String(c.z))) {
           var d = c.v >= 1 ? XLSX.SSF.parse_date_code(c.v + shift) : null;
           if (d) c.w = d.y + '-' + two(d.m) + '-' + two(d.d) + (d.H || d.M ? ' ' + two(d.H) + ':' + two(d.M) : '');
-        } else c.w = /%/.test(String(c.z || '').replace(/"[^"]*"/g, '')) ? Number((c.v * 100).toPrecision(15)) + '%' : String(c.v);      // the sign settles what 0.0125 means
+        } else c.w = /%/.test(String(c.z || '').replace(/"[^"]*"/g, '')) ? Number((c.v * 100).toPrecision(15)) + '%' : (signs ? currency(c.z) : '') + String(c.v);      // the sign settles what 0.0125 means
       });
       var csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false }), cols = {}, r = candidates ? null : parseInput(csv);
       if (candidates) cols = parseCandidates(csv);

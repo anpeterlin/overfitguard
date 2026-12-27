@@ -9,6 +9,8 @@
   'use strict';
   var fail = function (m, g, ask) { var e = new P.ProofError(m); if (g) e.grid = g; if (ask) e.ask = true; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
   var blank = function (s) { return BLANK.test(String(s == null ? '' : s).trim()); }, isNum = function (s) { return isFinite(I.cleanNum(s)); };
+  /** An amount of money. "1000,000" and "125,0000" could be thousands or decimals, so they are no number at all here. */
+  var LONE = /^\D*\d+,\d+\D*$/, GROUP = /^\D*[1-9]\d{0,2},\d{3}\D*$/, money = function (s) { var t = String(s == null ? '' : s).replace(/[\s'\u2019]/g, ''); return !/%/.test(t) && LONE.test(t) && !GROUP.test(t) ? NaN : I.cleanNum(s); };
 
   /** CSV with quotes, quoted line breaks, and the line each record starts on. */
   function records(text) {
@@ -38,11 +40,15 @@
 
   // 1.250.000 can only be a whole number written the European way. 100.000 is one too when its column or its file says so.
   var DOTS = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3}){2,}\)?$/, DOT3 = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3})+\)?$/;
-  function european(cells, mark) { var f = cells.filter(function (x) { return !blank(x) && /\d/.test(x); }); return I.isEuro(f) || f.length > 0 && f.every(function (x) { return DOT3.test(x) || /^[-+(]?\d{1,3}\)?$/.test(x); }) && f.some(function (x) { return DOTS.test(x) || mark === ';' && DOT3.test(x); }); }
+  /** Which counts of digits after a decimal comma to believe in a column: one or two, or as many as cells such as 1.250,500 show. */
+  function commas(f) { var n = function (x) { var m = /,(\d+)\D*$/.exec(x); return m ? m[1].length : 0; }, ok = { 0: 1, 1: 1, 2: 1 }, l = f.filter(n), k = l.length > 1 ? n(l[0]) : 0; f.forEach(function (x) { if (/\.\d{3},\d+\D*$/.test(x)) ok[n(x)] = 1; }); if (k > 3 && l.every(function (x) { return n(x) === k; })) ok[k] = 1; return function (x) { return !!ok[n(x)]; }; }
+  function european(cells, mark) { var f = cells.filter(function (x) { return !blank(x) && /\d/.test(x); }), fits = commas(f); if (f.some(function (x) { return /\d,\d{3},\d{3}/.test(x); })) return false; return I.isEuro(f) && f.some(function (x) { return /,/.test(x) && fits(x); }) || f.length > 0 && f.every(function (x) { return DOT3.test(x) || /^[-+(]?\d{1,3}\)?$/.test(x); }) && f.some(function (x) { return DOTS.test(x) || mark === ';' && DOT3.test(x); }); }
   /** 46249 under \u201cOpened\u201d is a date as Excel counts them: days since 1900. */
   var SERIAL = /^[3-6]\d{4}(\.\d+)?$/, serial = function (s) { return SERIAL.test(s) ? (Math.floor(+s) - 25569) * 864e5 : NaN; }, BPS = /^\s*([\d.]+)\s*(bps?|basis points?)\b[\s.]*$/i;
+  /** "0.75% per year" is 0.75%: every rate here is for a year. */
+  var plainRate = function (s) { var m = /^(.*(?:[\d%]|bps?|points?))[\s,]*\(?(?:(?:per|an?|\/)\s*(?:year|yr|annum)|annual(?:ly)?|yearly|p\.?\s?a\.?)\.?\)?$/i.exec(String(s == null ? '' : s).trim()); return m ? m[1].trim() : s; };
   var LOOKS = {
-    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
+    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { s = plainRate(s); return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
     date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)) || SERIAL.test(s); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
   };
   /** How well a column suits a role: 0 = not at all. */
@@ -91,7 +97,7 @@
       if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A comma inside a number or a name, such as 1,250,000.50, splits it into pieces when there are no quote marks around it. Export the file again, or take those commas out.', part);
       rows.push(r);
     });
-    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line }; }); });
+    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0) return; var col = rows.map(function (q) { return q.c[j] || ''; }), fits; if (!european(col, mark)) return; fits = commas(col); rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!fits(q.c[j] || '') && /,/.test(q.c[j])) { c = q.c.slice(); c[j] += ' (?)'; return { c: c, line: q.line }; } if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line }; }); });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
     return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
@@ -99,10 +105,10 @@
   // ---- reading cells ----
   var cell = function (g, r, k) { var j = g.map[k]; return j < 0 ? '' : r.c[j] || ''; };
   /** A number, null when empty. Anything else is reported through `bad`, never read as 0. */
-  function num(g, r, k, bad) { var s = cell(g, r, k); if (blank(s)) return null; var v = I.cleanNum(s); if (!isFinite(v)) { if (bad) bad(k, s); return null; } return v; }
+  function num(g, r, k, bad) { var s = cell(g, r, k); if (blank(s)) return null; var v = money(s); if (!isFinite(v)) { if (bad) bad(k, s); return null; } return v; }
   /** Yearly rates as fractions, whatever way they were typed. An entry that could mean two rates, or is money, is NaN and its reason is in .why. */
   function rates(g, k) {
-    var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return r.c[j] || ''; }), head = g.head[j], why = [], cash = function (s) { return /[$\u00A3\u20AC]|\busd\b|dollar/i.test(s); }, bare = function (s) { return !/%/.test(s) && !cash(s) && !BPS.test(s); };
+    var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return plainRate(r.c[j] || ''); }), head = g.head[j], why = [], cash = function (s) { return /[$\u00A3\u20AC]|\busd\b|dollar/i.test(s); }, bare = function (s) { return !/%/.test(s) && !cash(s) && !BPS.test(s); };
     var v = raw.map(function (s) { var m = BPS.exec(s); return blank(s) ? null : cash(s) ? NaN : m ? +m[1] / 1e4 : I.cleanNum(s); }), plain = v.filter(function (x, i) { return x && isFinite(x) && bare(raw[i]); }).map(Math.abs).sort(function (a, b) { return a - b; }), mid = plain[plain.length >> 1] || 0, named = /bps|basis/i.test(head);
     // A heading such as "Annual fee" can hold dollars, so 500 there is not taken for basis points.
     var bps = named || mid >= 10 && /\brates?\b/i.test(head) && !raw.some(function (s) { return /%/.test(s); }), two = function (i, a, b) { why[i] = 'Its entry under \u201c' + head + '\u201d, ' + raw[i].slice(0, 20) + ', could mean ' + a + ' or ' + b + '. Add a percent sign, or a dollar sign if it is an amount.'; return NaN; };
@@ -135,5 +141,5 @@
     el.innerHTML = h + '</details>'; el.hidden = false;
     Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.addEventListener('change', function (e) { e.stopPropagation(); if (s.dataset.extra) return onExtra(s.dataset.extra, s.value); var m = {}; Array.prototype.forEach.call(el.querySelectorAll('select[data-role]'), function (q) { m[q.dataset.role] = +q.value; }); g.roles.forEach(function (r) { if (m[r.key] == null) m[r.key] = g.map[r.key]; }); if (g.map.ok) m.ok = g.map.ok; if (s.dataset.skip) { if (s.value) m.ok = (m.ok || '') + g.head[+s.dataset.skip] + '|'; return onChange(m); } var v = +s.value; if (v >= 0) Object.keys(m).forEach(function (k) { if (k !== s.dataset.role && m[k] === v) m[k] = -1; }); onChange(m); }); });
   }
-  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
+  return { read: read, fail: fail, number: money, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
 });

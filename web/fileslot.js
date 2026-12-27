@@ -7,21 +7,22 @@
   function xlsx() { return root.XLSX ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/web/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = function () { no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
   var KINDS = { pdf: ' is a PDF, not a spreadsheet. Export the data as Excel or CSV and add that.', image: ' is a picture, not a spreadsheet. Export the data as Excel or CSV and add that.', word: ' is a document, not a spreadsheet. Export the data as Excel or CSV and add that.' };
   var quoted = function (l) { l = l.map(function (n) { return '\u201c' + n + '\u201d'; }); return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; };
-  /** What is in a file, going by its contents, not its name. -> {sha256, csv} or {sha256, sheets:[{name, csv, stale}], hidden:[name]} */
-  function read(f) {
+  /** What is in a file, going by its contents, not its name. -> {sha256, csv} or {sha256, sheets:[{name, csv, stale}], hidden:[name]}
+   *  signs = true keeps the sign of amounts shown in another currency than the dollar */
+  function read(f, signs) {
     return f.arrayBuffer().then(function (buf) {
       var kind = OGIngest.sniff(buf); if (KINDS[kind]) throw new Error(f.name + KINDS[kind]);
       return Promise.all([OGSeal.sha256(buf), kind === 'text' ? null : xlsx()]).then(function (r) {
         if (kind === 'text') return { sha256: r[0], csv: OGIngest.decode(buf) }; var wb; try { wb = kind === 'html' ? XLSX.read(OGIngest.decode(buf), { type: 'string', raw: true, cellNF: true }) : XLSX.read(buf, { type: 'array', cellNF: true, sheetStubs: true, cellStyles: true }); } catch (e) { throw new Error(/password|encrypt/i.test(e.message) ? f.name + ' is locked with a password. Save a copy without one and add that.' : 'We could not open ' + f.name + '. Save it as Excel or CSV and add it again.'); }
-        var all = OGIngest.readWorkbook(XLSX, wb, false).all.filter(function (s) { return s.csv.replace(/[,\s]/g, ''); }), seen = all.filter(function (s) { return !s.hidden; }); if (!seen.length) throw new Error(all.length ? 'Every sheet with data in ' + f.name + ' is hidden. In Excel, unhide the one to use, save the file, and add it again.' : f.name + ' is empty.');
+        var all = OGIngest.readWorkbook(XLSX, wb, false, signs).all.filter(function (s) { return s.csv.replace(/[,\s]/g, ''); }), seen = all.filter(function (s) { return !s.hidden; }); if (!seen.length) throw new Error(all.length ? 'Every sheet with data in ' + f.name + ' is hidden. In Excel, unhide the one to use, save the file, and add it again.' : f.name + ' is empty.');
         return { sha256: r[0], sheets: seen, hidden: all.filter(function (s) { return s.hidden; }).map(function (s) { return s.name; }) }; }); });
   }
   var STALE = function (name) { return 'The formulas in ' + name + ' have never been worked out, so those cells look empty to us. Open the file in Excel, save it, and add it again.'; };
   /** Rows hidden in Excel, by hand or by a filter, are read like the others. Say so. */
   var TUCKED = function (l) { var n = l.reduce(function (s, x) { return s + (x.tucked || 0); }, 0); return n ? ' We also read ' + (n === 1 ? '1 row that is' : n + ' rows that are') + ' hidden in Excel. Delete ' + (n === 1 ? 'it' : 'them') + ' from the file if ' + (n === 1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; };
   /** Every sheet of a file that `fits`, for the page that takes a year of files. With none that fits, the first, so its problem can be shown. */
-  function sheets(f, fits) {
-    return read(f).then(function (r) {
+  function sheets(f, fits, signs) {
+    return read(f, signs).then(function (r) {
       if (r.csv != null) return [{ name: f.name, csv: r.csv, sha256: r.sha256 }]; var ok = r.sheets.filter(function (s) { return fits(s.csv); }); ok = ok.length ? ok : r.sheets.slice(0, 1); ok.forEach(function (s) { if (s.stale) throw new Error(STALE(f.name)); });
       return ok.map(function (s) { return { name: f.name + (r.sheets.length > 1 || r.hidden.length ? ', sheet \u201c' + s.name + '\u201d' : ''), csv: s.csv, sha256: r.sha256, hidden: r.hidden, tucked: s.tucked }; }); });
   }
@@ -46,7 +47,7 @@
     /** A sheet fits when it can be read, or when all that is missing is an answer from the person. */
     var fits = function (csv) { var r = attempt(csv, {}); return !!(r.info ? o.size(r.info) : r.err.ask); };
     function open(f, i, l) {
-      return read(f).then(function (r) {
+      return read(f, o.signs).then(function (r) {
         if (r.csv != null) return { csv: r.csv, sheet: '', sha256: r.sha256, name: f.name, file: f.name, rest: '' }; var ok = r.sheets.filter(function (s) { return fits(s.csv); }), best = null; if (ok.length > 1 && l.length > 1) throw new Error(f.name + ' has more than one sheet that fits: ' + quoted(ok.map(function (s) { return s.name; })) + '. Add that file on its own, or save the sheet you want as its own file.');
         if (!ok.length) r.sheets.forEach(function (s) { var a = attempt(s.csv, {}), n = a.info ? 1 : a.err.grid ? 1 + a.err.grid.rows.length : 0; if (!best || n > best.n) best = { n: n, s: s }; }); var one = ok[0] || best.s, not = r.sheets.filter(function (s) { return s !== one && ok.indexOf(s) < 0; }).map(function (s) { return s.name; }); if ((ok.length ? ok : [one]).some(function (s) { return s.stale; })) throw new Error(STALE(f.name));
         return { csv: one.csv, sheet: r.sheets.length + r.hidden.length > 1 ? one.name : '', sheets: ok.length > 1 ? ok : null, sha256: r.sha256, name: f.name + ', sheet \u201c' + one.name + '\u201d', file: f.name, rest: (not.length ? ' We didn\u2019t use the ' + (not.length > 1 ? 'sheets ' : 'sheet ') + quoted(not) + '.' : '') + (r.hidden.length ? ' We ignored the hidden ' + (r.hidden.length > 1 ? 'sheets ' : 'sheet ') + quoted(r.hidden) + '.' : '') + TUCKED(ok.length ? ok : [one]) }; }); }
