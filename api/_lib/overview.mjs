@@ -5,6 +5,7 @@ import { localDay, money, orderNo } from './letters.mjs';
 import { orderOf } from './sale.mjs';
 import { onSale } from './supportfile.mjs';
 
+export const DAILY_EMAILS = 100;
 const DAY = 86400, iso = localDay, stamp = (t) => String(t || '').slice(0, 16).replace('T', ' ');
 const quiet = async (p, fallback) => { try { return await p; } catch (e) { return typeof fallback === 'function' ? fallback(e) : fallback; } };
 
@@ -29,6 +30,8 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
   customers.filter((c) => c.state === 'disputed').forEach((c) => act(`${c.email} disputed a payment of ${c.amount}. Answer it in Stripe.`));
   if (!lastRun || Date.parse(`${lastRun}T15:17:00Z`) / 1000 < nowSec - 2 * DAY) act(`The daily job that sends reminders last ran ${lastRun || 'never'}. It should run every day.`);
   const bad = emails.filter((e) => !e.ok && recent(e.created_at, 7)); if (bad.length) act(`${bad.length} ${bad.length === 1 ? 'email' : 'emails'} didn\u2019t arrive in the last 7 days: ${[...new Set(bad.map((e) => `${e.to_email} (${e.kind})`))].slice(0, 5).join(', ')}. Reach them another way, or correct the address.`, bad.some((e) => recent(e.created_at, 1.1)));
+  // Resend's free plan stops at 100 emails a day, sign-in codes included. Speak up well before that.
+  const day = emails.filter((e) => recent(e.created_at, 1)).length; if (day >= DAILY_EMAILS * 0.6) act(`We sent ${day} emails in the last day. The email plan stops at ${DAILY_EMAILS} a day, and then nobody can sign in. Upgrade it at resend.com.`, true);
   const errs = errors.filter((e) => recent(e.created_at, 7)); if (errs.length) look(`${errs.length} ${errs.length === 1 ? 'error was' : 'errors were'} reported by customers\u2019 browsers in the last 7 days.`);
   customers.filter((c) => c.what === 'Manager Verification' && c.state === 'paid' && c.created > nowSec - 30 * DAY).forEach((c) => look(`${c.email} bought a Manager Verification on ${c.date}. The written review is due 5 business days after their materials arrive.`));
   customers.filter((c) => c.state === 'active' && !c.renewed && c.until_sec < nowSec + 30 * DAY).forEach((c) => look(`${c.email}\u2019s toolkit ends on ${c.until}. They are reminded by email.`));
@@ -73,7 +76,7 @@ New sales: ${n.new_sales_7}
 New accounts: ${n.new_accounts_7}
 Checks finished on the site: ${n.checks_7}
 
-Sales, last 30 days: ${n.sales_30}
+Sales, last 30 days, without subscription renewals: ${n.sales_30}
 Sales, last 12 months: ${n.sales_year}
 Firms with a live toolkit: ${n.active_toolkits}
 ${act.length ? `\nNeeds you\n${act.map((a) => `- ${a.text}`).join('\n')}\n` : ''}${look.length ? `\nGood to know\n${look.map((a) => `- ${a.text}`).join('\n')}\n` : ''}${o.unfinished.length ? `\nStarted paying but didn\u2019t finish (30 days)\n${o.unfinished.slice(0, 10).map((u) => `- ${u.date}: ${u.email}, ${u.what}`).join('\n')}\n` : ''}

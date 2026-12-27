@@ -67,6 +67,13 @@
       return signed('/api/seal', { sha256: k[0], strategy: k[1], tool: tool || null }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r), seal: r.seal, until: r.until } : r; });
     });
   }
+  /** Adds the names and fingerprints of the files saved with a report, so each of them can be checked against the seal. */
+  function withFiles(html, files) {
+    return Promise.all(files.map(function (f) { return sha256(f.data); })).then(function (h) {
+      return files.length ? html + '<div class="pf" style="margin-top:28px;break-inside:avoid"><h3>Files saved with this record</h3><p class="m">Each fingerprint (SHA-256) changes if one character of the file changes. To check them, open overfitguard.com/check-seal.</p>'
+        + files.map(function (f, i) { return '<p class="m">' + esc(f.name) + '<br><code style="overflow-wrap:anywhere">' + h[i] + '</code></p>'; }).join('') + '</div>' : html;
+    });
+  }
   function count() { return fetch(base() + '/api/proof-check', { method: 'POST' }).catch(function () {}); }
-  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, clock: clock, check: check, offer: offer, mine: mine, buy: buy, seal: seal, count: count, call: signed };
+  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, clock: clock, check: check, offer: offer, mine: mine, buy: buy, seal: seal, withFiles: withFiles, count: count, call: signed };
 });
