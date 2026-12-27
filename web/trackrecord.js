@@ -12,32 +12,59 @@
   var PERIODS = [['1', 'One year', 1], ['5', 'Five years', 5], ['10', 'Ten years', 10], ['life', 'Since it began', 0]];
   var monthEnd = function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); };
 
-  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, re: /gross|before/, not: /bench|index|asset|flow/, avoid: [/ytd|year to date|cumul|incept|annual/] }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, re: /\bnet|after/, not: /bench|index|gross|asset|flow/, avoid: [/ytd|year to date|cumul|incept|annual/] }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
+  // Returns over several years ("Gross 1 Year", "Net 3 Yr Annualized"). Only a preference: "1-3 Year Bond" names a strategy.
+  var MANY = /annual|rolling|trailing|(^|[^-\d])\b(\d{1,2}|one|three|five|ten)[ -]?(yrs?|years?)\b/;
+  /** Days between rows, as rows a year: 252, 12, 4, or 0 when it is none of these. */
+  function pace(D) { var g = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (a, b) { return a - b; }), med = g[g.length >> 1]; return med <= 4 ? 252 : med >= 26 && med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0; }
+  /** Reads a table, never choosing a running total for a column of returns. `what` names the file. g.totals = [{j, head, is}], the running totals in it. */
+  function pick(text, roles, what, map) {
+    var g = G.read(text, roles, what, map), ds = (g.map.when < 0 ? [] : G.dates(g, 'when')).filter(function (d) { return d !== null && isFinite(d); }).sort(function (a, b) { return a - b; }), ppy = pace(ds), was = {};
+    var is = function (h, j) { return h && j !== g.map.when ? P.running(h, ppy, g.rows.map(function (r) { return r.c[j] || ''; })) : ''; }, tot = g.head.map(function (h, j) { return { j: j, head: h, is: is(h, j) }; }).filter(function (t) { return t.is; }); if (!tot.length) { g.totals = []; return g; }
+    tot.forEach(function (t) { was[t.head.toLowerCase()] = 1; }); var q = G.read(text, roles.map(function (r) { return r.kind !== 'ret' ? r : Object.assign({}, r, { not: { test: function (h) { return was[h] || !!r.not && r.not.test(h); } } }); }), what, map); q.totals = tot;
+    roles.forEach(function (r) { var t = r.kind === 'ret' && tot.filter(function (t) { return t.j === q.map[r.key]; })[0]; if (t) notTotal([t], ppy, what, q); }); return q;
+  }
+  function notTotal(tot, ppy, what, g) { var per = { 252: 'day', 4: 'quarter' }[ppy] || 'month'; G.fail('\u201c' + tot[0].head + '\u201d in the ' + what + ' file is ' + tot[0].is + ', not the return of each ' + per + '. Add a column with each ' + per + '\u2019s own return, or one with account values.', g); }
+
+  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, re: /gross|before/, not: /bench|index|asset|flow/, avoid: [MANY] }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, re: /\bnet|after/, not: /bench|index|gross|asset|flow/, avoid: [MANY] }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
   /** The columns of a returns file. One unnamed column of numbers is taken as returns before fees, and said so. */
   function columns(text, map, what) {
-    var g = G.read(text, COLS, what || 'returns', map), m = g.map; if (m.gross < 0 && m.net < 0) {
-      var rest = g.head.map(function (_, i) { return i; }).filter(function (i) { return g.head[i] && i !== m.when && i !== m.bench && g.rows.filter(function (r) { return isFinite(I.cleanNum(r.c[i])); }).length > g.rows.length * 0.8; });
+    var g = pick(text, COLS, what || 'returns', map), m = g.map, isTot = function (i) { return g.totals.some(function (t) { return t.j === i; }); }; if (m.gross < 0 && m.net < 0) {
+      var rest = g.head.map(function (_, i) { return i; }).filter(function (i) { return g.head[i] && i !== m.when && i !== m.bench && !isTot(i) && g.rows.filter(function (r) { return isFinite(I.cleanNum(r.c[i])); }).length > g.rows.length * 0.8; });
+      if (!rest.length && g.totals.length && !(map && map.gross === -1)) { var ds = G.dates(g, 'when').filter(isFinite).sort(function (a, b) { return a - b; }); notTotal(g.totals, pace(ds), what || 'returns', g); }
       if (rest.length !== 1 || map && map.gross === -1) G.fail('Tell us which column holds returns before fees and which holds returns after fees, or name them \u201cGross\u201d and \u201cNet\u201d.', g); m.gross = rest[0]; g.guessed = g.head[rest[0]];
     } return g;
   }
-  /** What the numbers are: 'percent' (1.2 = 1.2%), 'fraction' (0.012 = 1.2%) or 'value' (an account value or index). sure = the file says so itself. */
-  function units(cells, ppy, v) {
-    if (cells.some(function (s) { return /%/.test(s); })) return { is: 'percent', sure: true }; var a = v.map(Math.abs).sort(function (x, y) { return x - y; }), mid = a[a.length >> 1] || 0, line = ppy === 252 ? 0.03 : ppy === 4 ? 0.15 : 0.1;
-    var r = v.slice(1).map(function (x, i) { return Math.abs(x / v[i] - 1); }).sort(function (x, y) { return x - y; }), smooth = v.every(function (x) { return x > 0; }) && r.length && r[r.length >> 1] < 0.12, start = [1, 10, 100, 1000, 10000, 100000, 1000000].some(function (b) { return Math.abs(v[0] / b - 1) < 0.05; });
-    if (smooth && (mid >= 5 || start || a[a.length - 1] > a[0] * 1.6)) return { is: 'value', sure: mid >= 50 }; return { is: mid > line ? 'percent' : 'fraction', sure: false, close: mid > line / 4 && mid < line * 4 };
+  /** What the numbers are: 'percent' (1.2 = 1.2%), 'fraction' (0.012 = 1.2%), 'value' (an account value or index) or 'factor' (1.012 = 1.2%).
+   *  `v` = the numbers in date order. sure = the file says so itself. ask = it could be either, so the person must say. */
+  function units(cells, ppy, v, head) {
+    if (cells.some(function (s) { return /%/.test(s); })) return { is: 'percent', sure: true }; var a = v.map(Math.abs).sort(function (x, y) { return x - y; }), mid = a[a.length >> 1] || 0, big = a[a.length - 1], line = ppy === 252 ? 0.03 : ppy === 4 ? 0.15 : 0.1, level = P.LEVEL.test(head || ''), named = !level && /return|perf/i.test(head || ''), n = v.length;
+    if (v.every(function (x) { return x > 0; }) && big >= 0.2) {
+      if (mid >= 50 || level) return { is: 'value', sure: mid >= 50 };
+      var r = v.slice(1).map(function (x, i) { return Math.abs(x / v[i] - 1); }).sort(function (x, y) { return x - y; }), smooth = r.length && r[r.length >> 1] < 0.12, mean = v.reduce(function (s, x) { return s + x; }, 0) / n, sq = function (f) { return v.reduce(function (s, x, i) { return s + f(x, i) * f(x, i); }, 0); };
+      // An account value moves on from where it was, so its steps are small beside its range. Returns jump about their average: for them this is near 2.
+      var jumpy = sq(function (x, i) { return i ? x - v[i - 1] : 0; }) / (sq(function (x) { return x - mean; }) || 1), base = [1, 10].some(function (b) { return Math.abs(v[0] / b - 1) < 0.05; });
+      if (smooth && mid >= 5) return { is: 'value', sure: false, ask: named || jumpy > 1 };
+      if (smooth && jumpy < 1 && !(named && !base)) return { is: base || v[n - 1] > v[0] * 1.6 ? 'value' : 'percent', sure: false, ask: true };
+      if (smooth && Math.abs(mid - 1) < 0.03) return { is: v[0] === 1 ? 'value' : 'percent', sure: false, ask: true };                    // 1.012, 0.991: percents, or growth factors
+    }
+    var is = mid > line ? 'percent' : 'fraction', grown = v.reduce(function (p, x) { return p * Math.max(0, 1 + x); }, 1), yearly = Math.pow(grown, ppy / n) - 1, up = n >= 24 && v.filter(function (x) { return x < 0; }).length < n * 0.05;
+    // Read as fractions these would be impossible: more than everything lost, or a steady gain of over 150% a year.
+    if (is === 'fraction' && (v.some(function (x) { return x <= -1; }) || up && yearly > 1.5)) return { is: 'percent', sure: false, close: true };
+    return { is: is, sure: false, close: mid > line / 4 && mid < line * 4, ask: n >= 12 && (mid > line / 1.5 && mid < line * (ppy === 252 ? 2 : 1.5) && big < 1 && !(up && yearly > 1.5) || is === 'fraction' && up && yearly > 0.4) };
   }
   /** @param o {map, units} the person's own choices, and the mark that splits the file when `text` isn't the file itself */
   function read(text, o) {
     o = o || {}; var g0 = columns(text, o.map, o.what), rows = g0.rows, ds = G.dates(g0, 'when'), badAt = ds.findIndex(function (d) { return d === null || !isFinite(d); }); if (badAt >= 0) G.fail('Line ' + rows[badAt].line + ' of the ' + (o.what || 'returns') + ' file has a date we could not read: \u201c' + G.cell(g0, rows[badAt], 'when') + '\u201d.', g0);
     if (rows.length < 2) fail('The ' + (o.what || 'returns') + ' file needs at least two rows of data.'); var order = ds.map(function (_, i) { return i; }).sort(function (a, b) { return ds[a] - ds[b]; }), D = order.map(function (i) { return ds[i]; }), out = { guessed: g0.guessed || null, converted: false, percent: false, grid: g0 }, raw = {}, cells = {}, semi = (o.mark || G.records(text).mark) === ';';
     ['gross', 'net', 'bench'].forEach(function (k) { if (g0.map[k] < 0) return; cells[k] = order.map(function (i) { return G.cell(g0, rows[i], k); }); var euro = I.commaIsPoint(cells[k], semi); raw[k] = cells[k].map(function (s, n) { var v = I.cleanNum(s, euro); if (!isFinite(v)) G.fail(g0.head[g0.map[k]] + ' has no readable number on line ' + rows[order[n]].line + ' (' + iso(D[n]) + ').', g0); return v; }); });
-    var main = raw.gross || raw.net, g = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (a, b) { return a - b; }), med = g[g.length >> 1];
-    out.ppy = med <= 4 ? 252 : med >= 26 && med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0;
+    out.ppy = pace(D);
     if (!out.ppy) fail('The file needs one row for each month, quarter or trading day.');
     // Each column is judged on its own: Excel may show one as 1.2% and hold the next as 0.012.
-    var ks = Object.keys(raw), U = {}, signs = {}; ks.forEach(function (k) { signs[k] = cells[k].some(function (s) { return /%/.test(s); }); U[k] = units(cells[k], out.ppy, raw[k]); if (o.units && !signs[k]) U[k] = { is: o.units, sure: true }; }); var lead = raw.gross ? 'gross' : 'net', open = ks.filter(function (k) { return !signs[k]; });
-    out.units = U[open[0] || lead].is; out.unsigned = open.length > 0; out.sure = !!o.units || ks.every(function (k) { return U[k].sure; }); out.close = ks.some(function (k) { return U[k].close; }); out.mixed = ks.some(function (k) { return U[k].is !== U[lead].is; });
-    ks.forEach(function (k) { if (U[k].is === 'percent') { out.percent = true; raw[k] = raw[k].map(function (x, i) { return /%/.test(cells[k][i]) ? x : x / 100; }); } });
+    var ks = Object.keys(raw), U = {}, signs = {}; ks.forEach(function (k) { signs[k] = cells[k].some(function (s) { return /%/.test(s); }); U[k] = units(cells[k], out.ppy, raw[k], o.head || g0.head[g0.map[k]]); if (o.units && o.units !== '?' && !signs[k]) U[k] = { is: o.units, sure: true }; }); var lead = raw.gross ? 'gross' : 'net', open = ks.filter(function (k) { return !signs[k]; });
+    // a column that could be read two ways follows the ones beside it that can't
+    var plain = open.filter(function (k) { return !U[k].ask && U[k].is !== 'value'; })[0]; if (plain) open.forEach(function (k) { if (U[k].ask && U[k].is !== 'value') U[k] = { is: U[plain].is, sure: false, close: U[plain].close }; });
+    out.ask = open.some(function (k) { return U[k].ask; }); out.units = U[open[0] || lead].is; out.unsigned = open.length > 0; out.sure = !!o.units && o.units !== '?' || ks.every(function (k) { return U[k].sure; }); out.close = ks.some(function (k) { return U[k].close; }); out.mixed = ks.some(function (k) { return U[k].is !== U[lead].is; });
+    ks.forEach(function (k) { if (U[k].is === 'percent') { out.percent = true; raw[k] = raw[k].map(function (x, i) { return /%/.test(cells[k][i]) ? x : x / 100; }); } if (U[k].is === 'factor') raw[k] = raw[k].map(function (x) { return x - 1; }); });
     // the last digit shown: half of it, on every row, is what rounding can hide. Whole numbers are taken as exact.
     out.grain = ks.reduce(function (m, k) { var n = cells[k].reduce(function (n, s) { return Math.max(n, (/[.,](\d+)\D*$/.exec(s) || ['', ''])[1].length); }, 0); return k === 'bench' || U[k].is === 'value' || !n ? m : Math.max(m, Math.pow(10, -n - (U[k].is === 'percent' ? 2 : 0))); }, 0);
     var all = D; if (ks.some(function (k) { return U[k].is === 'value'; })) {                 // account value or growth of $1: the first row is only the starting point, for every column
@@ -55,6 +82,9 @@
     }
     out.D = D; out.gross = raw.gross || null; out.net = raw.net || null; out.bench = raw.bench || null; return out;
   }
+
+  /** A role left empty because the only column for it is a running total: said, not hidden. */
+  function leftOut(R) { var g = R.grid; return COLS.filter(function (r) { return r.kind === 'ret' && g.map[r.key] < 0; }).map(function (r) { return (g.totals || []).filter(function (t) { var h = t.head.toLowerCase(); return r.re.test(h) && !(r.not && r.not.test(h)); })[0]; }).filter(Boolean).map(function (t) { return { title: 'We didn\u2019t use \u201c' + t.head + '\u201d', text: 'It is ' + t.is + ', not each period\u2019s own return.' }; }); }
 
   var compound = function (r) { return r.reduce(function (v, x) { return v * (1 + x); }, 1) - 1; };
   function back(end, y) { var d = new Date(end), m = d.getUTCMonth(), last = new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate() === d.getUTCDate(); return last ? Date.UTC(d.getUTCFullYear() - y, m + 1, 0) : Date.UTC(d.getUTCFullYear() - y, m, d.getUTCDate()); }
@@ -80,34 +110,44 @@
   }
   /** The yearly fee between the two columns, for each stretch in `spans` {name, from, years} and each calendar year. slack = what rounding can hide. */
   function taken(R, spans, end) {
-    var l = spans.map(function (s) { return { name: s.name, from: s.from, to: end, years: s.years }; }), y = new Date(R.start + DAY).getUTCFullYear(), last = new Date(end).getUTCFullYear();
+    var l = spans.map(function (s) { return { name: s.name, from: s.from, to: end, years: s.years, part: s.part }; }), bill = 0, y = new Date(R.start + DAY).getUTCFullYear(), last = new Date(end).getUTCFullYear();
+    R.gross.forEach(function (x, i) { if (R.D[i] <= end) bill = Math.max(bill, x - R.net[i]); });        // the largest fee taken at once
     for (; y <= last; y++) if (R.start <= Date.UTC(y, 0, 0) && Date.UTC(y, 11, 31) <= end) l.push({ name: 'in ' + y, from: Date.UTC(y, 0, 0), to: Date.UTC(y, 11, 31), years: 1, year: true });
     return l.filter(function (s, i) {
       var g = 1, n = 1, sum = 0, rows = 0; R.D.forEach(function (d, j) { if (d > s.from && d <= s.to) { g *= 1 + R.gross[j]; n *= 1 + R.net[j]; sum += R.gross[j] - R.net[j]; rows++; } }); if (!rows || !(g > 0 && n > 0)) return false;
       var yrs = s.years || rows / R.ppy; s.paid = 1 - Math.pow(n / g, 1 / yrs); s.most = Math.max(s.paid, sum / yrs); s.least = Math.min(s.paid, sum / yrs);        // a fee is a share of what the account held at the start or at the end; either is a fair reading
       s.slack = 1.25 * (R.grain || 0) * Math.sqrt(rows) / yrs;
+      // Whole years hold whole years of bills. A stretch of any other length, or one that starts with the record, can hold one bill more or less.
+      s.timing = Math.abs(yrs - Math.round(yrs)) > 1e-6 || yrs < 1 || s.from <= R.start ? bill / yrs : 0;
       return !l.some(function (q, j) { return j < i && q.from === s.from && q.to === s.to; });
     });
   }
   /** Sorts those stretches: no fee at all, less than `fee`, more than `fee`, or net above gross. A calendar year may differ by a tenth of the fee, because of when fees are billed. */
   function judge(l, fee) {
-    var room = function (s) { return 0.0005 + s.slack + (s.year ? 0.1 * (fee || 0) : 0); }, big = l.filter(function (s) { return !s.part; });
-    return { none: fee == null || fee > 0.0005 ? l.filter(function (s) { return s.most < 0.0002 && s.paid >= -0.0005 - s.slack; }) : [], less: big.filter(function (s) { return fee != null && fee - s.most > room(s); }), more: big.filter(function (s) { return fee != null && s.least - fee > room(s); }), above: big.filter(function (s) { return s.most < -0.0005 - s.slack; }) };
+    var room = function (s) { return 0.0005 + s.slack + s.timing + (s.year ? 0.1 * (fee || 0) : 0); }, big = l.filter(function (s) { return !s.part; });
+    return { none: fee == null || fee > 0.0005 ? big.filter(function (s) { return s.most < 0.0002 && s.paid >= -0.0005 - s.slack && (fee == null ? !s.timing : fee > s.timing + 0.0005); }) : [], less: big.filter(function (s) { return fee != null && fee - s.most > room(s); }), more: big.filter(function (s) { return fee != null && s.least - fee > room(s); }), above: big.filter(function (s) { return s.most < -0.0005 - s.slack; }) };
   }
   var LAST = { 1: 'over the last year', 3: 'over the last three years', 5: 'over the last five years', 10: 'over the last ten years', life: 'since it began' }, join = function (l) { return l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]; };
   var all = function (l) { var life = l.filter(function (s) { return s.name === LAST.life; }); return life.length ? life : l; };        // the whole record says it for its parts
   var rates = function (l) { return join(all(l).slice(0, 3).map(function (s) { return pct(Math.max(0, s.paid)) + ' a year ' + s.name; })); }, names = function (l) { return join(all(l).slice(0, 4).map(function (s) { return s.name; })); };
-  var whole = function (R, fee) { return R.gross.map(function (x) { return (1 + x) * Math.pow(1 - fee, 1 / R.ppy) - 1; }); };
+  /** How much of a year each row covers. Every complete month is a twelfth, however many rows it has, so weekend and holiday rows cost nothing extra. */
+  function spread(R) {
+    if (R.share) return R.share; if (R.ppy !== 252) return R.D.map(function () { return 1 / R.ppy; });
+    var at = R.start, n = R.D.length; return R.D.map(function (d, i) { var m = mon(d), from = Math.max(at, monthEnd(m - 1)), to = i + 1 < n ? mon(R.D[i + 1]) > m ? monthEnd(m) : d : R.cal.due(d, monthEnd(m)).length ? d : monthEnd(m); at = to; return (to - from) / DAY / new Date(monthEnd(m)).getUTCDate() / 12; });
+  }
+  var whole = function (R, fee) { var s = spread(R); return R.gross.map(function (x, i) { return (1 + x) * Math.pow(1 - fee, s[i]) - 1; }); };
 
-  var readAs = function (R) { return (R.mixed ? 'The columns are written in different ways. For those with no % sign: ' : '') + (R.units === 'value' ? 'We read them as account values or an index, and worked out the returns from them.' : R.units === 'percent' ? 'We read 1.2 as 1.2%.' : 'We read 0.012 as 1.2%.'); };
+  var readAs = function (R) { return (R.mixed ? 'The columns are written in different ways. For those with no % sign: ' : '') + (R.units === 'value' ? 'We read them as account values or an index, and worked out the returns from them.' : R.units === 'factor' ? 'We read 1.012 as 1.2%.' : R.units === 'percent' ? 'We read 1.2 as 1.2%.' : 'We read 0.012 as 1.2%.'); };
+  /** Nothing is worked out from numbers that could mean two things until the person has said which. */
+  var settle = function (R, what) { if (R.ask) fail('We can\u2019t tell what the numbers in your ' + what + ' file are: percents, fractions or account values. Answer the question under that file first.'); };
   /** Over 100% or under -60% a year for a whole period is nearly always a misread file. */
   var wild = function (f) { return PERIODS.some(function (p) { var o = f.rows[p[0]]; return o && ['gross', 'net', 'bench'].some(function (k) { return o[k] > 1 || o[k] < -0.6; }); }); };
   /** @param a {returns, fee (fraction|null), today 'YYYY-MM-DD', asOf 'YYYY-MM-DD', kind 'accounts'|'fund', ad:{gross:{'1','5','10','life'}, net:{…}}} */
   function check(a) {
-    var R = read(a.returns, { map: a.map, units: a.units }), today = Date.parse(a.today), F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
+    var R = read(a.returns, { map: a.map, units: a.units }); settle(R, 'returns'); var today = Date.parse(a.today), F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
     if (a.fee != null && !(a.fee >= 0 && a.fee < 0.2)) fail('Enter the yearly fee as a percent, such as 1.00.');
     if (a.fee == null && a.kind !== 'fund') fail('Enter the yearly fee. We use it to check that the returns after fees take all of it out.');
-    if (!R.net) { if (a.fee == null) fail('Your file has returns before fees only. Enter the yearly fee so we can work out returns after fees.'); var keep = Math.pow(1 - a.fee, 1 / R.ppy); R.net = R.gross.map(function (x) { return (1 + x) * keep - 1; }); R.modelFee = a.fee; }
+    if (!R.net) { if (a.fee == null) fail('Your file has returns before fees only. Enter the yearly fee so we can work out returns after fees.'); R.net = whole(R, a.fee); R.modelFee = a.fee; }
     var asOf = Date.parse(a.asOf); if (!isFinite(asOf)) fail('Enter the date the ad\u2019s figures run to.'); if (asOf > today) fail('The date in the ad is in the future.');
     var y = new Date(today).getUTCFullYear(), yearEnd = Date.UTC(y - 1, 11, 31), january = new Date(today).getUTCMonth() === 0, last = R.D[R.D.length - 1], fund = a.kind === 'fund';
     var at = figures(R, asOf), hi = R.D.filter(function (d) { return d <= asOf; }).length; if (!at && R.ppy === 252 && hi && short(R, R.D[hi - 1], asOf).length <= 15) fail('Your returns have ' + P.noRow(R.cal, short(R, R.D[hi - 1], asOf)) + ', so we can\u2019t check figures that run to ' + iso(asOf) + '. Add the missing days. If your market was closed, enter 0% or repeat the last value.');
@@ -163,6 +203,7 @@
     if (R.modelFee != null) add('check', 'model', 'Returns after fees use a model fee of ' + pct(a.fee) + ' a year', 'A model fee must give a result no higher than your actual fees would, or equal the highest fee charged to the people who will see the ad.');
     if (!fund) add('check', 'accounts', 'Include every account that follows this strategy', 'You may leave some out only if the result isn\u2019t materially better because of it, and the required periods are still shown.');
     if (!R.sure) add('check', 'units', 'Check how we read your numbers', readAs(R)); if (wild(at)) add('fix', 'wild', 'These returns look too large to be real', 'Check whether the numbers in your file are percents, fractions or account values. ' + readAs(R));
+    leftOut(R).forEach(function (t) { add('check', 'totalcol', t.title, t.text); });
     if (R.guessed) add('check', 'guess', 'We read \u201c' + R.guessed + '\u201d as returns before fees', 'If those returns already have fees taken out, name the column \u201cNet\u201d.');
     if (!use) F.forEach(function (f) { f.text = f.text.replace(' The up-to-date figures are below.', ''); });
     var ord = { fix: 0, check: 1 }, seen = {}; F = F.filter(function (f) { var k = f.id === 'number' ? f.title : f.id; return seen[k] ? false : (seen[k] = 1); }).sort(function (p, q) { return ord[p.level] - ord[q.level]; });
@@ -223,5 +264,5 @@
     var y = new Date(Date.parse(today)).getUTCFullYear(), text = rows.join('\n') + '\n', f = figures(read(text), Date.UTC(y - 2, 11, 31)), r = function (x) { return Math.round(x * 1e4) / 1e4; };
     return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
   }
-  return { read: read, taken: taken, judge: judge, rates: rates, missing: missing, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
+  return { pick: pick, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
 });

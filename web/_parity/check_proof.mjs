@@ -192,6 +192,26 @@ test("missing days in a returns file, unadjusted splits and holdings under 100% 
   const part = run("Date,AAA\n2016-01-04,0.6", px(ds, 1, 0)); assert.equal(lvl(part, "partial"), "check"); assert.match(part.findings.find((f) => f.id === "partial").text, /60% on 2016-01-04/); assert.ok(!ids(run("Date,AAA,CASH\n2016-01-04,0.6,0.4", px(ds, 1, 0))).includes("partial"));
 });
 
+test("in a returns file the first row is earned by what was held before it; in a price file it is only a starting point", () => {
+  const m = monthEnds(2021, 48), r = m.map((_, i) => [i ? ((i * 7) % 11 - 4) / 100 : 0.12, ((i * 7) % 11 - 4.4) / 100]), tot = (k) => r.reduce((v, x) => v * (1 + x[k]), 1), M = "Date,AAA,SPY\n" + m.map((d, i) => d + "," + r[i].map((x) => (x * 100).toFixed(6) + "%").join()).join("\n");
+  for (const h of [["2020-12-31"], ["2020-12-31", "2021-03-31", "2022-06-30"], ["2020-09-30", "2020-12-31"], ["2020-12-15"]]) { const p = run("Date,AAA\n" + h.map((d) => d + ",1").join("\n"), M, { benchmark: "SPY", claimAnnual: tot(0) ** 0.25 - 1, claimYearsWon: 4, claimYearsOf: 4 }); assert.equal(p.from, "2021-01-31"); near(p.stats.net.total, tot(0) - 1); assert.ok(p.checks.every((c) => c.ok), h.join()); }
+  assert.equal(run("Date,AAA\n2021-01-10,1", M).from, "2021-02-28", "chosen during January: earns from February"); assert.throws(() => run("Date,AAA\n2019-06-30,1", M), /do not overlap/);
+  const ds = open("2021-01-04", "2022-12-30"), d = "Date,AAA\n" + ds.map((x, i) => x + "," + (i % 2 ? 0.006 : -0.005)).join("\n"); assert.equal(run("Date,AAA\n2020-12-31,1", d).from, "2021-01-04"); assert.equal(run("Date,AAA\n2021-01-04,1", d).from, "2021-01-05"); assert.equal(run("Date,AAA\n2020-12-31,1", d).years[0].full, true);
+  assert.equal(run("Date,AAA\n2021-01-04,1", d, { dateMeans: "open" }).from, "2021-01-04"); assert.equal(run("Date,AAA\n2020-12-31,1", "Date,AAA\n" + ds.map((x, i) => x + "," + (100 + i % 7)).join("\n")).from, "2021-01-05");
+  const w = "Date,AAA\n" + ["2021-01-08", "2021-01-15", "2021-01-22", "2021-01-29"].map((x) => x + ",1%").join("\n"); assert.equal(run("Date,AAA\n2020-12-31,1", w).from, "2021-01-08"); assert.equal(run("Date,AAA\n2021-01-06,1", w).from, "2021-01-15");
+});
+
+test("a short file is put on a yearly basis by the days its market trades", () => {
+  const px = (ds) => "Date,AAA\n" + ds.map((d, i) => d + "," + 100 * 1.002 ** i).join("\n"), every = Array.from({ length: 100 }, (_, i) => iso(Date.UTC(2025, 0, 1 + i))); assert.ok(Math.abs(run("Date,AAA\n2025-01-01,1", px(every)).perYear - 365.25) < 1); near(run("Date,AAA\n2025-01-02,1", px(open("2025-01-02", "2025-05-15"))).perYear, 252);
+  const sun = open("2025-01-02", "2025-05-15"), six = every.filter((d) => new Date(d).getUTCDay() === 0 && d > "2025-01-02" || sun.includes(d)).sort(); assert.ok(Math.abs(run("Date,AAA\n2025-01-02,1", px(six)).perYear - 303) < 3);
+});
+
+test("a running total in the price file is refused by name, and a stock called MTD is not one", () => {
+  const ds = monthEnds(2021, 24), f = (h, c = 1) => "Date," + h + "\n" + ds.map((d, i) => d + "," + Array(c).fill((i % 5) - 1.5 + "%").join()).join("\n"); for (const h of ["AAA Cumulative Return", "AAA YTD", "AAA_ITD"]) assert.throws(() => run("Date," + h + "\n2021-01-31,1", f(h)), /is (a running total since the start|the total for the year so far)/, h);
+  assert.equal(run("Date,AAA\n2021-01-31,1", f("AAA,AAA YTD", 2)).symbols.join(), "AAA"); assert.equal(run("Date,MTD\n2021-01-31,1", f("MTD")).symbols.join(), "MTD");
+  const long = (h, g) => "Date,Ticker," + h + "\n" + ds.map((d, i) => d + ",AAA," + g(i)).join("\n"); assert.throws(() => run("Date,AAA\n2021-01-31,1", long("YTD Total Return", () => "3%")), /year so far/); near(run("Date,AAA\n2020-12-31,1", long("YTD Total Return,Monthly Return", (i) => "9%,1%")).stats.net.total, 1.01 ** 24 - 1);
+});
+
 test("a claim is shown as typed with the tolerance, and confidence is never printed as 100%", () => {
   const ds = open("2014-12-31", "2024-12-31"), k = 1.1 ** (1 / 252), px = "Date,AAA\n" + ds.map((d, i) => d + "," + (100 * k ** i).toFixed(6)).join("\n"), p = run("Date,AAA\n2014-12-31,1", px, { claimAnnual: 0.1014 }), m = { files: [], cost: 0, fee: 0, trials: 1 }, h = P.reportBody(p, m); assert.equal(p.checks[0].claim, "10.14% a year"); assert.equal(p.checks[0].ok, true); assert.match(p.checks[0].result, /^\d+\.\d\d% before/); assert.match(h, /within 0\.15 of a percentage point/);
   const up = "Date,AAA\n" + ds.map((d, i) => d + "," + (i % 3 ? 0.004 : -0.003)).join("\n"), s = P.reportBody(run("Date,AAA\n2014-12-31,1", up), m); assert.match(s, /more than luck: <b>over 99%<\/b>/); assert.ok(!/<b>100%<\/b>/.test(s));

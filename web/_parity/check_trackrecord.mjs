@@ -152,6 +152,44 @@ test("European decimals with three places are read as decimals", () => {
   let x = 900; const us = "Date;Account value\n" + Array.from({ length: 156 }, (_, i) => me(2013, i + 1) + ";" + Math.round(x *= 1.01).toLocaleString("en-US")).join("\n"); assert.ok(Math.abs(go({ returns: us }).at.rows["1"].gross - (1.01 ** 12 - 1)) < 0.002, "grouped thousands stay thousands");
 });
 
+test("a running total is never compounded as if it were each period's return, whatever it is called", () => {
+  const n = 48, r = Array.from({ length: n }, (_, i) => ((i * 7) % 11 - 4) / 1000), pc = (x) => (x * 100).toFixed(6) + "%", so = (k, a = r) => { let v = 1; return a.map((x, i) => { if (k && i % k === 0) v = 1; return (v *= 1 + x) - 1; }); }, file = (h, ...cols) => "Date," + h + "\n" + r.map((_, i) => me(2022, i + 1) + "," + cols.map((c) => pc(c[i])).join(",")).join("\n"), yr = r.slice(-12).reduce((v, x) => v * (1 + x), 1) - 1, x = { ad: { gross: { 1: yr }, net: { 1: (1 + yr) * 0.99 - 1 } } };
+  for (const h of ["Cumulative Return", "Cum. Gross", "Gross Since Inception", "Gross ITD", "GrossITD", "Inception-to-Date Gross", "Net_Cumulative", "Gross since launch"]) assert.throws(() => go({ ...x, returns: file(h, so(0)) }), (e) => e instanceof P.ProofError && /is a running total since the start, not the return of each month/.test(e.message) && !!e.grid, h);
+  for (const h of ["YTD Return", "YTDReturn", "Gross (YTD)", "Net FYTD", "Year to date gross"]) assert.throws(() => go({ ...x, returns: file(h, so(12)) }), /is the total for the year so far/, h); assert.throws(() => go({ ...x, returns: file("QTD Gross", so(3)) }), /quarter so far/);
+  for (const h of ["Gross QTD,Gross MTD", "Gross YTD,Gross Return", "QTD Return,Monthly Return", "Cumulative Return,MTD Return"]) near(go({ ...x, returns: file(h, h[0] === "C" ? so(0) : so(/YTD/.test(h) ? 12 : 3), r) }).at.rows["1"].gross, yr, h);
+  assert.throws(() => T.read(file("Gross YTD,Gross MTD", so(12), r), { map: { when: 0, gross: 1, net: -1, bench: -1 } }), /“Gross YTD”.*year so far/, "chosen by hand, it is still refused");
+  const q = "Date,Gross QTD\n" + Array.from({ length: 48 }, (_, i) => me(2014, 3 * (i + 1)) + ",2%").join("\n"); near(go({ returns: q }).at.rows["1"].gross, 1.02 ** 4 - 1, "quarter to date is the quarter's return at its end"); assert.throws(() => go({ returns: q.replace("QTD", "MTD") }), /month so far/); assert.throws(() => go({ returns: daily(open("2020-01-01", "2025-12-31"), wave, "Date,Gross MTD") }), /month so far, not the return of each day/);
+  const b = go({ ...x, returns: file("Gross,Benchmark YTD", r, so(12)) }); assert.equal(b.R.bench, null); assert.match(b.findings.find((f) => f.id === "totalcol").title, /We didn’t use “Benchmark YTD”/);
+  let v = 1; near(go({ ...x, returns: "Date,Cumulative growth of $1\n2021-12-31,1\n" + r.map((y, i) => me(2022, i + 1) + "," + (v *= 1 + y).toFixed(12)).join("\n") }).at.rows["1"].gross, yr, "a growth of $1 is a level");
+});
+
+test("steady returns are not taken for account values; when the numbers could mean two things we ask", () => {
+  let seed = 3; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()), f = (n, x, dp, h = "Gross") => months(2018, n, (i) => x(i).toFixed(dp), "Month," + h);
+  for (let k = 0; k < 60; k++) for (const [u, dp] of [[1, 2], [0.01, 4]]) { const R = T.read(f(96, () => Math.max(0.05, 0.85 + 0.1 * g()) * u, dp)); assert.equal(R.units, u === 1 ? "percent" : "fraction"); assert.ok(!R.ask); assert.equal(R.D.length, 96); }
+  let v = 1; const lv = Array.from({ length: 96 }, () => (v *= 1.008 + 0.02 * g())); assert.equal(T.read(f(96, (i) => lv[i], 4)).ask, true); for (const h of ["Growth of $1 gross", "Net asset value (NAV)"]) { const R = T.read(f(96, (i) => lv[i], 4, h)); assert.ok(R.units === "value" && !R.ask, h); } const big = T.read(f(96, (i) => lv[i] * 1000, 2)); assert.ok(big.units === "value" && big.sure);
+  const fac = f(96, (i) => (i % 3 ? 1.02 : 0.98) + (i % 5) / 1000, 4); assert.equal(T.read(fac).ask, true); near(T.read(fac, { units: "factor" }).gross[1], 0.021); assert.throws(() => go({ returns: fac }), (e) => e instanceof P.ProofError && /We can’t tell what the numbers in your returns file are/.test(e.message)); assert.equal(go({ returns: fac, units: "percent" }).at.rows["1"].gross > 0, true);
+  const cash = daily(open("2021-01-01", "2025-12-31"), (d, i) => (0.013 + (i % 7) / 1000).toFixed(4)); assert.ok(T.read(cash).units === "percent" && !T.read(cash).ask); assert.equal(T.read(daily(open("2021-01-01", "2025-12-31"), () => (0.045 * g()).toFixed(4))).ask, true);
+  for (const p of ["web/fact-sheet.html", "web/track-record-check.html"]) assert.ok(readFileSync(new URL("../../" + p, import.meta.url), "utf8").includes("must:raw.ask"), p);
+});
+
+test("a fee is taken by the calendar: rows on weekends and holidays cost nothing extra", () => {
+  const all = open("2020-01-01", "2025-12-31", () => true), tr = new Set(open("2020-01-01", "2025-12-31")), ret = (d) => (tr.has(d) ? wave(d) : "0%"), nets = [[...tr], open("2020-01-01", "2025-12-31", (d) => new Date(d).getUTCDay() % 6 > 0), all].map((ds) => go({ returns: daily(ds, ret), fee: 0.02 }).at.rows); let v = 1; for (const d of tr) if (d > "2024-12-31") v *= 1 + parseFloat(wave(d)) / 100;
+  for (const r of nets) { near(r["1"].net, v * 0.98 - 1); near(1 + r["5"].net, (1 + r["5"].gross) * 0.98); }
+});
+
+test("markets that trade on Sundays, and a Veterans Day on a Sunday", () => {
+  const wk = (l, nyse) => (d) => l.includes(new Date(d).getUTCDay()) && (!nyse || new Date(d).getUTCDay() === 0 || I.tradingDay(d)), gone = (ds) => { const D = ds.map(Date.parse); return I.calendar(D).missed(D[0], D.at(-1)).map(iso); };
+  const fut = wk([0, 1, 2, 3, 4, 5], true), D = open("1999-01-01", "2026-11-30", fut); assert.deepEqual(gone(D), []); assert.deepEqual(gone(open("2015-01-01", "2025-12-31", wk([0, 1, 2, 3, 4]))), []); assert.deepEqual(gone(D.filter((d) => !["2025-06-08", "2025-06-10"].includes(d))), ["2025-06-08", "2025-06-10"]);
+  const c = I.calendar(D.map(Date.parse)); assert.ok(c.sure && c.ny); assert.deepEqual(c.missed(Date.UTC(2026, 9, 30), Date.UTC(2026, 9, 31)), []); assert.deepEqual(go({ returns: daily(open("2025-01-02", "2025-12-31", fut), wave) }).at.need, ["1"]);
+  assert.deepEqual(gone([...open("2020-01-01", "2022-12-31"), ...open("2023-01-01", "2025-12-31", () => true)]), [], "a market that starts to trade every day");
+  const bond = (d) => { const x = new Date(d), y = x.getUTCFullYear(), v = Date.UTC(y, 10, 11); return I.tradingDay(d) && !(x.getUTCMonth() === 9 && x.getUTCDay() === 1 && x.getUTCDate() > 7 && x.getUTCDate() < 15) && d !== v + (new Date(v).getUTCDay() === 0 ? DAY : 0); }; assert.deepEqual(gone(open("2001-01-01", "2024-12-31", bond)), []);
+});
+
+test("the first of each month written day first is read as months, in either order and with any mark", () => {
+  const f = (n, mark, step = 1, rev = false, us = false) => { const l = Array.from({ length: n }, (_, i) => { const [y, m, d] = iso(Date.UTC(2018, i * step, 1)).split("-"); return (us ? [m, d, y] : [d, m, y]).join(mark) + ",1%"; }); if (rev) l.reverse(); return "Date,Gross\n" + l.join("\n"); };
+  for (const [n, s] of [[96, 1], [10, 1], [12, 1], [32, 3]]) for (const m of ["/", ".", "-"]) for (const rev of [false, true]) for (const us of [false, true]) { const R = T.read(f(n, m, s, rev, us)); assert.equal(R.ppy, 12 / s, `${n} ${m} ${rev} ${us}`); assert.equal(R.D.length, n); assert.equal(iso(R.D[0]), "2018-01-31"); }
+});
+
 test("the page is wired, sends nothing, and quotes the detection rate this file measures", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/track-record-check.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((r) => r.source === "/track-record-check" && r.destination === "/web/track-record-check.html") && read("sitemap.xml").includes("/track-record-check<") && read("web/proof.html").includes('href="/track-record-check"'));

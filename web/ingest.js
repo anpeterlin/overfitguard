@@ -107,16 +107,28 @@
   }
   /** Was New York open? */
   function tradingDay(d) { var x = new Date(d); return x.getUTCDay() % 6 > 0 && !holidays(x.getUTCFullYear())[d] && ONCE.indexOf(d) < 0; }
-  /** What a daily record's own rows say about when its market was open. Works for New York, for other countries, for a row every weekday and for every day of the week.
-   *  -> {sure: we know which days to expect, due(a, b): the days after a, up to and including b, when a row is expected, missed(a, b): those with no row} */
+  /** What a daily record's own rows say about when its market was open: New York, other countries, a row every weekday, every day of the week,
+   *  or a week of its own such as Sunday to Friday. Which days of the week it trades is learned year by year, because markets change them.
+   *  -> {sure: we know which days to expect, ny: it keeps New York's holidays, due(a, b): the days after a, up to and including b, when a row is
+   *  expected, missed(a, b): those with no row} */
   function calendar(D) {
-    var has = {}, a = D[0], b = D[D.length - 1], n = 0, hol = 0, bonds = 0, open = 0, week = function (d) { return new Date(d).getUTCDay() % 6 > 0; }; D.forEach(function (d) { has[d] = 1; if (!week(d)) n++; });
-    var every = n > D.length / 7, bond = function (d) { var x = new Date(d), y = x.getUTCFullYear(); return d === nth(y, 9, 1, 2) || d === Date.UTC(y, 10, 11); };        // Columbus Day and Veterans Day close the bond market only
-    n = 0; for (var d = a; d <= b; d += DAY) if (week(d)) { if (!tradingDay(d)) { n++; if (has[d]) hol++; } if (bond(d)) { bonds++; if (has[d]) open++; } }
-    var ny = hol <= n / 4, noBonds = ny && bonds > 1 && !open;
+    var has = {}, a = D[0], b = D[D.length - 1], y0 = new Date(a).getUTCFullYear(), y1 = new Date(b).getUTCFullYear(), tally = {}, all = blank(), d, w; D.forEach(function (d) { has[d] = 1; });
+    function blank() { return { of: [0, 0, 0, 0, 0, 0, 0], on: [0, 0, 0, 0, 0, 0, 0] }; }
+    for (d = a; d <= b; d += DAY) { w = new Date(d).getUTCDay(); var t = tally[new Date(d).getUTCFullYear()] = tally[new Date(d).getUTCFullYear()] || blank(); [t, all].forEach(function (x) { x.of[w]++; if (has[d]) x.on[w]++; }); }
+    // a weekend day trades when half of them have rows. A weekday is closed only where a weekend day trades and it never has one.
+    var week = function (t) { var ends = [0, 6].filter(function (w) { return t.on[w] > t.of[w] / 2; }); return [0, 1, 2, 3, 4, 5, 6].map(function (w) { return w % 6 ? !(ends.length && t.of[w] > 3 && t.on[w] <= t.of[w] * 0.05) : ends.indexOf(w) >= 0; }); };
+    var usual = week(all), weeks = {}; for (var y = y0; y <= y1; y++) weeks[y] = tally[y] && tally[y].of[1] > 7 ? week(tally[y]) : usual;
+    var trades = function (d) { var x = new Date(d); return weeks[Math.min(y1, Math.max(y0, x.getUTCFullYear()))][x.getUTCDay()]; }, every = usual.every(Boolean);
+    var bond = function (d) { var x = new Date(d), y = x.getUTCFullYear(), v = Date.UTC(y, 10, 11); return d === nth(y, 9, 1, 2) || d === (new Date(v).getUTCDay() === 0 ? v + DAY : v); };        // Columbus Day and Veterans Day close the bond market only
+    var n = 0, hol = 0, bonds = 0, open = 0; for (d = a; d <= b; d += DAY) if (new Date(d).getUTCDay() % 6 && trades(d)) { if (!tradingDay(d)) { n++; if (has[d]) hol++; } if (bond(d)) { bonds++; if (has[d]) open++; } }
+    var ny = hol <= n / 4, noBonds = ny && bonds > 1 && open <= bonds / 4;
     // elsewhere, a date that never has a row in any other year is a holiday there
-    var never = function (d) { var x = new Date(d), seen = 0; for (var y = new Date(a).getUTCFullYear(); y <= new Date(b).getUTCFullYear(); y++) { var t = Date.UTC(y, x.getUTCMonth(), x.getUTCDate()); if (t === d || t < a || t > b || !week(t)) continue; if (has[t]) return false; seen++; } return seen > 0; };
-    var expected = function (d) { return every || tradingDay(d) && !(noBonds && bond(d)) && (ny || !!has[d] || !never(d)); }, due = function (from, to) { var o = []; for (var d = from + DAY; d <= to; d += DAY) if (expected(d)) o.push(d); return o; };
+    var never = function (d) { var x = new Date(d), seen = 0; for (var y = y0; y <= y1; y++) { var t = Date.UTC(y, x.getUTCMonth(), x.getUTCDate()); if (t === d || t < a || t > b || !trades(t)) continue; if (has[t]) return false; seen++; } return seen > 0; };
+    var expected = function (d) {
+      var x = new Date(d), w = weeks[Math.min(y1, Math.max(y0, x.getUTCFullYear()))]; if (!w[x.getUTCDay()]) return false; if (w.every(Boolean)) return true;
+      if (x.getUTCDay() % 6 ? !tradingDay(d) : /-(12-2[45]|12-31|01-01)$/.test(x.toISOString().slice(0, 10))) return false;
+      return !(noBonds && bond(d)) && (ny || !!has[d] || !never(d)); };
+    var due = function (from, to) { var o = []; for (var d = from + DAY; d <= to; d += DAY) if (expected(d)) o.push(d); return o; };
     return { sure: every || ny, ny: ny && !every, due: due, missed: function (from, to) { return due(from, to).filter(function (d) { return !has[d]; }); }, has: function (d) { return !!has[d]; } };
   }
 

@@ -119,7 +119,7 @@
     out.why = why; return out;
   }
   /** strict: "July 15" has no year, so it is not a date. */
-  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return (r.c[j] || '').replace(/^(\d{8})[;, ]+\d{4,6}$/, '$1'); }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : SERIAL.test(s) ? serial(s) : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true); return bad(b) < bad(a) ? b : a; }
+  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return (r.c[j] || '').replace(/^(\d{8})[;, ]+\d{4,6}$/, '$1'); }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : SERIAL.test(s) ? serial(s) : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true), x = bad(a), y = bad(b); return y < x || y === x && P.evenly(b, a) ? b : a; }
   /** Excel shows a long account number as 1.2E+11 and loses its last digits. */
   function lostDigits(id) { return /^\d(\.\d+)?e\+\d+$/i.test(id); }
   var tight = function (s) { return String(s).toUpperCase().replace(/[\s\-_.]/g, ''); };
