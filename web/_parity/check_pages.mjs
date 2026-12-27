@@ -19,3 +19,10 @@ test("2: every client's fee can be seen on screen, free, and the page says how m
   w = await bill({ path: "/fee-check", csv: many(30, "Account,Value,Fee", (n) => `${n},${n * 1000},9${n}`) }); out = w.$("out"); assert.match(out.textContent, /Showing 12 of 30/); await w.press(out.querySelector("[data-all=look]")); assert.equal(seen(), 30);
   for (const f of ["feebill.js", "feecheck.js", "feeyear.js"]) assert.doesNotMatch(source("web/" + f), /more, in the saved record|in the files you save/);
 });
+
+test("4: signed out in another tab, Seal and save and Pay ask for the sign-in again instead of failing for ever", async () => {
+  for (const [btn, mine] of [["sealBtn"], ["pay", () => [200, { purchases: [] }]]]) for (const lost of ["other tab", "server"]) {
+    let out = false; const w = await bill({ session: PAT, mine, seal: () => (out ? [401, { error: "unauthenticated" }] : [500]), other: (p) => (/checkout/.test(p) ? [401, { error: "unauthenticated" }] : /token/.test(p) ? [400, {}] : [200, {}]) }); await w.press("getFile"); assert.ok(w.shown(btn));
+    out = true; if (lost === "other tab") delete w.mem["og-session"]; await w.press(btn); assert.ok(w.shown("signin"), btn + lost); assert.ok(!w.shown(btn)); assert.ok(!w.shown("who")); assert.match(w.$("paidErr").textContent, /sign in again/);
+  }
+});
