@@ -573,18 +573,19 @@
   // formatting. Take the number ("2%" on screen may be 0.0189) and write dates so they can't be misread.
   // `candidates` is for the screener, which wants the sheet with the most columns to compare. `signs` keeps the sign of a currency other
   // than the dollar: "€200000" where the cell shows € 200,000.
-  var CODES = { 'C$': 'CAD', 'CA$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'S$': 'SGD' };
+  var CODES = { 'C$': 'CAD', 'CA$': 'CAD', 'A$': 'AUD', 'AU$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'S$': 'SGD', 'R$': 'BRL', 'NT$': 'TWD', 'MX$': 'MXN' }, SIGNS = { '\u00A3': 'GBP', '\u20AC': 'EUR', '\u00A5': 'JPY', '\u20B9': 'INR', '\u20A9': 'KRW', '\u20BD': 'RUB', '\u20BA': 'TRY', '\u20AB': 'VND', '\u0E3F': 'THB', '\u20AA': 'ILS', '\u20B1': 'PHP', '\u20A6': 'NGN' }, WORDS = { 'z\u0142': 'PLN', 'K\u010d': 'CZK', Ft: 'HUF', Rp: 'IDR', RM: 'MYR', Fr: 'CHF' };
   function currency(z) {
     z = String(z || '').split(';')[0]; var m = /\[\$([^\]-]*)/.exec(z), t = (m ? m[1] + ' ' : '') + z.replace(/\[[^\]]*\]/g, ' ').replace(/[_*]./g, ' ').replace(/[\\"]/g, ''), q;
-    if ((q = /[\u00A3\u20AC\u00A5\u20B9]/.exec(t))) return q[0]; if ((q = /\b(EUR|GBP|CHF|JPY|CAD|AUD|NZD|HKD|SGD|SEK|NOK|DKK|MXN|INR|CNY|ILS|ZAR)\b/.exec(t))) return q[1] + ' '; q = /(?:^|[^A-Z])((?:CA?|AU?|NZ|HK|S)\$)/.exec(t); return q ? CODES[q[1]] + ' ' : '';
+    if ((q = /[\u00A3\u20AC\u00A5\u20B9\u20A9\u20BD\u20BA\u20AB\u0E3F\u20AA\u20B1\u20A6]/.exec(t))) return SIGNS[q[0]] || q[0]; if ((q = /(?:^|[^A-Z])((?:CA?|AU?|NZ|HK|S|R|NT|MX)\$)/.exec(t))) return CODES[q[1]] || q[1];
+    q = /\b(?!USD?\b|MM?\b|K\b|BN?\b|T\b)([A-Z]{3})\b/.exec(t.replace(/\b(GENERAL|YYY|MMM|DDD|HHH|SSS)\b/gi, ' ')) || /(?:^|[^A-Za-z])(z\u0142|kr|K\u010d|Ft|lei|Rp|RM|Fr)(?![A-Za-z])/.exec(t); return q ? WORDS[q[1]] || q[1] : '';
   }
   // One number in a cell merged down several rows: an amount for all of them together, or the same for each? A date, a rate, a year or an
   // account number is the same for each. An amount could be either, so its rows get words that no reader takes for a number.
   function shared(ws, XLSX, m, top) {
-    if (top.t !== 'n' || typeof top.v !== 'number' || /%/.test(String(top.z || '')) || top.z && XLSX.SSF.is_date(String(top.z))) return false; var any = false;
+    if (top.t === 's' ? !isFinite(cleanNum(top.v)) || /%/.test(top.v) : top.t !== 'n' || typeof top.v !== 'number' || /%/.test(String(top.z || '')) || top.z && XLSX.SSF.is_date(String(top.z))) return false; var any = false;
     for (var r = m.s.r - 1; r >= 0; r--) {      // the nearest heading above it that says what the column holds
       var x = ws[XLSX.utils.encode_cell({ r: r, c: m.s.c })], h = x && x.t === 's' ? String(x.v) : ''; if (!/[a-z]/i.test(h)) continue; any = true;
-      if (/\brates?\b|percent|\bbps\b/i.test(h)) return false; if (/value|balance|asset|amount|\bfees?\b|charge|cash|bond|equity|exclu|flat|retainer|minimum|maximum|smallest|largest|total|\baum\b|\$/i.test(h)) return true;
+      if (/\brates?\b|%|percent|\bpct\b|\bbps\b|discount/i.test(h)) return false; if (/value|balance|asset|amount|\bfees?\b|charge|cash|bond|equity|exclu|flat|retainer|minimum|maximum|smallest|largest|total|\baum\b|\$/i.test(h)) return true;
       if (/\b(year|month|quarter|date)\b|period|open|clos|since|effective|account|acct|client|household|family|relationship|custod|group|number|cusip|symbol|\bno\b|\bids?\b|#/i.test(h)) return false;
     }
     return any || !(top.v % 1 === 0 && top.v > 1899 && top.v < 2101);
@@ -603,7 +604,7 @@
         if (c.z && XLSX.SSF.is_date(String(c.z))) {
           var d = c.v >= 1 ? XLSX.SSF.parse_date_code(c.v + shift) : null;
           if (d) c.w = d.y + '-' + two(d.m) + '-' + two(d.d) + (d.H || d.M ? ' ' + two(d.H) + ':' + two(d.M) : '');
-        } else c.w = /%/.test(String(c.z || '').replace(/"[^"]*"/g, '')) ? Number((c.v * 100).toPrecision(15)) + '%' : (signs ? currency(c.z) : '') + String(c.v);      // the sign settles what 0.0125 means
+        } else c.w = /%/.test(String(c.z || '').replace(/"[^"]*"/g, '')) ? Number((c.v * 100).toPrecision(15)) + '%' : String(c.v) + (signs && currency(c.z) ? ' (in ' + currency(c.z) + ')' : '');      // the sign settles what 0.0125 means
       });
       var csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false }), cols = {}, r = candidates ? null : parseInput(csv);
       if (candidates) cols = parseCandidates(csv);
