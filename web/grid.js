@@ -7,7 +7,7 @@
  */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js')); else root.OGGrid = factory(root.OGIngest, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (I, P) {
   'use strict';
-  var fail = function (m, g) { var e = new P.ProofError(m); if (g) e.grid = g; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
+  var fail = function (m, g, ask) { var e = new P.ProofError(m); if (g) e.grid = g; if (ask) e.ask = true; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
   var blank = function (s) { return BLANK.test(String(s == null ? '' : s).trim()); }, isNum = function (s) { return isFinite(I.cleanNum(s)); };
 
   /** CSV with quotes, quoted line breaks, and the line each record starts on. */
@@ -91,7 +91,7 @@
       if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A number such as 1,250,000.50 splits into pieces when it has no quote marks around it. Export the file again, or take the commas out of the numbers.', part);
       rows.push(r);
     });
-    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = String(v); return { c: c, line: q.line }; }); });
+    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line }; }); });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
     return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
