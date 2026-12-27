@@ -180,3 +180,8 @@ test("a daily file with no weekends: the average is said to be over the days lis
 test("28 to 30. the page says what each custodian's layout is based on, and what it isn't", () => {
   const h = src("fee-billing.html"), row = (n) => new RegExp(`<tr><td>${n}</td>.*?</tr>`).exec(h)[0]; assert.match(row("Schwab"), /redesigned its fee tool since then.*Compare with its own template/); assert.match(row("Altruist"), /doesn\u2019t give the headings, so ours are a guess/); assert.match(row("Interactive Brokers"), /master account\u2019s base currency unless the file has a Currency column/); assert.ok(!/published (examples|layouts)/.test(h + src("feepage.js")));
 });
+
+test("columns that would change a fee and weren't used are named before anyone is billed", () => {
+  const v = "Account,Value\nA,900000\nB,600000"; assert.match(says(bill("Account,Value,Agreed rate\nA,900000,0.75%\nB,600000,")), /Your values file: It has a column \u201cAgreed rate\u201d, which we didn\u2019t use/); assert.ok(!/didn\u2019t use/.test(says(bill("Account,Value,Agreed rate\nA,900000,0.75%\nB,600000,", "Account,Agreed rate\nA,0.75%\nB,1%"))));
+  assert.match(says(bill(v, "Account,Household\nA,Primary\nB,Spouse")), /Families: We didn\u2019t use \u201cHousehold\u201d/); stops(() => bill("Account,Value,Cash\nA,900000,some\nB,600000,a little", null, { lowRate: 0.002 }), /couldn\u2019t read the amounts under \u201cCash\u201d/); assert.equal(bill("Account,Value,Cash\nA,900000,some\nB,600000,a little").r.rows.length, 2);
+});
