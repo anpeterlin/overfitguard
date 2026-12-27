@@ -169,6 +169,15 @@ test("a schedule can have as many lines as it needs", () => {
   const n = 14, T = Array.from({ length: n }, (_, i) => ({ upTo: i === n - 1 ? Infinity : (i + 1) * 1e5, rate: (20 - i) / 1000 })), fee = T.reduce((s, t, i) => s + Math.max(0, Math.min(1.35e6, t.upTo) - i * 1e5) * t.rate, 0) / 4; near(fees(bill("Account,Value\nA,1350000", null, { schedules: [{ method: "tiered", tiers: T }] })).A, fee); assert.match(read("feepage.js"), /data-line>Add a line/); assert.ok(!/i<LINES;i\+\+/.test(read("feepage.js")));
 });
 
+test("billed in advance: last period's bill plus the next bill's corrections is the schedule day by day, for whole families", () => {
+  let seed = 5; const R = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, ri = (a, b) => a + Math.floor(R() * (b - a + 1)), iso = (n) => new Date(Date.UTC(2026, 6, 1) + n * 864e5).toISOString().slice(0, 10), yr = (v) => S.tiers.reduce((s, t, i) => s + Math.max(0, Math.min(v, t.upTo) - (i ? S.tiers[i - 1].upTo : 0)) * t.rate, 0); let moved = 0;
+  for (let f = 0; f < 150; f++) {
+    const acc = Array.from({ length: ri(2, 6) }, (_, i) => ({ id: "K" + i, h: R() < 0.6 ? "H" : "", v: ri(3e5, 15e5), fl: Array.from({ length: ri(0, 2) }, () => ({ d: ri(0, 91), v: ri(-250000, 1500000) })) })), t = "Account,Household\n" + acc.map((a) => a.id + "," + a.h).join("\n"), x = { basis: "start", carry: false }, fl = acc.flatMap((a) => a.fl.map((m) => [a.id, iso(m.d), m.v].join(","))), on = (a, d) => Math.max(0, a.v + a.fl.filter((m) => m.d < d).reduce((s, m) => s + m.v, 0));
+    const one = bill("Account,Value\n" + acc.map((a) => a.id + "," + a.v).join("\n"), t, x), two = bill("Account,Value\n" + acc.map((a) => a.id + "," + (on(a, 99) + 1)).join("\n"), t, { ...x, from: "2026-10-01", to: "2026-12-31", previous: kept(one), flows: fl.length ? "Account,Date,Amount\n" + fl.join("\n") : null }), q = {}; two.bills.forEach((b) => b.adj.forEach((d) => (q[d.id] = (q[d.id] || 0) + d.amount)));
+    for (const a of acc) { let want = 0; for (let d = 0; d < 92; d++) { const tot = (a.h ? acc.filter((z) => z.h) : [a]).reduce((s, z) => s + on(z, d), 0); want += tot ? yr(tot) * on(a, d) / tot / 92 / 4 : 0; } if (q[a.id]) moved++; assert.ok(Math.abs(fees(one)[a.id] + (q[a.id] || 0) - want) < 0.0151, `${f} ${a.id}`); }
+  } assert.ok(moved > 200, moved);
+});
+
 test("records saved before this version still open, for billing, the check and the year", () => {
   const b = bill("Account,Value\nA,100000", "Account,Agreed rate\nA,1%"), html = B.reportHtml(b, M), old = html.replace('"v":2', '"v":1'); assert.notEqual(old, html); const s = F.readSnapshot(old); assert.equal(s.settings.ppy, 4); const next = bill("Account,Value\nA,100001", s.terms, { previous: s, from: "2026-10-01", to: "2026-12-31", maps: { terms: s.termsMap } }); assert.equal(fees(next).A, 250); assert.throws(() => F.readSnapshot(html.replace('"v":2', '"v":3')));
   const y = Y.test(Y.sample("2026-12-25")), h = Y.reportHtml(y, { firm: "F", prepared: "2026-12-25", full: true, files: [] }); assert.equal(Y.readSnapshot(h.replace('"v":2', '"v":1')).periods.length, 4);
