@@ -31,3 +31,4 @@ main.home section{margin:0 0 52px} main.home h2{font-size:26px; letter-spacing:-
 .lst td:first-child{white-space:nowrap} .cmp td:first-child,.lst th[scope=row]{white-space:normal}
 
 @media (max-width:560px){ .per td:nth-child(2),.per th:nth-child(2),.per td:nth-child(3),.per th:nth-child(3),.per td:nth-child(4),.per th:nth-child(4){display:none} }   /* the saved record shows every column */
+#results p.box{padding:12px 18px; margin:10px 0} #results .good{border-left:4px solid var(--real)} #results .bad{border-left:4px solid var(--mirage)}

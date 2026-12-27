@@ -3,11 +3,11 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  function line(ok, name, text) { var p = document.createElement('p'), b = document.createElement('b'); p.className = 'box ' + (ok === null ? '' : ok ? 'good' : 'bad'); b.textContent = (ok === null ? '' : ok ? '\u2713 ' : '\u2717 ') + name + '. '; p.appendChild(b); p.appendChild(document.createTextNode(text)); $('out').appendChild(p); }
+  function line(ok, name, text) { var p = document.createElement('p'), b = document.createElement('b'); p.className = 'box ' + (ok === null ? '' : ok ? 'good' : 'bad'); b.textContent = (ok === null ? '' : ok ? '\u2713 ' : '\u2717 ') + name + '. '; p.appendChild(b); p.appendChild(document.createTextNode(text)); $('results').appendChild(p); }
   var day = function (t) { return new Date(t).toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }) + ' UTC'; };
 
   $('files').addEventListener('change', function () {
-    var list = Array.prototype.slice.call(this.files); if (!list.length) return; $('out').textContent = ''; $('msg').className = 'hint'; $('msg').textContent = 'Checking\u2026';
+    var list = Array.prototype.slice.call(this.files); if (!list.length) return; $('results').textContent = ''; $('msg').className = 'hint'; $('msg').textContent = 'Checking\u2026';
     Promise.all(list.map(function (f) { return f.arrayBuffer().then(function (b) { var html = /\.html?$/i.test(f.name) ? new TextDecoder().decode(b) : ''; return OGSeal.sha256(b).then(function (h) { return { name: f.name, sha: h, html: html, seal: html && OGSeal.open(html) }; }); }); })).then(function (all) {
       var sealed = all.filter(function (f) { return f.seal; }), rest = all.filter(function (f) { return !f.seal; });
       return Promise.all(sealed.map(function (f) { return OGSeal.check(f.html).then(function (r) {
