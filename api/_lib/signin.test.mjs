@@ -2,21 +2,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import handler from '../signin.mjs';
+import { world } from './testkit.mjs';
 import { cleanEmail, emailHash, signinDecision, signinEmail, signinUrl } from './signin.mjs';
 
 const HASH = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
 const env = { SUPABASE_URL: 'https://p.supabase.co', SUPABASE_SERVICE_KEY: 'svc', RESEND_API_KEY: 're_x' };
 const mockRes = () => ({ headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.statusCode = c; return this; }, json(o) { this.body = o; return this; } });
-async function call({ body = { email: 'M@Fund.com ' }, counts = [0, 0, 0], method = 'POST', type = 'application/json', supa = 200, resend = 200, e = env, insert, headers = {} } = {}) {
-  const sent = [], rows = []; let n = 0;
-  const fetchImpl = async (u, o) => {
+async function call({ body = { email: 'M@Fund.com ' }, method = 'POST', type = 'application/json', supa = 200, resend = 200, e = env, headers = {}, w = world({ mail: () => resend }), now, rows = 200 } = {}) {
+  const sent = [], fetchImpl = async (u, o = {}) => {
+    if (u.includes('/rest/v1/signin_requests')) return rows < 400 ? w.fetch(u, o) : { ok: false, status: rows, json: async () => ({}) };
+    if (u.includes('/rest/v1/')) return w.fetch(u, o);
     sent.push({ u, headers: o.headers, body: JSON.parse(o.body) });
     const s = u.includes('resend') ? resend : supa;
     return { ok: s < 400, status: s, json: async () => ({ hashed_token: HASH, email_otp: '123456', verification_type: 'magiclink', action_link: 'https://p.supabase.co/x' }) };
   };
-  const res = mockRes();
-  await handler({ method, headers: { 'content-type': type, ...headers }, body }, res, { env: e, fetchImpl, count: async () => counts[n++], insert: insert || (async ({ table, row }) => { rows.push({ table, row }); }) });
-  return { res, sent, rows };
+  const res = mockRes(), err = console.error; console.error = () => {};
+  try { await handler({ method, headers: { 'content-type': type, ...headers }, body }, res, { env: e, fetchImpl, now }); } finally { console.error = err; }
+  return { res, sent, rows: w.tables.signin_requests, w };
 }
 
 test('sends one email whose link goes to our own site and carries the token after the #', async () => {
@@ -32,18 +34,18 @@ test('sends one email whose link goes to our own site and carries the token afte
     assert.doesNotMatch(part, /supabase|evil/);
   }
   assert.equal(mail.subject, '123456 is your OverfitGuard sign-in code');   // unique, so Gmail doesn't thread it
-  assert.equal(rows[0].table, 'signin_requests');
-  assert.deepEqual(Object.keys(rows[0].row), ['email_hash']);        // never the address itself
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['created_at', 'email_hash', 'id', 'ip_hash', 'kind']);        // codes, never the address itself
   assert.doesNotMatch(JSON.stringify(rows), /fund\.com/);
   assert.doesNotMatch(JSON.stringify(res.body), new RegExp(`${HASH}|123456`));   // the browser that asked gets nothing usable
 });
 
-test('limits: repeat requests wait, unusual volume defers, and neither sends anything', async () => {
-  for (const [counts, code] of [[[1, 1, 1], 429], [[0, 6, 6], 429], [[0, 0, 100], 503]]) {
-    const { res, sent } = await call({ counts });
-    assert.equal(res.statusCode, code); assert.equal(sent.length, 0);
-  }
-  assert.equal(signinDecision({ minute: null, hour: null, total: null }), 'send');
+test('limits: repeats wait, many at the same moment send one, plus-addresses share an inbox, a stranger can\u2019t use up your turns', async () => {
+  const from = (ip) => ({ 'x-vercel-forwarded-for': ip }), w = world(), ask = (email, ip, at = 0) => call({ w, body: { email }, headers: from(ip), now: Date.now() + at });
+  const burst = await Promise.all(Array.from({ length: 40 }, () => ask('pat@firm.com', '1.1.1.1'))); assert.equal(burst.filter((r) => r.res.statusCode === 200).length, 1); assert.equal(burst.reduce((n, r) => n + r.sent.length, 0), 2);     // one token, one email
+  assert.equal((await ask('pat+9@firm.com', '1.1.1.1')).res.statusCode, 429); assert.equal((await ask('pat@firm.com', '2.2.2.2')).res.statusCode, 200);          // the owner, from their own place
+  assert.ok(!JSON.stringify(w.tables.signin_requests).includes('1.1.1.1'));
+  const row = (x) => ({ email_hash: 'e', ip_hash: 'i', created_at: new Date(Date.now() - 600e3).toISOString(), ...x }), d = (before) => signinDecision({ before, email_hash: 'e', ip_hash: 'i' });
+  assert.equal(d([]), 'send'); assert.equal(d(Array(5).fill(row())), 'send'); assert.equal(d(Array(6).fill(row())), 'wait'); assert.equal(d(Array(15).fill(row({ ip_hash: 'z' }))), 'wait'); assert.equal(d(Array(30).fill(row({ email_hash: 'z' }))), 'wait'); assert.equal(d(Array(100).fill(row({ email_hash: 'z', ip_hash: 'z' }))), 'defer');
 });
 
 test('bad input and cross-site forms are refused; failures return 5xx so the browser can fall back', async () => {
@@ -53,7 +55,7 @@ test('bad input and cross-site forms are refused; failures return 5xx so the bro
   assert.equal((await call({ e: {} })).res.statusCode, 503);
   assert.equal((await call({ supa: 500 })).res.statusCode, 502);
   assert.equal((await call({ resend: 500 })).res.statusCode, 502);
-  const noLog = await call({ insert: async () => { throw new Error('down'); } });
+  const noLog = await call({ rows: 500 });
   assert.equal(noLog.res.statusCode, 502); assert.equal(noLog.sent.length, 0);
 });
 

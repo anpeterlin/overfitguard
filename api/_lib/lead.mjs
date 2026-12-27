@@ -17,7 +17,9 @@
 // The GRANT is REQUIRED: this Supabase project does not auto-grant Data API privileges on new
 // tables, so without it every insert fails (PostgREST 401/403) and the form returns store_failed.
 
+import { deliver, ownerOf } from './email.mjs';
 import { cleanEmail } from './signin.mjs';
+import { timedFetch } from './net.mjs';
 
 const MAX = {
   name: 120, email: 320, firm: 200, strategy: 120, aum_stage: 80,
@@ -87,7 +89,7 @@ export async function insertLead(args = {}) {
   const { url, serviceKey, row, table = 'leads' } = args;
   if (!url || !serviceKey) throw new Error('insertLead requires url and serviceKey');
   if (!row || typeof row !== 'object') throw new Error('insertLead requires a row');
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const fetchImpl = args.fetchImpl || timedFetch;
   const r = await fetchImpl(`${url.replace(/\/+$/, '')}/rest/v1/${table}`, {
     method: 'POST',
     headers: {
@@ -124,26 +126,12 @@ export function leadNotifyText(row = {}) {
  * @param {{env:object, row:object, fetchImpl?:Function}} args
  */
 export async function notifyLead(args = {}) {
-  const env = args.env || {};
-  const row = args.row || {};
-  const key = env.RESEND_API_KEY;
-  if (!key) return false;
-  const to = env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com';
-  const from = env.LEAD_NOTIFY_FROM || 'OverfitGuard <support@overfitguard.com>';
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const { env = {}, row = {}, fetchImpl } = args;
+  if (!env.RESEND_API_KEY) return false;
+  // Through deliver(), so one that doesn't go out is in email_log and in the owner's alert.
   try {
-    const r = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from, to,
-        reply_to: row.email || undefined,
-        subject: `Question from ${row.firm || row.name || row.email || 'new lead'}`,
-        text: leadNotifyText(row),
-      }),
-    });
-    return !!(r && r.ok);
-  } catch {
-    return false;
-  }
+    await deliver(env, { kind: 'owner: question', fetchImpl, to: ownerOf(env), from: env.LEAD_NOTIFY_FROM || 'OverfitGuard <support@overfitguard.com>', replyTo: row.email || undefined,
+      subject: `Question from ${String(row.firm || row.name || row.email || 'the website').replace(/[\u0000-\u001f\u007f]+/g, ' ')}`, text: leadNotifyText(row) });
+    return true;
+  } catch { return false; }
 }

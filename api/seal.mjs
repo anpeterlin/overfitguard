@@ -3,13 +3,13 @@
 //   GET  ?offer=1   public: is the file on sale, and for how much?
 //   GET             signed in: my purchases and the files saved under them
 //   POST {sha256, strategy}   signed in: sign the fingerprint of a finished file
-import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
+import { AWAY, callerOf } from './_lib/auth.mjs';
 import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromEnv, signingKeyFromEnv, signRecord, verifyCanonical } from './_lib/attest.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 import { coverageFor } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { localDay } from './_lib/letters.mjs';
-import { choosePurchase, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, strategyOf, TOOLS } from './_lib/supportfile.mjs';
+import { choosePurchase, FIRM_KEY, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, strategyOf, TOOLS } from './_lib/supportfile.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const day = localDay;
@@ -37,28 +37,35 @@ export default async function handler(req, res, deps = {}) {
       public_key: pem, fingerprint: publicKeyFingerprint(pem), timestamp: row.timestamp || null, timestamp_tsa: row.timestamp_tsa || null });
   }
 
-  const h = req.headers.authorization || req.headers.Authorization || '';
-  const who = await (deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) })))(h.startsWith('Bearer ') ? h.slice(7) : null).catch(() => null);
-  if (!who || !who.email) return res.status(401).json({ error: 'unauthenticated' });
+  let who; try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!who) return res.status(401).json({ error: 'unauthenticated' });
   const email = String(who.email).trim().toLowerCase(), now = deps.now ? new Date(deps.now) : new Date();
-  let purchases, files;
+  let purchases, files, rules; const idsOf = (l) => l.flatMap((p) => [p.id, ...(p.renews || [])]);
   try {
     purchases = await (deps.purchases || ((e) => coverageFor({ env, db: dbFrom(env), email: e, nowSec: Math.floor(now / 1000) })))(email);
-    files = await store.listFor(email, purchases.flatMap((p) => [p.id, ...(p.renews || [])]));        // what a colleague saved also counts towards the purchase
+    [files, rules] = await Promise.all([store.listFor(email, idsOf(purchases)), store.rulesFor(idsOf(purchases))]);        // what a colleague saved also counts towards the purchase
   } catch (e) { console.error('seal: lookup failed', e && e.message); return down(); }
 
   if (method === 'GET') {
-    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: strategyOf(p, files) })),
+    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: strategyOf(p, rules) })),
       files: files.filter((f) => f.email === email).map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
   }
 
   let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
   if (!HEX64.test(b.sha256) || !HEX64.test(b.strategy)) return res.status(400).json({ error: 'a file fingerprint and a strategy key are required' });
-  const p = choosePurchase(purchases, files, b.strategy);
-  if (!p) return res.status(402).json({ error: purchases.length ? 'Your purchase covers a different strategy. Each strategy needs its own.' : 'no purchase', other: purchases.length > 0 });
+  const none = () => res.status(402).json({ error: purchases.length ? 'Your purchase covers a different strategy. Each strategy needs its own.' : 'no purchase', other: purchases.length > 0 });
+  let p = choosePurchase(purchases, rules, b.strategy); if (!p) return none();
   if (files.filter((f) => f.purchase_id === p.id).length >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
   const signer = deps.signer || signingKeyFromEnv(env);
   if (!signer) return res.status(503).json({ error: 'signing is not configured' });
+
+  // The first file for a strategy ties the purchase to it. Someone else at the firm may have done that a moment ago: then look again.
+  try {
+    for (let i = 0; b.strategy !== FIRM_KEY && strategyOf(p, rules) === null; i++) {
+      if (await store.bind(p.id, b.strategy)) break;
+      rules = await store.rulesFor(idsOf(purchases)); p = choosePurchase(purchases, rules, b.strategy); if (!p || i > 5) return none();
+    }
+  } catch (e) { console.error('seal: rule failed', e && e.message); return down(); }
 
   const record = sealRecord({ id: makeSealId(), sha256: b.sha256, issued_at: now.toISOString(), key_id: signer.keyId });
   const canonical = canonicalJson(record), signature = signRecord(record, signer.privateKey);

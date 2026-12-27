@@ -11,19 +11,21 @@ const PROD = 'https://www.overfitguard.com';
 // create deployments under it.
 const OWN_ORIGIN = [
   /^https:\/\/(www\.)?overfitguard\.com$/,
-  /^https:\/\/[a-z0-9-]+-over-fit-guard\.vercel\.app$/,
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/,
 ];
 
-export function isOwnOrigin(origin) {
+// Anyone could name a Vercel project so that its address ends like ours, so the live site never accepts these.
+const PREVIEW = /^https:\/\/[a-z0-9-]+-over-fit-guard\.vercel\.app$/;
+
+export function isOwnOrigin(origin, env = {}) {
   if (typeof origin !== 'string') return false;
   const o = origin.trim().toLowerCase().replace(/\/+$/, '');
-  return OWN_ORIGIN.some((re) => re.test(o));
+  return OWN_ORIGIN.some((re) => re.test(o)) || (env.VERCEL_ENV !== 'production' && PREVIEW.test(o));
 }
 
 export function baseUrlFrom(req, env = {}) {
   const origin = req?.headers?.origin || req?.headers?.Origin;
-  if (isOwnOrigin(origin)) return origin.trim().toLowerCase().replace(/\/+$/, '');
+  if (isOwnOrigin(origin, env)) return origin.trim().toLowerCase().replace(/\/+$/, '');
   if (env.APP_URL && /^https:\/\//.test(env.APP_URL)) return env.APP_URL.replace(/\/+$/, '');
   return PROD;
 }

@@ -1,6 +1,7 @@
 // Saved-audit history store: a per-email list of audit SUMMARIES (verdict + a few metrics) — never
 // the raw returns, which stay in the browser. MemoryHistoryStore for local dev / tests;
 // SupabaseHistoryStore (service-role key, bypasses RLS) for production. No runtime dependencies.
+import { timedFetch } from './net.mjs';
 
 const low = (e) => String(e).toLowerCase();
 
@@ -49,7 +50,7 @@ export class SupabaseHistoryStore {
     this.url = url.replace(/\/+$/, '');
     this.key = serviceKey;
     this.table = table;
-    this.fetch = fetchImpl || globalThis.fetch;
+    this.fetch = fetchImpl || timedFetch;
   }
   _headers(extra = {}) {
     return { apikey: this.key, Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json', ...extra };

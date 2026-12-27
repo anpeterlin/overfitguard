@@ -1,6 +1,8 @@
 // Stripe webhook verification + event → entitlement mapping.
 // No runtime dependencies (Node built-ins only). Unit-tested in _lib/stripe.test.mjs.
 import crypto from 'node:crypto';
+import { customersOf } from './coverage.mjs';
+import { timedFetch } from './net.mjs';
 
 /**
  * Verify a Stripe webhook signature.
@@ -141,7 +143,7 @@ export async function createCheckoutSession(args = {}) {
   if (!secretKey) throw new Error('createCheckoutSession requires secretKey');
   if (!priceId) throw new Error('createCheckoutSession requires priceId');
   if (!email) throw new Error('createCheckoutSession requires email');
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const fetchImpl = args.fetchImpl || timedFetch;
   // Tier ('pro' | 'team'), stamped onto the session AND subscription metadata so every lifecycle
   // webhook can map to the right entitlement without a price/line-item lookup. Defaults to 'pro'.
   const tier = args.plan === 'team' ? 'team' : 'pro';
@@ -183,7 +185,7 @@ export async function createCheckoutSession(args = {}) {
 }
 
 /** One payment for one support file (see supportfile.mjs). The consent wording is a legal text. */
-export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, fetchImpl = globalThis.fetch }) {
+export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, fetchImpl = timedFetch }) {
   const auth = { Authorization: `Bearer ${secretKey}` };
   const pr = await fetchImpl(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: auth }), price = await pr.json().catch(() => ({}));
   if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
@@ -213,20 +215,11 @@ export async function createSupportFileSession({ secretKey, priceId, priceCents,
  * @param {{secretKey:string, email:string, fetchImpl?:Function}} args
  * @returns {Promise<string|null>}
  */
-export async function findStripeCustomerIdByEmail(args = {}) {
-  const { secretKey, email } = args;
+export async function findStripeCustomerIdByEmail({ secretKey, email, emails, customers, fetchImpl } = {}) {
   if (!secretKey) throw new Error('findStripeCustomerIdByEmail requires secretKey');
   if (!email) throw new Error('findStripeCustomerIdByEmail requires email');
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
-  const url = `https://api.stripe.com/v1/customers?email=${encodeURIComponent(String(email).toLowerCase())}&limit=100&expand[]=data.subscriptions`;
-  const r = await fetchImpl(url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${secretKey}` },
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body?.error?.message || `stripe customer lookup failed (${r.status})`);
+  const all = await customersOf({ secretKey, emails: emails || [String(email).toLowerCase()], customers, fetchImpl });
   // Each purchase can create its own customer. Open the one that holds a subscription, else the newest.
-  const all = Array.isArray(body.data) ? body.data : [];
   const pick = all.find((c) => c.subscriptions?.data?.length) || all[0];
   return (pick && pick.id) || null;
 }
@@ -242,7 +235,7 @@ export async function createPortalSession(args = {}) {
   const { secretKey, customerId, returnUrl } = args;
   if (!secretKey) throw new Error('createPortalSession requires secretKey');
   if (!customerId) throw new Error('createPortalSession requires customerId');
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const fetchImpl = args.fetchImpl || timedFetch;
 
   const params = { customer: customerId };
   if (returnUrl) params.return_url = returnUrl;

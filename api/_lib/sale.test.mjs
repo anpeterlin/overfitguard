@@ -14,7 +14,7 @@ const env = { RESEND_API_KEY: 're_x' }, wait = async () => {};
 
 test('a verification sale tells the owner who to contact and gives the buyer the next steps', async () => {
   const m = mailer();
-  assert.deepEqual(await announceSale({ env, event: session(), fetchImpl: m.fetchImpl, wait }), { sent: 2 });
+  assert.deepEqual(await announceSale({ env, event: session(), fetchImpl: m.fetchImpl, wait }), { sent: 2, failed: 0 });
   const [owner, buyer] = m.sent;
   assert.equal(owner.to, 'support@overfitguard.com'); assert.equal(owner.reply_to, 'ann@fund.com');
   assert.match(owner.subject, /^New sale: Manager Verification, \$750\.00 \(Lee <Capital> Bcc: x@y\.com\)$/);   // one line: no header tricks
@@ -28,8 +28,8 @@ test('a Pro sale only tells the owner; unpaid checkouts and other events send no
   const m = mailer(), go = (event, e = env) => announceSale({ env: e, event, fetchImpl: m.fetchImpl, wait });
   await go(session({ mode: 'subscription', metadata: { plan: 'pro' } }));
   assert.equal(m.sent.length, 1); assert.match(m.sent[0].subject, /Pro plan/); assert.match(m.sent[0].text, /Nothing to do/);
-  for (const e of [session({ payment_status: 'unpaid', mode: 'subscription' }), { type: 'charge.refunded', data: { object: {} } }, {}, null]) assert.deepEqual(await go(e), { sent: 0 });
-  assert.deepEqual(await go(session(), {}), { sent: 0 });
+  for (const e of [session({ payment_status: 'unpaid', mode: 'subscription' }), { type: 'charge.refunded', data: { object: {} } }, {}, null]) assert.deepEqual(await go(e), { sent: 0, failed: 0 });
+  assert.deepEqual(await go(session(), {}), { sent: 0, failed: 0 });
   assert.equal(m.sent.length, 1);
 });
 

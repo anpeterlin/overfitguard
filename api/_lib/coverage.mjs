@@ -1,6 +1,7 @@
 // What each adviser toolkit purchase covers, and until when. Stripe is the record of who paid; the database adds
 // free access given by the owner and the people a buyer lets use the purchase.
 import { addMonths } from './entitlements.mjs';
+import { timedFetch } from './net.mjs';
 
 export const PLAN = 'support_file';
 export const MONTHS = 12;
@@ -21,8 +22,9 @@ export function toolkitPurchases(sessions, nowSec) {
   const open = [];
   for (const p of all) {
     const c = chargeOf(p.session), pi = p.session.payment_intent;
-    p.until = addMonths(p.created, MONTHS); p.renewed = false; p.renews = [];
-    if (p.session.payment_status !== 'paid') { p.state = pi && ['requires_payment_method', 'canceled'].includes(pi.status) ? 'failed' : 'processing'; continue; }
+    // A bank payment takes up to 4 business days to arrive. The 12 months must not start before it does.
+    p.until = addMonths(p.created + (c?.payment_method_details?.type === 'us_bank_account' ? 6 * DAY : 0), MONTHS); p.renewed = false; p.renews = [];
+    if (!['paid', 'no_payment_required'].includes(p.session.payment_status)) { p.state = pi && ['requires_payment_method', 'canceled'].includes(pi.status) ? 'failed' : 'processing'; continue; }
     if (c?.refunded) { p.state = 'refunded'; continue; }
     if (c?.disputed && !p.session.dispute_over) { p.state = 'disputed'; continue; }
     const before = p.session.metadata.renew === 'true' ? open.filter((o) => o.buyer === p.buyer && !o.renewed && o.until > p.created && o.until - p.created <= EARLY_DAYS * DAY).sort((a, b) => a.until - b.until)[0] : null;
@@ -32,7 +34,13 @@ export function toolkitPurchases(sessions, nowSec) {
   return all;
 }
 
-export async function stripeGet(secretKey, path, params, fetchImpl = globalThis.fetch) {
+/** Stripe keeps an address exactly as the buyer typed it and finds it only that way. The webhook notes each spelling and customer number. */
+export async function knownAs(db, email) {
+  const me = lower(email), rows = db ? await db.select('buyers', { email: `eq.${me}`, select: 'spelling,customer_id' }) : [];
+  return { emails: [...new Set([me, String(email || '').trim(), ...rows.map((r) => r.spelling)])].filter(Boolean), customers: [...new Set(rows.map((r) => r.customer_id).filter(Boolean))] };
+}
+
+export async function stripeGet(secretKey, path, params, fetchImpl = timedFetch) {
   const r = await fetchImpl(`${API}${path}?${params}`, { headers: { Authorization: `Bearer ${secretKey}` } }), b = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(b?.error?.message || `stripe ${path} failed (${r.status})`);
   return b;
@@ -45,10 +53,10 @@ async function settleDisputes({ secretKey, sessions, fetchImpl }) {
   return sessions;
 }
 /** Every page of completed checkouts. `email` narrows it to one buyer; Stripe keeps the capitals the buyer typed, so both spellings are tried. */
-export async function completedSessions({ secretKey, email, since, expand = ['data.payment_intent.latest_charge'], status = 'complete', max = 200, fetchImpl }) {
+export async function completedSessions({ secretKey, email, emails, since, expand = ['data.payment_intent.latest_charge'], status = 'complete', max = 200, fetchImpl }) {
   if (!secretKey) throw new Error('completedSessions requires secretKey');
   const all = [];
-  for (const e of email ? new Set([lower(email), String(email).trim()]) : [null]) {
+  for (const e of emails ? new Set(emails) : email ? new Set([lower(email), String(email).trim()]) : [null]) {
     for (let after = null, page = 0; page < max; page++) {
       const q = new URLSearchParams({ status, limit: '100' });
       if (e) q.set('customer_details[email]', e); if (since) q.set('created[gte]', String(since)); if (after) q.set('starting_after', after);
@@ -60,10 +68,17 @@ export async function completedSessions({ secretKey, email, since, expand = ['da
   return settleDisputes({ secretKey, sessions: all, fetchImpl });
 }
 
+/** Every Stripe customer record this person has, with its subscriptions. */
+export async function customersOf({ secretKey, emails = [], customers = [], fetchImpl }) {
+  const all = new Map(), sub = 'subscriptions';
+  await Promise.all([...[...new Set(emails)].map(async (e) => { ((await stripeGet(secretKey, '/customers', new URLSearchParams([['email', e], ['limit', '100'], ['expand[]', `data.${sub}`]]), fetchImpl)).data || []).forEach((c) => all.set(c.id, c)); }),
+    ...customers.map(async (id) => { const c = await stripeGet(secretKey, `/customers/${encodeURIComponent(id)}`, new URLSearchParams([['expand[]', sub]]), fetchImpl); if (!c.deleted) all.set(c.id, c); })]);
+  return [...all.values()];
+}
+
 /** Subscriptions that would still charge this person: an account can't be deleted while one is running. */
-export async function willChargeAgain({ secretKey, email, fetchImpl }) {
-  const found = await stripeGet(secretKey, '/customers', new URLSearchParams([['email', lower(email)], ['limit', '100'], ['expand[]', 'data.subscriptions']]), fetchImpl);
-  return (found.data || []).flatMap((c) => c.subscriptions?.data || []).some((s) => ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status) && !s.cancel_at_period_end && !s.cancel_at);
+export async function willChargeAgain({ secretKey, emails, customers = [], fetchImpl }) {
+  return (await customersOf({ secretKey, emails, customers, fetchImpl })).flatMap((c) => c.subscriptions?.data || []).some((s) => ['active', 'trialing', 'past_due', 'unpaid'].includes(s.status) && !s.cancel_at_period_end && !s.cancel_at);
 }
 
 /** Purchases this person may use right now: their own, ones shared with them, and free access. Oldest-ending first. */
@@ -71,10 +86,16 @@ export async function coverageFor({ env, db, email, nowSec = Math.floor(Date.now
   const me = lower(email), shared = db ? await db.select('firm_people', { person_email: `eq.${me}`, removed_at: 'is.null', select: 'owner_email' }) : [];
   const owners = [...new Set(shared.map((r) => r.owner_email))].slice(0, 10), who = [me, ...owners];
   const [lists, grants] = await Promise.all([
-    Promise.all(who.map((e, i) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, email: i ? e : email, fetchImpl }))),
+    Promise.all(who.map(async (e, i) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails: (await knownAs(db, i ? e : email)).emails, fetchImpl }))),
     db ? db.select('toolkit_grants', { email: `in.(${who.map((e) => `"${e.replace(/["\\]/g, '')}"`).join(',')})`, select: 'id,email,created_at,until' }) : []]);
   const out = [];
   lists.forEach((l, i) => toolkitPurchases(l, nowSec).filter((p) => p.state === 'active').forEach((p) => out.push({ id: p.id, until: p.until, owner: who[i], mine: i === 0, renewed: p.renewed, renews: p.renews })));
   grants.forEach((g) => { const until = Math.floor(Date.parse(g.until) / 1000); if (until > nowSec) out.push({ id: g.id, until, owner: g.email, mine: g.email === me, free: true }); });
-  return out.sort((a, b) => a.until - b.until);
+  const closed = new Set((await rulesFor(db, out.map((p) => p.id))).filter((r) => r.closed).map((r) => r.purchase_id));
+  return out.filter((p) => !closed.has(p.id)).sort((a, b) => a.until - b.until);
+}
+/** What we remember about purchases: the one strategy each covers, and the ones closed because their buyer deleted the account. */
+export async function rulesFor(db, ids) {
+  const safe = [...new Set(ids)].filter((i) => /^[A-Za-z0-9_]+$/.test(i)); if (!db || !safe.length) return [];
+  return db.select('purchase_rules', { purchase_id: `in.(${safe.join(',')})`, select: 'purchase_id,strategy_key,closed' });
 }

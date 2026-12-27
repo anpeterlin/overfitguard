@@ -4,15 +4,14 @@
 //   POST {action:'save', firm, remind}      firm name, quarterly reminder
 //   POST {action:'add'|'remove', person}    people at the firm who may use my purchases
 //   POST {action:'delete', confirm:<email>} delete the account
-import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
-import { chargeOf, completedSessions, coverageFor, EARLY_DAYS, PEOPLE_MAX, toolkitPurchases, willChargeAgain } from './_lib/coverage.mjs';
+import { AWAY, callerOf } from './_lib/auth.mjs';
+import { chargeOf, completedSessions, coverageFor, EARLY_DAYS, knownAs, PEOPLE_MAX, rulesFor, toolkitPurchases, willChargeAgain } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { deliver } from './_lib/email.mjs';
 import { accountCreated, accountDeleted, localDay, money, personAdded } from './_lib/letters.mjs';
 import { orderOf } from './_lib/sale.mjs';
 import { cleanEmail } from './_lib/signin.mjs';
 import { asOfNow } from './_lib/store.mjs';
-import { emailCode } from './_lib/reminders.mjs';
 import { PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
 import { isAdmin } from './admin.mjs';
 
@@ -20,14 +19,14 @@ const iso = localDay, INVITES = 12;                     // invitations a month, 
 const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim().slice(0, n);
 
 /** Every payment by this email, newest first. */
-async function purchasesOf({ env, email, nowSec, fetchImpl }) {
-  const get = (expand) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, email, expand, fetchImpl });
+async function purchasesOf({ env, db, email, nowSec, fetchImpl }) {
+  const { emails } = await knownAs(db, email), get = (expand) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails, expand, fetchImpl });
   const all = await get(['data.payment_intent.latest_charge', 'data.invoice']).catch(() => get(['data.payment_intent.latest_charge']));
-  const kit = Object.fromEntries(toolkitPurchases(all, nowSec).map((p) => [p.id, p])), seen = new Set();
+  const kit = Object.fromEntries(toolkitPurchases(all, nowSec).map((p) => [p.id, p])), seen = new Set(), closed = new Set((await rulesFor(db, Object.keys(kit))).filter((r) => r.closed).map((r) => r.purchase_id));
   return all.filter((s) => !seen.has(s.id) && seen.add(s.id)).sort((a, b) => b.created - a.created).map((s) => {
     const o = orderOf(s), k = kit[s.id], c = chargeOf(s), inv = s.invoice && typeof s.invoice === 'object' ? s.invoice : null;
     return { id: s.id, what: o.support ? 'Adviser toolkit, 12 months' : o.what, date: iso(s.created), amount: o.amount, refunded: c?.amount_refunded ? money(c.amount_refunded, s.currency) : null,
-      state: k ? k.state : s.payment_status === 'unpaid' && ['requires_payment_method', 'canceled'].includes(s.payment_intent?.status) ? 'failed' : s.mode === 'subscription' ? 'subscription' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : 'paid', until: k && (k.state === 'active' || k.state === 'ended') ? iso(k.until) : null,
+      state: closed.has(s.id) ? 'closed' : k ? k.state : s.payment_status === 'unpaid' && ['requires_payment_method', 'canceled'].includes(s.payment_intent?.status) ? 'failed' : s.mode === 'subscription' ? 'subscription' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : 'paid', until: k && (k.state === 'active' || k.state === 'ended') ? iso(k.until) : null,
       receipt: inv?.hosted_invoice_url || c?.receipt_url || null, pdf: inv?.invoice_pdf || null };
   });
 }
@@ -37,9 +36,8 @@ export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env, fetchImpl = deps.fetchImpl, method = (req.method || 'GET').toUpperCase(), now = deps.now || Date.now(), nowSec = Math.floor(now / 1000);
   if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
   if (method !== 'GET' && method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
-  const h = req.headers.authorization || req.headers.Authorization || '';
-  const who = await (deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) })))(h.startsWith('Bearer ') ? h.slice(7) : null).catch(() => null);
-  if (!who || !who.email) return res.status(401).json({ error: 'unauthenticated' });
+  let who; try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!who) return res.status(401).json({ error: 'unauthenticated' });
   const email = String(who.email).trim().toLowerCase(), db = deps.db || dbFrom(env, fetchImpl), mail = (m) => deliver(env, { fetchImpl, ...m }).then(() => true, (e) => { console.error('[account]', m.kind, e && e.message); return false; });
   const down = (e) => { console.error('account:', e && e.message); return res.status(503).json({ error: 'We couldn\u2019t reach our records just now. Please try again in a minute.' }); };
   if (!db) return down(new Error('not configured'));
@@ -47,29 +45,33 @@ export default async function handler(req, res, deps = {}) {
   const hello = async () => {
     if ((await db.select('accounts', { email: `eq.${email}`, select: 'email' })).length) return true;
     if (who.sub && !(await db.user(who.sub))) return false;
-    if (await db.insertNew('accounts', { email })) { await db.remove('no_email', { code: `eq.${emailCode(email)}` }); await mail({ kind: 'account created', to: email, idempotencyKey: `hello-${who.sub || email}`, ...accountCreated() }); }
+    if (await db.insertNew('accounts', { email })) { await mail({ kind: 'account created', to: email, idempotencyKey: `hello-${who.sub || email}`, ...accountCreated() }); }
     return true;
   };
   const mine = `eq.${email}`;
 
   try {
-    if (!(await hello())) return res.status(401).json({ error: 'unauthenticated' });
+    let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
+    if (!(method === 'POST' && b.action === 'delete') && !(await hello())) return res.status(401).json({ error: 'unauthenticated' });     // deleting must not first make a new account
     if (method === 'GET') {
       const [[acct], people, payments, covers, files, [ent]] = await Promise.all([db.select('accounts', { email: mine, select: '*' }), db.select('firm_people', { owner_email: mine, removed_at: 'is.null', select: 'person_email,added_at', order: 'added_at' }),
-        purchasesOf({ env, email, nowSec, fetchImpl }), coverageFor({ env, db, email, nowSec, fetchImpl }), db.select('proof_files', { email: mine, select: 'id,issued_at,tool,purchase_id,strategy_key', order: 'issued_at.desc', limit: '500' }),
+        purchasesOf({ env, db, email, nowSec, fetchImpl }), coverageFor({ env, db, email, nowSec, fetchImpl }), db.select('proof_files', { email: mine, select: 'id,issued_at,tool,purchase_id,strategy_key', order: 'issued_at.desc', limit: '500' }),
         db.select('entitlements', { email: mine, select: '*' })]);
       const pro = asOfNow(ent, now);
-      const used = covers.length ? await db.select('proof_files', { purchase_id: `in.(${covers.flatMap((p) => [p.id, ...(p.renews || [])]).filter((i) => /^[A-Za-z0-9_]+$/.test(i)).join(',')})`, select: 'purchase_id,strategy_key', limit: '2000' }) : [];
-      return res.status(200).json({ email, firm: acct?.firm || '', since: (acct?.created_at || '').slice(0, 10), remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS,
+      // The buyer also sees what colleagues sealed under the firm's purchases: those are the firm's records.
+      const own = [...payments.filter((p) => p.what.startsWith('Adviser toolkit')).map((p) => p.id), ...covers.filter((p) => p.mine).map((p) => p.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
+      const [used, firms] = await Promise.all([rulesFor(db, covers.flatMap((p) => [p.id, ...(p.renews || [])])), own.length ? db.select('proof_files', { purchase_id: `in.(${own.join(',')})`, select: 'id,issued_at,tool,email', order: 'issued_at.desc', limit: '500' }) : []]);
+      const seals = [...new Map([...files.map((f) => ({ ...f, email })), ...firms].map((f) => [f.id, f])).values()].sort((x, y) => (x.issued_at < y.issued_at ? 1 : -1)).slice(0, 500);
+      return res.status(200).json({ email, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS,
         toolkit: covers.filter((p) => !p.renewed).map((p) => ({ until: iso(p.until), days: Math.ceil((p.until - nowSec) / 86400), strategy_set: strategyOf(p, used) !== null, from: p.mine ? null : p.owner, free: !!p.free })),
         // the purchase that "Add 12 months" would carry on from
         renewable: (covers.filter((p) => p.mine && !p.free && !p.renewed && p.until - nowSec <= EARLY_DAYS * 86400).map((p) => iso(p.until))[0]) || null, covered: covers.some((p) => p.mine && !p.renewed && p.until - nowSec > EARLY_DAYS * 86400),
-        payments, files: files.map((f) => ({ id: f.id, date: f.issued_at.slice(0, 10), tool: f.tool || null })),
-        people: people.map((p) => ({ email: p.person_email, since: p.added_at.slice(0, 10) })), people_max: PEOPLE_MAX, can_add: covers.some((p) => p.mine),
-        pro: pro && pro.pro ? { plan: pro.plan, status: pro.status, until: pro.pro_until ? pro.pro_until.slice(0, 10) : null } : null, billing: payments.some((p) => p.state === 'subscription') });
+        pending: payments.some((p) => p.what.startsWith('Adviser toolkit') && p.state === 'processing'),
+        payments, files: seals.map((f) => ({ id: f.id, date: f.issued_at.slice(0, 10), tool: f.tool || null, by: f.email === email ? null : f.email === 'deleted' ? 'a former colleague' : f.email })),
+        people: people.map((p) => ({ email: p.person_email, since: iso(Date.parse(p.added_at) / 1000) })), people_max: PEOPLE_MAX, can_add: covers.some((p) => p.mine),
+        pro: pro && pro.pro ? { plan: pro.plan, status: pro.status, until: pro.pro_until ? iso(Date.parse(pro.pro_until) / 1000) : null } : null, billing: payments.some((p) => p.state === 'subscription') });
     }
 
-    let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
     if (b.action === 'hello') { return res.status(200).json({ ok: true }); }
     if (b.action === 'save') {
       const patch = {}; if (typeof b.firm === 'string') patch.firm = oneLine(b.firm, 120) || null; if (typeof b.remind === 'boolean') patch.remind_quarterly = b.remind;
@@ -92,15 +94,15 @@ export default async function handler(req, res, deps = {}) {
     }
     if (b.action === 'delete') {
       if (String(b.confirm || '').trim().toLowerCase() !== email) return res.status(400).json({ error: 'Type your email address exactly to confirm.' });
-      if (await willChargeAgain({ secretKey: env.STRIPE_SECRET_KEY, email, fetchImpl })) return res.status(409).json({ error: 'You have a subscription that renews. Cancel it first under \u201cManage my subscription\u201d, then delete your account.' });
-      // Seals and issued reports must stay checkable, so their records stay and only the link to this person goes. Files
-      // saved under a colleague's purchase keep the strategy code, because it still limits what that purchase covers.
-      const own = [...toolkitPurchases(await completedSessions({ secretKey: env.STRIPE_SECRET_KEY, email, fetchImpl }), nowSec).map((p) => p.id), ...(await db.select('toolkit_grants', { email: mine, select: 'id' })).map((g) => g.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
-      if (own.length) await db.update('proof_files', { purchase_id: `in.(${own.join(',')})`, email: mine }, { strategy_key: 'deleted' });
-      await db.update('proof_files', { email: mine }, { email: 'deleted' }); await db.update('attestations', { email: mine }, { email: 'deleted' });
+      const known = await knownAs(db, email);
+      if (await willChargeAgain({ secretKey: env.STRIPE_SECRET_KEY, ...known, fetchImpl })) return res.status(409).json({ error: 'You have a subscription that renews. Cancel it first under \u201cManage my subscription\u201d, then delete your account.' });
+      // Seals and issued reports must stay checkable, so their records stay and only the link to this person goes. Their own
+      // purchases are closed: they give no more access and get no more reminders.
+      const own = [...toolkitPurchases(await completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails: known.emails, fetchImpl }), nowSec).map((p) => p.id), ...(await db.select('toolkit_grants', { email: mine, select: 'id' })).map((g) => g.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
+      for (const purchase_id of own) if (!(await db.insertNew('purchase_rules', { purchase_id, closed: true }))) await db.update('purchase_rules', { purchase_id: `eq.${purchase_id}` }, { closed: true, strategy_key: null });
+      await db.update('proof_files', { email: mine }, { email: 'deleted', strategy_key: 'deleted' }); await db.update('attestations', { email: mine }, { email: 'deleted' });
       await db.update('toolkit_grants', { email: mine }, { email: 'deleted', until: new Date(now).toISOString(), note: null });
-      await db.insertNew('no_email', { code: emailCode(email) });
-      for (const [t, c] of [['firm_people', 'owner_email'], ['firm_people', 'person_email'], ['audit_history', 'email'], ['client_errors', 'email'], ['leads', 'email'], ['entitlements', 'email'], ['email_log', 'to_email'], ['accounts', 'email']]) await db.remove(t, { [c]: mine });
+      for (const [t, c] of [['firm_people', 'owner_email'], ['firm_people', 'person_email'], ['audit_history', 'email'], ['client_errors', 'email'], ['leads', 'email'], ['entitlements', 'email'], ['email_log', 'to_email'], ['buyers', 'email'], ['accounts', 'email']]) await db.remove(t, { [c]: mine });
       if (who.sub) await db.removeUser(who.sub);
       if (env.RESEND_API_KEY) await deliver({ RESEND_API_KEY: env.RESEND_API_KEY }, { kind: 'account deleted', fetchImpl, to: email, ...accountDeleted() }).catch(() => {});
       return res.status(200).json({ ok: true });

@@ -1,0 +1,140 @@
+// One test for each fault the December 2026 audit found in the server. Run: node --test api/_lib/audit.test.mjs
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import account from '../account.mjs';
+import checkout from '../checkout.mjs';
+import emailEvents from '../email-events.mjs';
+import health from '../health.mjs';
+import history from '../history.mjs';
+import cron from '../renewal-reminders.mjs';
+import seal from '../seal.mjs';
+import webhook from '../stripe-webhook.mjs';
+import { PAGES } from '../visit.mjs';
+import { attestationStoreFromEnv } from './attest.mjs';
+import { callerOf, verifySupabaseJwt } from './auth.mjs';
+import { baseUrlFrom } from './baseurl.mjs';
+import { coverageFor, toolkitPurchases } from './coverage.mjs';
+import { dbFrom } from './db.mjs';
+import { decideEntitlement } from './entitlements.mjs';
+import { jobsFor } from './lifecycle.mjs';
+import { LIMIT_MS, timedFetch } from './net.mjs';
+import { customerRows } from './overview.mjs';
+import { allowVisitor, HOURLY } from './ratelimit.mjs';
+import { ENV, resp, world } from './testkit.mjs';
+
+const NOW = Date.UTC(2027, 0, 15, 16), sec = NOW / 1000, DAY = 86400, A = 'a'.repeat(64), B = 'b'.repeat(64);
+const kit = (id, days, x = {}) => ({ id, mode: 'payment', payment_status: 'paid', created: sec - days * DAY, amount_total: 49500, currency: 'usd', metadata: { plan: 'support_file' }, customer_details: { email: 'pat@firm.com' }, payment_intent: { id: `pi_${id}`, latest_charge: { refunded: false } }, ...x });
+const review = (email, x = {}) => ({ id: 'cs_v', mode: 'payment', payment_status: 'paid', created: sec - DAY, amount_total: 75000, currency: 'usd', metadata: { offer: 'manager_verification', plan: 'pro' }, customer_details: { email }, customer: 'cus_v', payment_intent: { id: 'pi_v', latest_charge: { refunded: false, ...x } } });
+const as = (email, x = {}) => async (t) => (t ? { email, sub: 'u1', amr: [{ method: 'otp' }], ...x } : null), signed = { authorization: 'Bearer t' };
+const quiet = async (f) => { const e = console.error, l = console.log; console.error = console.log = () => {}; try { return await f(); } finally { console.error = e; console.log = l; } };
+async function hook(w, type, object, more = {}) {
+  const rawBody = JSON.stringify({ type, data: { object, ...more } }), t = Math.floor(Date.now() / 1000), r = resp(), store = w.store = w.store || { m: {}, async get(e) { return this.m[e] || null; }, async set(e, v) { this.m[e] = v; } };
+  await quiet(() => webhook({ method: 'POST', headers: { 'stripe-signature': `t=${t},v1=${crypto.createHmac('sha256', 'w').update(`${t}.${rawBody}`).digest('hex')}` } }, r, { env: ENV, rawBody, store, fetchImpl: w.fetch, wait: async () => {} }));
+  return r;
+}
+
+test('access is stored before any email is tried; an email that fails is tried again without repeating the others', async () => {
+  let up = false; const s = review('pat@firm.com'), w = world({ now: NOW, sessions: [s], mail: (m) => { assert.ok(w.store.m['pat@firm.com']?.pro, 'access comes first'); return up || m.to !== 'pat@firm.com' ? 200 : 500; } });
+  assert.equal((await hook(w, 'checkout.session.completed', s)).code, 500); assert.deepEqual(w.sent.map((m) => m.to), ['support@overfitguard.com']);
+  up = true; assert.equal((await hook(w, 'checkout.session.completed', s)).code, 200); assert.deepEqual(w.sent.map((m) => m.to), ['support@overfitguard.com', 'pat@firm.com']);
+  assert.equal((await hook(w, 'checkout.session.completed', s)).code, 200); assert.equal(w.sent.length, 2);
+  // an address the email service refuses would fail for ever: note it, don't ask Stripe to go on trying
+  const no = world({ now: NOW, sessions: [s], mail: (m) => (m.to === 'pat@firm.com' ? 422 : 200) }); assert.equal((await hook(no, 'checkout.session.completed', s)).code, 200); assert.ok(no.tables.email_log.some((e) => !e.ok && e.to_email === 'pat@firm.com'));
+});
+
+test('every outside call has a time limit', async () => {
+  assert.ok(LIMIT_MS <= 10000); const real = globalThis.fetch; let init; globalThis.fetch = async (u, i) => { init = i; return { ok: true }; };
+  try { await timedFetch('https://x', { method: 'POST' }); } finally { globalThis.fetch = real; } assert.equal(init.method, 'POST'); assert.ok(init.signal instanceof AbortSignal);
+});
+
+test('capitals in an email: the purchase is found, and a later purchase does not switch Pro off', async () => {
+  const s = review('Pat@Firm.com'), w = world({ now: NOW, sessions: [s, kit('cs_k', 1)] });
+  await hook(w, 'checkout.session.completed', s); assert.equal(w.store.m['pat@firm.com'].pro, true); assert.deepEqual(w.tables.buyers.map((b) => [b.email, b.spelling, b.customer_id]), [['pat@firm.com', 'Pat@Firm.com', 'cus_v']]);
+  await hook(w, 'checkout.session.completed', kit('cs_k', 1)); assert.equal(w.store.m['pat@firm.com'].pro, true);
+  const r = resp(); await account({ method: 'GET', headers: signed }, r, { env: ENV, verify: as('pat@firm.com'), fetchImpl: w.fetch, now: NOW }); assert.deepEqual(r.body.payments.map((p) => p.id).sort(), ['cs_k', 'cs_v']);
+  const caps = world({ now: NOW, sessions: [kit('cs_c', 3, { customer_details: { email: 'PAT@firm.com' } })], tables: { buyers: [{ email: 'pat@firm.com', spelling: 'PAT@firm.com', customer_id: '' }] } });
+  assert.equal((await coverageFor({ env: ENV, db: dbFrom(ENV, caps.fetch), email: 'pat@firm.com', nowSec: sec, fetchImpl: caps.fetch })).length, 1);
+});
+
+test('a refunded subscription payment: the owner is told that it goes on charging', () => {
+  const [, owner] = jobsFor({ type: 'charge.refunded', data: { object: { id: 'ch', refunded: true, amount_refunded: 14900, currency: 'usd', customer: 'cus_9', billing_details: { email: 'a@b.co' } } } }); assert.match(owner.text, /keeps running and will charge them again/); assert.match(owner.text, /customers\/cus_9/); assert.doesNotMatch(owner.text, /has ended/);
+});
+
+test('a disputed Manager Verification loses Pro while it is open, gets it back when we win', async () => {
+  const s = review('pat@firm.com', { disputed: true }), charge = { id: 'ch_1', customer: null, billing_details: { email: 'pat@firm.com' }, metadata: { plan: 'pro' } }, disputes = { pi_v: [{ status: 'needs_response' }] }, w = world({ now: NOW, sessions: [s], disputes, charges: { ch_1: charge } });
+  w.store = { m: { 'pat@firm.com': { pro: true } }, async get(e) { return this.m[e] || null; }, async set(e, v) { this.m[e] = v; } };
+  await hook(w, 'charge.dispute.created', { id: 'dp', charge: 'ch_1', amount: 75000, currency: 'usd' }); assert.equal(w.store.m['pat@firm.com'].pro, false);
+  disputes.pi_v[0].status = 'won'; await hook(w, 'charge.dispute.closed', { id: 'dp', charge: 'ch_1', status: 'won', amount: 75000, currency: 'usd' }); assert.equal(w.store.m['pat@firm.com'].pro, true);
+  assert.match(w.sent.at(-1).subject, /settled in your favor/); assert.equal(customerRows([{ ...s, dispute_over: true }], sec)[0].state, 'paid'); assert.equal(customerRows([{ ...s, dispute_over: false }], sec)[0].state, 'disputed');
+  assert.equal(decideEntitlement({ purchases: [{ ...s, dispute_over: false }], nowSec: sec }).pro, false);
+});
+
+test('when Stripe can\u2019t be read, an event may give access but never take it away', async () => {
+  const w = world({ stripe: 500 }); w.store = { m: { 'pat@firm.com': { pro: true } }, async get(e) { return this.m[e] || null; }, async set(e, v) { this.m[e] = v; } };
+  assert.equal((await hook(w, 'customer.subscription.deleted', { id: 'sub_old', status: 'canceled', customer: 'cus_1', metadata: { email: 'pat@firm.com' } })).code, 500); assert.equal(w.store.m['pat@firm.com'].pro, true);
+});
+
+test('one strategy per purchase holds when five are saved at once, and after the account is deleted', async () => {
+  const w = world({ now: NOW, sessions: [kit('cs_1', 9)] }), { SupabaseSealStore } = await import('./supportfile.mjs'), store = new SupabaseSealStore({ url: ENV.SUPABASE_URL, serviceKey: 'k', fetchImpl: w.fetch });
+  const save = async (strategy) => { const r = resp(); await seal({ method: 'POST', headers: signed, body: { sha256: 'f'.repeat(64), strategy, tool: 'track' } }, r, { env: ENV, store, verify: as('pat@firm.com'), now: NOW, requestTimestamp: async () => null, purchases: (e) => coverageFor({ env: ENV, db: dbFrom(ENV, w.fetch), email: e, nowSec: sec, fetchImpl: w.fetch }) }); return r.code; };
+  assert.deepEqual((await Promise.all('12345'.split('').map((c) => save(c.repeat(64))))).sort(), [200, 402, 402, 402, 402]);
+  const r = resp(); await account({ method: 'POST', headers: signed, body: { action: 'delete', confirm: 'pat@firm.com' } }, r, { env: ENV, verify: as('pat@firm.com'), fetchImpl: w.fetch, now: NOW }); assert.equal(r.code, 200); assert.equal(await save(B), 402);
+});
+
+test('lists longer than the database\u2019s 1,000-row limit are read to the end', async () => {
+  const people = Array.from({ length: 2500 }, (_, i) => ({ email: `p${String(i).padStart(4, '0')}@x.co`, remind_quarterly: true })), w = world({ tables: { accounts: people, attestations: Array.from({ length: 1200 }, (_, i) => ({ id: `og_${i}`, issued_at: '2027-01-01' })) } }), db = dbFrom(ENV, w.fetch);
+  assert.equal((await db.select('accounts', { select: 'email' })).length, 2500); assert.equal((await db.select('accounts', { select: 'email', limit: '1500' })).length, 1500); assert.equal((await db.select('accounts', { limit: '3' })).length, 3);
+  const s = attestationStoreFromEnv(ENV); s.fetch = w.fetch; assert.equal((await s.listAll(5000)).length, 1200);
+});
+
+test('a daily job that was cut off sends what it had claimed the next day, and never twice', async () => {
+  const run = (w) => quiet(() => cron({ headers: { authorization: 'Bearer c' } }, resp(), { env: ENV, fetchImpl: w.fetch, nowSec: sec, skipOwner: true })), key = 'kit:a:30', at = (h) => new Date(NOW - h * 3600e3).toISOString();
+  const cut = world({ now: NOW, sessions: [kit('a', 340)], tables: { renewal_notices: [{ key, created_at: at(24) }] } }); await run(cut); assert.equal(cut.sent.length, 1); assert.ok(cut.tables.renewal_notices.find((n) => n.key === key).sent_at); await run(cut); assert.equal(cut.sent.length, 1);
+  const running = world({ now: NOW, sessions: [kit('a', 340)], tables: { renewal_notices: [{ key, created_at: at(0.1) }] } }); await run(running); assert.equal(running.sent.length, 0);      // another run has it right now
+});
+
+test('who is calling: passwords are refused, and an outage is not the same as signed out', async () => {
+  assert.equal(await callerOf({ headers: signed }, ENV, as('a@b.co', { amr: [{ method: 'password' }] })), null); assert.equal((await callerOf({ headers: signed }, ENV, as('a@b.co'))).email, 'a@b.co'); assert.equal(await callerOf({ headers: {} }, ENV, as('a@b.co')), null);
+  const token = `${Buffer.from('{"alg":"ES256"}').toString('base64url')}.e30.AAAA`; await assert.rejects(verifySupabaseJwt(token, { jwksUrl: 'https://down', fetchImpl: async () => { throw new Error('network'); } }));
+  for (const h of [account, history, seal]) { const r = resp(); await h({ method: 'GET', headers: signed }, r, { env: ENV, verify: async () => { throw new Error('down'); } }); assert.equal(r.code, 503); }
+});
+
+test('checkout: a bad token can\u2019t buy for someone else, nobody pays twice while a bank payment is on its way, no raw errors', async () => {
+  const buy = async (d, body = { plan: 'support_file', email: 'victim@x.co' }) => { const r = resp(); await quiet(() => checkout({ method: 'POST', headers: signed, body }, r, { env: ENV, fetchImpl: world().fetch, createSupportFileSession: async () => ({ url: 'u' }), createSession: async () => { throw new Error('No such price: price_123'); }, ...d })); return r; };
+  assert.equal((await buy({ verify: async () => null })).code, 401); assert.equal((await buy({ verify: as('pat@firm.com'), bought: async () => [] })).code, 200);
+  const waiting = await buy({ verify: as('pat@firm.com'), bought: async () => [kit('w', 1, { payment_status: 'unpaid', payment_intent: { status: 'processing' } })] }); assert.equal(waiting.code, 409); assert.match(waiting.body.error, /on its way/);
+  const bad = await buy({ verify: as('pat@firm.com') }, { plan: 'pro_annual' }); assert.doesNotMatch(JSON.stringify(bad.body), /price_123/);
+});
+
+test('a visitor can only ask so often; the limit fails open', async () => {
+  const w = world(), db = dbFrom(ENV, w.fetch), req = { headers: { 'x-vercel-forwarded-for': '9.9.9.9' } }; let ok = 0; for (let i = 0; i < HOURLY.lead + 3; i++) ok += await allowVisitor({ db, env: ENV, req, kind: 'lead' }); assert.equal(ok, HOURLY.lead);
+  assert.equal(await allowVisitor({ db: dbFrom(ENV, world({ database: 500 }).fetch), env: ENV, req, kind: 'lead' }), true); assert.ok(!JSON.stringify(w.tables).includes('9.9.9.9'));
+});
+
+test('bank payments get their full 12 months; a free order counts as paid', () => {
+  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(bank.until - card.until, 6 * DAY);
+  assert.equal(toolkitPurchases([kit('f', 1, { payment_status: 'no_payment_required', payment_intent: null })], sec)[0].state, 'active');
+});
+
+test('the live site never sends a buyer to a look-alike address', () => {
+  const req = { headers: { origin: 'https://evil-over-fit-guard.vercel.app' } }; assert.equal(baseUrlFrom(req, { VERCEL_ENV: 'production' }), 'https://www.overfitguard.com'); assert.equal(baseUrlFrom(req, { VERCEL_ENV: 'preview' }), 'https://evil-over-fit-guard.vercel.app');
+});
+
+test('health says no when seals could not be checked', async () => {
+  const w = () => world({ now: NOW, tables: { renewal_notices: [{ key: 'ran:2027-01-15' }] } }), ask = async (env) => { const r = resp(); await health({ query: { deep: '1' } }, r, { env, fetchImpl: w().fetch, now: NOW }); return r; };
+  assert.equal((await ask(ENV)).body.ok, true); assert.equal((await ask({ ...ENV, ATTEST_PUBLIC_KEY: '' })).body.seals, false); assert.equal((await ask({ ...ENV, ATTEST_KEY_ID: 'k9' })).body.ok, true);
+});
+
+test('a bounced email is marked, only when Resend signed the news', async () => {
+  const w = world({ tables: { email_log: [{ id: 1, resend_id: 'mail-0000001', ok: true, to_email: 'typo@firm.con', kind: 'toolkit: receipt' }] } }), rawBody = JSON.stringify({ type: 'email.bounced', data: { email_id: 'mail-0000001', bounce: { message: 'No such\nuser' } } }), at = String(sec);
+  const sig = (body) => `v1,${crypto.createHmac('sha256', Buffer.from('dGVzdA==', 'base64')).update(`m1.${at}.${body}`).digest('base64')}`, send = async (signature, x = {}) => { const r = resp(); await emailEvents({ method: 'POST', headers: { 'svix-id': 'm1', 'svix-timestamp': at, 'svix-signature': signature } }, r, { env: ENV, rawBody, fetchImpl: w.fetch, nowSec: sec, ...x }); return r.code; };
+  assert.equal(await send('v1,AAAA'), 401); assert.equal(await send(sig(rawBody), { nowSec: sec + 999 }), 401); assert.equal(await send(sig(rawBody), { env: { ...ENV, RESEND_WEBHOOK_SECRET: '' } }), 401); assert.equal(w.tables.email_log[0].ok, true);
+  assert.equal(await send(`v1,AAAA ${sig(rawBody)}`), 200); assert.deepEqual([w.tables.email_log[0].ok, w.tables.email_log[0].error], [false, 'bounced: No such user']);
+});
+
+test('saved history needs Pro on the server too; the pages we count are the pages we have', async () => {
+  const r = resp(); await history({ method: 'POST', headers: signed, body: { verdict: 'x' } }, r, { env: {}, verify: as('a@b.co'), entitlements: { get: async () => null }, store: { add: async () => assert.fail('must not be saved') } }); assert.equal(r.code, 402);
+  const v = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url))); for (const { source } of v.rewrites) if (!source.includes(':') && source !== '/admin') assert.ok(PAGES.has(source), source);
+});

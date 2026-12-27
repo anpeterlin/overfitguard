@@ -60,7 +60,7 @@ test('nothing is on sale until the switch, the price and the key are all set', a
   assert.deepEqual(await offer(on), { on_sale: true, price_cents: 49500 });
   for (const k of Object.keys(on)) assert.equal((await offer({ ...on, [k]: '' })).on_sale, false, k);
   const buy = async (e, headers = { authorization: 'Bearer t' }) => { const r = mkRes(); await checkout({ method: 'POST', headers, body: { plan: 'support_file', email: 'a@b.co' } }, r,
-    { env: e, verify: async () => ({ email: 'pat@firm.com' }), createSupportFileSession: async (a) => { r.args = a; return { url: 'https://checkout.stripe.com/x' }; } }); return r; };
+    { env: e, bought: async () => [], verify: async (t) => (t ? { email: 'pat@firm.com' } : null), createSupportFileSession: async (a) => { r.args = a; return { url: 'https://checkout.stripe.com/x' }; } }); return r; };
   assert.equal((await buy({ ...on, SUPPORT_FILE_ON_SALE: '' })).code, 503); assert.equal((await buy(on, {})).code, 401);
   const ok = await buy(on); assert.equal(ok.code, 200); assert.equal(ok.args.email, 'pat@firm.com'); assert.equal(ok.args.priceCents, PRICE_CENTS);
 });

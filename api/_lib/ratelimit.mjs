@@ -5,6 +5,8 @@
 //
 // Fail OPEN: if the count can't be read (network, PostgREST error), return null and let the caller
 // proceed. Losing a real prospect's call request is worse than letting a few extra rows through.
+import crypto from 'node:crypto';
+import { timedFetch } from './net.mjs';
 
 /**
  * Count rows in `table` created in the last `minutes`, optionally filtered by `eq` (column -> value).
@@ -14,7 +16,7 @@
 export async function countRecent(args = {}) {
   const { url, serviceKey, table, minutes } = args;
   if (!url || !serviceKey || !table || !(minutes > 0)) return null;
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const fetchImpl = args.fetchImpl || timedFetch;
   const since = new Date((args.now ?? Date.now()) - minutes * 60_000).toISOString();
   const qs = new URLSearchParams({ select: 'id', created_at: `gte.${since}` });
   for (const [k, v] of Object.entries(args.eq || {})) qs.append(k, `eq.${v}`);
@@ -30,6 +32,21 @@ export async function countRecent(args = {}) {
   } catch {
     return null;
   }
+}
+
+/** The visitor's address as a keyed code, never the address itself. Vercel sets these headers; a visitor can't. */
+export function visitorCode(req, secret) {
+  const h = (req && req.headers) || {}, ip = String(h['x-vercel-forwarded-for'] || h['x-real-ip'] || h['x-forwarded-for'] || '').split(',')[0].trim();
+  return ip ? crypto.createHmac('sha256', String(secret)).update(`ip:${ip}`).digest('hex') : null;
+}
+export const HOURLY = { lead: 10, checkout: 40 };        // per visitor. A whole office can share one address
+/** May this visitor do this once more within the hour? When we can't count, yes. */
+export async function allowVisitor({ db, env, req, kind, now = Date.now() }) {
+  const ip_hash = visitorCode(req, env.SUPABASE_SERVICE_KEY); if (!db || !ip_hash) return true;
+  try {
+    const row = await db.add('signin_requests', { ip_hash, kind });
+    return (await db.select('signin_requests', { ip_hash: `eq.${ip_hash}`, kind: `eq.${kind}`, created_at: `gte.${new Date(now - 3600e3).toISOString()}`, id: `lt.${row.id}`, select: 'id', limit: String(HOURLY[kind]) })).length < HOURLY[kind];
+  } catch { return true; }
 }
 
 // Limits. Real volume is a handful of leads a week; these only bite on abuse.

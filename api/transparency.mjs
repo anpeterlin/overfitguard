@@ -13,7 +13,7 @@ import { buildLog, checkpointRecord, signCheckpoint } from './_lib/transparency.
 
 // Out-of-origin copy of the signing keys (see KEYS.md); lets a verifier cross-check the checkpoint key.
 const KEYS_SOURCE = 'https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json';
-const MAX_ENTRIES = 1000;
+const MAX_ENTRIES = 20000;
 
 /**
  * @param deps - test injection: { env, store, signer, now } (all optional; production passes none).
