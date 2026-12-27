@@ -105,6 +105,9 @@
   function cfg() { return (typeof window !== "undefined" && window.OG_CONFIG) || {}; }
   function nowSec() { return Math.floor(Date.now() / 1000); }
 
+  // A request that never arrived, in our words: the browser's own are "Failed to fetch".
+  function reach(u, o) { return fetch(u, o).catch(function () { throw new Error("We couldn\u2019t reach our server. Check your connection and try again."); }); }
+
   function authHeaders() {
     return { apikey: cfg().SUPABASE_ANON_KEY || "", "Content-Type": "application/json", Accept: "application/json" };
   }
@@ -193,7 +196,7 @@
       var redirect = (typeof location !== "undefined") ? (location.origin + location.pathname) : "";
       try { localStorage.setItem("og-asked", String(Date.now())); } catch (e) {}
       var url = c.SUPABASE_URL + "/auth/v1/otp" + (redirect ? "?redirect_to=" + encodeURIComponent(redirect) : "");
-      return fetch(url, {
+      return reach(url, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ email: email, create_user: true }),
@@ -231,7 +234,7 @@
       var s = this.getSession();
       if (!s || !s.refresh_token) { this.clearSession(); return Promise.resolve(null); }
       var c = cfg();
-      return fetch(c.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      return reach(c.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ refresh_token: s.refresh_token }),
@@ -338,7 +341,7 @@
       // afterward. No account needed before paying.
       if ((!s || !s.access_token)) {
         if (!email) return Promise.reject(new Error('not-signed-in'));
-        return fetch(base + "/api/checkout", {
+        return reach(base + "/api/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ plan: plan || "pro_annual", email: email }),
@@ -353,7 +356,7 @@
       return pre.then(function (live) {
         var sess = live || self.getSession();
         if (!sess || !sess.access_token) throw new Error("not-signed-in");
-        return fetch(base + "/api/checkout", {
+        return reach(base + "/api/checkout", {
           method: "POST",
           headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ plan: plan || "pro_annual" }),
@@ -379,7 +382,7 @@
       return pre.then(function (live) {
         var sess = live || self.getSession();
         if (!sess || !sess.access_token) throw new Error("not-signed-in");
-        return fetch(base + "/api/portal", {
+        return reach(base + "/api/portal", {
           method: "POST",
           headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json", Accept: "application/json" },
         }).then(function (r) {

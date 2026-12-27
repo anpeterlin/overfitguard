@@ -94,3 +94,57 @@ test("10: rates in the account values file: the page stops and asks, and does wh
   await w.add("bill", ["orion.csv", csv.replace("0.85%", "0.80%")]); assert.match(w.$("termsMsg").textContent, /^Needed unless/, "a corrected file asks again");
   w = await start(); q(w).value = "no"; q(w).fire("change"); await w.submit(); assert.match(w.$("out").textContent, /\$8,000\.00/); assert.match(w.$("out").textContent, /you said clients didn’t agree/);
 });
+
+test("11, 12: file messages are announced, hints belong to their fields, and an error is shown at its field, which gets the focus", async () => {
+  for (const path of TOOLS) {
+    const w = await go(path); for (const m of w.document.querySelectorAll("p").filter((p) => /Msg$/.test(p.id) && p.id !== "sealMsg" && p.id !== "doneMsg" && p.id !== "buyMsg")) assert.ok(m.getAttribute("role"), path + " " + m.id); assert.equal(w.$("res").getAttribute("aria-live"), null, "the result takes the focus, so it isn't read twice");
+    for (const h of w.$("f").querySelectorAll(".fld > .hint")) assert.ok(w.document.querySelectorAll("[aria-describedby]").some((x) => x.getAttribute("aria-describedby").split(" ").includes(h.id)), `${path}: ${h.textContent}`);
+    await w.submit(); const box = w.$(BOX[path][0]); assert.equal(w.document.activeElement, box, path); assert.equal(box.getAttribute("aria-invalid"), "true"); assert.match(box.getAttribute("aria-describedby"), /^fieldErr /); assert.equal(w.$("fieldErr").textContent, w.$("err").textContent);
+    await w.add(BOX[path][0], ["mine.csv", BOX[path][1]]); assert.equal(w.$("fieldErr"), null); assert.equal(box.getAttribute("aria-invalid"), null); assert.doesNotMatch(box.getAttribute("aria-describedby"), /fieldErr/);
+  }
+  const w = await go("/fee-billing"); await w.add("bill", ["mine.csv", VALUES]); w.type(upTo(w), "1000000"); w.type(rate(w), "1"); w.type(rate(w, 1), "0.8x"); await w.submit(); assert.equal(w.$("err").textContent, "The rate on line 2 of the schedule needs a number."); assert.equal(w.document.activeElement, rate(w, 1)); w.type(rate(w, 1), ""); w.type(upTo(w, 1), "5000000"); await w.submit(); assert.equal(w.$("err").textContent, "Line 2 of the schedule needs a rate."); w.type(upTo(w, 1), ""); w.type(upTo(w), ""); w.type("to", ""); await w.submit(); assert.equal(w.document.activeElement, w.$("from"));
+});
+
+test("16, 19, 20, 23: the payment steps keep the focus, look busy while they work, use our own words, and can send a new code", async () => {
+  let net = true; const other = (p) => (!net ? "offline" : /verify/.test(p) ? [403, {}] : [200, { code: true }]), hold = {}, w = await bill({ other, seal: () => (net ? new Promise((k) => (hold.go = k)) : "offline"), mine: () => (net ? [200, { purchases: [{ strategy: null, until: "2027-12-01" }] }] : "offline") });
+  await w.press("getFile"); assert.equal(w.document.activeElement, w.$("email")); w.type("email", "pat@firm.com"); w.$("signin").querySelector("button").click(); await w.settle(); assert.equal(w.document.activeElement, w.$("code")); assert.match(w.$("code").getAttribute("aria-describedby"), /codeMsg/); await w.press("newCode"); assert.ok(w.shown("signin")); assert.equal(w.document.activeElement, w.$("email"));
+  w.mem["og-session"] = JSON.stringify(PAT); await w.press("getFile"); assert.equal(w.document.activeElement, w.$("sealMsg")); await w.press("sealBtn"); assert.equal(w.$("sealBtn").textContent, "Saving…"); assert.ok(w.$("sealBtn").disabled); hold.go([500]); await w.settle(); assert.equal(w.$("sealBtn").textContent, "Seal and save"); assert.ok(!w.$("sealBtn").disabled);
+  net = false; await w.press("sealBtn"); assert.match(w.$("paidErr").textContent, /^We couldn’t reach our server\. Check your connection/); w.mem["og-session"] = JSON.stringify({ ...PAT, expires_at: 1 }); await w.press("sealBtn"); assert.match(w.$("paidErr").textContent, /^We couldn’t reach our server/);
+  const a = await go("/account", { session: PAT, api: () => "offline" }); assert.ok(a.shown("fail")); assert.match(a.$("failMsg").textContent, /^We couldn’t reach our server/);
+});
+
+test("16: on the account page the focus goes to what replaced the old content", async () => {
+  const people = ["ann@firm.com"], api = (p, q) => { const b = q.body && JSON.parse(q.body); if (/verify/.test(p)) return [200, { access_token: "a.b.c", refresh_token: "r", expires_in: 3600, user: { email: "pat@firm.com" } }]; if (b?.action === "remove") people.pop(); if (b?.action === "add") people.push(b.person); return [200, { code: true, email: "pat@firm.com", toolkit: [], people: people.map((email) => ({ email })), people_max: 4, can_add: true, payments: [], files: [], firm: "" }]; };
+  const w = await go("/account", { api }), at = () => w.document.activeElement; assert.equal(at(), null, "nothing moves on its own"); w.type("email", "pat@firm.com"); await w.press("sendBtn"); assert.equal(at(), w.$("code")); w.type("code", "12345678"); await w.press("codeBtn"); assert.equal(at(), w.$("whoAmI"));
+  await w.press(w.$("people").querySelector("button")); assert.equal(at(), w.$("people")); assert.match(w.$("personMsg").textContent, /Removed ann@firm\.com/); w.type("person", "bo@firm.com"); await w.press("addBtn"); assert.equal(at(), w.$("person")); await w.press("leave"); assert.equal(at(), w.$("email"));
+});
+
+test("20, 21: a file that is still being read, can't be opened or is broken is named in plain words", async () => {
+  const slow = (name) => ({ name, arrayBuffer: () => new Promise(() => {}), text: () => new Promise(() => {}) }), gone = (name) => { const no = async () => { throw new DOMException("The requested file could not be read, typically due to permission problems", "NotReadableError"); }; return { name, arrayBuffer: no, text: no }; };
+  for (const path of TOOLS) for (const [f, want] of [[slow("a.csv"), /still reading your file/], [gone("a.csv"), /note under it|One of these|Add the files/]]) { const w = await go(path), box = BOX[path][0], e = w.$(box); w.type(path.startsWith("/fee") ? rate(w) : "firm", "1"); e.files = [f]; e.fire("input"); e.fire("change"); await w.settle(); await w.submit(); assert.match(w.$("err").textContent, want, path); assert.doesNotMatch(w.$(box + "Msg").textContent, /requested file/); }
+  const w = await go("/fee-billing"); w.type(rate(w), "1"); await w.add("bill", ["v.csv", VALUES]); await w.add("terms", ["t.csv", "foo\n1\n"]); await w.submit(); assert.match(w.$("err").textContent, /agreements file yet/); assert.equal(w.document.activeElement, w.$("terms"), "25: the message leads to the note");
+});
+
+test("17: page 2 of the fact sheet can be read by someone who can't see it", async () => {
+  const w = await go("/fact-sheet"); await w.press("demo"); await w.settle(40); const t = w.$("pages").querySelectorAll("svg")[1].getAttribute("aria-label"); assert.match(t, /^Page 2 of the fact sheet\. Calendar years\. 20\d\d: before fees -?\d+\.\d\d%, after fees -?\d+\.\d\d%, Example Large Company Index/); assert.match(t, /Notes\. /); assert.ok(t.length > 1000);
+});
+
+test("22: an optional file, a last record and an extra schedule can be taken out again", async () => {
+  const w = await go("/fee-billing"), drop = (id) => w.$(id + "Msg").parentNode.querySelectorAll("button").find((b) => b.textContent === "Remove this file"); w.type(rate(w), "1"); await w.add("bill", ["v.csv", VALUES]); assert.ok(drop("flows").hidden); await w.add("flows", ["d.csv", "Account,Date,Amount\n1001," + w.$("from").value + ",-900000\n"]); assert.ok(!drop("flows").hidden); await w.press(drop("flows")); assert.ok(drop("flows").hidden); assert.match(w.$("flowsMsg").textContent, /^Optional/); assert.equal(w.document.activeElement, w.$("flows"));
+  await w.press("addPlan"); w.type(rate(w, 5), "9"); const l = w.$("plans").querySelectorAll("[data-drop]"); assert.ok(!l[0].hidden); await w.press(l[1]); assert.equal(w.$("plans").children.length, 1); assert.ok(l[0].hidden); await w.submit(); assert.match(w.$("out").textContent, /\$3,750\.00 to bill/);
+  await w.add("terms", ["t.csv", "foo\n1\n"]); await w.press(drop("terms")); await w.submit(); assert.ok(w.shown("res"), "a file that couldn't be read can go too");
+});
+
+test("24: files for another year say so, and the page offers that year", async () => {
+  const w = await go("/fee-year"); w.type("first", "2026-01-01"); w.type(rate(w), "1"); await w.add("bill", ["fees Q1 2025.csv", FEES], ["fees Q2 2025.csv", FEES.replace("3000", "3100")]); await w.submit(); assert.match(w.$("err").textContent, /Your files are for 2025, but you are testing 2026/); assert.match(w.$("billList").textContent, /Test 2025 instead/); assert.equal(w.document.activeElement.textContent, "Test 2025 instead");
+  await w.press(w.document.activeElement); assert.equal(w.$("first").value, "2025-01-01"); await w.submit(); assert.ok(w.shown("res"), w.$("err").textContent);
+});
+
+test("26: a schedule copied from a spreadsheet goes into its lines", async () => {
+  const paste = (w, x, t) => x.fire("paste", { clipboardData: { getData: () => t } }), cells = (w) => w.document.querySelectorAll("[data-u]").slice(0, 7).map((u, i) => u.value + "|" + rate(w, i).value).filter((x) => x !== "|");
+  let w = await go("/fee-billing"); await w.add("bill", ["v.csv", VALUES]); paste(w, upTo(w), "Up to\tRate\r\n1,000,000\t1.00%\r\n3,000,000\t0.80%\r\nAbove\t0.60%\r\n"); assert.deepEqual(cells(w), ["1,000,000|1.00%", "3,000,000|0.80%", "|0.60%"]); await w.submit(); assert.match(w.$("out").textContent, /\$3,750\.00 to bill/);
+  w = await go("/fee-billing"); paste(w, rate(w), "1.00\n0.80\n0.70\n0.60\n0.50\n0.40"); assert.equal(cells(w).length, 6);
+  w = await go("/fee-billing"); paste(w, upTo(w), "1000000\t0.01\n\t0.008"); assert.deepEqual(cells(w), ["1000000|"]); assert.match(w.$("err").textContent, /such as 0\.01, have no percent sign/); paste(w, upTo(w), "0\t1000000\t1%"); assert.match(w.$("err").textContent, /two columns only/); assert.equal(paste(w, rate(w), "1.25"), true);
+});
+
+test("30: a printed page holds the result, not the form", () => { const css = source("web/check.css"), print = css.slice(css.indexOf("@media print")); assert.match(print, /main > :not\(#res\)/); assert.match(print, /#paidBox/); for (const p of TOOLS) assert.match(source(`web${p}.html`), /<\/form>\s+<section id="res" hidden>/); });

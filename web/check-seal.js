@@ -23,6 +23,6 @@
         });
         $('msg').textContent = '';
       });
-    }).catch(function (e) { $('msg').className = 'hint no'; $('msg').textContent = e && e.message || 'Something went wrong. Please try again in a minute.'; });
+    }).catch(function (e) { $('msg').className = 'hint no'; $('msg').textContent = e && e.name === 'Error' ? e.message : 'We could not read one of those files. Close it in other programs and add it again.'; });
   });
 })();
