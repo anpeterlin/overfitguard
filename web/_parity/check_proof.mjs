@@ -95,7 +95,7 @@ test("files that can't support an answer stop with a message a person can act on
     ["Date,A,C\n2024-01-01,0.5,0.5\n2024-01-03,0.5,0.5", mkt, {}, /C is in the holdings file but has no column/],
     ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt.replace("2024-01-03,99", "2024-01-03,"), {}, /A was held on 2024-01-03 but has no price/],
     ["Date,A\n2031-01-01,1\n2031-01-02,1", mkt, {}, /do not overlap/],
-    ["Date,A\nsoon,1\n2024-01-02,1", mkt, {}, /Row 2 of the holdings file has a date/],
+    ["Date,A\nsoon,1\n2024-01-02,1", mkt, {}, /Line 2 of the holdings file has a date/],
     ["Date,A\n2024-01-01,1\n2024-01-02,abc", mkt, {}, /has "abc" under A/],
     ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt + "2024-01-05,1,1", {}, /more than once/],
     ["Date,A\n2024-01-01,1\n2024-01-02,1", mkt, { trials: 0 }, /how many versions/],
@@ -163,6 +163,14 @@ test("full calendar years: twelve months in a monthly file, first to last close 
   assert.deepEqual(run("Date,AAA\n2021-01-31,1", px).years.map((y) => y.full), [false, true, true, true, true]);
   const day = (a, b) => run(`Date,AAA\n${a},1`, "Date,AAA\n" + open(a, b).map((d, i) => d + "," + (i % 2 ? 0.005 : -0.004)).join("\n"), { dateMeans: "open" }).years.map((y) => y.full); assert.deepEqual(day("2024-01-02", "2024-12-31"), [true]); assert.deepEqual(day("2024-01-03", "2024-12-31"), [false]); assert.deepEqual(day("2024-01-02", "2024-12-30"), [false]);
   const wk = []; for (let d = Date.UTC(2022, 11, 30); d <= Date.UTC(2025, 11, 26); d += 7 * 864e5) wk.push(iso(d)); assert.deepEqual(run(`Date,AAA\n${wk[0]},1`, "Date,AAA\n" + wk.map((d, i) => `${d},${100 + i}`).join("\n")).years.map((y) => y.full), [true, true, true]);
+});
+
+test("a FRED price file, blank cells on closed days, month codes, and line numbers counted from the top of the file", () => {
+  const ds = [], tr = open("2020-01-01", "2024-12-31"); for (let d = Date.UTC(2020, 0, 1); d <= Date.UTC(2024, 11, 31); d += 864e5) if (new Date(d).getUTCDay() % 6) ds.push(iso(d)); const S = new Set(tr), px = Object.fromEntries(tr.map((d, i) => [d, (100 * 1.0004 ** i * (1 + (i % 7) / 500)).toFixed(6)])), H = "Date,SP500\n2020-01-02,1", want = run(H, "Date,SP500\n" + tr.map((d) => d + "," + px[d]).join("\n")).stats.net;
+  for (const b of ["", "."]) { const p = run(H, "FRED,,\nSeries,one\nobservation_date,SP500\n" + ds.map((d) => d + "," + (px[d] ?? b)).join("\n")); near(p.stats.net.total, want.total); near(p.stats.net.annual, want.annual); }
+  const two = run("Date,SP500,ALL\n2020-01-03,0.5,0.5", "Date,SP500,ALL\n" + ds.map((d, i) => d + "," + (px[d] ?? "") + "," + (100 + i / 10)).join("\n")); assert.equal(two.daily.find((d) => d.day === "2020-01-20").gross > 0, true, "one column blank on a closed day didn't move");
+  assert.throws(() => run("Weights\nBy,me\n\nDate,A\n2024-01-01,1\n\nsoon,1", mkt), /Line 7 of the holdings file/);
+  const m = "Month,A\n" + Array.from({ length: 36 }, (_, i) => `${iso(Date.UTC(2021, i, 1)).slice(0, 7).replace("-", "")},1%`).join("\n"); near(run("Month,A\n202012,1", m).stats.net.total, 1.01 ** 36 - 1);
 });
 
 test("each column's % sign settles its own unit, and small bond moves are read as percents", () => {
