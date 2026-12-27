@@ -2,7 +2,7 @@
  *
  * A wrong guess about a column gives a wrong answer that looks right. So every guess here is made from the heading AND the
  * contents, every close call is reported as a doubt, every row left out is counted, and the person can change any choice.
- * A role = {key, label, kind:'text'|'money'|'rate'|'date'|'yes'|'ret', re, not, prefer:[re], avoid:[re], need}.
+ * A role = {key, label, kind:'text'|'money'|'rate'|'date'|'yes'|'ret', re, not, prefer:[re], avoid:[re], need, fits(heading, entries), quiet}.
  * Runs in the browser; nothing is sent. Tests: web/_parity/check_grid.mjs
  */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js')); else root.OGGrid = factory(root.OGIngest, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (I, P) {
@@ -51,12 +51,14 @@
     text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s) || /\(one merged cell over \d+ rows\)$/.test(s) || /^\W*([a-z]{2,3}(\.[a-z]\.)? ?\$?)? ?\$?\W*\d[\d.,\s'\u2019]*\W*([a-z]{2,3}|us ?\$|euros?|(us )?dollars?|pounds?|\(in [^)]+\))?\W*$/i.test(s); }, ret: isNum, rate: function (s) { s = plainRate(s); return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
     date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)) || SERIAL.test(s); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
   };
+  /** A role with raw: true sees the heading as it was typed, so that it can tell "MinFee" from "minfee". */
+  var asRole = function (role, h) { return role.raw ? h : h.toLowerCase(); };
   /** How well a column suits a role: 0 = not at all. */
   function suits(role, head, cells) {
-    var h = head.toLowerCase(); if (!h || !role.re.test(h) || role.not && role.not.test(h)) return 0;
-    var f = cells.filter(function (x) { return !blank(x); }); if (role.never && f.length && f.filter(function (x) { return role.never.test(x); }).length >= f.length * 0.6) return 0; if (f.length && role.kind !== 'text' && f.filter(LOOKS[role.kind]).length < f.length * 0.34) return 0;
+    var h = asRole(role, head); if (!h || !role.re.test(h) || role.not && role.not.test(h)) return 0;
+    var f = cells.filter(function (x) { return !blank(x); }); if (role.never && f.length && f.filter(function (x) { return role.never.test(x); }).length >= f.length * 0.6 || role.fits && f.length && !role.fits(h, f)) return 0; if (f.length && role.kind !== 'text' && f.filter(LOOKS[role.kind]).length < f.length * 0.34) return 0;
     if (!f.length && role.need) return 1; if (role.kind === 'text' && role.mixed !== true && f.length && f.every(LOOKS.yes) && role.key !== 'account') return 0;
-    var s = 10; (role.prefer || []).forEach(function (re, i) { if (re.test(h)) s = Math.max(s, 30 - i); }); (role.avoid || []).forEach(function (re) { if (re.test(h)) s -= 6; }); return Math.max(1, s);
+    h = head.toLowerCase(); var s = 10; (role.prefer || []).forEach(function (re, i) { if (re.test(h)) s = Math.max(s, 30 - i); }); (role.avoid || []).forEach(function (re) { if (re.test(h)) s -= 6; }); return Math.max(1, s);
   }
 
   /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess
@@ -65,7 +67,7 @@
     var R = records(text), mark = R.mark, shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
     var best = { n: 0 }; R.slice(0, 40).forEach(function (r, i) {
       var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return; if (f.some(function (x) { return isNum(x) && (/[$%]|\.\d\d$|,\d{3}/.test(x) || /^\W*\d{5,}\W*$/.test(x)); })) return;      // a row with an amount or an account number in it is data, whatever its names say
-      var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(h.toLowerCase()) && !(role.not && role.not.test(h.toLowerCase())); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
+      var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(asRole(role, h)) && !(role.not && role.not.test(asRole(role, h))); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
       if (n > best.n) best = { n: n, i: i };
     });
     if (!best.n) fail('We couldn\u2019t find the row of headings in the ' + what + ' file. It needs columns such as ' + roles.filter(function (r) { return r.need || r.show; }).map(function (r) { return r.label; }).join(', ') + '.');
@@ -80,9 +82,9 @@
       var top = null; todo.forEach(function (role) { score[role.key].forEach(function (s, j) { if (s && !taken[j]) { var v = s + (role.first || 0); if (!top || v > top.v) top = { v: v, role: role, j: j }; } }); });
       if (!top) break; M[top.role.key] = top.j; taken[top.j] = 1; todo = todo.filter(function (r) { return r !== top.role; });
     }
-    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from;
+    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from; if (map && map.per) M.per = map.per;
     // a heading that names a role we couldn't fill, because its entries don't fit
-    var ignored = []; roles.forEach(function (role) { if (M[role.key] >= 0 || map && map[role.key] === -1) return; head.forEach(function (h, j) { var t = h.toLowerCase(); if (h && !taken[j] && role.re.test(t) && !(role.not && role.not.test(t)) && !score[role.key][j] && cells(j).some(function (x) { return !blank(x); }) && !ignored.some(function (q) { return q.j === j; })) ignored.push({ j: j, head: h, label: role.label, key: role.key }); }); });
+    var ignored = []; roles.forEach(function (role) { if (M[role.key] >= 0 || role.quiet || map && map[role.key] === -1) return; head.forEach(function (h, j) { var t = asRole(role, h); if (h && !taken[j] && role.re.test(t) && !(role.not && role.not.test(t)) && !score[role.key][j] && cells(j).some(function (x) { return !blank(x); }) && !ignored.some(function (q) { return q.j === j; })) ignored.push({ j: j, head: h, label: role.label, key: role.key }); }); });
     roles.forEach(function (role) { if (map && map[role.key] != null || M[role.key] < 0 || role.sure) return; var s = score[role.key], p = s[M[role.key]], o = s.map(function (x, j) { return x && j !== M[role.key] && !roles.some(function (q) { return q !== role && M[q.key] === j; }) ? j : -1; }).filter(function (j) { return j >= 0; }); if (o.length) doubts.push({ key: role.key, label: role.label, picked: M[role.key], other: o, close: o.some(function (j) { return s[j] >= p; }) }); });
     var part = { head: head, rows: body, map: M, doubts: doubts, skipped: [], line: R[best.i].line, roles: roles, what: what }; roles.forEach(function (r) { if (r.need && M[r.key] < 0) fail('We couldn\u2019t find the ' + r.label + ' column in the ' + what + ' file. ' + (r.help ? r.help + ' ' : '') + 'Choose it below, or name the column \u201c' + r.label + '\u201d.', part); });
     // 1,250,000.50 without quotes becomes three cells, and the first one would be read as $1
