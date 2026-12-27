@@ -16,7 +16,7 @@ send no client files; the one exception is issuing a Verified Report, which send
 | `signin` | anyone, with limits | emails a one-time code and link |
 | `account` | signed in | everything on `/account`: purchases, invoices, colleagues, seals, firm name, reminders, deletion |
 | `admin` | the owner | everything on `/admin`; gives and takes back free access |
-| `checkout` | signed in (toolkit), or with an email (Pro, Team). An address we already know must sign in first | starts a Stripe payment |
+| `checkout` | signed in | starts a Stripe payment |
 | `portal` | signed in | opens Stripe's page for cards, invoices and cancelling |
 | `stripe-webhook` | Stripe, signed | stores who has Pro, sends the emails after a sale, refund, dispute or failed payment |
 | `email-events` | Resend, signed | marks an email that bounced |
@@ -42,7 +42,7 @@ send no client files; the one exception is issuing a Verified Report, which send
   keep that day, so the webhook notes it in `bank_payments`.
 - **One subscription for each person.** Checkout asks Stripe first, and closes payment pages left open earlier. If two exist all the same, the owner is told.
 - **Deleting an account** is refused while a subscription renews or a bank payment is on its way. It marks the person's purchases, payments and Stripe customer
-  numbers as closed in `purchase_rules`. News from Stripe about them later is handled, but their address isn't stored again (`leftUs` in `_lib/coverage.mjs`).
+  numbers as closed in `purchase_rules`, all in one step (`close_account` in `db/schema.sql`). If they buy again later, they are a customer like any other. News from Stripe about them later is handled, but their address isn't stored again (`leftUs` in `_lib/coverage.mjs`).
 - **Access before email.** The webhook stores access first. If an email then fails, it answers 500 so that Stripe calls again; emails that went out
   are remembered in `email_log.key` and are not repeated.
 - **Every outside call has a time limit** (`_lib/net.mjs`).
@@ -50,10 +50,10 @@ send no client files; the one exception is issuing a Verified Report, which send
 - **"Add 12 months"** on the account page (Stripe metadata `renew=true`) carries on from the purchase that ends first, with its strategy. A purchase made
   on a tool page is a new one. The first performance file or fact sheet ties a purchase to its strategy, in `purchase_rules`.
 - **Limits** against abuse are per visitor and per inbox (`_lib/ratelimit.mjs`, `_lib/signin.mjs`), and only one-way codes are kept, for 2 days.
-- **Our email plan allows so many emails a day**, sign-in codes included: `EMAIL_DAILY_LIMIT`, 100 unless set. Raise it when the plan at Resend is upgraded. Strangers can
-  use only the first part of it (`SHARE` in `_lib/email.mjs`), so customers can still sign in and get their receipts. Supabase's own mailer goes through the same plan and has
+- **Our email plan allows so many emails a day**, sign-in codes included: `EMAIL_DAILY_LIMIT`, 100 unless set. Raise it when the plan at Resend is upgraded. Each
+  kind of request can use only part of it (`SHARE` in `_lib/email.mjs`), and one internet address at most 40 sign-in emails a day, so customers can still sign in and get their receipts. People with many addresses could still use it up: the cure is a larger plan. Supabase's own mailer goes through the same plan and has
   its own limit in Supabase's settings: keep that one low.
-- **Signing in can't be blocked by a stranger.** The more often an address is asked for in a day, the longer we leave between emails, and meanwhile the newest code still works. A
+- **Signing in is hard to block for a stranger.** The more often an address is asked for in a day, the longer we leave between emails, and meanwhile the newest code still works. A
   browser that has signed in before holds a code (`deviceCode`) that gives it turns of its own.
 - **Reminders** are claimed in `renewal_notices` before they are sent and marked `sent_at` after. One that was claimed and not marked goes out the next day.
 - **Browsers may only talk to us.** The Content-Security-Policy in `vercel.json` allows background requests to our own address and Supabase only. It can't stop a page from opening another website, so our code must
