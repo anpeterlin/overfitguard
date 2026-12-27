@@ -81,3 +81,8 @@ test("a mistyped address goes to the page it means, and never to another site", 
   for (const p of ["/nope", "/verify/AbC", "/web/Foo.html", "/"]) assert.equal(go(p), null, p);
   for (const p of ["//Evil.com", "///Evil.com/x.html", "/\\\\Evil.com"]) assert.match(go(p), /^\/[^\/\\]/, p);
 });
+
+test("the owner's page never leaves someone signed in with another address at a dead end", () => {
+  const js = read("web/admin.js"), html = read("web/admin.html"); for (const id of ["in", "mailForm", "oMail", "oSend", "oMailMsg", "oCodeForm", "oCode", "oGo", "oHint", "oCodeMsg", "oAgain"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(js, /_status === 403\) return askWho\('You are signed in as ' \+ OGAuth\.currentEmail\(\)/); assert.match(js, /_status === 401\) return askWho\(/); assert.match(js, /if \(!OGAuth\.getSession\(\)\) return askWho\(''\)/);
+});
