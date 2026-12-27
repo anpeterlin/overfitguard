@@ -17,6 +17,11 @@
   var plural = function (n, w) { return n.toLocaleString('en-US') + ' ' + w + (n === 1 ? '' : 's'); };
   var pct = function (x, d) { return (x * 100).toFixed(d == null ? 1 : d).replace(/^-(0(\.0+)?)$/, '$1') + '%'; };
 
+  /** Returns dated on days the market was closed: a wrong date, or a copied row, and it counts in the result. -> a finding, or null */
+  function closed(cal, from, to, what) {
+    var l = cal.extra(from, to); if (!l.length) return null;
+    return { level: l.length > 1 ? 'fix' : 'check', id: 'closed', title: 'Your ' + what + ' file has a return on ' + (l.length === 1 ? 'a day' : plural(l.length, 'day')) + ' when its market was closed', text: l.slice(0, 5).map(iso).join(', ') + (l.length > 5 ? ' and ' + plural(l.length - 5, 'other day') : '') + '. ' + (l.length === 1 ? 'It counts' : 'They count') + ' in the result. Correct the date' + (l.length === 1 ? ', or remove the row if it was' : 's, or remove the rows if they were') + ' copied.' };
+  }
   // ---- days a daily file leaves out (the calendar itself is in ingest.js) ----
   function runs(cal, l) { var o = []; l.forEach(function (d) { var r = o[o.length - 1]; if (r && !cal.due(r.b, d - DAY).length) { r.b = d; r.n++; } else o.push({ a: d, b: d, n: 1 }); }); return o; }
   function spell(o, max, end) { var s = o.slice(0, max).map(function (r) { return r.n === 1 ? iso(r.a) : iso(r.a) + ' to ' + iso(r.b); }), n = o.slice(max).reduce(function (t, r) { return t + r.n; }, 0); if (n) return s.join(', ') + ' and ' + plural(n, 'other day'); return s.length < 2 ? s.join('') : s.slice(0, -1).join(', ') + ' ' + end + ' ' + s[s.length - 1]; }
@@ -246,7 +251,7 @@
     var H = hold.list, D = M.days;
     var gaps = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (x, y) { return x - y; }), med = gaps[gaps.length >> 1];
     var ppy = med <= 4 ? 252 : med <= 8 ? 52 : med <= 31 ? 12 : 0; if (!ppy) fail('The price file needs daily, weekly or monthly rows.');
-    if (ppy === 252) M.cal = I.calendar(D);
+    if (ppy === 252) M.cal = I.calendar(D, M.kind === 'returns' ? D.map(function (_, i) { var l = Object.keys(M.r).map(function (k) { return M.r[k][i]; }).filter(isFinite); return l.length ? l.reduce(function (t, x) { return t + x; }, 0) / l.length : 0; }) : undefined);
     var unit = { 252: 'day', 52: 'week', 12: 'month' }[ppy], lag = a.dateMeans === 'open' ? 0 : 1;
     // A file with a row for every weekday has about 261 rows a year, not 252. Its own dates say how many, once there are enough of them.
     var py = ppy; if (ppy === 252) { var real = D.length > (M.cal.ny ? 120 : 20) ? (D.length - 1) / ((D[D.length - 1] - D[0]) / DAY / 365.25) : M.cal.due(D[0], D[0] + 1461 * DAY).length / 4;        // a short file is judged by the days of the week it trades
@@ -294,7 +299,7 @@
     if (jumps.length) F.push({ level: 'check', id: 'jumps', title: 'Some price moves look like data errors or unadjusted splits', text: jumps.slice(0, 5).join('; ') + (jumps.length > 5 ? '; and ' + (jumps.length - 5) + ' more' : '') + '. Confirm them before relying on the result.' });
     var hole = D.slice(s0 + 1).map(function (d, i) { return { g: (d - D[s0 + i]) / DAY, d: D[s0 + i] }; }).filter(function (x) { return x.g > { 252: 12, 52: 11, 12: 45 }[ppy]; });
     if (hole.length) F.push({ level: 'fix', id: 'gaps', title: 'The price file has ' + plural(hole.length, 'gap'), text: 'The first is after ' + iso(hole[0].d) + '. Add the missing rows.' });
-    if (M.cal && M.kind === 'returns' && !hole.length) { var gone = missing(M.cal, span[0], span[span.length - 1], 'returns'); if (gone) F.push(gone); }
+    if (M.cal && M.kind === 'returns' && !hole.length) { var gone = missing(M.cal, span[0], span[span.length - 1], 'returns'), dead = closed(M.cal, span[0], span[span.length - 1], 'returns'); if (gone) F.push(gone); if (dead) F.push(dead); }
     var yrs = span.length / py; if ([S.next, S.net, S.bench].some(function (s) { return s && (yrs < 1 ? s.total > 1 || s.total < -0.6 : s.annual > 1 || s.annual < -0.6); })) F.push({ level: 'fix', id: 'wild', title: 'The result looks too large to be real', text: 'Check the numbers in your price file.' + (M.kind === 'prices' ? ' They may include splits that were not adjusted for.' : M.asPercent ? ' We read 0.05 as 0.05%.' : M.asFraction ? ' We read 0.05 as 5%. If it means 0.05%, add % signs.' : '') });
     else if (M.doubt) F.push({ level: 'check', id: 'units', title: 'Check how we read your returns', text: 'The file shows no % signs. We read 0.05 as ' + (M.asPercent ? '0.05%' : '5%') + '. If that is wrong, add % signs.' });
     // 4. costs, fees, luck
@@ -442,5 +447,5 @@
   }
   var SAMPLE_CLAIM = 0.276;                                                  // the same-day figure, the mistake the example shows
 
-  return { cut: cut, unfinished: unfinished, evenly: evenly, running: running, LEVEL: LEVEL, missing: missing, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
+  return { cut: cut, unfinished: unfinished, evenly: evenly, running: running, LEVEL: LEVEL, missing: missing, closed: closed, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
 });

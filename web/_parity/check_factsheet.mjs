@@ -253,3 +253,9 @@ test("the page is wired, sends nothing, and the terms cover the sheet", () => {
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/factsheet.js") + read("web/composite.js") + read("web/sheetdraw.js"))); for (const w of ["not a substitute for the advice of an attorney", "Nothing is uploaded", "GIPS"]) assert.ok(h.includes(w), w);
   assert.match(read("web/terms.html"), /in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months/); assert.match(read("web/terms.html"), /It is your advertisement, not ours/); assert.match(read("api/checkout.mjs"), /sheet: 'fact-sheet'/);
 });
+
+test("copied good days dated on Saturdays are something to fix, in the returns and in the benchmark", () => {
+  const all = open("2015-12-31", "2025-12-31"), sats = Array.from({ length: 12 }, (_, i) => iso(Date.UTC(2021, 0, 2 + 14 * i))), bad = daily([...all, ...sats].sort(), (d) => (sats.includes(d) ? "1.10%" : wave(d))), lvl = (s, id) => (s.findings.find((f) => f.id === id) || {}).level;
+  assert.equal(lvl(go({ ...y25, returns: bad }), "closed"), "fix"); assert.equal(lvl(go({ ...y25, returns: daily(all, wave) }), "closed"), undefined);
+  assert.equal(lvl(go({ ...y25, returns: daily(all, wave), benchName: "Index", bench: bad }), "benchclosed"), "fix");
+});

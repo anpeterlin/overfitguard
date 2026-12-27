@@ -99,7 +99,7 @@
       D.forEach(function (d, i) { if (i && d === D[i - 1]) fail('The file lists ' + iso(d) + ' more than once.'); if (i && d - D[i - 1] > 12 * DAY) fail('The file has a gap after ' + iso(D[i - 1]) + '.'); });
       if (!out.start) out.start = D[0] - DAY;
       // A first row on January 4 reaches back to December 31 when markets were closed in between. The first return then belongs to a whole month.
-      var cal = out.cal = I.calendar(all), m0 = monthEnd(mon(out.start) - 1), m1 = monthEnd(mon(out.start)); if (!cal.due(m0, out.start).length) out.start = m0; else if (m1 < D[0] && !cal.due(out.start, m1).length) out.start = m1;
+      var cal = out.cal = I.calendar(all, (out.converted ? [0] : []).concat(raw[raw[lead] ? lead : ks[0]])), m0 = monthEnd(mon(out.start) - 1), m1 = monthEnd(mon(out.start)); if (!cal.due(m0, out.start).length) out.start = m0; else if (m1 < D[0] && !cal.due(out.start, m1).length) out.start = m1;
       out.lossy = !ks.every(function (k) { return U[k].is === 'value'; });            // an account value carries a missing day into the next row; a return doesn't
     }
     out.D = D; out.gross = raw.gross || null; out.net = raw.net || null; out.bench = raw.bench || null; return out;
@@ -112,6 +112,7 @@
   function back(end, y) { var d = new Date(end), m = d.getUTCMonth(), last = new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate() === d.getUTCDate(); return last ? Date.UTC(d.getUTCFullYear() - y, m + 1, 0) : Date.UTC(d.getUTCFullYear() - y, m, d.getUTCDate()); }
   /** Days in the period with no row, when that changes the result. `what` = the file. -> a finding, or null */
   var missing = function (R, end, what) { return R.cal && R.lossy ? P.missing(R.cal, R.D[0], Math.min(end, R.D[R.D.length - 1]), what) : null; };
+  var closed = function (R, end, what) { return R.cal && R.lossy ? P.closed(R.cal, R.D[0], Math.min(end, R.D[R.D.length - 1]), what) : null; };
   /** Do the returns run all the way to this date? Only days when markets were closed may be without a row. */
   var short = function (R, last, end) { return R.ppy === 252 ? R.cal.missed(last, end) : end > last ? [end] : []; };
   /** Returns for each required period ending on `end`. Yearly rates for periods over a year, totals below that. */
@@ -227,7 +228,7 @@
     }
     if (!R.gross) add('check', 'feeunknown', 'We couldn\u2019t check that the whole fee is taken out', 'Your file has only returns after fees. Add a \u201cGross\u201d column to check it.');
     if (R.part) add('check', 'part', 'We left out an unfinished ' + (R.ppy === 4 ? 'quarter' : 'month'), partNote(R.part, R.ppy === 4 ? 'quarter' : 'month'));
-    var gone = missing(R, asOf, 'returns'); if (gone) F.push(gone);
+    var gone = missing(R, asOf, 'returns'), dead = closed(R, asOf, 'returns'); if (gone) F.push(gone); if (dead) F.push(dead);
     if (R.modelFee == null && a.feeKind !== 'paid' && a.feeKind !== 'model') add('check', 'feekind', 'Say what the fees in your file are', 'Are they the fees clients paid, or a model fee? The ad should tell the reader which.');
     if (R.modelFee == null) R.feeKind = a.feeKind === 'paid' ? 'the fees clients paid' : a.feeKind === 'model' ? 'a model fee' : 'not answered';
     if (R.modelFee != null) add('check', 'model', 'Returns after fees use a model fee of ' + pct(a.fee) + ' a year', 'A model fee must give a result no higher than your actual fees would, or equal the highest fee charged to the people who will see the ad.');
@@ -294,5 +295,5 @@
     var y = new Date(Date.parse(today)).getUTCFullYear(), text = rows.join('\n') + '\n', f = figures(read(text), Date.UTC(y - 2, 11, 31)), r = function (x) { return Math.round(x * 1e4) / 1e4; };
     return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, feeKind: 'paid', asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
   }
-  return { dated: dated, partNote: partNote, pick: pick, questions: questions, answer: answer, chosen: chosen, COLS: COLS, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
+  return { dated: dated, partNote: partNote, pick: pick, questions: questions, answer: answer, chosen: chosen, COLS: COLS, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, closed: closed, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
 });

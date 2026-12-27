@@ -310,3 +310,8 @@ test("the guide's worked example is what the calculator gives, and its links and
   assert.ok(v.rewrites.some((r) => r.source === slug && r.destination === "/web/sec-backtest-alert.html") && read("sitemap.xml").includes(slug + "<") && read("web/proof.html").includes(`href="${slug}"`));
   for (const w of ["not a substitute for the advice of an attorney", "no legal force", 'href="/proof"', "made-up strategy"]) assert.ok(g.includes(w), w);
 });
+
+test("a returns file with returns on closed days is reported; a price file isn't", () => {
+  const ds = open("2016-01-04", "2024-12-31"), sats = Array.from({ length: 12 }, (_, i) => iso(Date.UTC(2021, 0, 2 + 14 * i))), H = "Date,AAA\n2016-01-04,1", ret = (l) => "Date,AAA\n" + l.map((d, i) => d + "," + (sats.includes(d) ? 0.011 : i % 2 ? 0.006 : -0.005)).join("\n");
+  assert.equal(lvl(run(H, ret([...ds, ...sats].sort())), "closed"), "fix"); assert.equal(lvl(run(H, ret(ds)), "closed"), undefined);
+});

@@ -212,3 +212,10 @@ test("the page is wired, sends nothing, and quotes the detection rate this file 
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h)); assert.ok(h.indexOf("OGTrack.sample(today()).returns).then") > 0, "the example's fingerprint is made when the page opens"); for (const w of ["1,000 made-up ads", "all 500 planted mistakes", "not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w), w);
   assert.match(read("web/terms.html"), /covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months/);
 });
+
+test("returns dated on days the market was closed are reported; ordinary records are not", () => {
+  const all = open("2015-12-31", "2025-12-31"), look = (more) => go({ returns: daily([...all, ...more].sort(), (d) => (more.includes(d) ? "1.10%" : wave(d))) }).findings.find((f) => f.id === "closed");
+  const sats = open("2021-01-01", "2021-12-31", (d) => new Date(d).getUTCDay() === 6).slice(0, 12), hit = look(sats); assert.equal(hit.level, "fix"); assert.match(hit.title, /has a return on 12 days when its market was closed/); assert.ok(hit.text.startsWith(sats[0]) && /and 7 other days/.test(hit.text));
+  assert.equal(look(["2021-07-04"]).level, "check"); assert.equal(look([]), undefined);
+  assert.equal(go({ returns: daily(open("2015-12-31", "2025-12-31", () => true), wave) }).findings.find((f) => f.id === "closed"), undefined);
+});
