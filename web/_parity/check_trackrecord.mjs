@@ -45,8 +45,12 @@ test("wrong figures are caught and the likely cause is named", () => {
 test("net returns that don't take out the whole fee, or beat gross, are caught", () => {
   const two = (fee) => months(2014, 155, () => `1%,${(1 - fee * 100 / 12 / 1.01).toFixed(5)}%`, "Month,Gross,Net"), ad = (c) => ({ net: Object.fromEntries(["1", "5", "10"].map((k) => [k, c.at.rows[k].net])) });
   const f = (sheet, fee) => { const c = go({ returns: sheet, fee }); return ids(go({ returns: sheet, fee, ad: ad(c) })); };
-  assert.deepEqual(f(two(0.01), 0.01), []); assert.deepEqual(f(two(0.005), 0.01), ["feeshort"]);
-  const c = go({ returns: two(0.005), fee: 0.01 }), y = Math.pow(1.01, 12) - 1; near(c.use.rows["10"].net, (1 + y) * 0.99 - 1, "figures to use take out the whole fee"); assert.ok(c.at.rows["10"].net > c.use.rows["10"].net + 0.004); assert.equal(go({ returns: two(-0.01) }).use, null); assert.deepEqual(f(two(-0.01), 0.01), ["netabove"]);
+  assert.deepEqual(f(two(0.01), 0.01), []); assert.deepEqual(f(two(0.005), 0.01), []); assert.deepEqual(f(two(0), 0.01), ["nofee"]);
+  const c = go({ returns: two(0.005), fee: 0.01 }), y = Math.pow(1.01, 12) - 1, s = c.findings.find((x) => x.id === "feeshort"); assert.equal(s.level, "check"); assert.match(s.text, /\u201cdepends on all of the facts and circumstances of a specific advertisement, including, but not limited to, relevant disclosures.\u201d/);
+  near(c.full.rows["10"].net, (1 + y) * 0.99 - 1, "the second set of figures takes out the whole fee"); near(c.use.rows["10"].net, c.at.rows["10"].net); const h = T.body(c, { prepared: "x", files: [] }); assert.ok(h.includes("Figures to use, with the fees in your file") && h.includes("Figures to use, with the full 1.00% fee"));
+  // an ad that already uses the full fee is right as it stands
+  const full = go({ returns: two(0.005), fee: 0.01, ad: { net: Object.fromEntries(["1", "5", "10"].map((k) => [k, c.full.rows[k].net])) } }); assert.deepEqual(ids(full), []); assert.ok(full.rows.every((r) => r.ok));
+  near(go({ returns: two(0), fee: 0.01 }).use.rows["10"].net, (1 + y) * 0.99 - 1, "figures to use take out the whole fee"); assert.equal(go({ returns: two(-0.01) }).use, null); assert.deepEqual(f(two(-0.01), 0.01), ["netabove"]);
 });
 
 test("account values, decimals, quarterly and daily files, and a benchmark are read", () => {
@@ -66,7 +70,7 @@ test("files that can't support an answer stop with a clear message", () => {
 
 test("measured: 100% of planted mistakes caught and no false alarms on correct ads (1,000 made-up ads)", () => {
   let seed = 5; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, g = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd()), r4 = (x) => Math.round(x * 1e4) / 1e4;
-  const plant = { stale: (a) => { a.asOf = "2024-12-31"; }, periods: (a) => { delete a.ad.net["5"]; delete a.ad.gross["5"]; }, net: (a) => { delete a.ad.net["1"]; }, number: (a) => { a.ad.net["10"] = r4(a.ad.net["10"] + 0.0025); }, feeshort: (a) => { a.fee += 0.004; } };
+  const plant = { stale: (a) => { a.asOf = "2024-12-31"; }, periods: (a) => { delete a.ad.net["5"]; delete a.ad.gross["5"]; }, net: (a) => { delete a.ad.net["1"]; }, number: (a) => { a.ad.net["10"] = r4(a.ad.net["10"] + 0.0025); }, nofee: (a) => { a.returns = a.returns.split("\n").map((l, i) => (i ? l.replace(/,([^,]*),.*/, ",$1,$1") : l)).join("\n"); a.ad.net = { ...a.ad.gross }; } };
   const kinds = Object.keys(plant); let caught = 0, planted = 0, falseAlarms = 0, clean = 0;
   for (let i = 0; i < 1000; i++) {
     const fee = 0.004 + 0.012 * rnd(), mu = 0.002 + 0.008 * rnd(), sd = 0.01 + 0.04 * rnd(), returns = months(2012, 179, () => { const x = mu + sd * g(); return `${(x * 100).toFixed(4)}%,${((x - fee / 12) * 100).toFixed(4)}%`; }, "Month,Gross,Net"), k = i % 2 ? kinds[(i >> 1) % 5] : null;
@@ -77,8 +81,8 @@ test("measured: 100% of planted mistakes caught and no false alarms on correct a
   assert.deepEqual([planted, caught, clean, falseAlarms], [500, 500, 500, 0]);
 });
 
-test("the example shows five mistakes; the saved file is complete, escaped and comparable; the reminder is valid", () => {
-  for (const today of ["2026-12-24", "2027-01-10", "2027-07-01"]) { const s = T.sample(today), c = T.check(s); assert.deepEqual([...new Set(ids(c))].sort(), ["feeshort", "net", "number", "periods", "stale"], today); }
+test("the example shows four mistakes and a fee to look at; the saved file is complete, escaped and comparable; the reminder is valid", () => {
+  for (const today of ["2026-12-24", "2027-01-10", "2027-07-01"]) { const s = T.sample(today), c = T.check(s); assert.deepEqual([...new Set(ids(c))].sort(), ["net", "number", "periods", "stale"], today); for (const today of ["2026-12-24", "2027-01-10"]) assert.ok(T.check(T.sample(today)).findings.some((f) => f.id === "feeshort" && f.level === "check")); }
   const s = T.sample("2026-12-24"), m = { firm: s.firm, strategy: "<b>x</b></script>", prepared: "2026-12-24", fee: s.fee, sample: true, full: true, files: [{ role: "Returns", name: "a<b", sha256: "1".repeat(64) }] }, h = T.reportHtml(T.check(s), m);
   assert.ok(!h.includes("<b>x</b>") && h.includes("a&lt;b") && !/NaN|undefined|Infinity/.test(h)); for (const w of ["example with made-up data", "Figures to use", "2025-12-31", "not a substitute for the advice of an attorney", "overfitguard.com/track-record-check"]) assert.ok(h.includes(w), w);
   const old = T.readSnapshot(h), right = T.check({ ...s, fee: 0.0084 }).use.rows, fixed = T.check({ ...s, asOf: "2025-12-31", fee: 0.0084, ad: { net: Object.fromEntries(["1", "5", "10"].map((k) => [k, right[k].net])) } }); assert.equal(fixed.fixes, 0);
@@ -87,9 +91,70 @@ test("the example shows five mistakes; the saved file is complete, escaped and c
   assert.match(T.reminder("A;b,c"), /RRULE:FREQ=YEARLY\r\nSUMMARY:/);
 });
 
+// ---- daily files: which day do the figures really run to, and what is missing ----
+const DAY = 864e5, I = require("../ingest.js"), iso = (d) => new Date(d).toISOString().slice(0, 10);
+const open = (a, b, is = I.tradingDay) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (is(d)) o.push(iso(d)); return o; };
+const daily = (ds, f, head = "Date,Gross") => head + "\n" + ds.map((d, i) => d + "," + f(d, i)).join("\n");
+const wave = (d) => (((Date.parse(d) / DAY) * 7) % 11 - 4.6) / 10 + "%", right = (x) => { const f = go(x).at.rows, o = { gross: {}, net: {} }; for (const k of ["1", "5", "10", "life"]) if (f[k]) for (const g of ["gross", "net"]) if (f[k][g] != null) o[g][k] = f[k][g]; return o; };
+
+test("the market calendar: New York's closings, other countries, every weekday and every day", () => {
+  const shut = (y) => { const o = []; for (let d = Date.UTC(y, 0, 1); d < Date.UTC(y + 1, 0, 1); d += DAY) if (new Date(d).getUTCDay() % 6 && !I.tradingDay(d)) o.push(iso(d).slice(5)); return o.join(" "); };
+  assert.equal(shut(2021), "01-01 01-18 02-15 04-02 05-31 07-05 09-06 11-25 12-24"); assert.equal(shut(2022), "01-17 02-21 04-15 05-30 06-20 07-04 09-05 11-24 12-26"); assert.equal(shut(2025), "01-01 01-09 01-20 02-17 04-18 05-26 06-19 07-04 09-01 11-27 12-25"); assert.equal(shut(2027), "01-01 01-18 02-15 03-26 05-31 06-18 07-05 09-06 11-25 12-24");
+  const gone = (ds) => { const D = ds.map(Date.parse); return I.calendar(D).missed(D[0], D.at(-1)).map(iso); }, wk = (d) => new Date(d).getUTCDay() % 6 > 0;
+  assert.deepEqual(gone(open("2015-01-01", "2025-12-31")), []); assert.deepEqual(gone(open("2015-01-01", "2025-12-31", wk)), []); assert.deepEqual(gone(open("2015-01-01", "2025-12-31", () => true)), []);
+  assert.deepEqual(gone(open("2015-01-01", "2025-12-31", (d) => I.tradingDay(d) && !/-11-11$/.test(iso(d)) && !(/-10-(0[89]|1[0-4])$/.test(iso(d)) && new Date(d).getUTCDay() === 1))), []);        // bond markets also close on Columbus Day and Veterans Day
+  assert.deepEqual(gone(open("2015-01-01", "2025-12-31").filter((d) => d !== "2020-03-10")), ["2020-03-10"]); assert.deepEqual(gone(open("2020-01-01", "2020-12-31", () => true).filter((d) => d !== "2020-03-08")), ["2020-03-08"]);
+  // Frankfurt has no trading on December 24 or 31, so a file that ends on December 30 runs to the year end
+  const D = open("2015-01-01", "2025-12-31", (d) => wk(d) && !/-(01-01|05-01|12-24|12-25|12-26|12-31)$/.test(iso(d))).map(Date.parse); assert.equal(iso(D.at(-1)), "2025-12-30"); assert.deepEqual(I.calendar(D).missed(D.at(-1), Date.UTC(2025, 11, 31)), []);
+});
+
+test("a daily file that stops before the ad's date is refused, and the missing days are named", () => {
+  const all = open("2015-12-31", "2025-12-31"), cut = (n) => daily(all.slice(0, all.length - n), wave), x = { today: "2026-12-27" };
+  assert.throws(() => go({ ...x, returns: cut(2) }), (e) => e instanceof P.ProofError && /no row for 2025-12-30 or 2025-12-31, so we can\u2019t check figures that run to 2025-12-31/.test(e.message)); assert.throws(() => go({ ...x, returns: cut(4) }), /no row for 2025-12-26 to 2025-12-31/);
+  assert.equal(iso(go({ ...x, returns: cut(0) }).at.end), "2025-12-31"); const b = open("2015-12-31", "2023-12-31"); assert.equal(go({ ...x, returns: daily(b, wave), today: "2024-06-01", asOf: "2023-12-31" }).at.need.at(-1), "life");        // Friday, December 29, 2023 was the last close
+});
+
+test("a daily record that starts on the first trading day of a year reaches back to the close before it", () => {
+  const c = go({ returns: daily(open("2016-01-04", "2025-12-31"), wave) }); assert.deepEqual(c.at.need, ["1", "5", "10"]); near(c.at.rows["10"].gross, c.at.rows.life.gross); assert.equal(c.from, "2016-01-01");
+  assert.deepEqual(go({ returns: daily(open("2016-01-05", "2025-12-31"), wave) }).at.need, ["1", "5", "life"]);
+});
+
+test("missing trading days are reported: three or more in a row is something to fix", () => {
+  const all = open("2015-12-31", "2025-12-31"), without = (re) => { const r = daily(all.filter((d) => !re.test(d)), wave); return go({ returns: r, ad: right({ returns: r }) }).findings.find((f) => f.id === "days"); };
+  const w = without(/^2020-03-(09|1[0-3])$/); assert.equal(w.level, "fix"); assert.match(w.title, /no row for 5 trading days/); assert.match(w.text, /2020-03-09 to 2020-03-13/); assert.equal(without(/^2020-03-10$/).level, "check"); assert.equal(without(/^never$/), undefined);
+  let v = 100; const px = daily(all.filter((d) => d !== "2020-03-10"), () => (v *= 1.0003).toFixed(6), "Date,Account value"); assert.ok(!go({ returns: px }).findings.some((f) => f.id === "days"), "an account value carries the day over");
+});
+
+test("the fee: required for client accounts, and checked for each period and each year", () => {
+  const eq = months(2020, 72, () => "1.00%,1.00%", "Month,Gross,Net"), y = 1.01 ** 12 - 1, ad = { gross: { 1: y, 5: y, life: y }, net: { 1: y, 5: y, life: y } }; assert.throws(() => go({ returns: eq, ad, fee: null }), /Enter the yearly fee. We use it to check/);
+  const same = go({ returns: eq, ad }); assert.deepEqual(ids(same), ["nofee"]); assert.match(same.findings[0].text, /the same as the returns before fees since it began\. The fee you entered is 1\.00%/); assert.deepEqual(same.rows.filter((r) => !r.ok).map((r) => r.s), ["after fees", "after fees", "after fees"]); const fund = go({ returns: eq, ad, fee: null, kind: "fund" }); assert.deepEqual(ids(fund), ["nofee"]); assert.ok(fund.findings.some((f) => f.id === "feeunknown"));
+  const last = months(2020, 72, (i) => "1.00%," + (i < 60 ? "0.80%" : "1.00%"), "Month,Gross,Net"), c = go({ returns: last, ad: right({ returns: last }) }); assert.deepEqual(ids(c), ["nofee"]); assert.match(c.findings.find((f) => f.id === "nofee").text, /over the last year/);
+  const mid = months(2018, 96, (i) => "1.00%," + (i >= 24 && i < 36 ? "1.00%" : "0.91%"), "Month,Gross,Net"); assert.match(go({ returns: mid, ad: right({ returns: mid }) }).findings.find((f) => f.id === "nofee").text, /in 2020/);
+  // fees taken as a share of the starting value, in years with large gains, and returns rounded to one decimal place, are not a shortfall
+  const big = months(2014, 144, (i) => { const g = i % 24 < 12 ? 4 : -1; return `${g}%,${(g - 1 / 12).toFixed(6)}%`; }, "Month,Gross,Net"), rough = months(2014, 144, (i) => { const g = ((i * 37) % 71) / 10 - 3; return `${g.toFixed(1)}%,${(g - 1 / 12).toFixed(1)}%`; }, "Month,Gross,Net"); for (const r of [big, rough]) assert.ok(!go({ returns: r }).findings.some((f) => /fee(short|file)|nofee/.test(f.id)));
+});
+
+test("a portfolio exactly one or five years old needs no separate figure since it began", () => {
+  for (const [y0, n, k] of [[2021, 60, ["1", "5"]], [2025, 12, ["1"]]]) { const r = months(y0, n, () => "1%"), all = right({ returns: r }), ad = { gross: {}, net: {} }; for (const p of k) for (const g of ["gross", "net"]) ad[g][p] = all[g][p]; const c = go({ returns: r, ad }); assert.deepEqual(ids(c), []); assert.match(c.findings.find((f) => f.id === "whole").text, /\(since it began\)/); }
+  const r = months(2021, 60, () => "1%"), a = right({ returns: r }); for (const g of ["gross", "net"]) delete a[g]["5"]; assert.deepEqual(ids(go({ returns: r, ad: a })), []);
+  assert.deepEqual(ids(go({ returns: months(2020, 72, () => "1%"), ad: { net: { 1: 0.1156, 5: 0.1156 } } })), ["periods"]);
+});
+
+test("the ad is never said to match while one of its figures was not checked, on screen or in the sealed record", () => {
+  const r = months(2014, 155, () => "0.9%", "Month,Net"), n = 1.009 ** 12 - 1, ad = { gross: { 1: 0.99, 5: 0.88, 10: 0.77 }, net: { 1: n, 5: n, 10: n } }, c = go({ returns: r, ad }), m = { prepared: "2026-12-24", full: true, files: [] }; assert.equal(c.fixes, 0); assert.equal(c.open, 3);
+  const h = T.reportHtml(c, m); assert.ok(!/match your returns/.test(h) && h.includes('<p class="v">The returns after fees match your file. We could not check the returns before fees</p>')); const s = T.readSnapshot(h); assert.equal(s.open, 3); assert.ok(s.rows.some((x) => x[0] === "Figures not checked" && x[1] === "3"));
+  assert.match(T.body(go({ returns: r, ad: { ...ad, net: { ...ad.net, 1: 0.2 } } }), m), /1 thing to fix in this ad, and 3 figures we could not check/); assert.match(T.body(go({ returns: r, ad: { net: ad.net } }), m), /class="v good">The figures in the ad match your returns/);
+});
+
+test("European decimals with three places are read as decimals", () => {
+  const v = [0.512, 1.234, -0.875, 1.125, -0.25], w = [1.234, -2.875, 1.125, 3.25], by = (l, end, sep = ";") => "Date" + sep + "Gross\n" + Array.from({ length: 144 }, (_, i) => me(2014, i + 1) + sep + l[i % l.length].toFixed(3).replace(".", ",") + end).join("\n"), want = (l) => { let x = 1; for (let i = 132; i < 144; i++) x *= 1 + l[i % l.length] / 100; return x - 1; };
+  for (const l of [v, w]) for (const [e, s] of [["", ";"], ["%", ";"], ["%", "\t"]]) near(go({ returns: by(l, e, s) }).at.rows["1"].gross, want(l), e + s);
+  let x = 900; const us = "Date;Account value\n" + Array.from({ length: 156 }, (_, i) => me(2013, i + 1) + ";" + Math.round(x *= 1.01).toLocaleString("en-US")).join("\n"); assert.ok(Math.abs(go({ returns: us }).at.rows["1"].gross - (1.01 ** 12 - 1)) < 0.002, "grouped thousands stay thousands");
+});
+
 test("the page is wired, sends nothing, and quotes the detection rate this file measures", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/track-record-check.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((r) => r.source === "/track-record-check" && r.destination === "/web/track-record-check.html") && read("sitemap.xml").includes("/track-record-check<") && read("web/proof.html").includes('href="/track-record-check"'));
-  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h)); for (const w of ["1,000 made-up ads", "all 500 planted mistakes", "not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w), w);
+  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h)); assert.ok(h.indexOf("OGTrack.sample(today()).returns).then") > 0, "the example's fingerprint is made when the page opens"); for (const w of ["1,000 made-up ads", "all 500 planted mistakes", "not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w), w);
   assert.match(read("web/terms.html"), /covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months/);
 });

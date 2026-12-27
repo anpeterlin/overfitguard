@@ -85,10 +85,10 @@ test("files that can't support a track record stop with a message that says what
 
 test("nothing leaves the page edge or collides, whatever is typed", () => {
   const long = "Extraordinarily comprehensive international dividend opportunities ", W = "W".repeat(70), a0 = S.sample("2026-12-24"), logo = { b64: "/9j/", w: 900, h: 90 };
-  const cases = [a0, { ...a0, about: long.repeat(12).slice(0, 750), risks: long.repeat(15).slice(0, 900), notes: long.repeat(30).slice(0, 1800), benchName: W, strategy: W, firm: "W".repeat(80), contact: W + W.slice(0, 40), benchNote: long.repeat(5).slice(0, 300), minimum: "W".repeat(40), logo },
+  const cases = [a0, { ...a0, about: long.repeat(12).slice(0, 750), risks: long.repeat(15).slice(0, 900), notes: long.repeat(30).slice(0, 1800), benchName: W, strategy: W, firm: "W".repeat(80), contact: W + W.slice(0, 40), benchNote: long.repeat(5).slice(0, 300), minimum: "W".repeat(40), logo }, { ...a0, about: "A line.\n\n".repeat(83).slice(0, 750), strategy: W, benchName: W, firm: "W".repeat(80), contact: "", minimum: "W".repeat(40) }, { ...a0, about: long.repeat(12).slice(0, 750), strategy: W, benchName: W, minimum: "W".repeat(40), returns: a0.returns.trim() + "\n" + a0.returns.trim().split("\n").at(-1).split(",")[0] + ",A-200,3000000,3000000,0,Yes,\n" },
     { ...a0, bench: null, benchName: "" }, { ...base, returns: months(2026, 9, () => "0%") }, { ...base, returns: months(2014, 153, () => "9%"), about: "", risks: "" }, { ...base, returns: months(2014, 153, () => "-3%,-3.1%", "Month,Gross,Net") }, { ...base, returns: months(2014, 153, () => "1%", "Month,Net") }, { ...base, returns: months(1985, 501, (i) => (i % 2 ? "4%" : "-2%")) }];
   for (const [i, a] of cases.entries()) {
-    const pages = S.layout(S.build(a), "PREVIEW"); assert.ok(pages.length >= 2 && pages.length <= 4, `case ${i}: ${pages.length} pages`);
+    const pages = S.layout(S.build(a), "PREVIEW"); assert.ok(pages.length >= 2 && pages.length <= 5, `case ${i}: ${pages.length} pages`);
     pages.forEach((p, n) => {
       const boxes = p.filter((m) => m.t === "t" && !m.rot).map((m) => { const w = D.width(m.s, m.size, m.b), x = m.a === "r" ? m.x - w : m.a === "m" ? m.x - w / 2 : m.x; assert.ok(!/NaN|undefined|Infinity/.test(m.s), m.s); assert.ok(x >= 40 && x + w <= 572 && m.y > 20 && m.y < 770, `case ${i} page ${n + 1}: "${m.s}" at ${x.toFixed(0)}-${(x + w).toFixed(0)}, ${m.y.toFixed(0)}`); return { x, w, y0: m.y - m.size * 0.7, y1: m.y, s: m.s }; });
       for (let j = 0; j < boxes.length; j++) for (let k = j + 1; k < boxes.length; k++) { const u = boxes[j], v = boxes[k]; assert.ok(u.x + u.w <= v.x + 0.5 || v.x + v.w <= u.x + 0.5 || u.y1 <= v.y0 + 0.2 || v.y1 <= u.y0 + 0.2, `case ${i} page ${n + 1}: "${u.s}" overlaps "${v.s}"`); }
@@ -96,6 +96,63 @@ test("nothing leaves the page edge or collides, whatever is typed", () => {
     });
   }
   for (const c of ["#ffff00", "#ffffff", "#e2a13c", "#000000", "nonsense"]) assert.match(S.brand(c), /^#[0-9a-f]{6}$/); assert.notEqual(S.brand("#ffff00"), "#ffff00"); assert.equal(S.brand("#1f4e79"), "#1f4e79");
+});
+
+// ---- nothing is cut, and the dates and labels say what the figures are ----
+const DAY = 864e5, I = require("../ingest.js"), iso = (d) => new Date(d).toISOString().slice(0, 10), open = (a, b) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (I.tradingDay(d)) o.push(iso(d)); return o; };
+const daily = (ds, f, head = "Date,Gross") => head + "\n" + ds.map((d, i) => d + "," + f(d, i)).join("\n"), wave = (d) => (((Date.parse(d) / DAY) * 7) % 11 - 4.6) / 10 + "%", sheet = (s) => S.layout(s, "").flat().filter((m) => m.t === "t").map((m) => m.s).join(" ").replace(/\s+/g, " ");
+const y25 = { today: "2026-12-27", asOf: "2025-12-31" };
+
+test("no text is cut off: every word of every field is on the sheet, and the benchmark's whole name", () => {
+  const r = months(2014, 153, (i) => i % 3 - 0.8 + "%," + (i % 3 - 0.9) + "%", "Month,Gross,Benchmark"), about = "Income Plus owns 40 to 60 companies and a sleeve of bonds.\n\n" + "We look for steady cash flow and modest debt.\n\n".repeat(8) + "Options, leverage of up to 25% of assets and high-yield bonds can each make losses larger than those of the benchmark.";
+  const f = { about, benchName: "60% S&P 500 Total Return / 40% Bloomberg U.S. Aggregate Bond Index", strategy: "WORLDWIDE MULTI-ASSET WEALTH MANAGEMENT GROWTH AND INCOME MOMENTUM FUND", firm: "Wellington & Marlborough Fiduciary Investment Management Partners of Texas, LLC", contact: "1200 North Commerce Street, Suite 400, Fort Worth, Texas 76102. (817) 555-0100. www.example-advisers-of-texas.com", minimum: "$250,000 (negotiable for related accounts)" };
+  for (const logo of [null, { b64: "/9j/", w: 900, h: 90 }]) { const s = go({ returns: r, ...f, logo }), t = sheet(s); assert.ok(!t.includes("\u2026")); for (const k of Object.keys(f)) for (const w of f[k].split(/\s+/).filter(Boolean)) assert.ok(t.includes(w), k + ": " + w); assert.ok(t.includes("The benchmark is " + f.benchName)); assert.ok(t.includes("larger than those of the benchmark.")); assert.match(s.findings.find((x) => x.id === "aboutlong").title, /page 2/); assert.ok(S.reportHtml(s, { prepared: "x", full: true, files: [] }).split("<script")[0].includes("larger than those of the benchmark.")); }
+  assert.ok(!go({ returns: r, benchName: "Index" }).findings.some((x) => x.id === "aboutlong"));
+});
+
+test("a strategy that starts inside a month is compared with the benchmark over the same days", () => {
+  const ds = open("2020-03-23", "2025-12-31"), bd = open("2019-12-31", "2025-12-31"), ret = daily(ds, () => "0.04%"), fell = (d) => (d < "2020-03-23" && d >= "2020-03-02" ? -0.025 : 0.0004), x = { ...y25, returns: ret, benchName: "Index" }; let v = 100;
+  for (const b of [daily(bd, (d) => (fell(d) * 100).toFixed(2) + "%", "Date,Return"), daily(bd, (d, i) => (v *= i ? 1 + fell(d) : 1).toFixed(9), "Date,Total return index")]) { const s = go({ ...x, bench: b }); near(s.per.life.bench, s.per.life.gross, "life", 1e-7); near(s.risk.bench.fall, 0, "fall", 1e-9); }
+  stops(() => go({ ...x, bench: months(2020, 72, () => "1%", "Date,Return") }), /part-way through a month.*Add a daily benchmark file/); stops(() => go({ ...x, bench: daily(open("2020-03-24", "2025-12-31"), () => "0.04%", "Date,Return") }), /begins on 2020-03-24, after your returns, which begin on 2020-03-23/);
+  stops(() => go({ ...y25, returns: months(2020, 72, () => "1%"), benchName: "Index", bench: daily(open("2020-01-21", "2025-12-31"), () => "0.05%", "Date,Return") }), /begins on 2020-01-21, after your returns, which begin on 2020-01-01. Add the earlier days/);
+  stops(() => go({ ...x, bench: daily(bd.slice(0, -2), () => "0.04%", "Date,Return") }), /benchmark file has no row for 2025-12-30 or 2025-12-31/);
+});
+
+test("a daily file that stops early can't be dated to the month end, and missing days inside it are reported", () => {
+  const all = open("2015-12-31", "2025-12-31"), x = { ...y25, returns: daily(all, wave) }; assert.equal(go(x).per["10"].years, 10);
+  stops(() => go({ ...x, returns: daily(all.slice(0, -2), wave) }), /no row for 2025-12-30 or 2025-12-31, so it can\u2019t show figures to December 31, 2025/);
+  const on = open("2015-12-31", "2026-11-30"), hole = daily(on.filter((d) => d !== "2025-12-31"), wave), e = S.endings(hole, "2026-12-27"); assert.ok(!e.dates.includes("2025-12-31") && e.dates.includes("2026-01-31")); assert.match(e.dropped, /no row for 2025-12-31/);
+  assert.match(S.endings(daily(on.slice(0, -1), wave), "2026-12-27").dropped, /no row for 2026-11-30/); assert.equal(S.endings(daily(on.slice(0, -1), wave), "2026-11-29").dropped, "");
+  const w = go({ ...x, returns: daily(all.filter((d) => !/^2020-03-(09|1[0-3])$/.test(d)), wave) }).findings.find((f) => f.id === "days"); assert.equal(w.level, "fix"); assert.match(w.text, /2020-03-09 to 2020-03-13/);
+  const good = open("2010-01-01", "2024-03-31"); assert.equal(good.at(-1), "2024-03-28"); assert.equal(S.endings(daily(good, wave), "2024-04-20").dates[0], "2024-03-31");        // Good Friday, then a weekend
+});
+
+test("a record from the first trading day of a year shows its required periods, and the two tools agree", () => {
+  for (const [from, k] of [["2016-01-04", "10"], ["2021-01-04", "5"]]) { const r = daily(open(from, "2025-12-31"), wave), s = go({ ...y25, returns: r }), f = T.check({ ...y25, returns: r, kind: "accounts", fee: 0.01, ad: { gross: Object.fromEntries(s.need.map((n) => [n, s.per[n].gross])), net: Object.fromEntries(s.need.map((n) => [n, s.per[n].net])) } }); assert.ok(s.need.includes(k), from); assert.equal(f.fixes, 0); near(f.at.rows.life.gross, s.per.life.gross); assert.equal(s.years.at(-1).year, from.slice(0, 4)); assert.ok(!s.findings.some((x) => x.id === "almost")); }
+  const s = go({ ...y25, returns: daily(open("2016-01-05", "2025-12-31"), wave) }); assert.deepEqual(s.need, ["1", "5"]); assert.match(s.findings.find((x) => x.id === "almost").text, /no return for 2016-01-04\. If the strategy is older/); assert.ok(!go({ ...y25, returns: daily(open("2016-03-01", "2025-12-31"), wave) }).findings.some((x) => x.id === "almost"));
+});
+
+test("fees are checked for each period and year, and a higher fee than the one entered is flagged", () => {
+  const none = go({ ...y25, returns: months(2020, 72, (i) => "1.00%," + (i < 60 ? "0.92%" : "1.00%"), "Month,Gross,Net") }); assert.equal(none.basis, "model"); near(none.per["1"].net, 1.01 ** 12 * 0.99 - 1); assert.match(none.findings.find((f) => f.id === "model").text, /0\.00% a year over the last year/);
+  const more = go({ ...y25, returns: months(2020, 72, () => "1.00%,0.85%", "Month,Gross,Net") }); assert.deepEqual(ids(more), ["feehigh"]); assert.match(more.findings[0].text, /1\.77% a year since it began, but you entered 1\.00%/);
+  assert.equal(go({ ...y25, returns: months(2014, 144, (i) => { const g = i % 24 < 12 ? 4 : -1; return `${g}%,${(g - 1 / 12).toFixed(6)}%`; }, "Month,Gross,Net") }).basis, "actual", "a fee on the starting value isn't short in a good year");
+});
+
+test("the latest quarter, calendar years and account counts mean what they say", () => {
+  const r = months(2020, 83, (i) => ([8, 9, 10].includes(i % 12) ? "3%" : "0%")), nov = go({ returns: r, asOf: "2026-11-30" }), sep = go({ returns: r, asOf: "2026-09-30" }); assert.ok(sheet(nov).includes("Last 3 months") && !sheet(nov).includes("Latest quarter")); assert.ok(sheet(sep).includes("Latest quarter") && !sheet(sep).includes("Last 3 months"));
+  assert.ok(S.csv(nov).includes(",Last 3 months,") && S.reportHtml(nov, { prepared: "x", full: true, files: [] }).includes("Last 3 months, after fees"));
+  const q = go({ today: "2026-01-20", asOf: "2025-10-31", returns: "Date,Gross\n" + Array.from({ length: 24 }, (_, i) => me(2020, 1 + 3 * i) + "," + (i % 4 ? 0 : 10) + "%").join("\n") }); assert.deepEqual(q.years, []); assert.ok(!q.per.ytd && !q.per.q && q.per["1"]);
+  const o = ["Month,Account,Value,Flow,Include,Reason"]; for (let i = 0; i < 72; i++) { o.push(`${me(2020, i + 1)},A,${2e6},0,Yes,`, `${me(2020, i + 1)},Big,${1e7},0,No,Client restrictions`); if (i === 71) o.push(`${me(2020, 72)},New,3000000,3000000,Yes,`); }
+  const s = go({ ...y25, returns: o.join("\n") }), t = sheet(s), n = S.notes(s)[0][1]; assert.deepEqual(s.at, { n: 3, end: 1.5e7, used: 1 }); assert.match(n, /the strategy had 3 accounts worth \$15\.0 million, and 1 of them was in that month\u2019s return/); assert.match(n, /An account joins at the start of its first full month/); assert.ok(t.includes("Assets in this strategy $15.0 million") && t.includes("Accounts in the latest return 1")); assert.deepEqual([s.years[0].n, s.years[0].assets, s.years[1].n], [3, 1.5e7, 2]);
+});
+
+test("a fee listed among the withdrawals as well as in its own column is noticed", () => {
+  const f = (x) => "Month,Account,Value,Flow,Fee\n" + Array.from({ length: 72 }, (_, i) => `${me(2020, i + 1)},A,${1e6 + i},${i % 3 || !i ? 0 : x ? -2500 : 0},${i % 3 || !i ? 0 : 2500}`).join("\n"); assert.ok(ids(go({ ...y25, returns: f(true) })).includes("feetwice")); assert.ok(!ids(go({ ...y25, returns: f(false) })).includes("feetwice"));
+  assert.match(readFileSync(new URL("../fact-sheet.html", import.meta.url), "utf8"), /If you have a Fee column, leave the fee out of Flow/);
+});
+
+test("the window title of the PDF keeps curly quotes, dashes and accents", () => {
+  const s = go({ returns: months(2014, 153, () => "1%"), strategy: "Adviser\u2019s \u201cCore\u201d \u2013 \u00c9quit\u00e9" }), raw = Buffer.from(S.pdf(s, "")).toString("latin1"), t = Buffer.from(/\/Title <([0-9a-f]+)>/.exec(raw)[1], "hex"); assert.deepEqual([...t.subarray(0, 2)], [0xfe, 0xff]); assert.equal(Buffer.from(t.subarray(2)).swap16().toString("utf16le"), "Adviser\u2019s \u201cCore\u201d \u2013 \u00c9quit\u00e9 fact sheet, 2026-09-30");
 });
 
 test("the PDF is well formed, says what the screen says, and never carries our name", () => {

@@ -51,7 +51,8 @@
   }
 
   var rgb = function (c) { return [1, 3, 5].map(function (i) { return n2(parseInt(c.substr(i, 2), 16) / 255 * 1); }).join(' '); };
-  var wide = function (s) { var o = 'feff'; for (var i = 0; i < s.length; i++) o += ('000' + s.charCodeAt(i).toString(16)).slice(-4); return '<' + o + '>'; };
+  /** The window title and author are read in another alphabet than the page, so they are written as UTF-16, which every reader knows. */
+  var wide = function (s) { s = String(s == null ? '' : s).normalize('NFC'); var o = 'feff'; for (var i = 0; i < s.length; i++) o += ('000' + s.charCodeAt(i).toString(16)).slice(-4); return '<' + o + '>'; };
   /** Repeats counted, so that a line of dots takes little room (PDF's RunLengthDecode). */
   function pack(b) { var o = '', i = 0; while (i < b.length) { var n = 1; while (n < 128 && i + n < b.length && b[i + n] === b[i]) n++; if (n > 1) { o += String.fromCharCode(257 - n, b[i]); i += n; continue; } var j = i; while (j < b.length && j - i < 128 && !(b[j] === b[j + 1])) j++; o += String.fromCharCode(j - i - 1); while (i < j) o += String.fromCharCode(b[i++]); } return o + '\u0080'; }
   var hex = function (s) { s = tidy(s); if (ODD.test(s)) return wide(s); var o = ''; for (var i = 0; i < s.length; i++) { var c = code(s[i]); o += (c < 0 ? 63 : c).toString(16); } return '<' + o + '>'; };
@@ -73,7 +74,7 @@
       }).filter(Boolean).join('\n'), c = add(stream('', s));
       return add('<</Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Contents ' + c + ' 0 R /Resources <</Font <</F1 ' + fonts[0] + ' 0 R /F2 ' + fonts[1] + ' 0 R>>' + (im || Object.keys(used).length ? ' /XObject <<' + (im ? '/Im1 ' + im + ' 0 R' : '') + Object.keys(used).map(function (k) { return ' /P' + k + ' ' + k + ' 0 R'; }).join('') + '>>' : '') + '>>>>');
     });
-    objs[1] = '<</Type /Pages /Count ' + kids.length + ' /Kids [' + kids.map(function (k) { return k + ' 0 R'; }).join(' ') + ']>>'; var meta = add('<</Title ' + hex(info.title) + ' /Author ' + hex(info.author || '') + '>>');
+    objs[1] = '<</Type /Pages /Count ' + kids.length + ' /Kids [' + kids.map(function (k) { return k + ' 0 R'; }).join(' ') + ']>>'; var meta = add('<</Title ' + wide(info.title) + ' /Author ' + wide(info.author) + '>>');
     var out = '%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n', at = []; objs.forEach(function (o, i) { at.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
     var x = out.length; out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + at.map(function (n) { return ('000000000' + n).slice(-10) + ' 00000 n \n'; }).join('') + 'trailer\n<</Size ' + (objs.length + 1) + ' /Root 1 0 R /Info ' + meta + ' 0 R>>\nstartxref\n' + x + '\n%%EOF\n';
     var b = new Uint8Array(out.length); for (var i = 0; i < out.length; i++) b[i] = out.charCodeAt(i); return b;
