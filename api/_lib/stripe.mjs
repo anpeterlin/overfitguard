@@ -1,6 +1,5 @@
 // Stripe webhook verification + event → entitlement mapping.
-// No runtime dependencies (Node built-ins only). Mirrors lemonsqueezy.mjs so the backend can swap
-// providers cleanly. Pure functions, unit-tested in _lib/stripe.test.mjs.
+// No runtime dependencies (Node built-ins only). Unit-tested in _lib/stripe.test.mjs.
 import crypto from 'node:crypto';
 
 /**

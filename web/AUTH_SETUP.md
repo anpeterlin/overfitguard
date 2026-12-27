@@ -11,9 +11,10 @@ in **public** config values in `web/config.js` and set **secret** values as Verc
 ## The moving parts
 
 - **Supabase** — email sign-in (magic link / 6-digit code) and the `entitlements` table.
-- **Lemon Squeezy** — checkout + a webhook that flips a buyer's entitlement to Pro.
-- **Vercel `/api`** — `/api/entitlement` (the gate) and `/api/webhook` (the billing sync). Already
-  deployed; they activate when the env vars below are present. See `BACKEND.md`.
+- **Stripe** — checkout + a webhook that flips a buyer's entitlement to Pro.
+- **Vercel `/api`** — `/api/entitlement` (the gate), `/api/checkout` (starts a purchase) and
+  `/api/stripe-webhook` (the billing sync). Already deployed; they activate when the env vars
+  below are present. See `BACKEND.md`.
 
 ## 1. Supabase
 
@@ -38,23 +39,30 @@ in **public** config values in `web/config.js` and set **secret** values as Verc
    > (If your project only shows legacy `anon`/`service_role` keys, those work too — use `anon` as the
    > publishable value and `service_role` as the secret.)
 
-## 2. Lemon Squeezy
+## 2. Stripe
 
-1. Create the store and a **Pro** subscription product; copy its **checkout link** →
-   `web/config.js` → `PRO_CHECKOUT_URL`.
-2. Add a **webhook** to `https://YOUR-DOMAIN/api/webhook` for subscription + order events; copy the
-   **signing secret** → Vercel env `LEMONSQUEEZY_WEBHOOK_SECRET`.
+1. Create the subscription prices; copy their **price IDs** → Vercel env `STRIPE_PRICE_PRO_ANNUAL`,
+   `STRIPE_PRICE_PRO_MONTHLY` and `STRIPE_PRICE_TEAM`.
+2. Copy the **secret key** → Vercel env `STRIPE_SECRET_KEY`.
+3. Add a **webhook** endpoint at `https://YOUR-DOMAIN/api/stripe-webhook` for
+   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted` and `charge.refunded`; copy the **signing secret** →
+   Vercel env `STRIPE_WEBHOOK_SECRET`.
 
 ## 3. Vercel env vars
 
 Project → **Settings → Environment Variables** (Production + Preview):
 
 ```
-SUPABASE_SERVICE_KEY        = <sb_secret_… key>
-LEMONSQUEEZY_WEBHOOK_SECRET = <LS signing secret>
+SUPABASE_SERVICE_KEY     = <sb_secret_… key>
+STRIPE_SECRET_KEY        = <sk_… key>
+STRIPE_WEBHOOK_SECRET    = <whsec_… signing secret>
+STRIPE_PRICE_PRO_ANNUAL  = <price_… ID>
+STRIPE_PRICE_PRO_MONTHLY = <price_… ID>
+STRIPE_PRICE_TEAM        = <price_… ID>
 ```
 
-Just those two secrets — token verification uses the public JWKS, so there is no JWT secret to set.
+The first three are secrets. Token verification uses the public JWKS, so there is no JWT secret to set.
 Redeploy so the functions pick them up.
 
 ## 4. `web/config.js` (public — safe to commit)
@@ -64,7 +72,6 @@ window.OG_CONFIG = {
   SUPABASE_URL: "https://xxxx.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_...",  // publishable key (browser-safe)
   API_BASE: "",                             // "" = same origin (correct for the deployed site)
-  PRO_CHECKOUT_URL: "https://xxxx.lemonsqueezy.com/checkout",
 };
 ```
 
@@ -75,7 +82,7 @@ window.OG_CONFIG = {
 2. The app calls `GET /api/entitlement` with that token. The server verifies the signature against the
    project's public JWKS and returns `{ pro, plan, status }` from the `entitlements` table.
 3. Pro unlocks **only** if the server says so. Tokens auto-refresh; sign-out clears the session.
-4. On checkout, Lemon Squeezy calls `/api/webhook`; we verify its signature and upsert the buyer's
+4. On checkout, Stripe calls `/api/stripe-webhook`; we verify its signature and upsert the buyer's
    entitlement. Their next `/api/entitlement` call returns Pro.
 
 No strategy data ever touches the backend — the audit still runs entirely in the browser.
@@ -84,5 +91,5 @@ No strategy data ever touches the backend — the audit still runs entirely in t
 
 - Local logic tests: `node --test web/_parity/check_auth.mjs`
 - Backend tests: `node --test api/_lib/backend.test.mjs`
-- End to end: sign in with a test email, confirm Pro stays locked; complete a (test-mode) Lemon
-  Squeezy checkout for that email; reload and confirm Pro unlocks.
+- End to end: sign in with a test email, confirm Pro stays locked; complete a (test-mode)
+  Stripe checkout for that email; reload and confirm Pro unlocks.
