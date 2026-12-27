@@ -80,7 +80,10 @@ export function open(path, o = {}) {
   win.type = (e, v) => { e = typeof e === "string" ? win.$(e) : e; e.value = v; e.fire("input"); e.fire("change"); };
   win.add = async (e, ...files) => { e = win.$(e); e.files = files.map(([n, t]) => new File([t], n)); e.fire("input"); e.fire("change"); await win.settle(); };
   win.press = async (e) => { (typeof e === "string" ? win.$(e) : e).click(); await win.settle(); };
-  win.submit = async () => { win.$("f").querySelector("button[type=submit]").click(); await win.settle(); };
+  /** Presses "This is right" under every file that waits for it. */
+  win.right = async () => { for (let i = 0; i < 12; i++) { const b = win.document.querySelector(".right .btn"); if (!b) return; b.click(); await win.settle(); if (win.document.querySelector(".right .btn") === b) return; } };
+  /** Works out the result. as = "is": without confirming the columns first. */
+  win.submit = async (as) => { if (as !== "is") await win.right(); win.$("f").querySelector("button[type=submit]").click(); await win.settle(); };
   win.shown = (id) => { for (let e = win.$(id); e; e = e.parentNode) if (e.hidden) return false; return !!win.$(id); };
   return win;
 }

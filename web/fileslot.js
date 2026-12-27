@@ -1,6 +1,7 @@
 /* One file box: reads a CSV or a workbook, says what it read, and lets the person correct it. Shared by the adviser pages.
  * slot({input, msg, panel, hint, use(csv, opts), size(info), told(info), grid(info), extra(info, opts), changed(), loaded()})
  * join(files) makes one table from several; without it the box takes one file.
+ * columns = the functions of feecheck.js: every column is then shown in a table (OGGrid.table), and the file counts only once the person has confirmed it.
  *   -> {ready(), csv, name, sha256, parts:[{name, sha256}], opts, info, set(file), clear()}. use() may throw; an error with .grid still shows the panel. */
 (function (root) {
   'use strict';
@@ -26,24 +27,70 @@
       if (r.csv != null) return [{ name: f.name, csv: r.csv, sha256: r.sha256 }]; var ok = r.sheets.filter(function (s) { return fits(s.csv); }); ok = ok.length ? ok : r.sheets.slice(0, 1); ok.forEach(function (s) { if (s.stale) throw new Error(STALE(f.name)); });
       return ok.map(function (s) { return { name: f.name + (r.sheets.length > 1 || r.hidden.length ? ', sheet \u201c' + s.name + '\u201d' : ''), csv: s.csv, sha256: r.sha256, hidden: r.hidden, tucked: s.tucked }; }); });
   }
-  root.OGFile = { sheets: sheets, read: read, tucked: TUCKED, slot: function (o) {
+  /** The tables under a file box, one for each set of headings, and what the person confirmed. C = columns, choose, unsaid, mapOf, confirmed, recall from feecheck.js. */
+  function tables(C, el, redo) {
+    var T = { list: [], kept: [], sample: false }, heads = function (l) { return l.map(function (q) { return q.h; }).join('\n'); }, answered = function (t) { return C.confirmed(t.l.filter(function (q) { return q.use !== null; }), t.auto); };
+    /** files = [{name, read(map) -> the grid, or an error with one, given: settings from an earlier record}]. Reads each on our own first, then puts back the answers that still hold. */
+    T.sort = function (files) {
+      var was = T.list; T.list = []; files.forEach(function (f, i) {
+        var g = null; try { g = f.read(f.given || null); } catch (e) { if (!e.grid) return; g = e.grid; } if (!g) return; var auto = C.columns(g), t = T.list.filter(function (x) { return heads(x.auto) === heads(auto); })[0];
+        if (t) { t.files.push(i); t.names.push(f.name); auto.forEach(function (q, k) { if (q.need && !t.auto[k].need) { t.auto[k] = q; } }); } else T.list.push(t = { files: [i], names: [f.name], auto: auto, rest: g.rest, also: f.also || '' });
+      });
+      T.list.forEach(function (t) { var hit = null; T.kept.forEach(function (k) { var r = C.recall(t.auto, k); if (r.same) hit = r; }); t.ok = T.sample || !!hit; t.l = hit ? hit.l : T.sample ? t.auto : C.recall(t.auto, [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok; }).map(answered)))).l; });
+    };
+    T.map = function (i) { var t = T.list.filter(function (x) { return x.files.indexOf(i) >= 0; })[0]; return t ? C.mapOf(t.l) : null; };
+    /** The first table that isn't confirmed yet. */
+    T.open = function () { return T.list.filter(function (t) { return !t.ok; })[0] || null; };
+    /** What to put the focus on for it. */
+    T.at = function () { var t = T.open(); return t && t.el ? t.el.querySelector('tr.ask select') || t.el.querySelector('.right .btn') : null; };
+    /** look(t) -> the grid of its first file as read with the choices so far, or null. */
+    T.draw = function (id, look) {
+      T.list.forEach(function (t, n) {
+        var d = t.el = document.createElement('div'); d.className = 'map'; d.id = id + '-t' + n; el.appendChild(d); var g = look(t.files[0], C.mapOf(t.l)), l = t.l = g ? C.columns(g, t.l) : t.l, again = function (at, msg) { redo(); var x = at && document.getElementById(at); if (x) x.focus({ preventScroll: true }); void msg; };
+        OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, ok: t.ok, sample: T.sample, skipped: g ? g.skipped : [], rest: t.rest, msg: t.msg }, {
+          use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = false; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = false; t.msg = ''; T.touched = true; again(at); },
+          right: function () { t.msg = C.unsaid(t.l) || t.bad || ''; if (t.msg) { redo(); var x = t.el.querySelector('tr.ask select') || t.el.querySelector('.right .btn'); if (x) x.focus(); return; } t.ok = true; var k = C.confirmed(t.l, t.auto), h = k.map(function (q) { return q.h; }).join('\n'); T.kept = T.kept.filter(function (o) { return o.map(function (q) { return q.h; }).join('\n') !== h; }).concat([k]).slice(-12); T.touched = true; redo(); var y = T.at() || t.el.querySelector('summary'); if (y) y.focus({ preventScroll: true }); } });
+      });
+    };
+    /** For the record: [{name, cols}]. */
+    T.said = function () { return T.sample ? [] : T.list.map(function (t) { return { name: t.names.join(', '), cols: C.confirmed(t.l, t.auto) }; }); };
+    return T;
+  }
+
+  root.OGFile = { tables: tables, sheets: sheets, read: read, tucked: TUCKED, slot: function (o) {
     var S = { opts: {}, info: null, csv: null, name: '', sha256: '' }, turn = 0, gone = OGForm.remover(o.input, function () { S.clear(); o.changed(); }), say = function (t, c) { o.msg.textContent = t; o.msg.className = 'hint ' + (c || ''); gone(!!(S.csv || S.failed || S.reading)); }, attempt = function (csv, opts) { try { return { info: o.use(csv, opts) }; } catch (e) { return { err: e }; } };
     /** A workbook with several sheets that fit: nothing is read until the person says which. */
-    function choose(v) { var l = S.sheets, one = l.filter(function (s) { return s.name === v; })[0]; S.opts = { sheet: v }; S.raw = null; S.note = S.rest; S.sheet = ''; if (one) { S.csv = one.csv; S.sheet = one.name; S.name = S.file + ', sheet \u201c' + one.name + '\u201d'; } else { S.raw = l.map(function (s) { return { name: 'sheet \u201c' + s.name + '\u201d', csv: s.csv }; }); var j = o.join(S.raw); S.csv = j.csv; S.opts.map = j.map; S.name = S.file + ', sheets ' + quoted(l.map(function (s) { return s.name; })); S.note = ' From the sheets ' + quoted(l.map(function (s) { return s.name; })) + '.' + (j.said && j.said.length ? ' ' + j.said.join(' ') : '') + S.rest; } S.parts = [{ name: S.name, sha256: S.sha256 }]; }
+    var T = o.columns ? tables(o.columns, o.panel, function () { show(); o.changed(); }) : null;
+    function choose(v) { var l = S.sheets, one = l.filter(function (s) { return s.name === v; })[0]; S.opts = { sheet: v }; S.raw = null; S.note = S.rest; S.sheet = ''; if (one) { S.csv = one.csv; S.sheet = one.name; S.name = S.file + ', sheet \u201c' + one.name + '\u201d'; } else { S.raw = l.map(function (s) { return { name: 'sheet \u201c' + s.name + '\u201d', csv: s.csv }; }); var j = T ? {} : o.join(S.raw); S.csv = T ? l[0].csv : j.csv; S.opts.map = j.map; S.name = S.file + ', sheets ' + quoted(l.map(function (s) { return s.name; })); S.note = ' From the sheets ' + quoted(l.map(function (s) { return s.name; })) + '.' + (j.said && j.said.length ? ' ' + j.said.join(' ') : '') + S.rest; } S.parts = [{ name: S.name, sha256: S.sha256 }]; S.fresh = true; }
+    /** Reads the file, or all of them together, with what each table says. */
+    function apply() {
+      var raw = S.raw || [{ name: S.name, csv: S.csv }], read = function (f) { return function (map) { return o.grid(o.use(f.csv, Object.assign({}, S.opts, { map: map }))); }; }, r; S.many = '';
+      if (S.fresh) { T.sample = S.example; T.sort(raw.map(function (f) { return { name: f.name, read: read(f), given: S.given }; })); S.fresh = false; } S.look = function (i, map) { try { return read(raw[i])(map); } catch (e) { return e.grid && e.grid.roles ? e.grid : null; } };
+      if (raw.length > 1) { try { var j = o.join(raw.map(function (f, i) { return Object.assign({}, f, { map: T.map(i) }); })); S.csv = j.csv; S.opts.map = j.map; S.many = (j.twice ? ' We skipped ' + j.twice + (j.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (j.said && j.said.length ? ' ' + j.said.join(' ') : ''); } catch (e) { return { err: e }; } } else S.opts.map = T.map(0) || S.given || undefined;
+      r = attempt(S.csv, S.opts); return r; }
+    function showAll(err) {
+      var wait = S.sheets && !S.opts.sheet, r = err ? { err: err } : wait ? {} : apply(), open = !wait && T.open(), more = r.info && o.extra ? o.extra(r.info, S.opts) : [], known = r.err instanceof OGProof.ProofError, lack = open ? o.columns.unsaid(open.l) : ''; S.info = r.info || null; o.panel.innerHTML = ''; if (r.err && !known) console.error(r.err);
+      if (S.sheets) more = [asked(wait)].concat(more); S.pending = more.some(function (x) { return x.must && x.ask; }); T.list.forEach(function (t) { t.bad = r.err && !lack ? known ? r.err.message : 'We could not read that file.' : ''; });
+      if (wait) say(fits2(), 'no'); else if (open && (r.info || lack)) say((r.info ? o.told(r.info) + ' ' : '') + 'Look over the columns below, then press \u201cThis is right\u201d.' + (S.note || '') + S.many, 'no'); else say(r.info ? (S.example ? 'Example file. ' : '') + o.told(r.info) + (S.sheet ? ' From the sheet \u201c' + S.sheet + '\u201d.' : '') + (S.note || '') + S.many : known ? r.err.message : 'We could not read that file.', r.info ? 'ok' : 'no');
+      if (more.length) { var q = document.createElement('div'); q.id = o.panel.id + '-q'; o.panel.appendChild(q); OGGrid.panel(q, { title: 'About this file', head: [], rows: [], map: {}, roles: [], doubts: [], skipped: [] }, function () {}, more, answer); q.querySelector('details').open = true; }
+      if (!wait && T.list.length) T.draw(o.panel.id, S.look); o.panel.hidden = !o.panel.children.length; if (r.info && o.loaded) o.loaded(); }
+    var answer = function (id, v) { var bad = null; if (id === 'sheet') { try { choose(v); } catch (e) { bad = e; } } else S.opts[id] = v; show(bad); o.changed(); }, asked = function (wait) { return { id: 'sheet', label: 'Which sheet?', value: S.opts.sheet || '?', options: (wait ? [['?', 'Choose']] : []).concat(S.sheets.map(function (s) { return [s.name, s.name]; }), o.join ? [['*', 'All of them, added together']] : []), ask: wait, must: true, hint: 'More than one sheet in this workbook looks like the right kind.' }; }, fits2 = function () { return 'This workbook has ' + S.sheets.length + ' sheets that fit: ' + quoted(S.sheets.map(function (s) { return s.name; })) + '. Say which to use, below.' + S.rest; };
     function show(err) {
+      if (T) return showAll(err);
       var wait = S.sheets && !S.opts.sheet, r = err ? { err: err } : attempt(S.csv, S.opts), g = r.info ? o.grid(r.info) : r.err.grid; S.info = r.info && !wait ? r.info : null; var more = r.info && o.extra && !wait ? o.extra(r.info, S.opts) : [];
-      if (S.sheets) more = [{ id: 'sheet', label: 'Which sheet?', value: S.opts.sheet || '?', options: (wait ? [['?', 'Choose']] : []).concat(S.sheets.map(function (s) { return [s.name, s.name]; }), o.join ? [['*', 'All of them, added together']] : []), ask: wait, must: true, hint: 'More than one sheet in this workbook looks like the right kind.' }].concat(more);
+      if (S.sheets) more = [asked(wait)].concat(more);
       S.pending = more.some(function (x) { return x.must && x.ask; }); if (r.err && !(r.err instanceof OGProof.ProofError)) console.error(r.err);
-      if (wait) say('This workbook has ' + S.sheets.length + ' sheets that fit: ' + quoted(S.sheets.map(function (s) { return s.name; })) + '. Say which to use, below.' + S.rest, 'no');
+      if (wait) say(fits2(), 'no');
       else say(r.info ? (S.example ? 'Example file. ' : '') + o.told(r.info) + (S.sheet ? ' From the sheet \u201c' + S.sheet + '\u201d.' : '') + (S.note || '') : r.err instanceof OGProof.ProofError ? r.err.message : 'We could not read that file.', r.info ? 'ok' : 'no');
-      if (g || S.sheets) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g && !wait ? g : { head: [], rows: [], map: {}, roles: [], doubts: [], skipped: [] }, function (map) { S.opts.map = map; show(); o.changed(); }, more, function (id, v) { var bad = null; if (id === 'sheet') { try { choose(v); } catch (e) { bad = e; } } else S.opts[id] = v; show(bad); o.changed(); }); if (was || r.err || wait) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
+      if (g || S.sheets) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g && !wait ? g : { head: [], rows: [], map: {}, roles: [], doubts: [], skipped: [] }, function (map) { S.opts.map = map; show(); o.changed(); }, more, answer); if (was || r.err || wait) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
       if (r.info && !wait && o.loaded) o.loaded();
     }
-    S.clear = function () { turn++; S.reading = S.failed = false; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = S.raw = S.sheets = null; S.example = false; o.input.value = ''; o.input.mine = false; o.panel.hidden = true; say(o.hint); };
-    S.set = function (f) { turn++; S.reading = S.failed = false; o.input.mine = false; S.opts = f.opts || {}; S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = S.sheets = null; S.note = f.note || ''; S.example = !!f.example; S.sheet = ''; show(); };
+    if (T) { S.confirmed = function () { return !!S.info && !T.open(); }; S.at = function () { return T.at(); }; S.keep = function (l) { T.kept = l || []; }; S.said = function () { return T.said(); }; }
+    S.clear = function () { turn++; S.given = null; if (T) { T.list = []; T.sample = false; } S.reading = S.failed = false; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = S.raw = S.sheets = null; S.example = false; o.input.value = ''; o.input.mine = false; o.panel.hidden = true; say(o.hint); };
+    S.set = function (f) { turn++; S.reading = S.failed = false; o.input.mine = false; S.opts = Object.assign({}, f.opts); S.fresh = true; if (T) { S.given = S.opts.map || null; delete S.opts.map; } S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = S.sheets = null; S.note = f.note || ''; S.example = !!f.example; S.sheet = ''; show(); };
     S.ready = function () { return !!S.info; };
     /** Reads it again, after a setting that changes which columns matter. */
-    S.reread = function () { if (!S.csv) return; if (S.raw && o.join) { try { var one = o.join(S.raw); S.csv = one.csv; S.opts.map = one.map; } catch (e) { if (!(e instanceof OGProof.ProofError)) throw e; return show(e); } } show(); };
+    S.reread = function () { if (!S.csv) return; S.fresh = true; if (S.raw && o.join && !T) { try { var one = o.join(S.raw); S.csv = one.csv; S.opts.map = one.map; } catch (e) { if (!(e instanceof OGProof.ProofError)) throw e; return show(e); } } show(); };
     /** A sheet fits when it can be read, or when all that is missing is an answer from the person. */
     var fits = function (csv) { var r = attempt(csv, {}); return !!(r.info ? o.size(r.info) : r.err.ask); };
     function open(f, i, l) {
@@ -53,8 +100,8 @@
         return { csv: one.csv, sheet: r.sheets.length + r.hidden.length > 1 ? one.name : '', sheets: ok.length > 1 ? ok : null, sha256: r.sha256, name: f.name + ', sheet \u201c' + one.name + '\u201d', file: f.name, rest: (not.length ? ' We didn\u2019t use the ' + (not.length > 1 ? 'sheets ' : 'sheet ') + quoted(not) + '.' : '') + (r.hidden.length ? ' We ignored the hidden ' + (r.hidden.length > 1 ? 'sheets ' : 'sheet ') + quoted(r.hidden) + '.' : '') + TUCKED(ok.length ? ok : [one]) }; }); }
     if (o.join) o.input.multiple = true;
     o.input.addEventListener('change', function () {
-      var l = Array.prototype.slice.call(this.files), mine = ++turn; o.input.mine = l.length > 0; S.csv = S.info = null; S.parts = S.raw = S.sheets = null; S.opts = {}; S.pending = false; S.example = false; o.panel.hidden = true; o.changed(l[0]); S.failed = false; S.reading = l.length > 0; if (!l.length) return say(o.hint); say('Reading\u2026');
-      Promise.all(l.map(open)).then(function (r) { if (mine !== turn) return; S.reading = false; if (r.length > 1) { r.forEach(function (x, i) { if (r.some(function (y, j) { return j < i && y.sha256 === x.sha256; })) throw new Error('You added ' + x.name + ' twice.'); }); var one = o.join(r); S.raw = r; S.csv = one.csv; S.opts.map = one.map; S.sheet = S.rest = ''; S.note = ' From ' + r.length + ' files.' + (one.twice ? ' We skipped ' + one.twice + (one.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (one.said && one.said.length ? ' ' + one.said.join(' ') : '') + r.map(function (x) { return x.rest; }).join(''); } else { S.csv = r[0].csv; S.sheet = r[0].sheet; S.sheets = r[0].sheets || null; S.file = r[0].file; S.note = S.rest = r[0].rest; } S.parts = r.map(function (x) { return { name: x.name, sha256: x.sha256 }; }); S.sha256 = r[0].sha256; S.name = r[0].name; show(); })
+      var l = Array.prototype.slice.call(this.files), mine = ++turn; o.input.mine = l.length > 0; S.csv = S.info = null; S.parts = S.raw = S.sheets = null; S.opts = {}; S.given = null; S.fresh = true; S.pending = false; S.example = false; o.panel.hidden = true; o.changed(l[0]); S.failed = false; S.reading = l.length > 0; if (!l.length) return say(o.hint); say('Reading\u2026');
+      Promise.all(l.map(open)).then(function (r) { if (mine !== turn) return; S.reading = false; if (r.length > 1) { r.forEach(function (x, i) { if (r.some(function (y, j) { return j < i && y.sha256 === x.sha256; })) throw new Error('You added ' + x.name + ' twice.'); }); var one = T ? {} : o.join(r); S.raw = r; S.csv = T ? r[0].csv : one.csv; S.opts.map = one.map; S.sheet = S.rest = ''; S.note = ' From ' + r.length + ' files.' + (one.twice ? ' We skipped ' + one.twice + (one.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (one.said && one.said.length ? ' ' + one.said.join(' ') : '') + r.map(function (x) { return x.rest; }).join(''); } else { S.csv = r[0].csv; S.sheet = r[0].sheet; S.sheets = r[0].sheets || null; S.file = r[0].file; S.note = S.rest = r[0].rest; } S.parts = r.map(function (x) { return { name: x.name, sha256: x.sha256 }; }); S.sha256 = r[0].sha256; S.name = r[0].name; show(); })
         .catch(function (e) { if (mine !== turn) return; S.reading = false; S.failed = true; say(OGForm.plain(e, OGForm.UNREAD), 'no'); });
     });
     return S;
