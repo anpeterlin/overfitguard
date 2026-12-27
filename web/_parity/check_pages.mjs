@@ -26,3 +26,13 @@ test("4: signed out in another tab, Seal and save and Pay ask for the sign-in ag
     out = true; if (lost === "other tab") delete w.mem["og-session"]; await w.press(btn); assert.ok(w.shown("signin"), btn + lost); assert.ok(!w.shown(btn)); assert.ok(!w.shown("who")); assert.match(w.$("paidErr").textContent, /sign in again/);
   }
 });
+
+test("5: when we can't ask whether the files are on sale, nothing paid is given away and the paid set stays, with a way to try again", async () => {
+  for (const down of ["offline", [500], [200, {}]]) for (const path of ["/fee-billing", "/fee-check"]) {
+    let r = down; const w = await bill({ path, session: PAT, offer: () => r }); assert.ok(!w.shown("save"), path + down); assert.ok(w.shown("paid")); assert.ok(w.shown("noAnswer")); await w.press("getFile"); assert.ok(!w.shown("sealStep") && w.shown("noAnswer"));
+    r = [200, { on_sale: true }]; await w.press("askAgain"); assert.ok(!w.shown("noAnswer") && w.shown("getFile") && !w.shown("save")); await w.press("getFile"); assert.ok(w.shown("sealStep"));
+  }
+  const slow = await bill({ offer: () => new Promise(() => {}) }); assert.ok(!slow.shown("save") && slow.shown("paid") && !slow.shown("noAnswer"));
+  const off = await bill({ offer: () => [200, { on_sale: false }] }); assert.ok(off.shown("save") && !off.shown("paid"));
+  for (const path of TOOLS) { const w = await go(path, { offer: () => "offline" }); await w.press("demo"); await w.settle(40); assert.ok(w.shown("res") && w.shown("paid") && !w.shown("freeSave"), path); }
+});
