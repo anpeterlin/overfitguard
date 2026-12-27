@@ -3,7 +3,7 @@
  * A page is a list of marks in points (72 to the inch, y down): text {t:'t',x,y,s,size,b,c,a}, line {t:'l',p:[[x,y]..],w,c,d},
  * box {t:'r',x,y,w,h,c} and image {t:'i',x,y,w,h}. Both outputs come from the same list, so the preview is the PDF.
  * Text uses the PDF standard fonts, whose letter widths are below. Those fonts have only Western European letters. A line with others,
- * such as Polish, Greek or Chinese, is drawn by the browser and goes into the PDF as a picture with its text behind it. Tests: web/_parity/check_factsheet.mjs
+ * such as Polish, Greek or Chinese, is drawn by the browser and goes into the PDF as a picture that carries its text for screen readers. Tests: web/_parity/check_factsheet.mjs
  */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.OGDraw = factory(); })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';

@@ -109,3 +109,70 @@ test("12. a comma in the wrong place holds the account, and European amounts sti
   for (const [v, bad] of [['1,"1000,000"\n2,"1,250,000"', "1000,000"], ['1,"125,0000"\n2,"1,250,000"\n3,"900,000.00"', "125,0000"], ['1,"1000,000"\n2,900000', "1000,000"]]) { const b = bill("Account,Value\n" + v); assert.ok(!("1" in fees(b))); assert.ok(says(b).includes("1: Not billed. We couldn\u2019t read \u201c" + bad)); }
   assert.deepEqual(bill("Account;Value\n1;1.250.000,50\n2;900000,5\n3;300.000").r.rows.map((x) => x.value), [1250000.5, 900000.5, 300000]); assert.deepEqual(bill('Account,Value\n1,"1234567,50"\n2,"900000,00"').r.rows.map((x) => x.value), [1234567.5, 900000]); assert.ok(Number.isNaN(G.number("1000,000"))); assert.equal(G.number("1,000,000"), 1e6); assert.equal(G.number("0,5%"), 0.005);
 });
+
+const words = (pages) => pages.map((p) => p.filter((m) => m.t === "t").map((m) => m.s).join(" ")).join(" "), layout = (b, m = {}) => B.layout(b, { ...M, contact: "Firm A, 1 Road", payDays: 30, ...m });
+test("13. nothing on a bill runs into the footer or off the page, and nothing is cut", () => {
+  const note = "Fees are described in Item 5 of our brochure. ".repeat(13), payTo = "Please send a check to Firm A,\n1 Example Street,\nExample Town"; let several = 0;
+  for (const moved of [0, 1]) for (const own of [0, 1]) for (const n of [1, 7, 8, 9, 14, 19, 20, 21, 22, 25]) {
+    const ids = Array.from({ length: n }, (_, i) => "4000" + (1000 + i)), b = bill("Account,Value\n" + ids.map((k, i) => `${k},${150000 + i * 37000}`).join("\n"), "Account,Household,How the client pays\n" + ids.map((k, i) => `${k},Bennett,${own && i > n - 3 ? "Invoice" : "Deduct"}`).join("\n"), { flows: moved ? "Account,Date,Amount\n40001000,2026-08-03,100000" : null });
+    for (const x of [{}, { note }, { note, payTo }]) { const p = layout(b, x), at = [moved, own, n, Object.keys(x)].join(); if (p.length > 1) several++; for (const m of p.flat()) if (m.t === "t" && m.y !== 755) assert.ok(m.y <= 738, at + " " + m.y + " " + m.s); const t = words(p); if (own) assert.match(t, /Please pay \$[\d,.]+ by October 31, 2026/); if (x.note) assert.equal(t.split("brochure.").length - 1, 13, at); if (x.payTo && own) assert.ok(t.includes("Example Town")); }
+  } assert.ok(several > 10);
+});
+
+test("14. a name in letters the PDF doesn't have is never printed wrong", () => {
+  const b = bill("Account,Value\n1,100000\n2,100000", "Account,Name for the bill\n1,Jos\u00e9 Mu\u00f1oz\n2,\u0141ukasz \u017b\u00f3\u0142\u0107"); for (const f of [B.pdf, B.zip]) stops(() => f(b, M), /The bill for \u201c\u0141ukasz \u017b\u00f3\u0142\u0107\u201d can\u2019t show these letters: \u0141 /);      // where no browser can draw it, as here, it stops and names the client
+  const fake = { font: "", canvas: {}, measureText: (s) => ({ width: s.length * 50, actualBoundingBoxAscent: 60, actualBoundingBoxDescent: 10 }), fillText(s) { this.s = s; }, getImageData(x, y, w, h) { const d = new Uint8Array(w * h * 4); for (let i = 3; i < d.length; i += 4 * (3 + this.s.charCodeAt(0) % 97)) d[i] = 255; return { data: d }; } };
+  const path = require.resolve("../sheetdraw.js"), bp = require.resolve("../feebill.js"), kept = [require.cache[path], require.cache[bp]]; delete require.cache[path]; delete require.cache[bp]; globalThis.document = { createElement: () => ({ getContext: () => fake }) };
+  try { const B2 = require("../feebill.js"), raw = Buffer.from(B2.pdf(b, M)).toString("latin1"), hex = [..."\u0141ukasz \u017b\u00f3\u0142\u0107"].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join(""); assert.ok(raw.includes("/ActualText <feff" + hex)); assert.match(raw, /\/ImageMask true/); assert.ok(raw.includes(Buffer.from("Jos\u00e9 Mu\u00f1oz", "latin1").toString("hex"))); } finally { delete globalThis.document; require.cache[path] = kept[0]; require.cache[bp] = kept[1]; }
+});
+
+test("15. each custodian's list holds only its own accounts", () => {
+  const f = B.custodianFiles(bill("Account,Value,Custodian\n12345678 (IRA),100000,Schwab\nB-77,200000,Local Bank\nC-88 (IRA),300000,Other Bank"), M); assert.deepEqual(f.map((x) => [x.name, x.data, x.plain]), [["Schwab", "12345678,250.00\n", null], ["Local Bank", "account,amount\nB-77,500.00\n", "B77,500.00\n"], ["Other Bank", "account,amount\nC-88 (IRA),750.00\n", "C88IRA,750.00\n"]]); assert.ok(!/custodianCsv\(L\.b,true\)/.test(src("feepage.js")));
+});
+
+test("16 and 17. what a relative's dates do to the family's rate is said, with the amount", () => {
+  const r3 = record(bill("Account,Value\nA,900000", "Account,Household,Opened\nA,Lee,", at(2))), b = bill("Account,Value\nA,900001\nB,600000", "Account,Household,Opened\nA,Lee,\nB,Lee,2026-07-11", at(3, { previous: r3 })); assert.deepEqual(adj(b), [["B", 1247.83]]); assert.match(says(b), /B: It opened on 2026-07-11, and we charged its first days at the rate for its family\u2019s total\. We didn\u2019t change what its family had already paid for last period\. At the rate for the right total, A would have paid about \$133\.70 less/); assert.match(B.reportHtml(b, M), /about \$133\.70 less/);
+  for (const [d, w] of [["Closed", "2026-05-31"], ["Opened", "2026-11-15"]]) { const t = `Account,Household,${d}\nA,Lee,\nB,Lee,${w}`, q = bill("Account,Value\nA,900000\nB,1100000", t); assert.deepEqual(fees(q), { A: 2250, B: 0 }); assert.match(says(q), /We didn\u2019t count it in its family\u2019s total\. Counting it would take \$225\.00 off the fee of A\./); assert.equal(check("Account,Value,Fee\nA,900000,2250\nB,1100000,0", t).bad.length, 0); }
+  assert.deepEqual(fees(bill("Account,Value\nA,900000\nB,1100000", "Account,Household,Closed\nA,Lee,\nB,Lee,2026-08-15")), { A: 2025, B: 1237.5 });      // open for part of it: still counted, and said
+});
+
+test("18. a family billed on two cycles, or with an account that couldn't be billed, is tested from its own record", () => {
+  const v = "Account,Value\nA,900000\nB,600000\nC,300000", t = "Account,Household,Billing group\nA,Lee,Quarterly\nB,Lee,Monthly\nC,,Quarterly", b = bill(v, t, { group: "Quarterly" }); assert.deepEqual(fees(b), { A: 2100, C: 750 }); clean(year([record(b)], { terms: t, group: "Quarterly" }));
+  const t2 = "Account,Household,Agreed rate\nA,Lee,\nB,Lee,1% or 0.9%\nC,,", y = year([record(bill(v, t2))], { terms: t2 }); assert.deepEqual([y.over, y.under, y.untested.map((q) => q.c.id)], [0, 0, ["B"]]);
+});
+
+test("19. the file of every fee passes the fee check as it is, with corrections and other charges in their own column", () => {
+  const t = "Account,Household,Account that pays,Excluded,Flat yearly fee,Closed\nA,Lee,,,,\nB,Lee,A,,,\nC,,,50000,,\nD,,,,6000,\nE,,,,,2026-08-15", b = bill("Account,Value\nA,900000\nB,600000\nC,500000\nD,400000\nE,300000", t, { extras: "Account,Description,Amount\nC,Financial plan,1500" }), c = check(B.registerCsv(b), t); assert.deepEqual([c.bad.length, c.loose.length, c.over, c.under], [0, 0, 0, 0]);
+  const one = record(bill("Account,Value\nA,900000\nB,600000\nC,400000", null, at(2))), t2 = "Account,Closed,Opened\nA,,\nB,2026-08-15,\nC,,\nD,,2026-08-01", two = bill("Account,Value\nA,910000\nC,707000\nD,400000", t2, at(3, { previous: one, flows: "Account,Date,Amount\nC,2026-08-20,300000" })); assert.equal(adj(two).length, 3); const d = check(B.registerCsv(two), t2, at(3)); assert.deepEqual([d.bad.length, d.loose.length], [0, 0]); assert.match(B.registerCsv(two), /^bill_for,account,household,value,left_out,yearly_rate_pct,days,fee,other_charges,paid_from,note\n/);
+});
+
+test("20 and 21. account numbers keep the zeros Excel shows, and files for a spreadsheet say how their letters are written", () => {
+  assert.deepEqual(book([["Account Number", "Value"], [1234567, 100000], [2345678, 200000], [12345, 5]], { A2: "0000\\-0000", A3: "00000000", A4: "000\"-\"00-0000" }).trim().split("\n").slice(1), ["0123-4567,100000", "02345678,200000", "000-01-2345,5"]); assert.equal(book([["Account", "Value"], ["1", 0.5]], { B2: "0.00" }).trim().split("\n")[1], "1,0.5");
+  const f = /function sheet\(t\)\{[^\n]*/.exec(src("feepage.js"))[0], sheet = new Function(f + "; return sheet;")(); assert.equal(sheet("a,b\n1,Jos\u00e9"), "\uFEFFa,b\n1,Jos\u00e9"); assert.equal(sheet("a,b"), "a,b"); for (const w of ["registerCsv(last.b)", "owedCsv(L.b,L.m)", "backCsv(L.b)", "OGYear.csv(last.y)", "OGFees.csv(last.r)"]) assert.ok(src("feepage.js").includes("sheet(" + (w.startsWith("OG") ? "" : "OGBill.") + w), w);
+  assert.equal(F.values("\uFEFFAccount,Value\nJos\u00e9,5").head[0], "Account");
+});
+
+test("22 and 23. a long line or name takes another line and loses nothing", () => {
+  const bonds = "International developed markets sovereign and corporate bonds", L = { name: bonds, method: "tiered", tiers: [{ upTo: Infinity, rate: 0.00375 }], covers: "Bonds", count: "own" }, b = bill("Account,Value,Bonds\nA,12345678.90,2345678.90", null, { schedules: [S, L], days: "actual", flows: "Account,Date,Amount\nA,2026-08-05,2000000" }); assert.ok(words(layout(b)).includes("$2,345,678.90 at 0.375% \u00d7 56 \u00f7 365 days"));
+  const long = "The Very Long Family Name Revocable Living Trust of 1987 as Amended and Restated in 2019 for the Benefit of the Grandchildren of Bartholomew Montgomery-Featherstonehaugh", id = "Individual Account 1234-5678 Bennett Family Trust", q = bill(`Account,Value\n${id},100000`, `Account,Name for the bill\n${id},${long}`), t = words(layout(q, { firm: "A Firm With A Name That Runs To Nearly Eighty Letters For No Reason LLC" })); for (const w of [long, id, "For No Reason LLC"]) assert.ok(t.includes(w), w);
+});
+
+test("24. a family's subtotal is not an account, with or without the word total", () => {
+  const b = bill("Account,Name,Value\n1001,Smith,100000\n1002,Jones,200000\nSmith household,,300000\n1003,Roe,50000\n1004,Roe,60000\nRoe,,110000"); assert.deepEqual(fees(b), { 1001: 250, 1002: 500, 1003: 125, 1004: 150 }); assert.ok(b.r.notes.some((n) => /left out 2 rows that only add up the accounts above: Smith household, Roe/.test(n)));
+  assert.equal(Object.keys(fees(bill("Account,Value\nA,100000\nB,200000\nC,300000"))).length, 3); assert.equal(Object.keys(fees(bill("Account,Value\n1001,100000\n1002,200000\nSmith household,300001"))).length, 3);
+});
+
+test("25 and 26. an account that came and went within last period is billed or named, never dropped", () => {
+  const r1 = record(bill("Account,Value\nA,900000", null, at(2))), go = (t) => bill("Account,Value\nA,900001", "Account,Agreed rate,Flat yearly fee,Excluded,Opened,Closed\nA,,,,,\nB," + t, at(3, { previous: r1 })); const flat = go(",6000,50000,2026-07-11,2026-08-20"); assert.deepEqual(adj(flat), [["B", +(1500 * 41 / 92).toFixed(2)]]);
+  const both = go("1%,6000,,2026-07-11,2026-08-20"); assert.equal(adj(both).length, 1); assert.match(says(both), /B: It opened on 2026-07-11 and closed on 2026-08-20\. We have no value for it, so we billed only its flat fee for those days\. Work out the part at 1\.00% by hand/); assert.match(says(go("1%,,,2026-07-11,2026-08-20")), /B: .*We have no value for it, so work out last period\u2019s fee by hand/);
+});
+
+test("27. what a fee should be is exact, however small the change in terms", () => {
+  const t = "Account,Agreed rate,Rate in effect from\nA,1%,\nA,0.99%,2026-08-15", b = fees(bill("Account,Value\nA,30000", t)); const c = check(`Account,Value,Fee\nA,30000,${b.A}`, t); assert.equal(b.A, 74.62); assert.equal(c.rows[0].expected, 74.62); assert.equal(c.loose.length, 0);
+});
+
+test("a daily file with no weekends: the average is said to be over the days listed, and the other way of counting is accepted and named", () => {
+  let csv = "Account,Date,Value\n", n = 0, sum = 0, cal = 0, all = 0; for (let d = Date.UTC(2026, 6, 1), v = 0; d <= Date.UTC(2026, 8, 30); d += 864e5) { const w = new Date(d).getUTCDay(); if (w && w < 6) { v = 500000 + n * 10000; csv += `A,${new Date(d).toISOString().slice(0, 10)},${v}\n`; n++; sum += v; } cal += v; all++; } const x = { basis: "average" }, b = bill(csv, null, x), f = (V) => Math.round(V * 0.01 / 4 * 100) / 100;
+  assert.deepEqual(fees(b), { A: f(sum / n) }); assert.match(says(b), /Average balance: Your file has no values for weekends and holidays\. We averaged the days it lists, each counted once\. .*most of all A, by about \$\d/); const fee = (v) => check(csv.trim().split("\n").map((l, i) => l + (i ? i === 1 ? "," + v : "," : ",Fee")).join("\n"), null, x);
+  assert.ok(Math.abs(f(cal / all) - f(sum / n)) > 1); assert.equal(fee(f(sum / n)).bad.length, 0); const c = fee(f(cal / all)); assert.equal(c.bad.length, 0); assert.ok(c.notes.some((q) => /1 fee matches only if each missing day counts at the last value before it, and we accepted that: A/.test(q))); assert.equal(fee(f(cal / all) + 50).bad.length, 1);
+});
