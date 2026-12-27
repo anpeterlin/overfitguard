@@ -10,7 +10,7 @@ export const PEOPLE_MAX = 4;           // besides the buyer
 const API = 'https://api.stripe.com/v1', DAY = 86400;
 const lower = (e) => String(e || '').trim().toLowerCase();
 export const buyerOf = (s) => lower(s.customer_details?.email || s.customer_email);
-export const chargeOf = (s) => (s.payment_intent && s.payment_intent.latest_charge) || null;
+export const chargeOf = (s) => (s.payment_intent && s.payment_intent.latest_charge) || s.first_charge || null;
 
 /** Pure: Stripe sessions in, every toolkit purchase out, oldest first: {id, created, until, state, renewed, renews}.
  *  state: active | ended | refunded | disputed | processing (a bank payment that hasn't cleared) | failed (one that never will).
@@ -47,8 +47,8 @@ export async function stripeGet(secretKey, path, params, fetchImpl = timedFetch)
 }
 /** Stripe marks a charge "disputed" for good, even after the customer's bank drops it or we win. Ask how each one stands. */
 async function settleDisputes({ secretKey, sessions, fetchImpl }) {
-  await Promise.all(sessions.filter((s) => chargeOf(s)?.disputed && s.payment_intent?.id).map(async (s) => {
-    try { const l = (await stripeGet(secretKey, '/disputes', new URLSearchParams({ payment_intent: s.payment_intent.id, limit: '10' }), fetchImpl)).data || []; s.dispute_over = l.length > 0 && l.every((d) => ['won', 'warning_closed', 'prevented'].includes(d.status)); } catch { /* can't tell: treat it as open */ }
+  await Promise.all(sessions.filter((s) => chargeOf(s)?.disputed && (s.payment_intent?.id || chargeOf(s).payment_intent)).map(async (s) => {
+    try { const l = (await stripeGet(secretKey, '/disputes', new URLSearchParams({ payment_intent: s.payment_intent?.id || chargeOf(s).payment_intent, limit: '10' }), fetchImpl)).data || []; s.dispute_over = l.length > 0 && l.every((d) => ['won', 'warning_closed', 'prevented'].includes(d.status)); } catch { /* can't tell: treat it as open */ }
   }));
   return sessions;
 }
@@ -66,6 +66,19 @@ export async function completedSessions({ secretKey, email, emails, since, expan
     }
   }
   return settleDisputes({ secretKey, sessions: all, fetchImpl });
+}
+
+/** Stripe doesn't say on a subscription's checkout what became of its first payment, so a refund would go unseen. Looks it up. Later payments are renewals. */
+export async function withFirstCharges({ secretKey, sessions, fetchImpl }) {
+  const subs = sessions.filter((s) => s.mode === 'subscription' && s.customer && s.amount_total > 0); if (!subs.length) return sessions;
+  const who = [...new Set(subs.map((s) => s.customer?.id || s.customer))], since = String(Math.min(...subs.map((s) => s.created))), charges = [];
+  for (const c of who.length > 5 ? [null] : who) for (let after = null, page = 0; page < 200; page++) {
+    const q = new URLSearchParams({ limit: '100', 'created[gte]': since }); if (c) q.set('customer', c); if (after) q.set('starting_after', after);
+    const b = await stripeGet(secretKey, '/charges', q, fetchImpl), l = b.data || []; charges.push(...l); if (!b.has_more || !l.length) break; after = l[l.length - 1].id;
+  }
+  // a checkout stays open for a day, and is paid at its end
+  subs.forEach((s) => { const c = s.customer?.id || s.customer; s.first_charge = charges.filter((x) => x.customer === c && x.status === 'succeeded' && x.created >= s.created && x.created <= s.created + DAY + 3600).sort((x, y) => x.created - y.created)[0] || null; });
+  await settleDisputes({ secretKey, sessions: subs.filter((s) => s.first_charge), fetchImpl }); return sessions;
 }
 
 /** Every Stripe customer record this person has, with its subscriptions. */

@@ -1,5 +1,5 @@
 // The state of the business in one object, for the admin page, the Monday summary and the daily alert.
-import { chargeOf, completedSessions, toolkitPurchases } from './coverage.mjs';
+import { chargeOf, completedSessions, toolkitPurchases, withFirstCharges } from './coverage.mjs';
 import { ownerOf } from './email.mjs';
 import { localDay, money, orderNo } from './letters.mjs';
 import { orderOf } from './sale.mjs';
@@ -11,6 +11,9 @@ const quiet = async (p, fallback) => { try { return await p; } catch (e) { retur
 
 /** Settings the live site can't work without. Names only, never values. */
 export const missingSettings = (env) => ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_SUPPORT_FILE', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'CRON_SECRET', 'ATTEST_SIGNING_KEY', 'ATTEST_PUBLIC_KEY', 'ATTEST_KEY_ID'].filter((k) => !env[k]);
+
+/** Our own test orders: marked as one, or made with the owner's address. They are not customers. */
+export const ourOwn = (s, env) => { const e = String(s.customer_details?.email || s.customer_email || '').trim().toLowerCase().replace(/\+[^@]*@/, '@'); return !!s.metadata?.internal_test || /selftest/.test(s.metadata?.offer || '') || e === ownerOf(env).toLowerCase(); };
 
 /** Pure: sessions in, customer rows out, newest first. */
 export function customerRows(sessions, nowSec) {
@@ -41,7 +44,7 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
 export async function overview({ env, db, now = Date.now(), fetchImpl }) {
   const nowSec = Math.floor(now / 1000), ago = (d) => new Date(now - d * DAY * 1000).toISOString(); let stripeError = null;
   const [sessions, dropped, accounts, users, files, checks, emails, errors, leads, ran, grants, people, views] = await Promise.all([
-    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }).then((l) => l.filter((s) => !s.metadata?.internal_test)), (e) => { stripeError = e.message; return []; }),
+    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }).then((l) => withFirstCharges({ secretKey: env.STRIPE_SECRET_KEY, sessions: l.filter((s) => !ourOwn(s, env)), fetchImpl })), (e) => { stripeError = e.message; return []; }),
     quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, since: nowSec - 30 * DAY, status: 'expired', expand: [], max: 3, fetchImpl }), []),
     db.select('accounts', { select: '*', order: 'created_at.desc', limit: '2000' }), quiet(db.users(), []), db.select('proof_files', { select: 'email,issued_at,tool', order: 'issued_at.desc', limit: '5000' }),
     db.select('proof_checks', { select: 'created_at', created_at: `gte.${ago(30)}`, limit: '10000' }), db.select('email_log', { select: '*', order: 'created_at.desc', limit: '200' }), db.select('client_errors', { select: 'created_at,message,context,page_url,release', order: 'created_at.desc', limit: '50' }),
@@ -57,7 +60,7 @@ export async function overview({ env, db, now = Date.now(), fetchImpl }) {
       active_toolkits: customers.filter((c) => c.state === 'active' && !c.renewed).length, checks_7: checks.filter((c) => c.created_at > ago(7)).length, checks_30: checks.length, visits_7: visits(views.filter((v) => v.day >= week)), visits_30: visits(views), files: files.length },
     pages: group('page').map(({ name, views: n }) => ({ page: name, views: n })).sort((a, b) => b.views - a.views).slice(0, 40), sources: group('source').filter((g) => g.visits).map(({ name, visits: n }) => ({ source: name || 'Typed in, or not known', visits: n })).sort((a, b) => b.visits - a.visits).slice(0, 40),
     customers: customers.map(({ created, cents, refunded_cents, until_sec, ...c }) => ({ ...c, refunded: refunded_cents ? money(refunded_cents) : null })),
-    unfinished: dropped.map((s) => ({ date: iso(s.created), email: s.customer_details?.email || s.customer_email || '', what: orderOf(s).what, amount: orderOf(s).amount })).filter((s) => s.email && s.email !== ownerOf(env) && !finished.has(s.email.toLowerCase())),
+    unfinished: dropped.filter((s) => !ourOwn(s, env)).map((s) => ({ date: iso(s.created), email: s.customer_details?.email || s.customer_email || '', what: orderOf(s).what, amount: orderOf(s).amount })).filter((s) => s.email && !finished.has(s.email.toLowerCase())),
     accounts: everyone.map((a) => ({ ...a, last: String(last[a.email] || '').slice(0, 10), files: saved[a.email] || 0, people: helpers[a.email] || 0 })),
     grants: grants.map((g) => ({ id: g.id, email: g.email, from: g.created_at.slice(0, 10), until: g.until.slice(0, 10), live: Date.parse(g.until) > now, note: g.note || '' })),
     emails: emails.slice(0, 100).map((e) => ({ at: stamp(e.created_at), to: e.to_email, kind: e.kind, ok: e.ok, error: e.error })), errors: errors.map((e) => ({ at: stamp(e.created_at), message: String(e.message || '').slice(0, 300), where: e.context || '', page: e.page_url || '' })), leads: leads.map((l) => ({ at: stamp(l.created_at), name: l.name, email: l.email, firm: l.firm, notes: String(l.notes || '').slice(0, 500), source: l.source })),

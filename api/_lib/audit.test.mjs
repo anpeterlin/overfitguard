@@ -20,7 +20,7 @@ import { dbFrom } from './db.mjs';
 import { decideEntitlement } from './entitlements.mjs';
 import { jobsFor } from './lifecycle.mjs';
 import { LIMIT_MS, timedFetch } from './net.mjs';
-import { alerts, customerRows } from './overview.mjs';
+import { alerts, customerRows, overview } from './overview.mjs';
 import { allowVisitor, HOURLY } from './ratelimit.mjs';
 import { ENV, resp, world } from './testkit.mjs';
 
@@ -141,4 +141,17 @@ test('saved history needs Pro on the server too; the pages we count are the page
 
 test('the owner hears before the daily email limit is reached', () => {
   const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
+});
+
+test('a refunded subscription is not a sale, and our own test orders are not customers', async () => {
+  const sub = (n, x = {}) => ({ id: `cs_s${n}`, mode: 'subscription', payment_status: 'paid', status: 'complete', created: sec - 9 * 86400, amount_total: 14900, currency: 'usd', customer: `cus_${n}`, metadata: {}, customer_details: { email: `s${n}@firm.com` }, payment_intent: null, ...x });
+  const ch = (id, n, x = {}) => ({ id, customer: `cus_${n}`, status: 'succeeded', created: sec - 9 * 86400 + 60, amount_refunded: 0, refunded: false, disputed: false, payment_intent: `pi_${id}`, ...x }), full = { refunded: true, amount_refunded: 14900 };
+  const charges = Object.fromEntries([ch('c1', 1, full), ch('c2', 2), ch('c3', 3, { status: 'failed', created: sec - 9 * 86400 + 5 }), ch('c4', 3, { amount_refunded: 4900 }), ch('c5', 2, { ...full, created: sec - 2 * 86400 }), ch('c6', 4, { disputed: true })].map((c) => [c.id, c]));      // c5: a renewal, refunded later
+  const mine = [kit('cs_o1', 2, { customer_details: { email: 'Support@overfitguard.com' } }), kit('cs_o2', 2, { customer_details: { email: 'support+try@overfitguard.com' } }), kit('cs_o3', 2, { metadata: { offer: 'manager_verification_selftest' }, customer_details: { email: 'x@y.co' } })];
+  for (const more of [[], [5, 6, 7].map((n) => sub(n, { amount_total: 0 }))]) {
+    const w = world({ now: NOW, sessions: [sub(1), sub(2), sub(3), sub(4), ...more, ...mine], charges, disputes: { pi_c6: [{ status: 'won' }] } }), o = await overview({ env: ENV, db: dbFrom(ENV, w.fetch), now: NOW, fetchImpl: w.fetch }), row = Object.fromEntries(o.customers.map((c) => [c.id, [c.state, c.refunded]]));
+    assert.deepEqual([row.cs_s1, row.cs_s2, row.cs_s3, row.cs_s4], [['refunded', '$149.00'], ['subscription', null], ['subscription', '$49.00'], ['subscription', null]]); assert.equal(o.numbers.sales_30, '$398.00'); assert.equal(o.customers.length, 4 + more.length);
+  }
+  const many = [1, 2, 3, 4, 5, 6, 7].map((n) => sub(n)), w = world({ now: NOW, sessions: many, charges }); assert.equal((await overview({ env: ENV, db: dbFrom(ENV, w.fetch), now: NOW, fetchImpl: w.fetch })).customers.find((c) => c.id === 'cs_s1').state, 'refunded');      // many buyers: one list instead of a question for each
+  const a = world({ now: NOW, sessions: [sub(1)], charges }), r = resp(); await account({ method: 'GET', headers: signed }, r, { env: ENV, verify: async () => ({ email: 's1@firm.com', sub: 'u1', amr: [{ method: 'otp' }] }), fetchImpl: a.fetch, now: NOW }); assert.deepEqual(r.body.payments.map((p) => [p.state, p.refunded]), [['refunded', '$149.00']]);
 });
