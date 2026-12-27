@@ -804,6 +804,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
+      var dates = OGIngest.dateProblem(read); if(dates) res.notes.unshift('About your dates: ' + dates.trim());      // the downloaded report carries it too
       addTrialsNote(res, returns, trials, ppy);
       addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
       render(res, kf);

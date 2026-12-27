@@ -103,3 +103,7 @@ test("dates on the report, the log and the report list are written out the same 
   assert.equal(day("2020-01-02"), "January 2, 2020"); assert.equal(day(null), "\u2014"); assert.equal(day("spring"), "spring"); assert.match(moment("2026-12-27T03:04:05.000Z"), /^December 27, 2026(,| at) 3:04:05\sAM UTC$/); assert.equal(log("2026-12-27T23:59:00.000Z"), "December 27, 2026");
   for (const h of [v, read("web/transparency.html"), HTML]) assert.doesNotMatch(h, /toISOString\(\)\.slice|toUTCString/);
 });
+
+test("missing trading days are said beside the verdict and in the downloaded report", () => {
+  const h = read("web/index.html"); assert.match(h, /var dates = OGIngest\.dateProblem\(read\); if\(dates\) res\.notes\.unshift\(/); assert.match(h, /res\.notes\.map\(function\(n\)\{ return "<li style='margin:5px 0'>"\+esc\(n\)/);
+});
