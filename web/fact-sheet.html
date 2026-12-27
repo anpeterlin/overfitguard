@@ -128,12 +128,13 @@
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
 <script src="/web/zip.js"></script>
+<script src="/web/form.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script>
 (function(){
-  var $=function(id){ return document.getElementById(id); }, logo=null, before=null, sampled=false, last=null, made=null;
-  var TEXT=['firm','strategy','about','risks','dividends','cover','left','minimum','contact','benchName','benchNote','notes'];
+  var $=function(id){ return document.getElementById(id); }, logo=null, before=null, sampled=false, last=null, made=null, W=OGForm.watch($('f')), LAST=$('lastMsg').textContent;
+  var TEXT=['firm','strategy','about','risks','dividends','cover','left','minimum','contact','benchName','benchNote','notes'], START=TEXT.concat('fee').reduce(function(o,k){ o[k]=''; return o; },{color:'#1f4e79'});
   var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
   function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
   function say(id,t,c){ $(id).textContent=t; $(id).className='hint '+(c||''); }
@@ -145,11 +146,11 @@
   var ret=OGFile.slot({ input:$('ret'), msg:$('retMsg'), panel:$('retMap'), hint:$('retMsg').textContent, use:function(csv,o){ return OGSheet.endings(csv,today(),o); }, size:function(e){ return e.rows; }, told:told, grid:function(e){ return e.src.grid; }, extra:function(e,o){ return unitsQ(e.src.raw,o); }, changed:function(f){ clear(); if(sampled&&f) unsample('ret'); }, loaded:function(){ after(); } });
   var ben=OGFile.slot({ input:$('ben'), msg:$('benMsg'), panel:$('benMap'), hint:$('benMsg').textContent, use:function(csv,o){ if(!ret.ready()){ var g=OGSheet.benchColumns(csv,o.map); return {g:g,n:g.rows.length}; } var b=OGSheet.benchmark(csv,ret.info.src.R,o); return {g:b.grid,n:b.grid.rows.length,raw:b.read}; }, size:function(b){ return b.n; }, told:function(b){ return 'Read '+b.n.toLocaleString('en-US')+' rows.'; }, grid:function(b){ return b.g; }, extra:function(b,o){ return unitsQ(b.raw,o); }, changed:clear });
   function after(){ if(ret.ready()){ dates(ret.info); ben.reread(); } }
-  function unsample(keep){ sampled=false; logo=null; TEXT.concat('fee').forEach(function(k){ $(k).value=''; }); $('color').value='#1f4e79'; $('logo').value=''; if(keep!=='ret') ret.clear(); ben.clear(); }
+  function unsample(keep){ sampled=false; W.blank(START); if(!$('logo').mine){ logo=null; $('logo').value=''; } $('leftBox').hidden=$('cover').value!=='some'; if(keep!=='ret') ret.clear(); ben.clear(); if(keep) W.tell(keep); }
   $('logo').addEventListener('change', function(){ var f=this.files[0]; clear(); logo=null; if(!f) return; var im=new Image(), u=URL.createObjectURL(f);
     im.onload=function(){ var w=im.naturalWidth||600, h=im.naturalHeight||200, k=Math.min(1,900/w,300/h); if(!im.naturalWidth) k=1; var c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); logo={b64:c.toDataURL('image/jpeg',0.92).split(',')[1],w:c.width,h:c.height}; say('logoMsg','Logo added.','ok'); };
     im.onerror=function(){ URL.revokeObjectURL(u); say('logoMsg','We could not read that image. Use a PNG or JPEG.','no'); }; im.src=u; });
-  $('last').addEventListener('change', function(){ var f=this.files[0]; before=null; if(!f){ say('lastMsg','Optional. It fills in this form, except the numbers.'); return; } f.text().then(function(t){ var s=OGSheet.readSnapshot(t), v=s.settings; if(sampled) unsample(); clear(); before=s; TEXT.forEach(function(k){ $(k).value=v[k]==null?'':String(v[k]); }); $('fee').value=v.fee==null?'':(v.fee*100).toFixed(2); if(/^#[0-9a-f]{6}$/i.test(v.color||'')) $('color').value=v.color;
+  $('last').addEventListener('change', function(){ var box=this, f=this.files[0], was=before; before=null; if(!f){ say('lastMsg',LAST); return; } f.text().then(function(t){ var s=OGSheet.readSnapshot(t), v=s.settings; if((W.mine().length||$('logo').mine)&&!confirm('Your last record fills in this form again and replaces what you typed. Use it?')){ before=was; box.value=''; box.mine=false; say('lastMsg',LAST); return; } W.mine().concat($('logo')).forEach(function(x){ x.mine=false; }); if(sampled) unsample(); W.record=true; W.tell(null); clear(); before=s; TEXT.forEach(function(k){ $(k).value=v[k]==null?'':String(v[k]); }); $('fee').value=v.fee==null?'':(v.fee*100).toFixed(2); if(/^#[0-9a-f]{6}$/i.test(v.color||'')) $('color').value=v.color;
       logo=v.logo&&/^[A-Za-z0-9+/=]+$/.test(v.logo.b64||'')&&v.logo.w>0&&v.logo.h>0?{b64:v.logo.b64,w:+v.logo.w,h:+v.logo.h}:null; if(logo) say('logoMsg','Using the logo from your last sheet.','ok'); $('leftBox').hidden=$('cover').value!=='some'; say('lastMsg','Filled in from the sheet prepared '+s.prepared+'. Add your new numbers.','ok'); }).catch(function(e){ say('lastMsg',e.message,'no'); }); });
   $('cover').addEventListener('change', function(){ $('leftBox').hidden=this.value!=='some'; });
   function values(){
@@ -160,11 +161,11 @@
     try{
       if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
       var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:ret.name,sha256:ret.sha256}].concat(ben.csv?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
-      $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
+      $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; W.tell(null); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
     }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
   }
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
-  $('demo').addEventListener('click', function(){ var s=OGSheet.sample(today()); before=null; logo=null; ['logo','last'].forEach(function(k){ $(k).value=''; }); TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color; ben.clear(); ret.clear();
+  $('demo').addEventListener('click', function(){ if(!W.example()) return; say('lastMsg',LAST); var s=OGSheet.sample(today()); before=null; logo=null; ['logo','last'].forEach(function(k){ $(k).value=''; }); TEXT.forEach(function(k){ $(k).value=s[k]||''; }); $('fee').value=(s.fee*100).toFixed(2); $('color').value=s.color; ben.clear(); ret.clear();
     Promise.all([OGSeal.sha256(s.returns),OGSeal.sha256(s.bench)]).then(function(h){ ret.set({name:'example-accounts.csv',sha256:h[0],csv:s.returns,example:true}); ben.set({name:'example-benchmark.csv',sha256:h[1],csv:s.bench,example:true}); dates(ret.info); sampled=true; run(); }); });
   // The example record can be opened after any sheet, so its fingerprints are ready before the first one is shown.
   var ex=[]; $('f').addEventListener('submit', prepare); $('demo').addEventListener('click', prepare); function prepare(){ if(ex.length) return; var s=OGSheet.sample(today()), pdf=OGSheet.pdf(OGSheet.build(s),'EXAMPLE'); Promise.all([OGSeal.sha256(s.returns),OGSeal.sha256(pdf)]).then(function(h){ ex=[{role:'Client accounts',name:'example-accounts.csv',sha256:h[0]},{role:'Fact sheet',name:'example-fact-sheet.pdf',sha256:h[1]}]; }); }

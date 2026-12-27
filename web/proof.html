@@ -113,10 +113,11 @@
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
 <script src="/web/zip.js"></script>
+<script src="/web/form.js"></script>
 <script src="/web/paid.js"></script>
 <script>
 (function(){
-  var $ = function(id){ return document.getElementById(id); }, files = {}, last = null;
+  var $ = function(id){ return document.getElementById(id); }, files = {}, last = null, W = OGForm.watch($('f'));
   var st = document.createElement('style'); st.textContent = OGProof.CSS; document.head.appendChild(st);
   function track(n){ try{ if(window.va) window.va('event', {name:n}); }catch(_){} }
   function hex(buf){ return crypto.subtle.digest('SHA-256', buf).then(function(h){ return Array.prototype.map.call(new Uint8Array(h), function(b){ return (b<16?'0':'')+b.toString(16); }).join(''); }); }
@@ -161,13 +162,14 @@
       var p=OGProof.build(a), n=new Date(), today=n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2), daily=OGProof.dailyCsv(p);
       return hex(new TextEncoder().encode(daily)).then(function(h){
         var m={firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:today, cost:a.cost, fee:a.fee, trials:a.trials, allowed:a.allowed, sample:files.sample, files:[files.hold, files.mkt, {role:'Daily figures', name:'saved separately from the result page', sha256:h}]};
-        last={p:p, m:m, daily:daily}; $('out').innerHTML=OGProof.reportBody(p,m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); track(files.sample?'proof_example':'proof_run'); paid.show();
+        last={p:p, m:m, daily:daily}; $('out').innerHTML=OGProof.reportBody(p,m); W.tell(null); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); track(files.sample?'proof_example':'proof_run'); paid.show();
       });
     }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); if(e.ask==='dates') $('orderBox').hidden=false; $('err').textContent=e instanceof OGProof.ProofError?e.message:'Something went wrong while working this out. Check that both files have a header row and dates.'; $('err').hidden=false; }
   }
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); });
   $('f').addEventListener('input', clear); $('order').addEventListener('change', again);
   $('demo').addEventListener('click', function(){
+    if(!W.example()) return;
     var s=OGProof.sample(), v={firm:s.firm, strategy:s.strategy, claim:(s.claimAnnual*100).toFixed(1), bench:s.benchmark, won:s.claimYearsWon, of:s.claimYearsOf, allowed:s.allowed, when:s.dateMeans, cost:'0.10', fee:'1.00', trials:s.trials}, enc=new TextEncoder();
     Object.keys(v).forEach(function(k){ $(k).value=v[k]; }); $('hold').value=''; $('mkt').value='';
     files.holdT=(files.holdT||0)+1; files.mktT=(files.mktT||0)+1;
@@ -175,7 +177,7 @@
       files.hold={role:'Holdings', name:'example-holdings.csv', sha256:h[0], csv:s.holdings, pre:'Example file. ', post:''}; files.mkt={role:'Prices or returns', name:'example-prices.csv', sha256:h[1], csv:s.market, pre:'Example file. ', post:''}; files.sample=true; $('order').value=''; $('orderBox').hidden=true; again(); return run();
     });
   });
-  ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
+  ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); W.blank({firm:'',strategy:'',claim:'',bench:'',won:'',of:'',allowed:'',trials:'',when:'close',cost:'0.10',fee:'1.00'}); W.tell(id); }); });
   function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
   var ex=[]; (function(){ var s=OGProof.sample(), enc=new TextEncoder(); Promise.all([hex(enc.encode(s.holdings)), hex(enc.encode(s.market))]).then(function(h){ ex=h; }); })();
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }

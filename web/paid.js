@@ -55,7 +55,7 @@
       // One file with everything in it: nobody should leave without the sealed record because they only pressed one button.
       if(more.length&&root.OGZip){ sealed.all={name:name+'.zip', data:OGZip.make([{name:sealed.name,data:sealed.html},{name:sealed.csv,data:daily}].concat(more.map(function(f){ return {name:f.name,data:f.data}; })))}; save(sealed.all.name, sealed.all.data, 'application/zip'); }
       else save(sealed.name, sealed.html, 'text/html');
-      step('doneStep'); $('doneMsg').textContent=(sealed.all?'Saved: everything in one zip file ('+sealed.all.name+'), with the record sealed '+when+'.':'Sealed '+when+' and saved.')+' Keep it with the files you used. We don\u2019t have a copy.';
+      if(root.OGForm) root.OGForm.saved(); step('doneStep'); $('doneMsg').textContent=(sealed.all?'Saved: everything in one zip file ('+sealed.all.name+'), with the record sealed '+when+'.':'Sealed '+when+' and saved.')+' Keep it with the files you used. We don\u2019t have a copy.';
       Array.prototype.forEach.call(document.querySelectorAll('#saves .more'), function(x){ x.remove(); }); $('again').textContent=sealed.all?'Save everything again':'Save the file again';
       (sealed.all?[{label:'record', name:sealed.name, data:sealed.html, type:'text/html'}]:[]).concat(more).forEach(function(f){ var b=document.createElement('button'); b.type='button'; b.className='btn more'; b.textContent='Save the '+f.label; b.onclick=function(){ save(f.name, f.data, f.type); }; $('saves').appendChild(b); }); track('proof_sealed'); }); }); };
     $('again').onclick=function(){ if(sealed.all) save(sealed.all.name, sealed.all.data, 'application/zip'); else save(sealed.name, sealed.html, 'text/html'); };

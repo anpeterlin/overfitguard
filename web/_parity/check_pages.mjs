@@ -46,3 +46,25 @@ test("6: interest typed after saving goes into the letters: the old set is no lo
   }
   const w = await go("/fee-check"); await w.press("demo"); await w.settle(40); w.type("interest", "6 percent"); await w.press("exLetters"); assert.match(w.$("interestMsg").textContent, /needs a number/); assert.equal(w.saved.length, 0); w.type("interest", "6"); assert.equal(w.$("interestMsg").textContent, ""); await w.press("exLetters"); assert.equal(w.saved.length, 1);
 });
+
+const RET = "Month,Gross,Net\n" + Array.from({ length: 36 }, (_, i) => `${new Date(Date.UTC(2023, i + 1, 0)).toISOString().slice(0, 10)},1.00%,0.90%`).join("\n") + "\n", BOX = { "/fact-sheet": ["ret", RET], "/track-record-check": ["ret", RET], "/proof": ["hold", "Date,SPY,AGG\n2024-01-31,60%,40%\n2024-02-29,50%,50%\n"], "/fee-check": ["bill", FEES], "/fee-year": ["bill", FEES], "/fee-billing": ["bill", VALUES] };
+test("7: nothing a person typed is replaced without asking, and their own file clears only what the example filled in", async () => {
+  for (const path of TOOLS) {
+    const [box, csv] = BOX[path], firm = (w) => w.$("firm").value; let ok = false, w = await go(path, { confirm: () => ok });
+    w.type("firm", "Lee Advisers"); await w.press("demo"); assert.equal(firm(w), "Lee Advisers", path); assert.equal(w.asked.length, 1); assert.ok(!w.shown("res")); ok = true; await w.press("demo"); await w.settle(40); assert.match(firm(w), /^Example Advisers/, path); assert.ok(w.shown("res"));
+    await w.press("demo"); await w.settle(40); assert.equal(w.asked.length, 2, path + ": an untouched example needs no question");
+    const typed = path === "/fact-sheet" ? "about" : path.startsWith("/fee") ? "min" : "fee", example = w.$("strategy") && "strategy"; w.type("firm", "Lee Advisers"); w.type(typed, "2400"); await w.add(box, ["mine.csv", csv]);
+    assert.equal(firm(w), "Lee Advisers", path); assert.equal(w.$(typed).value, "2400"); if (example) assert.equal(w.$(example).value, ""); assert.match(w.$("wiped").textContent, /We cleared the example’s settings and kept what you typed/, path); assert.equal(w.asked.length, 2);
+    w = await go(path); await w.press("demo"); await w.settle(40); await w.add(box, ["mine.csv", csv]); assert.equal(firm(w), ""); assert.match(w.$("wiped").textContent, /settings\. Enter your own/); assert.equal(w.asked.length, 0);
+    w = await go(path, { confirm: () => false }); await w.add(box, ["mine.csv", csv]); await w.press("demo"); assert.equal(w.asked.length, 1, path + ": a file is work too"); assert.equal(firm(w), "");
+  }
+});
+
+test("7: the example's fee schedule never mixes with the person's unseen, typed dates stay, and a last record asks first", async () => {
+  let w = await go("/fee-billing"); await w.press("demo"); await w.settle(40); assert.ok(upTo(w).value && rate(w, 1).value); w.type(rate(w), "1.25"); await w.add("bill", ["mine.csv", VALUES]); assert.equal(rate(w).value, "1.25"); assert.equal(upTo(w).value, ""); assert.equal(rate(w, 1).value, "");
+  await w.submit(); assert.ok(!w.shown("res")); assert.match(w.$("err").textContent, /Check the schedule/); await w.submit(); assert.ok(w.shown("res"), w.$("err").textContent); assert.match(w.$("out").textContent, /\$4,687\.50 to bill/);
+  for (const path of ["/fee-billing", "/fee-check"]) { w = await go(path); const was = w.$("from").value; w.type("ppy", "12"); assert.notEqual(w.$("from").value, was); w.type("from", "2026-10-01"); w.type("to", "2026-10-31"); w.type("ppy", "4"); w.type("ppy", "12"); w.type("basis", "start"); assert.equal(w.$("from").value + w.$("to").value, "2026-10-012026-10-31"); }
+  w = await bill({ session: PAT }); await w.press("getFile"); await w.press("sealBtn"); await w.press([...w.document.querySelectorAll("#saves .more")].find((b) => /Save the record/.test(b.textContent))); const file = await w.saved.pop().blob.text(); let ok = false;
+  w = await go("/fee-billing", { confirm: () => ok }); w.type("firm", "New name"); w.type("min", "500"); await w.add("last", ["r.html", file]); assert.equal(w.$("firm").value, "New name"); assert.equal(w.asked.length, 1); assert.match(w.$("lastMsg").textContent, /^Optional/); ok = true; await w.add("last", ["r.html", file]); assert.equal(w.$("firm").value, "Lee"); assert.equal(w.$("min").value, "");
+  ok = false; await w.press("demo"); assert.equal(w.$("firm").value, "Lee"); assert.equal(w.asked.length, 3);
+});
