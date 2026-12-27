@@ -41,6 +41,25 @@
     var rows = lines.map(function (l) { return I.splitLine(l, delim).map(function (c) { return c.trim().replace(/^"|"$/g, ''); }); });
     return { semi: delim === ';', head: rows[0], rows: rows.slice(1).filter(function (r) { return r.some(Boolean) && !/^(grand |sub ?)?totals?:?$/i.test(r[0]); }) };
   }
+  /** 01/01/2018, 01/02/2018, 01/03/2018: the first of each month, or a few days of every January? True when reading `a` falls once a month or once
+   *  a quarter throughout and reading `b` doesn't. Consecutive days that run through weekends count as uneven. */
+  function evenly(a, b) {
+    var read = function (l) { var u = {}; l.forEach(function (x) { if (x !== null && isFinite(x)) u[x] = 1; }); u = Object.keys(u).map(Number).sort(function (p, q) { return p - q; }); return u.slice(1).map(function (x, i) { return (x - u[i]) / DAY; }); }, g = read(a), h = read(b);
+    var paced = function (g) { return g.length > 2 && [[26, 33], [85, 95], [175, 190]].some(function (r) { return g.filter(function (x) { return x >= r[0] && x <= r[1]; }).length >= g.length * 0.9; }); };
+    return paced(g) && !paced(h);
+  }
+  // ---- running totals ----
+  var TOTAL_SO_FAR = { cum: 'a running total since the start', cumpnl: 'a running total since the start', ytd: 'the total for the year so far', qtd: 'the total for the quarter so far', mtd: 'the total for the month so far', wtd: 'the total for the week so far' };
+  /** Is a column a running total, going by its heading? Never compounded as if it were each period's own return. Month-to-date is the month's return in a
+   *  monthly file, and quarter-to-date the quarter's in a quarterly one. `cells`: a growth of $1 or an index may say \u201ccumulative\u201d and still be a level. -> words, or '' */
+  function running(name, ppy, cells) {
+    var w = String(name || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]TD|CUM)(?=[A-Z])/g, '$1 ').replace(/[_-]/g, ' '), b = I.basisOf(w) || (/\b[cf]ytd\b/i.test(w) ? 'ytd' : /\b(wtd|week to date)\b/i.test(w) && ppy !== 52 ? 'wtd' : /\bsince (the )?(start|launch|begin)|life to date/i.test(w) ? 'cum' : null); if (!b || b === 'mtd' && ppy === 12 || b === 'qtd' && ppy === 4) return '';
+    if (b === 'cum' && cells && !cells.some(function (s) { return /%/.test(s); })) { var v = cells.map(function (s) { return I.cleanNum(s); }).filter(isFinite).sort(function (x, y) { return x - y; }); if (v.length && v[0] > 0 && (LEVEL.test(name) || v[0] >= 50)) return ''; }
+    return TOTAL_SO_FAR[b] || TOTAL_SO_FAR.cum;
+  }
+  /** Headings that say a column holds a level: an account value, a price, the growth of $1. Not \u201cvalue\u201d or \u201cgrowth\u201d alone, which name strategies. */
+  var LEVEL = /growth of|cumulative growth|(account|market|portfolio|ending|closing|asset|unit|index|total) value|^\W*(value|price|close|level)\W*$|adj\w*\.? close|\bnav\b|index level|return index|wealth|\$/i;
+
   /** Every date in a column, read month-first or day-first. `want` = the order to use when both fit: true for day-first.
    *  .order on the result: true or false when it matters which, null when it doesn't. .open = nothing in the column settles it. */
   function days(cells, what, want) {
@@ -60,6 +79,8 @@
     if (best.bad) { var i = best.d.findIndex(function (x) { return !isFinite(x); }); fail('Row ' + (i + 2) + ' of the ' + what + ' file has a date we could not read: "' + cells[i] + '".'); }
     return best.d;
   }
+  /** Rows a year, going by the middle gap between dates. */
+  function pace(ds) { var u = {}; ds.forEach(function (d) { u[d] = 1; }); u = Object.keys(u).map(Number).sort(function (x, y) { return x - y; }); var g = u.slice(1).map(function (d, i) { return (d - u[i]) / DAY; }).sort(function (x, y) { return x - y; }), med = g[g.length >> 1]; return med <= 4 ? 252 : med <= 8 ? 52 : med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0; }
   var sym = function (s) { return String(s).trim().toUpperCase(); };
 
   var SYMBOL = /^(symbol|ticker|ticker symbol|security|security id|fund|asset|holding|name)$/;
@@ -106,9 +127,10 @@
     var t = table(text, 'price', 2), dc = Math.max(0, t.head.findIndex(function (h) { return /date|day|month/i.test(h); }));
     var low = t.head.map(function (h) { return h.toLowerCase(); }), sc = low.findIndex(function (h) { return SYMBOL.test(h); });
     if (sc >= 0) {                                                           // one row per symbol per date: turn it into one column per symbol
-      var pc = [/adj/, /total return|^return$|^ret$/, /close|price|nav|value/].reduce(function (f, re) { return f >= 0 ? f : low.findIndex(function (h) { return re.test(h); }); }, -1);
+      var when = days(t.rows.map(function (r) { return r[dc]; }), 'price', dayFirst), tot = t.head.map(function (h, j) { return j !== dc && running(h, pace(when), t.rows.map(function (r) { return r[j] || ''; })); }), pc = [/adj/, /total return|^(monthly |daily |weekly )?(return|ret)s?$/, /close|price|nav|value/, /return|\bret\b/].reduce(function (f, re) { return f >= 0 ? f : low.findIndex(function (h, j) { return re.test(h) && !tot[j]; }); }, -1);
+      if (pc < 0 && tot.some(Boolean)) { var tj = tot.findIndex(Boolean); fail('\u201c' + t.head[tj] + '\u201d in the price file is ' + tot[tj] + '. Use a column with prices, or with each period\u2019s own return.'); }
       if (pc < 0) fail('The price file lists symbols but has no column of prices or returns.');
-      var dd = days(t.rows.map(function (r) { return r[dc]; }), 'price', dayFirst), dates = { order: dd.order, open: dd.open }, grid = {}, names = [];
+      var dd = when, dates = { order: dd.order, open: dd.open }, grid = {}, names = [];
       t.rows.forEach(function (r, i) {
         var s = sym(r[sc]); if (!s) return; if (names.indexOf(s) < 0) names.push(s); var g = grid[dd[i]] = grid[dd[i]] || {};
         if (s in g) fail('The price file lists ' + s + ' on ' + iso(dd[i]) + ' more than once.'); g[s] = r[pc];
@@ -117,14 +139,14 @@
     }
     var ds = days(t.rows.map(function (r) { return r[dc]; }), 'price', dayFirst); dates = dates || { order: ds.order, open: ds.open }; var idx = ds.map(function (_, i) { return i; }).sort(function (a, b) { return ds[a] - ds[b]; });
     idx.forEach(function (i, k) { if (k && ds[i] === ds[idx[k - 1]]) fail('The price file lists ' + iso(ds[i]) + ' more than once.'); });
-    var cols = {}, pos = 0, big = 0, n = 0, mid = 0, num = pointed(t, dc), signed = {}, gaps = idx.slice(1).map(function (i, k) { return (ds[i] - ds[idx[k]]) / DAY; }).sort(function (x, y) { return x - y; }), gap = gaps[gaps.length >> 1];
+    var cols = {}, pos = 0, big = 0, n = 0, mid = 0, num = pointed(t, dc), signed = {}, totals = {}, gaps = idx.slice(1).map(function (i, k) { return (ds[i] - ds[idx[k]]) / DAY; }).sort(function (x, y) { return x - y; }), gap = gaps[gaps.length >> 1];
     t.head.forEach(function (h, c) {
-      if (c === dc || !h) return;
+      if (c === dc || !h) return; var so = /[a-z0-9]\W+[a-z]|_/i.test(h) && running(h, pace(ds), t.rows.map(function (r) { return r[c] || ''; })); if (so) { totals[sym(h)] = so; return; }        // \u201cMTD\u201d alone is a stock
       var v = idx.map(function (i) { return num(t.rows[i][c]); }), ok = v.filter(isFinite), sg = idx.map(function (i) { return /%/.test(t.rows[i][c] || ''); }); if (!ok.length) return;
       n++; cols[sym(h)] = v; if (sg.some(Boolean)) { signed[sym(h)] = sg; return; } if (ok.every(function (x) { return x > 0; })) { pos++; if (ok.every(function (x) { return x >= 1; })) big++; }
       var m = ok.map(Math.abs).sort(function (x, y) { return x - y; }); mid = Math.max(mid, m[m.length >> 1]);
     });
-    if (!n) fail('We could not find any numbers in the price file.');
+    if (!n) { var first = Object.keys(totals)[0]; fail(first ? '\u201c' + first + '\u201d in the price file is ' + totals[first] + '. Use prices, or each period\u2019s own return.' : 'We could not find any numbers in the price file.'); }
     var names = Object.keys(cols), ones = idx.filter(function (_, k) { var t = names.reduce(function (s, c) { return s + (isFinite(cols[c][k]) ? cols[c][k] : 0); }, 0); return Math.abs(t - 1) < 0.005 || Math.abs(t - 100) < 0.5; }).length;
     if (n > 1 && ones > idx.length * 0.8) fail('These look like holdings, not prices: each row adds up to 100%.');
     // Prices are always above zero; returns are not, so the two can be told apart.
@@ -134,7 +156,7 @@
     var r = {}; Object.keys(cols).forEach(function (s) {
       r[s] = levels ? cols[s].map(function (x, i) { return i && cols[s][i - 1] > 0 ? x / cols[s][i - 1] - 1 : NaN; }) : cols[s].map(function (x, i) { return signed[s] ? (signed[s][i] ? x : x / 100) : percent ? x / 100 : x; });
     });
-    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates };
+    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates, totals: totals };
   }
 
   var isCash = function (s) { return /^(CASH|USD|CASH (&|AND) .*|US DOLLARS?|\$CASH)$/.test(s); };       // earns nothing unless the price file says otherwise
@@ -145,14 +167,15 @@
   // the weights drift with the market. Cost is charged on every dollar bought or sold.
   function simulate(H, M, lag, cost, fee, ppy) {
     var D = M.days, n = D.length, start = -1, w = {}, out = [], turn = 0, hi = 0, daily = [];
-    var month = function (d) { var x = new Date(d); return x.getUTCFullYear() * 12 + x.getUTCMonth(); }, months = ppy === 12 ? D.map(month) : null, first = M.kind === 'prices' ? 1 : 0;
+    var month = function (d) { var x = new Date(d); return x.getUTCFullYear() * 12 + x.getUTCMonth(); }, months = ppy === 12 ? D.map(month) : null, first = M.kind === 'prices' ? 1 : 0, base = D[0] - (ppy === 52 ? 7 : 1) * DAY;
     // The first row whose return the holdings earn. Monthly files are matched by month. Otherwise a date that falls on
     // a closed day (a Sunday month end) means the last close before it. On any other day, the row under way has already
     // moved by the time of the decision, so the holdings wait for the next one.
     var cal = M.cal, traded = function (from, to) { if (cal && !cal.sure) return to - from > 3 * DAY; if (cal) return cal.due(from, to).length > 0; for (var d = from + DAY; d <= to; d += DAY) if (I.tradingDay(d)) return true; return false; };
     var at = H.map(function (h) {
       if (months) return lowerBound(months, month(h.day) + Math.max(lag, 0));
-      var i = lowerBound(D, h.day); if (D[i] === h.day || !i || lag < 0) return lag > 0 ? i + 1 : i; return traded(D[i - 1], lag ? h.day : ppy === 52 ? h.day - DAY : 0) ? i + 1 : i;
+      var i = lowerBound(D, h.day); if (!i && D[0] !== h.day && !first) return h.day <= base || lag < 0 || !traded(base, lag ? h.day : ppy === 52 ? h.day - DAY : 0) ? 0 : 1;        // a first return belongs to whatever was held before it
+      if (D[i] === h.day || !i || lag < 0) return lag > 0 ? i + 1 : i; return traded(D[i - 1], lag ? h.day : ppy === 52 ? h.day - DAY : 0) ? i + 1 : i;
     });
     for (var i = 0; i < n; i++) {
       var trade = 0, target = null;
@@ -168,7 +191,7 @@
       var g = 0;
       Object.keys(w).forEach(function (k) {
         var x = M.r[k] ? M.r[k][i] : isCash(k) ? 0 : undefined;
-        if (x === undefined) fail(k + ' is in the holdings file but has no column in the price file.');
+        if (x === undefined) fail(M.totals[k] ? '\u201c' + k + '\u201d in the price file is ' + M.totals[k] + '. Use prices, or each period\u2019s own return.' : k + ' is in the holdings file but has no column in the price file.');
         if (!isFinite(x)) fail(k + ' was held on ' + iso(D[i]) + ' but has no ' + (M.kind === 'prices' ? 'price for that day or the day before' : 'return for that day') + '.');
         g += w[k] * x;
       });
@@ -189,7 +212,7 @@
   // close the first return is measured from. Weekly rows belong to the year they end in.
   function years(D, sets, base, ppy, cal) {
     var by = {}; D.forEach(function (d, i) { var y = new Date(d).getUTCFullYear(); (by[y] = by[y] || { i: [], y: y }).i.push(i); });
-    var at = function (d, edge) { return ppy === 52 ? d <= edge && edge - d < 7 * DAY : !cal.due(Math.min(d, edge), Math.max(d, edge)).length; };
+    var at = function (d, edge) { return ppy === 52 ? d <= edge ? edge - d < 7 * DAY : !I.tradingDay(d) && !I.tradingDay(edge + DAY) && d - edge < 4 * DAY : !cal.due(Math.min(d, edge), Math.max(d, edge)).length; };
     return Object.keys(by).map(function (y) {
       var b = by[y], k = b.i[0], o = { year: +y, full: ppy === 12 ? b.i.length === 12 : at(k ? D[k - 1] : base, Date.UTC(+y, 0, 0)) && at(D[b.i[b.i.length - 1]], Date.UTC(+y, 11, 31)) };
       Object.keys(sets).forEach(function (k) { if (sets[k]) o[k] = b.i.reduce(function (v, i) { return v * (1 + sets[k][i]); }, 1) - 1; });
@@ -215,15 +238,17 @@
     if (ppy === 252) M.cal = I.calendar(D);
     var unit = { 252: 'day', 52: 'week', 12: 'month' }[ppy], lag = a.dateMeans === 'open' ? 0 : 1;
     // A file with a row for every weekday has about 261 rows a year, not 252. Its own dates say how many, once there are enough of them.
-    var py = ppy; if (ppy === 252 && D.length > 120) { var real = (D.length - 1) / ((D[D.length - 1] - D[0]) / DAY / 365.25); if (Math.abs(real - 252) > 3) py = Math.round(real * 10) / 10; }
-    if (H[H.length - 1].day < D[0] || H[0].day > D[n1(D)]) fail('The holdings and price files do not overlap in time. Check the dates.');
+    var py = ppy; if (ppy === 252) { var real = D.length > (M.cal.ny ? 120 : 20) ? (D.length - 1) / ((D[D.length - 1] - D[0]) / DAY / 365.25) : M.cal.due(D[0], D[0] + 1461 * DAY).length / 4;        // a short file is judged by the days of the week it trades
+      if (Math.abs(real - 252) > 3) py = Math.round(real * 10) / 10; }
+    if (H[H.length - 1].day < D[0] - 62 * DAY || H[0].day > D[n1(D)]) fail('The holdings and price files do not overlap in time. Check the dates.');
     H = H.filter(function (h) { return h.day <= D[n1(D)]; }); if (!H.length) fail('The holdings and price files do not overlap in time. Check the dates.');
-    if (H[0].day < D[0]) { var before = H.filter(function (h) { return h.day < D[0]; }); H = H.slice(before.length - 1); H[0] = { day: D[0], w: H[0].w }; if (H[1] && H[1].day === H[0].day) H.shift(); }
+    if (H[0].day < D[0]) { var before = H.filter(function (h) { return h.day < D[0]; }); if (M.kind === 'returns') { var start = ppy === 12 ? Date.UTC(new Date(D[0]).getUTCFullYear(), new Date(D[0]).getUTCMonth(), 1) : D[0] - (ppy === 52 ? 6 : 0) * DAY, held0 = before.filter(function (h) { return h.day < start; }).length; H = H.slice(Math.max(0, held0 - 1)); }        // a return was earned by what was held before it
+      else { H = H.slice(before.length - 1); H[0] = { day: D[0], w: H[0].w }; if (H[1] && H[1].day === H[0].day) H.shift(); } }
 
     var same = simulate(H, M, -lag, 0, 0, py), next = simulate(H, M, lag, 0, 0, py), cost = simulate(H, M, lag, a.cost, 0, py), net = simulate(H, M, lag, a.cost, a.fee, py);
     var s0 = next.start, cut = function (x) { return x.r.slice(s0 - x.start); }, span = D.slice(s0);          // all rows over the same dates
     var B = null, bs = a.benchmark ? sym(a.benchmark) : '';
-    if (bs) { if (!M.r[bs]) fail('The benchmark ' + bs + ' has no column in the price file.'); B = M.r[bs].slice(s0); if (B.some(function (x) { return !isFinite(x); })) fail('The benchmark ' + bs + ' has missing prices during the period.'); }
+    if (bs) { if (M.totals[bs]) fail('\u201c' + bs + '\u201d in the price file is ' + M.totals[bs] + '. Use prices, or each period\u2019s own return.'); if (!M.r[bs]) fail('The benchmark ' + bs + ' has no column in the price file.'); B = M.r[bs].slice(s0); if (B.some(function (x) { return !isFinite(x); })) fail('The benchmark ' + bs + ' has missing prices during the period.'); }
     var rows = { same: cut(same), next: cut(next), cost: cut(cost), net: cut(net) }, S = {}; Object.keys(rows).forEach(function (k) { S[k] = stats(rows[k], py); }); if (B) S.bench = stats(B, py);
     var Y = years(span, { gross: rows.next, net: rows.net, bench: B }, M.kind === 'prices' && s0 ? D[s0 - 1] : span[0] - (ppy === 52 ? 7 : 1) * DAY, ppy, M.cal);
 
@@ -406,5 +431,5 @@
   }
   var SAMPLE_CLAIM = 0.276;                                                  // the same-day figure, the mistake the example shows
 
-  return { cut: cut, missing: missing, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
+  return { cut: cut, evenly: evenly, running: running, LEVEL: LEVEL, missing: missing, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
 });
