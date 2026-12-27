@@ -15,6 +15,8 @@
 <meta name="twitter:title" content="OverfitGuard transparency log">
 <meta name="twitter:description" content="Every Verified Report we've signed, as a tamper-evident hash chain. Recompute the head yourself.">
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
@@ -45,6 +47,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header><div class="bar">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav>
@@ -57,7 +60,7 @@
   </nav>
 </div></header>
 
-<main class="wrap legal">
+<main id="main" class="wrap legal">
   <div class="eyebrow">Transparency log</div>
   <h1>Every Verified Report we've signed</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Every Verified Report this site has ever signed is listed here publicly, in order, in a way that can't be quietly edited later. That means no one — including us — can fake or back-date a report without it being obvious.</p></aside>
@@ -76,6 +79,7 @@
   <p class="muted" style="font-size:13px">Cross-check the signing key against the copy published <strong>outside our servers</strong>: <a id="keysrc" href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json"><code>.well-known/attest-keys.json</code></a>. A mismatch means a substituted key.</p>
 
   <h2>The log</h2>
+  <p class="muted" id="onlysample" hidden>The only entry so far is our own sample report.</p>
   <div class="tscroll" tabindex="0" role="region" aria-label="Transparency log entries (scrolls sideways on small screens)"><table class="log" id="logtbl">
     <thead><tr><th>#</th><th>Report</th><th>Verdict</th><th>Issued</th><th>Subject (asserted)</th><th>Leaf (SHA-256)</th></tr></thead>
     <tbody id="rows"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody>
@@ -161,7 +165,7 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
           'The head recomputed from the entries does not match the published head. Do not trust this log — recomputed ' + shortHex(recomputed) + ' vs published ' + shortHex(d.head) + '.');
       }
 
-      var rows = d.entries || [];
+      var rows = d.entries || []; document.getElementById('onlysample').hidden = rows.length !== 1;
       if (!rows.length){ $('emptynote').style.display='block'; }
       $('rows').innerHTML = rows.length ? rows.map(function(e){
         var vp = e.verdict==='LIKELY_REAL' ? '<span class="pill real">LIKELY_REAL</span>' : esc(e.verdict);

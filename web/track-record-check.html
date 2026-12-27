@@ -15,6 +15,8 @@
 <meta name="twitter:title" content="Are the returns in your ad right, and up to date?">
 <meta name="twitter:description" content="Check the 1-, 5- and 10-year returns in your ad against your own numbers: net of fees, right periods, up to date. Free, and your files stay with you.">
 <meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
 <link rel="stylesheet" href="/web/check.css">
@@ -28,6 +30,7 @@
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav aria-label="Main">
@@ -40,7 +43,7 @@
   </nav>
 </div></header>
 
-<main class="wrap legal">
+<main id="main" class="wrap legal">
   <div class="eyebrow">For investment advisers</div>
   <h1>Are the returns in your ad right, and up to date?</h1>
   <p class="lead">Add your returns and the figures in the ad. This page works out the one-, five- and ten-year returns before and after fees, shows what needs fixing, and gives you the figures to use.</p>
@@ -85,7 +88,7 @@
   <div class="cols">
     <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
     <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
-    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
     <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
   <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
@@ -100,11 +103,12 @@
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script>
 (function(){
-  var $=function(id){ return document.getElementById(id); }, sampled=false, last=null, K=['1','5','10','life'];
+  var $=function(id){ return document.getElementById(id); }, ex=[], sampled=false, last=null, K=['1','5','10','life'];
   var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
   function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
   function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
@@ -116,7 +120,7 @@
   function run(){
     $('err').hidden=true;
     try{
-      if(!ret.csv) throw new OGProof.ProofError('Add your returns file.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.');
+      if(!ret.csv) throw new OGProof.ProofError('Add your returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.');
       var a={returns:ret.csv, map:ret.opts.map, units:ret.opts.units, fee:num('fee','The yearly fee'), today:today(), asOf:$('asof').value, kind:$('kind').value, ad:{gross:ad('g','A return before fees'), net:ad('n','A return after fees')}}, c=OGTrack.check(a);
       last={c:c, m:{firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:a.today, fee:a.fee, sample:sampled, files:[{role:'Returns',name:ret.name,sha256:ret.sha256}]}};
       $('out').innerHTML=OGTrack.body(c,last.m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'track_example':'track_run'); paid.show();
@@ -125,7 +129,7 @@
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
   $('demo').addEventListener('click', function(){
     var s=OGTrack.sample(today()), pc=function(x){ return x==null?'':(x*100).toFixed(2); };  $('firm').value=s.firm; $('strategy').value=s.strategy; $('fee').value=pc(s.fee); $('asof').value=s.asOf; $('kind').value=s.kind; K.forEach(function(k){ $('g'+k).value=pc(s.ad.gross[k]); $('n'+k).value=pc(s.ad.net[k]); });
-    ret.clear(); ret.set({name:'example-returns.csv',sha256:'0'.repeat(64),csv:s.returns,example:true}); sampled=true; run();
+    OGSeal.sha256(s.returns).then(function(h){ ex=[{role:'Returns',name:'example-returns.csv',sha256:h}]; ret.clear(); ret.set({name:'example-returns.csv',sha256:h,csv:s.returns,example:true}); sampled=true; run(); });
   });
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   function csv(){ var f=last.c.use||last.c.at, r=function(x){ return x==null?'':(x*100).toFixed(4); }; return ['period,period_end,return_before_fees_pct,return_after_fees_pct,benchmark_pct'].concat(OGTrack.PERIODS.filter(function(p){ return f.rows[p[0]]; }).map(function(p){ var o=f.rows[p[0]]; return [p[1],new Date(f.end).toISOString().slice(0,10),r(o.gross),r(o.net),r(o.bench)].join(','); })).join('\n')+'\n'; }
@@ -133,7 +137,7 @@
     state:function(){ return last&&{ sample:!!last.m.sample, strategy:last.m.strategy, base:base(), csv:csv() }; }, readPrevious:OGTrack.readSnapshot,
     report:function(prev){ return OGTrack.reportHtml(last.c, Object.assign({}, last.m, {full:true, previous:prev})); },
     facts:'Your up-to-date figures, how they were worked out, and what was wrong with the ad, in one record.',
-    example:function(){ var s=OGTrack.sample(today()); return OGTrack.reportHtml(OGTrack.check(s), {firm:s.firm, strategy:s.strategy, prepared:today(), fee:s.fee, sample:true, full:true, files:[{role:'Returns',name:'example-returns.csv',sha256:'0'.repeat(64)}]}); } });
+    example:function(){ var s=OGTrack.sample(today()); return OGTrack.reportHtml(OGTrack.check(s), {firm:s.firm, strategy:s.strategy, prepared:today(), fee:s.fee, sample:true, full:true, files:ex}); } });
   $('save').onclick=function(){ OGPaid.save(base()+'-track-record.html', OGTrack.reportHtml(last.c,last.m), 'text/html'); };
   $('remind').onclick=function(){ OGPaid.save('year-end-returns-reminder.ics', OGTrack.reminder(last.m.strategy), 'text/calendar'); };
 })();

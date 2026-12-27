@@ -100,3 +100,7 @@ nav a{white-space:nowrap}
 }
 /* A linked section must not hide under the fixed header. */
 h2[id], h3[id]{scroll-margin-top:76px}
+
+.skip{position:absolute; left:-9999px; top:0; z-index:99; padding:10px 16px; background:var(--surface); color:var(--ink); border:2px solid var(--accent); border-radius:0 0 8px 0} .skip:focus{left:0}
+th a, a.u{text-decoration:underline; text-underline-offset:2px}
+@media (max-width:900px){ header:not(.site) nav{flex-wrap:wrap} header:not(.site) .wrap{flex-wrap:wrap} }

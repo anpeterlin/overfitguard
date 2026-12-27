@@ -105,7 +105,7 @@ test("files that can't support an answer stop with a message a person can act on
 
 test("the daily record adds up to the headline", () => {
   const p = run(peek, prices, { cost: 0.001, fee: 0.01, benchmark: "BAL" }), rows = P.dailyCsv(p).trim().split("\n").slice(1).map((l) => l.split(",").map(Number));
-  assert.equal(rows.length, p.periods); near(Math.pow(rows.reduce((v, r) => v * (1 + r[3]), 1), 252 / rows.length) - 1, p.stats.net.annual, "net");
+  assert.equal(rows.length, p.periods); near(Math.pow(rows.reduce((v, r) => v * (1 + r[3]), 1), p.perYear / rows.length) - 1, p.stats.net.annual, "net"); assert.ok(p.perYear > 249 && p.perYear < 262);
 });
 
 test("the built-in example shows the timing mistake, says it is made up, and its file is complete and escaped", () => {
@@ -113,7 +113,7 @@ test("the built-in example shows the timing mistake, says it is made up, and its
   for (const i of ["timing", "years", "universe", "luck"]) assert.equal(p.findings.find((f) => f.id === i)?.level, "fix", i);
   const m = { firm: s.firm, strategy: '<img src=x onerror="1">', prepared: "2026-01-02", cost: s.cost, fee: s.fee, trials: s.trials, allowed: s.allowed, sample: true, files: [{ role: "Holdings", name: "a<b.csv", sha256: "f".repeat(64) }] };
   const h = P.reportHtml(p, m); assert.ok(!h.includes("<img") && h.includes("a&lt;b.csv") && h.includes("f".repeat(64)));
-  for (const w of ["example with made-up data", "Not supported", "hypothetical", "Trading costs|costs of 0.10%", "not a substitute for the advice of an attorney", "Reviewed by", "2016-01-01 to 2025-12-31"]) assert.match(h, new RegExp(w, "i"));
+  for (const w of ["example with made-up data", "Not supported", "hypothetical", "Trading costs|costs of 0.10%", "not a substitute for the advice of an attorney", "Reviewed by", "2015-09-02 to 2025-12-31"]) assert.match(h, new RegExp(w, "i"));
   assert.ok(!/NaN|undefined|Infinity/.test(h));
 });
 
@@ -136,7 +136,7 @@ test("the page is wired and promises only what it does", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/proof.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((r) => r.source === "/proof" && r.destination === "/web/proof.html") && v.redirects.some((r) => r.source === "/proof/"));
   assert.match(read("sitemap.xml"), /overfitguard\.com\/proof</); assert.match(read("index.html"), /href="\/proof"/);
-  for (const w of ["not legal advice", "Nothing is uploaded", "first version"]) assert.ok(h.includes(w), w);
+  for (const w of ["not legal advice", "Nothing is uploaded", "reads your file wrongly"]) assert.ok(h.includes(w), w);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
   const seal = read("web/proof-seal.js"), bodies = [...seal.matchAll(/signed\('[^']+', (\{[^}]*\})/g)].map((x) => x[1]);       // everything we ever send
   assert.deepEqual(bodies, ["{ plan: 'support_file', page: page }", "{ sha256: k[0], strategy: k[1], tool: tool || null }"]); assert.equal((seal.match(/fetch\(base/g) || []).length, 4);

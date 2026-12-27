@@ -83,7 +83,21 @@
     else return NaN;
     if (y < 100) y += y < 70 ? 2000 : 1900;
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
+    if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return NaN;           // February 30 is a typing mistake, not March 2
     return Date.UTC(y, mo - 1, d);
+  }
+
+  /** What a file really is, whatever its name says: 'pdf', 'book' (Excel), 'html', 'image', 'word' or 'text'. */
+  function sniff(buf) {
+    var b = new Uint8Array(buf), at = function (l, n) { return l.every(function (x, i) { return b[(n || 0) + i] === x; }); }, head = String.fromCharCode.apply(null, Array.prototype.slice.call(b, 0, 2000)).replace(/\u0000/g, '').replace(/^(\u00ef\u00bb\u00bf|\u00ff\u00fe|\u00fe\u00ff)/, '').trim();
+    if (at([0x25, 0x50, 0x44, 0x46])) return 'pdf'; if (at([0x50, 0x4b, 3, 4])) return /word\/|mimetypeapplication\/vnd\.oasis\.opendocument\.text/.test(head) ? 'word' : 'book'; if (at([0xd0, 0xcf, 0x11, 0xe0]) || at([9, 8]) && b[3] === 0 || at([9, 4, 6, 0])) return 'book';
+    if (at([0x89, 0x50, 0x4e, 0x47]) || at([0xff, 0xd8, 0xff]) || at([0x47, 0x49, 0x46])) return 'image'; if (/^<\?xml[^>]*>[\s\S]*<(\w+:)?Workbook/i.test(head)) return 'book'; return /^(<!doctype html|<html|<table|<meta|<head|<style|<div|<body)/i.test(head) ? 'html' : 'text';
+  }
+  /** Text in whatever alphabet Excel saved it: Unicode, or the older Windows one that \u201cCSV (Comma delimited)\u201d still uses for names such as Mu\u00f1oz. */
+  function decode(buf) {
+    var b = new Uint8Array(buf), n = Math.min(b.length, 2000), even = 0, odd = 0, i; if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf); if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
+    for (i = 0; i < n; i++) if (!b[i]) { if (i % 2) odd++; else even++; } if (n > 3 && (odd > n * 0.3 || even > n * 0.3)) return new TextDecoder(odd > even ? 'utf-16le' : 'utf-16be').decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); }
   }
 
   // Split one CSV/TSV line, respecting "double quotes" (so a quoted "$1,234.56" survives).
@@ -426,12 +440,13 @@
   function readWorkbook(XLSX, wb, candidates) {
     var shift = wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904 ? 1462 : 0;
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
-    var sheets = wb.SheetNames.map(function (name, i) {
+    var stale = {}, sheets = wb.SheetNames.map(function (name, i) {
       var ws = wb.Sheets[name];
       (ws['!merges'] || []).forEach(function (m) { if (m.s.c !== m.e.c || m.e.r === m.s.r) return; var top = ws[XLSX.utils.encode_cell(m.s)]; if (top) for (var q = m.s.r + 1; q <= m.e.r; q++) ws[XLSX.utils.encode_cell({ r: q, c: m.s.c })] = Object.assign({}, top); });      // a name merged down several rows belongs to all of them
       Object.keys(ws).forEach(function (k) {
-        var c = ws[k];
+        var c = ws[k]; if (k[0] !== '!' && c && c.f && c.t === 'z') stale[i] = (stale[i] || 0) + 1;      // a formula that no one has opened in Excel yet has no value
         if (k[0] === '!' || !c || c.t !== 'n' || typeof c.v !== 'number') return;
+        if (/^0{3,}([-\s]0+)*$/.test(String(c.z || ''))) { c.w = XLSX.SSF.format(String(c.z), c.v); return; }                       // an account number shown as 01234567
         if (c.z && XLSX.SSF.is_date(String(c.z))) {
           var d = c.v >= 1 ? XLSX.SSF.parse_date_code(c.v + shift) : null;
           if (d) c.w = d.y + '-' + two(d.m) + '-' + two(d.d) + (d.H || d.M ? ' ' + two(d.H) + ':' + two(d.M) : '');
@@ -448,7 +463,7 @@
     });
     var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
     return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1,
-      all: sheets.map(function (s) { return { name: s.name, csv: s.csv }; }) };
+      all: sheets.map(function (s, i) { return { name: s.name, csv: s.csv, hidden: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden), stale: stale[i] || 0 }; }) };
   }
 
   // One sentence a person can check against their own file.
@@ -476,7 +491,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, looksLikeDate: looksLikeDate, parseDay: parseDay, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, isEuro: isEuro, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns };
 });

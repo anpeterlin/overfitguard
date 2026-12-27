@@ -67,3 +67,8 @@ test("sealed files: old and new wording both check, and the outside clock is nam
   const r = rec("http://timestamp.digicert.com"); for (const f of [old, body + S.block(r)]) { assert.equal((await S.check(f, async () => r)).ok, true); assert.equal((await S.check(f.replace("report", "rep0rt"), async () => r)).ok, false); assert.equal((await S.check(f.replace("<b>Sealed", "<b>Approved"), async () => r)).ok, false); }
   assert.match(S.block(r), /Outside timestamp: DigiCert/); assert.match(S.block(rec(null)), /Outside timestamp: none/); assert.match(S.block(r), /check-seal/);
 });
+
+test("the spreadsheet reader is the version we say it is, without the known flaws", async () => {
+  const { createHash } = await import("node:crypto"), f = readFileSync(new URL("web/vendor/xlsx.full.min.js", R)), note = read("web/vendor/README.md"); assert.ok(note.includes(createHash("sha256").update(f).digest("hex")));
+  const v = /\.version\s*=\s*["'](\d+)\.(\d+)\.(\d+)/.exec(f.toString("utf8")); assert.ok(+v[1] > 0 || +v[2] > 20 || +v[2] === 20 && +v[3] >= 2, v[0]); assert.ok(note.includes(`v${v[1]}.${v[2]}.${v[3]}`));
+});

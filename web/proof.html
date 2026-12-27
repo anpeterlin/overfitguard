@@ -10,11 +10,13 @@
 <meta property="og:title" content="Can you support the number in your ad?">
 <meta property="og:description" content="Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.">
 <meta property="og:url" content="https://www.overfitguard.com/proof">
-<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta property="og:image" content="https://www.overfitguard.com/og-adviser.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Can you support the number in your ad?">
 <meta name="twitter:description" content="Rebuild an advertised backtest result from its holdings and prices, see what does not hold up, and keep a file that supports the number. Runs in your browser.">
-<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
 <link rel="stylesheet" href="/web/check.css">
@@ -28,6 +30,7 @@
 <script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav aria-label="Main">
@@ -40,7 +43,7 @@
   </nav>
 </div></header>
 
-<main class="wrap legal">
+<main id="main" class="wrap legal">
   <div class="eyebrow">For investment advisers</div>
   <h1>Can you support the backtest number in your ad?</h1>
   <p class="lead">Add the holdings and prices behind the backtest. This page works the result out again, tells you if the advertised number holds up, and gives you a file to keep.</p>
@@ -87,14 +90,14 @@
   <h2>What this does not do</h2>
   <p>It does not write your policies or your disclosures, or decide who may see the backtest. It does not confirm that the prices you supply are right. It is not legal advice.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
-  <p>This is a first version. If it reads your file wrongly or misses something, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>If it reads your file wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
 </main>
 
 <footer class="site"><div class="wrap">
   <div class="cols">
     <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
     <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
-    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
     <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
   </div>
   <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
@@ -107,6 +110,7 @@
 <script src="/web/config.js"></script>
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
 <script src="/web/paid.js"></script>
 <script>
 (function(){
@@ -128,8 +132,8 @@
       var f=this.files[0]; clear(); delete files[id]; if(!f) return; say(id,'Reading\u2026');
       var token=files[id+'T']=(files[id+'T']||0)+1;
       f.arrayBuffer().then(function(buf){
-        var sheet=/\.(xls[xmb]?|ods)$/i.test(f.name);
-        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ return OGProof.pickSheet(OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), true).all, what); }) : {csv:new TextDecoder().decode(buf)}]);
+        var kind=OGIngest.sniff(buf), sheet=kind==='book'||kind==='html'; if(kind==='pdf'||kind==='image'||kind==='word') throw new Error('That is '+({pdf:'a PDF',image:'a picture',word:'a document'})[kind]+', not a spreadsheet. Export the data as Excel or CSV and add that.');
+        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ var all=OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true,sheetStubs:true}), true).all, seen=all.filter(function(s){ return !s.hidden; }); if(!seen.length) throw new Error('Every sheet in that workbook is hidden. Unhide the one to use, save the file, and add it again.'); if(seen.some(function(s){ return s.stale; })) throw new Error('The formulas in that workbook have never been worked out, so those cells look empty to us. Open it in Excel, save it, and add it again.'); return OGProof.pickSheet(seen, what); }) : {csv:OGIngest.decode(buf)}]);
       }).then(function(r){
         if(files[id+'T']!==token) return;
         var note=describe(what, r[1].csv);
@@ -167,12 +171,13 @@
   });
   ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
   function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
+  var ex=[]; (function(){ var s=OGProof.sample(), enc=new TextEncoder(); Promise.all([hex(enc.encode(s.holdings)), hex(enc.encode(s.market))]).then(function(h){ ex=h; }); })();
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), focusName:function(){ $('strategy').focus(); },
     state:function(){ return last&&{ sample:!!files.sample, strategy:last.m.strategy, base:base(), csv:last.daily }; }, readPrevious:OGProof.readSnapshot,
     report:function(prev){ return OGProof.reportHtml(last.p, Object.assign({}, last.m, {full:true, previous:prev})); },
     facts:'A list of facts your ad should tell the reader, filled in from your results.',
-    example:function(){ var s=OGProof.sample(), p=OGProof.build(s), z='0'.repeat(64); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:z},{role:'Prices or returns',name:'example-prices.csv',sha256:z}]}); } });
+    example:function(){ var s=OGProof.sample(), p=OGProof.build(s); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:ex[0]},{role:'Prices or returns',name:'example-prices.csv',sha256:ex[1]}]}); } });
 
   $('save').onclick=function(){ save(base()+'-support-file.html', OGProof.reportHtml(last.p,last.m), 'text/html'); track('proof_saved'); };
   $('saveCsv').onclick=function(){ save(base()+'-daily-figures.csv', last.daily, 'text/csv'); };

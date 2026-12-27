@@ -15,6 +15,8 @@
 <meta name="twitter:title" content="Probability of Backtest Overfitting (PBO), explained">
 <meta name="twitter:description" content="How CSCV estimates the probability your best strategy is overfit.">
 <meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#article","headline":"Probability of Backtest Overfitting (PBO), explained","description":"How the Probability of Backtest Overfitting (PBO) and combinatorially symmetric cross-validation (CSCV) estimate the chance that the best in-sample strategy underperforms out-of-sample.","inLanguage":"en","url":"https://www.overfitguard.com/probability-of-backtest-overfitting","author":{"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","url":"https://www.overfitguard.com/about"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},{"@type":"FAQPage","@id":"https://www.overfitguard.com/probability-of-backtest-overfitting#faq","mainEntity":[{"@type":"Question","name":"What is the Probability of Backtest Overfitting (PBO)?","acceptedAnswer":{"@type":"Answer","text":"The estimated probability that the configuration which looked best in-sample ranks below the median out-of-sample — i.e. that your selection was noise, not skill (Bailey, Borwein, López de Prado & Zhu, 2017). A PBO near 0 means the in-sample winner stays good out-of-sample; near 1 means your selection process is overfitting."}},{"@type":"Question","name":"What is combinatorially symmetric cross-validation (CSCV)?","acceptedAnswer":{"@type":"Answer","text":"It splits the candidates' performance matrix into an even number of equal time blocks, forms every balanced combination of in-sample and out-of-sample block sets, finds the in-sample best in each, and records that configuration's out-of-sample rank. The distribution of those ranks (via a logit) gives the PBO."}},{"@type":"Question","name":"Does OverfitGuard compute PBO?","acceptedAnswer":{"@type":"Answer","text":"Not currently. It uses a sealed chronological holdout plus contiguous k-fold, with the Deflated Sharpe Ratio and White's Reality Check. PBO via CSCV is a candidate for a future release. See the methods →"}},{"@type":"Question","name":"What is a good PBO value?","acceptedAnswer":{"@type":"Answer","text":"Lower is better. Below roughly 0.1–0.2 suggests the selection procedure generalizes; near 0.5 or higher means the in-sample best is a coin flip (or worse) out-of-sample — the signature of an overfit research process."}}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Probability of Backtest Overfitting","item":"https://www.overfitguard.com/probability-of-backtest-overfitting"}]}]}</script>
@@ -41,6 +43,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header><div class="bar-top"><div class="wrap" style="display:flex;align-items:center;gap:4px 12px;min-height:60px;flex-wrap:wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
@@ -52,7 +55,7 @@
   </nav>
 </div></div></header>
 
-<main class="wrap legal">
+<main id="main" class="wrap legal">
   <div class="eyebrow">Concept</div>
   <h1>Probability of Backtest Overfitting (PBO), explained</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This estimates the chance your 'best' strategy is really just overfit — tuned to the past and likely to disappoint live. It repeatedly splits your history, picks the winner on one half, and checks whether it still wins on the other half. If your champion keeps losing its crown, that's a bad sign. This page walks through it step by step.</p></aside>

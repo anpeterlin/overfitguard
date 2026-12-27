@@ -38,7 +38,7 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
 export async function overview({ env, db, now = Date.now(), fetchImpl }) {
   const nowSec = Math.floor(now / 1000), ago = (d) => new Date(now - d * DAY * 1000).toISOString(); let stripeError = null;
   const [sessions, dropped, accounts, users, files, checks, emails, errors, leads, ran, grants, people, views] = await Promise.all([
-    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }), (e) => { stripeError = e.message; return []; }),
+    quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }).then((l) => l.filter((s) => !s.metadata?.internal_test)), (e) => { stripeError = e.message; return []; }),
     quiet(completedSessions({ secretKey: env.STRIPE_SECRET_KEY, since: nowSec - 30 * DAY, status: 'expired', expand: [], max: 3, fetchImpl }), []),
     db.select('accounts', { select: '*', order: 'created_at.desc', limit: '2000' }), quiet(db.users(), []), db.select('proof_files', { select: 'email,issued_at,tool', order: 'issued_at.desc', limit: '5000' }),
     db.select('proof_checks', { select: 'created_at', created_at: `gte.${ago(30)}`, limit: '10000' }), db.select('email_log', { select: '*', order: 'created_at.desc', limit: '200' }), db.select('client_errors', { select: 'created_at,message,context,page_url,release', order: 'created_at.desc', limit: '50' }),

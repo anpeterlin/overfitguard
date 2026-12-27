@@ -31,7 +31,8 @@ export function orderOf(o) {
     id: clean(o.id), verification, support,
     what: verification ? 'Manager Verification' : support ? 'Adviser toolkit' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
     email: clean(cd.email || o.customer_email, 200),
-    name: clean(names.individual_name || cd.individual_name || cd.name),
+    // When we ask for the firm's name, Stripe puts it in `name` too: don't greet a company as a person.
+    name: clean(names.individual_name || cd.individual_name || (cd.name && cd.name !== (names.business_name || cd.business_name) ? cd.name : '')),
     firm: clean(names.business_name || cd.business_name),
     amount: new Intl.NumberFormat('en-US', { style: 'currency', currency: (o.currency || 'usd').toUpperCase() }).format((o.amount_total || 0) / 100),
     subscription: clean(typeof o.subscription === 'string' ? o.subscription : o.subscription?.id),

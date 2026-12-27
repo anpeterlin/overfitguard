@@ -7,7 +7,7 @@
  */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js')); else root.OGGrid = factory(root.OGIngest, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (I, P) {
   'use strict';
-  var fail = function (m, g) { var e = new P.ProofError(m); if (g) e.grid = g; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
+  var fail = function (m, g, ask) { var e = new P.ProofError(m); if (g) e.grid = g; if (ask) e.ask = true; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
   var blank = function (s) { return BLANK.test(String(s == null ? '' : s).trim()); }, isNum = function (s) { return isFinite(I.cleanNum(s)); };
 
   /** CSV with quotes, quoted line breaks, and the line each record starts on. */
@@ -39,9 +39,11 @@
   // 1.250.000 can only be a whole number written the European way. 100.000 is one too when its column or its file says so.
   var DOTS = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3}){2,}\)?$/, DOT3 = /^[-+(]?[$\u20AC]?\s?[1-9]\d{0,2}(\.\d{3})+\)?$/;
   function european(cells, mark) { var f = cells.filter(function (x) { return !blank(x) && /\d/.test(x); }); return I.isEuro(f) || f.length > 0 && f.every(function (x) { return DOT3.test(x) || /^[-+(]?\d{1,3}\)?$/.test(x); }) && f.some(function (x) { return DOTS.test(x) || mark === ';' && DOT3.test(x); }); }
+  /** 46249 under \u201cOpened\u201d is a date as Excel counts them: days since 1900. */
+  var SERIAL = /^[3-6]\d{4}(\.\d+)?$/, serial = function (s) { return SERIAL.test(s) ? (Math.floor(+s) - 25569) * 864e5 : NaN; }, BPS = /^\s*([\d.]+)\s*(bps?|basis points?)\b[\s.]*$/i;
   var LOOKS = {
-    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { return isNum(s) || /standard|schedule|default|see /i.test(s); },
-    date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
+    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
+    date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)) || SERIAL.test(s); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
   };
   /** How well a column suits a role: 0 = not at all. */
   function suits(role, head, cells) {
@@ -56,12 +58,14 @@
   function read(text, roles, what, map) {
     var R = records(text), mark = R.mark, shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
     var best = { n: 0 }; R.slice(0, 40).forEach(function (r, i) {
-      var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return;
+      var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return; if (f.some(function (x) { return isNum(x) && (/[$%]|\.\d\d$|,\d{3}/.test(x) || /^\W*\d{5,}\W*$/.test(x)); })) return;      // a row with an amount or an account number in it is data, whatever its names say
       var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(h.toLowerCase()) && !(role.not && role.not.test(h.toLowerCase())); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
       if (n > best.n) best = { n: n, i: i };
     });
     if (!best.n) fail('We couldn\u2019t find the row of headings in the ' + what + ' file. It needs columns such as ' + roles.filter(function (r) { return r.need || r.show; }).map(function (r) { return r.label; }).join(', ') + '.');
-    var head = R[best.i].c, W = head.length, body = R.slice(best.i + 1), skipped = [], same = head.join('|').toLowerCase();
+    var head = R[best.i].c.slice(), W = head.length, body = R.slice(best.i + 1), skipped = [], same = R[best.i].c.join('|').toLowerCase();
+    // "Q2 2026" and "Q3 2026" on the row above tell two columns called "Value" apart
+    var up = best.i ? R[best.i - 1].c : [], twin = function (h) { return h && head.filter(function (x) { return x.toLowerCase() === h.toLowerCase(); }).length > 1; }, was = ''; if (up.filter(Boolean).length > 1) head = head.map(function (h, j) { if (up[j]) was = up[j]; else if (!h) was = ''; return twin(h) && was && !isNum(was) ? was + ' ' + h : h; });
     var cells = function (j) { return body.map(function (r) { return r.c[j] || ''; }); }, score = {}, M = {}, taken = {}, doubts = [];
     roles.forEach(function (role) { score[role.key] = head.map(function (h, j) { return suits(role, h, cells(j)); }); });
     if (map) roles.forEach(function (role) { var v = map[role.key]; if (v != null) { M[role.key] = v < W ? v : -1; if (v >= 0) taken[v] = 1; } });
@@ -70,11 +74,13 @@
       var top = null; todo.forEach(function (role) { score[role.key].forEach(function (s, j) { if (s && !taken[j]) { var v = s + (role.first || 0); if (!top || v > top.v) top = { v: v, role: role, j: j }; } }); });
       if (!top) break; M[top.role.key] = top.j; taken[top.j] = 1; todo = todo.filter(function (r) { return r !== top.role; });
     }
-    todo.forEach(function (r) { M[r.key] = -1; });
+    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok);
     // a heading that names a role we couldn't fill, because its entries don't fit
     var ignored = []; roles.forEach(function (role) { if (M[role.key] >= 0 || map && map[role.key] === -1) return; head.forEach(function (h, j) { var t = h.toLowerCase(); if (h && !taken[j] && role.re.test(t) && !(role.not && role.not.test(t)) && !score[role.key][j] && cells(j).some(function (x) { return !blank(x); }) && !ignored.some(function (q) { return q.j === j; })) ignored.push({ j: j, head: h, label: role.label, key: role.key }); }); });
     roles.forEach(function (role) { if (map && map[role.key] != null || M[role.key] < 0 || role.sure) return; var s = score[role.key], p = s[M[role.key]], o = s.map(function (x, j) { return x && j !== M[role.key] && !roles.some(function (q) { return q !== role && M[q.key] === j; }) ? j : -1; }).filter(function (j) { return j >= 0; }); if (o.length) doubts.push({ key: role.key, label: role.label, picked: M[role.key], other: o, close: o.some(function (j) { return s[j] >= p; }) }); });
     var part = { head: head, rows: body, map: M, doubts: doubts, skipped: [], line: R[best.i].line, roles: roles, what: what }; roles.forEach(function (r) { if (r.need && M[r.key] < 0) fail('We couldn\u2019t find the ' + r.label + ' column in the ' + what + ' file. ' + (r.help ? r.help + ' ' : '') + 'Choose it below, or name the column \u201c' + r.label + '\u201d.', part); });
+    // 1,250,000.50 without quotes becomes three cells, and the first one would be read as $1
+    var PIECE = /^[-($]*\d{1,3}$/, REST = /^\d{3}(\.\d+)?\)?$/, split = function (c) { return c.some(function (x, j) { return PIECE.test(x) && REST.test(c[j + 1] || ''); }); }, cut = function (c) { if (c.length > W) return c.slice(W).some(Boolean) || split(c); var j = M.value; return j >= 0 && PIECE.test(c[j] || '') && REST.test(c[j + 1] || '') && !roles.some(function (r) { return M[r.key] === j + 1; }) && (/^0\d\d/.test(c[j + 1]) || REST.test(c[j + 2] || '') && /^0\d\d/.test(c[j + 2]) || cells(j + 1).filter(isNum).length < body.length / 2); };
     var key = roles.filter(function (r) { return r.key === 'account'; })[0], nums = roles.filter(function (r) { return r.need && r.kind !== 'text'; }), rows = [];
     body.forEach(function (r) {
       var c = r.c, id = key && M.account >= 0 ? c[M.account] || '' : c[0] || '';
@@ -82,9 +88,10 @@
       if (TOTAL.test(id) || TOTAL.test(c.filter(Boolean)[0] || '') || !id && c.some(function (x) { return TOTAL.test(x); })) return skipped.push({ line: r.line, why: 'total' });
       if (key && blank(id)) return skipped.push({ line: r.line, why: 'no account' });
       if (nums.length && nums.every(function (n) { return blank(c[M[n.key]]) || !LOOKS[n.kind](c[M[n.key]]); }) && c.filter(Boolean).length < 3 && id.length > 24) return skipped.push({ line: r.line, why: 'note' });
+      if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A comma inside a number or a name, such as 1,250,000.50, splits it into pieces when there are no quote marks around it. Export the file again, or take those commas out.', part);
       rows.push(r);
     });
-    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = String(v); return { c: c, line: q.line }; }); });
+    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line }; }); });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
     return { head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
@@ -93,14 +100,20 @@
   var cell = function (g, r, k) { var j = g.map[k]; return j < 0 ? '' : r.c[j] || ''; };
   /** A number, null when empty. Anything else is reported through `bad`, never read as 0. */
   function num(g, r, k, bad) { var s = cell(g, r, k); if (blank(s)) return null; var v = I.cleanNum(s); if (!isFinite(v)) { if (bad) bad(k, s); return null; } return v; }
-  /** Yearly rates as fractions, whatever way they were typed. */
+  /** Yearly rates as fractions, whatever way they were typed. An entry that could mean two rates, or is money, is NaN and its reason is in .why. */
   function rates(g, k) {
-    var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return r.c[j] || ''; }), v = raw.map(function (s) { return blank(s) ? null : I.cleanNum(s); }), plain = v.filter(function (x, i) { return x && isFinite(x) && !/%/.test(raw[i]); }).map(Math.abs).sort(function (a, b) { return a - b; }), bps = /bps|basis/i.test(g.head[j]) || (plain[plain.length >> 1] || 0) >= 10;
+    var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return r.c[j] || ''; }), head = g.head[j], why = [], cash = function (s) { return /[$\u00A3\u20AC]|\busd\b|dollar/i.test(s); }, bare = function (s) { return !/%/.test(s) && !cash(s) && !BPS.test(s); };
+    var v = raw.map(function (s) { var m = BPS.exec(s); return blank(s) ? null : cash(s) ? NaN : m ? +m[1] / 1e4 : I.cleanNum(s); }), plain = v.filter(function (x, i) { return x && isFinite(x) && bare(raw[i]); }).map(Math.abs).sort(function (a, b) { return a - b; }), mid = plain[plain.length >> 1] || 0, named = /bps|basis/i.test(head);
+    // A heading such as "Annual fee" can hold dollars, so 500 there is not taken for basis points.
+    var bps = named || mid >= 10 && /\brates?\b/i.test(head) && !raw.some(function (s) { return /%/.test(s); }), two = function (i, a, b) { why[i] = 'Its entry under \u201c' + head + '\u201d, ' + raw[i].slice(0, 20) + ', could mean ' + a + ' or ' + b + '. Add a percent sign, or a dollar sign if it is an amount.'; return NaN; };
     // No adviser charges 5% or a twentieth of a basis point, so each number shows which way it was typed: 1.00 is 1%, 0.01 is 1%.
-    return v.map(function (x, i) { return x == null ? null : !isFinite(x) ? NaN : /%/.test(raw[i]) ? x : bps ? x / 1e4 : Math.abs(x) >= 0.05 ? x / 100 : x; });
+    var out = v.map(function (x, i) {
+      if (x == null) return null; if (cash(raw[i])) { why[i] = '\u201c' + raw[i].slice(0, 20) + '\u201d under \u201c' + head + '\u201d is an amount of money, not a rate. Put it in a column called \u201cFlat yearly fee\u201d.'; return NaN; } if (!isFinite(x) || !bare(raw[i])) return x; var n = Math.abs(x), t = +(+x).toFixed(6);
+      if (bps) return n && n < 5 ? two(i, t + '%', t + ' basis point' + (t === 1 ? '' : 's')) : x / 1e4; if (n >= 10) return two(i, '$' + t.toLocaleString('en-US') + ' a year', (t / 100).toFixed(2) + '% (' + t + ' basis points)'); if (n > 0.03 && n < 0.05) return two(i, +(t * 100).toFixed(4) + '%', t + '%'); return n >= 0.05 ? x / 100 : x; });
+    out.why = why; return out;
   }
   /** strict: "July 15" has no year, so it is not a date. */
-  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return (r.c[j] || '').replace(/^(\d{8})[;, ]+\d{4,6}$/, '$1'); }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true); return bad(b) < bad(a) ? b : a; }
+  function dates(g, k, strict) { var j = g.map[k]; if (j < 0) return null; var raw = g.rows.map(function (r) { return (r.c[j] || '').replace(/^(\d{8})[;, ]+\d{4,6}$/, '$1'); }), go = function (df) { return raw.map(function (s) { return blank(s) ? null : strict && /^([a-z]{3,9}\.?[\s-]+\d{1,2}|\d{1,2}[\s-]+[a-z]{3,9}\.?)$/i.test(s) ? NaN : SERIAL.test(s) ? serial(s) : I.parseDay(s, df); }); }, bad = function (l) { return l.filter(function (x) { return x !== null && !isFinite(x); }).length; }, a = go(false), b = go(true); return bad(b) < bad(a) ? b : a; }
   /** Excel shows a long account number as 1.2E+11 and loses its last digits. */
   function lostDigits(id) { return /^\d(\.\d+)?e\+\d+$/i.test(id); }
   var tight = function (s) { return String(s).toUpperCase().replace(/[\s\-_.]/g, ''); };
@@ -112,14 +125,15 @@
   /** Shows each choice with an example from the file. onChange(map) is called with the person's choices.
    *  extra = more questions: [{id, label, value, options:[[value, text]], hint}] , answered through onExtra(id, value) */
   function panel(el, g, onChange, extra, onExtra) {
-    var ask = g.doubts.filter(function (d) { return d.close; }).length + (g.ignored || []).length + (extra || []).filter(function (x) { return x.ask; }).length, eg = function (j) { var r = g.rows.filter(function (x) { return !blank(x.c[j]); })[0]; return r ? r.c[j] : ''; }, id = el.id;
+    var name = function (k) { var x = g.head[k]; return x ? x + (g.head.indexOf(x) !== g.head.lastIndexOf(x) ? ' (column ' + (k + 1) + ')' : '') : 'Column ' + (k + 1); }, must = g.must || [], ask = g.doubts.filter(function (d) { return d.close; }).length + (g.ignored || []).length + must.length + (g.control || []).length + (extra || []).filter(function (x) { return x.ask; }).length, eg = function (j) { var r = g.rows.filter(function (x) { return !blank(x.c[j]); })[0]; return r ? r.c[j] : ''; }, id = el.id;
     var h = '<details' + (ask ? ' open' : '') + '><summary>' + (ask ? 'Please check how we read this file' : 'See how we read this file') + '</summary><div class="grid">';
     g.roles.forEach(function (r) { var j = g.map[r.key], d = g.doubts.filter(function (x) { return x.key === r.key; })[0]; if (j < 0 && !r.need && !r.show && !g.head.some(function (x) { return r.re.test(x.toLowerCase()); })) return;
-      h += '<div class="fld' + (d && d.close ? ' ask' : '') + '"><label for="' + id + '-' + r.key + '">' + esc(r.label) + '</label><select id="' + id + '-' + r.key + '" data-role="' + r.key + '">' + (r.need && j >= 0 ? '' : '<option value="-1">' + (r.need ? 'Choose' : 'Not in this file') + '</option>') + (g.cols && (g.cols[r.key] || []).length > 1 ? '<option value="-2" selected>' + esc(g.cols[r.key].map(function (k) { return g.head[k]; }).join(' + ')) + '</option>' : '') + g.head.map(function (x, k) { return '<option value="' + k + '"' + (k === j ? ' selected' : '') + '>' + esc(x || 'Column ' + (k + 1)) + '</option>'; }).join('') + '</select><p class="hint">' + (j >= 0 ? 'First entry: ' + esc(eg(j) || 'empty') : '') + (d ? (j >= 0 ? '. ' : '') + 'It could also be ' + d.other.slice(0, 2).map(function (k) { return '\u201c' + esc(g.head[k]) + '\u201d'; }).join(' or ') + '.' : '') + '</p></div>'; });
+      h += '<div class="fld' + (d && d.close || must.indexOf(r.key) >= 0 ? ' ask' : '') + '"><label for="' + id + '-' + r.key + '">' + esc(r.label) + '</label><select id="' + id + '-' + r.key + '" data-role="' + r.key + '">' + (r.need && j >= 0 ? '' : '<option value="-1">' + (r.need ? 'Choose' : 'Not in this file') + '</option>') + (g.cols && (g.cols[r.key] || []).length > 1 ? '<option value="-2" selected>' + esc(g.cols[r.key].map(function (k) { return g.head[k]; }).join(' + ')) + '</option>' : '') + g.head.map(function (x, k) { return '<option value="' + k + '"' + (k === j ? ' selected' : '') + '>' + esc(name(k)) + '</option>'; }).join('') + '</select><p class="hint">' + (j >= 0 ? 'First entry: ' + esc(eg(j) || 'empty') : '') + (d ? (j >= 0 ? '. ' : '') + 'It could also be ' + d.other.slice(0, 2).map(function (k) { return '\u201c' + esc(name(k)) + '\u201d'; }).join(' or ') + '.' : '') + '</p></div>'; });
+    (g.control || []).forEach(function (j) { h += '<div class="fld ask"><label for="' + id + '-c-' + j + '">\u201c' + esc(name(j)) + '\u201d</label><select id="' + id + '-c-' + j + '" data-skip="' + j + '"><option value="">Choose</option><option value="ok">Leave it out. It doesn\u2019t change a fee</option></select><p class="hint">First entry: ' + esc(eg(j)) + '. It may change what a client pays. If it does, choose it above, or put it in a column we know.</p></div>'; });
     (extra || []).forEach(function (x) { h += '<div class="fld' + (x.ask ? ' ask' : '') + '"><label for="' + id + '-x-' + x.id + '">' + esc(x.label) + '</label><select id="' + id + '-x-' + x.id + '" data-extra="' + x.id + '">' + x.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(x.value) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' + (x.hint ? '<p class="hint">' + esc(x.hint) + '</p>' : '') + '</div>'; });
-    h += '</div>'; if (g.skipped.length) h += '<p class="hint">Left out ' + g.skipped.length + (g.skipped.length === 1 ? ' row' : ' rows') + ': ' + g.skipped.slice(0, 6).map(function (s) { return 'line ' + s.line + ' (' + s.why + ')'; }).join(', ') + (g.skipped.length > 6 ? ' and more' : '') + '.</p>'; if ((g.ignored || []).length) h += '<p class="hint">Not used, because the entries don\u2019t fit: ' + g.ignored.map(function (q) { return '\u201c' + esc(q.head) + '\u201d'; }).join(', ') + '.</p>';
+    h += '</div>'; if (g.skipped.length) h += '<p class="hint">Left out ' + g.skipped.length + (g.skipped.length === 1 ? ' row' : ' rows') + ': ' + g.skipped.slice(0, 6).map(function (s) { return 'line ' + s.line + ' (' + s.why + ')'; }).join(', ') + (g.skipped.length > 6 ? ' and more' : '') + '.</p>'; if ((g.ignored || []).length) h += '<p class="hint">Not used, because the entries don\u2019t fit: ' + g.ignored.map(function (q) { return '\u201c' + esc(q.head) + '\u201d'; }).join(', ') + '.</p>'; if ((g.unused || []).length) h += '<p class="hint">Not used: ' + g.unused.slice(0, 12).map(function (j) { return '\u201c' + esc(name(j)) + '\u201d'; }).join(', ') + (g.unused.length > 12 ? ' and ' + (g.unused.length - 12) + ' more' : '') + '.</p>';
     el.innerHTML = h + '</details>'; el.hidden = false;
-    Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.addEventListener('change', function (e) { e.stopPropagation(); if (s.dataset.extra) return onExtra(s.dataset.extra, s.value); var m = {}; Array.prototype.forEach.call(el.querySelectorAll('select[data-role]'), function (q) { m[q.dataset.role] = +q.value; }); g.roles.forEach(function (r) { if (m[r.key] == null) m[r.key] = g.map[r.key]; }); var v = +s.value; if (v >= 0) Object.keys(m).forEach(function (k) { if (k !== s.dataset.role && m[k] === v) m[k] = -1; }); onChange(m); }); });
+    Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.addEventListener('change', function (e) { e.stopPropagation(); if (s.dataset.extra) return onExtra(s.dataset.extra, s.value); var m = {}; Array.prototype.forEach.call(el.querySelectorAll('select[data-role]'), function (q) { m[q.dataset.role] = +q.value; }); g.roles.forEach(function (r) { if (m[r.key] == null) m[r.key] = g.map[r.key]; }); if (g.map.ok) m.ok = g.map.ok; if (s.dataset.skip) { if (s.value) m.ok = (m.ok || '') + g.head[+s.dataset.skip] + '|'; return onChange(m); } var v = +s.value; if (v >= 0) Object.keys(m).forEach(function (k) { if (k !== s.dataset.role && m[k] === v) m[k] = -1; }); onChange(m); }); });
   }
-  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL };
+  return { read: read, fail: fail, number: function (s) { return I.cleanNum(s); }, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
 });
