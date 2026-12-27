@@ -23,7 +23,7 @@ test("one, five and ten years and since the start, worked by hand", () => {
 
 test("a younger portfolio uses its whole life in place of the missing periods; under a year it is a total", () => {
   const c = go({ returns: months(2023, 47, () => "1%"), ad: { gross: { 1: 0.1268 }, net: { 1: 0.1156 } } });
-  assert.deepEqual(c.at.need, ["1", "life"]); assert.match(c.findings.find((f) => f.id === "periods").text, /since the portfolio began, because it is under five years old/);
+  assert.deepEqual(c.at.need, ["1", "life"]); assert.match(c.findings.find((f) => f.id === "periods").text, /since the portfolio began, because your file goes back less than five years/); assert.match(c.findings.find((f) => f.id === "start").text, /Your file starts on 2023-01-01\. If the portfolio is older, add the earlier returns\. The five- and ten-year returns are then required too/); assert.ok(!go({ returns: months(2014, 155, () => "1%") }).findings.some((f) => f.id === "start"));
   const s = go({ returns: months(2025, 23, (i) => "1%"), asOf: "2025-06-30", ad: { net: { life: 0.06 } } }); assert.deepEqual(s.at.need, ["life"]); near(s.at.rows.life.gross, Math.pow(1.01, 6) - 1);
 });
 
@@ -64,7 +64,7 @@ test("account values, decimals, quarterly and daily files, and a benchmark are r
 test("files that can't support an answer stop with a clear message", () => {
   const r = months(2014, 155, () => "1%");
   for (const [x, re] of [[{ returns: r, fee: null }, /Enter the yearly fee/], [{ returns: r.replace(/\n2020-05[^\n]*/, "") }, /gap after 2020-04/], [{ returns: r, asOf: "2012-12-31" }, /can’t check figures that run to 2012/], [{ returns: r, asOf: "2027-01-31" }, /in the future/],
-    [{ returns: r, ad: {} }, /at least one return/], [{ returns: months(2014, 30, () => "1%,2%", "Month,Core,Growth") }, /which column holds returns before fees/], [{ returns: r.replace("2020-05-31,1%", "2020-05-31,n\/a") }, /no readable number/], [{ returns: r, asOf: "" }, /Enter the date/]])
+    [{ returns: r, ad: {} }, /at least one return/], [{ returns: months(2014, 30, () => "1%,2%", "Month,Core,Growth") }, /which column holds returns before fees/], [{ returns: r.replace("2020-05-31,1%", "2020-05-31,n\/a") }, /“Gross” in the returns file has nothing on line 78 \(2020-05-31\)\.$/], [{ returns: r, asOf: "" }, /Enter the date/]])
     assert.throws(() => go(x), (e) => e instanceof P.ProofError && re.test(e.message), String(re));
 });
 
@@ -134,6 +134,12 @@ test("the fee: required for client accounts, and checked for each period and eac
   const big = months(2014, 144, (i) => { const g = i % 24 < 12 ? 4 : -1; return `${g}%,${(g - 1 / 12).toFixed(6)}%`; }, "Month,Gross,Net"), rough = months(2014, 144, (i) => { const g = ((i * 37) % 71) / 10 - 3; return `${g.toFixed(1)}%,${(g - 1 / 12).toFixed(1)}%`; }, "Month,Gross,Net"); for (const r of [big, rough]) assert.ok(!go({ returns: r }).findings.some((f) => /fee(short|file)|nofee/.test(f.id)));
 });
 
+test("after-fee returns: the fees clients paid or a model fee is asked, kept, and changes what a shortfall means", () => {
+  const r = months(2014, 144, () => "1%,0.95%", "Month,Gross,Net"), x = { returns: r, fee: 0.01, ad: right({ returns: r }) }, m = { prepared: "x", full: true, files: [] };
+  const no = go(x), paid = go({ ...x, feeKind: "paid" }), model = go({ ...x, feeKind: "model" }); assert.ok(no.findings.some((f) => f.id === "feekind")); assert.ok(!paid.findings.some((f) => f.id === "feekind")); assert.deepEqual(ids(paid), []); assert.ok(paid.findings.some((f) => f.id === "feeshort")); assert.deepEqual(ids(model), ["modelshort"]); near(model.use.rows["10"].net, 1.01 ** 12 * 0.99 - 1);
+  assert.deepEqual(T.readSnapshot(T.reportHtml(model, m)).rows.find((q) => /^Fees in/.test(q[0])), ["Fees in the returns after fees", "a model fee"]); assert.ok(!go({ returns: months(2014, 144, () => "1%") }).findings.some((f) => f.id === "feekind"));
+});
+
 test("a portfolio exactly one or five years old needs no separate figure since it began", () => {
   for (const [y0, n, k] of [[2021, 60, ["1", "5"]], [2025, 12, ["1"]]]) { const r = months(y0, n, () => "1%"), all = right({ returns: r }), ad = { gross: {}, net: {} }; for (const p of k) for (const g of ["gross", "net"]) ad[g][p] = all[g][p]; const c = go({ returns: r, ad }); assert.deepEqual(ids(c), []); assert.match(c.findings.find((f) => f.id === "whole").text, /\(since it began\)/); }
   const r = months(2021, 60, () => "1%"), a = right({ returns: r }); for (const g of ["gross", "net"]) delete a[g]["5"]; assert.deepEqual(ids(go({ returns: r, ad: a })), []);
@@ -150,6 +156,16 @@ test("European decimals with three places are read as decimals", () => {
   const v = [0.512, 1.234, -0.875, 1.125, -0.25], w = [1.234, -2.875, 1.125, 3.25], by = (l, end, sep = ";") => "Date" + sep + "Gross\n" + Array.from({ length: 144 }, (_, i) => me(2014, i + 1) + sep + l[i % l.length].toFixed(3).replace(".", ",") + end).join("\n"), want = (l) => { let x = 1; for (let i = 132; i < 144; i++) x *= 1 + l[i % l.length] / 100; return x - 1; };
   for (const l of [v, w]) for (const [e, s] of [["", ";"], ["%", ";"], ["%", "\t"]]) near(go({ returns: by(l, e, s) }).at.rows["1"].gross, want(l), e + s);
   let x = 900; const us = "Date;Account value\n" + Array.from({ length: 156 }, (_, i) => me(2013, i + 1) + ";" + Math.round(x *= 1.01).toLocaleString("en-US")).join("\n"); assert.ok(Math.abs(go({ returns: us }).at.rows["1"].gross - (1.01 ** 12 - 1)) < 0.002, "grouped thousands stay thousands");
+});
+
+test("blank cells on days New York was closed are skipped; others are named by their own heading and line", () => {
+  const all = open("2014-12-31", "2025-12-31", (d) => new Date(d).getUTCDay() % 6 > 0), tr = new Set(open("2014-12-31", "2025-12-31")), clean = go({ returns: daily([...tr], wave, "Date,Daily Return") }).at.rows; for (const b of ["", ".", "n/a"]) { const R = go({ returns: daily(all, (d) => (tr.has(d) ? wave(d) : b), "Date,Daily Return") }); near(R.at.rows["10"].gross, clean["10"].gross); assert.ok(!R.findings.some((f) => f.id === "days")); }
+  assert.throws(() => go({ returns: "Broker report\nRun by,me\n\n" + daily(all, (d) => (d === "2015-01-07" ? "" : tr.has(d) ? wave(d) : ""), "Date,Daily Return") }), /“Daily Return” in the returns file has nothing on line 10 \(2015-01-07\)\. If your market was closed/);
+});
+
+test("dates that only a whole column can settle are read as on the audit page", () => {
+  const M = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), want = go({ returns: months(2014, 144, (i) => (i % 5) - 1.5 + "%") }).at.rows["10"].gross, f = (g) => "Month,Gross\n" + Array.from({ length: 144 }, (_, i) => { const y = 2014 + Math.floor(i / 12), m = i % 12; return g(y, m) + "," + ((i % 5) - 1.5) + "%"; }).join("\n"), p = (n) => ("0" + n).slice(-2);
+  for (const g of [(y, m) => `${y}${p(m + 1)}`, (y, m) => `${p(y % 100)}-${M[m]}`, (y, m) => `${p(m + 1)}/${p(y % 100)}`, (y, m) => `${y}M${p(m + 1)}`, (y, m) => `${y} ${M[m]}`]) near(go({ returns: f(g) }).at.rows["10"].gross, want, g(2018, 0));
 });
 
 test("a running total is never compounded as if it were each period's return, whatever it is called", () => {
@@ -195,4 +211,11 @@ test("the page is wired, sends nothing, and quotes the detection rate this file 
   assert.ok(v.rewrites.some((r) => r.source === "/track-record-check" && r.destination === "/web/track-record-check.html") && read("sitemap.xml").includes("/track-record-check<") && read("web/proof.html").includes('href="/track-record-check"'));
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h)); assert.ok(h.indexOf("OGTrack.sample(today()).returns).then") > 0, "the example's fingerprint is made when the page opens"); for (const w of ["1,000 made-up ads", "all 500 planted mistakes", "not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w), w);
   assert.match(read("web/terms.html"), /covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months/);
+});
+
+test("returns dated on days the market was closed are reported; ordinary records are not", () => {
+  const all = open("2015-12-31", "2025-12-31"), look = (more) => go({ returns: daily([...all, ...more].sort(), (d) => (more.includes(d) ? "1.10%" : wave(d))) }).findings.find((f) => f.id === "closed");
+  const sats = open("2021-01-01", "2021-12-31", (d) => new Date(d).getUTCDay() === 6).slice(0, 12), hit = look(sats); assert.equal(hit.level, "fix"); assert.match(hit.title, /has a return on 12 days when its market was closed/); assert.ok(hit.text.startsWith(sats[0]) && /and 7 other days/.test(hit.text));
+  assert.equal(look(["2021-07-04"]).level, "check"); assert.equal(look([]), undefined);
+  assert.equal(go({ returns: daily(open("2015-12-31", "2025-12-31", () => true), wave) }).findings.find((f) => f.id === "closed"), undefined);
 });

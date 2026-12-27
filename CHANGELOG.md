@@ -47,9 +47,16 @@ All notable changes to this project are documented here. The format is based on
   ignores a benchmark of another length.
 - Dates that can't be read stop the audit unless you give `--periods`. Daily was assumed before. So do several rows with
   the same month or year, which used to be added up as trades.
-- **Missing days are named.** A daily file is checked against the days New York was open since 1986, or every weekday or
-  every day if the file has those. Leaving out the 40 worst days of five years turned a fail into a pass in silence.
-  Files from other countries are questioned only when far more days are missing than their holidays can explain.
+- **Which column is the strategy is no longer guessed.** If a file has several columns that could be, `validate` stops and
+  lists them; choose with `--column`. One plain net return is still read without asking, and net comes before gross.
+  A column named after a benchmark, accounts or assets is never read by itself. `--benchmark-column` does the same for
+  the benchmark file.
+- **Missing days are named.** A daily file is checked against the days New York, the US bond market, London, Toronto,
+  Frankfurt or Tokyo was open since 1986, whichever fits, or every weekday or every day if the file has those. Leaving
+  out the 40 worst days of five years turned a fail into a pass in silence. A file that fits none of them is asked about.
+- **Returns on closed days are named.** Good days copied onto Saturdays or holidays passed in silence.
+- `screen` leaves out a column named only after a benchmark, such as `S&P 500`, and says so.
+- `Nov 2026` and `Q4 2026` run to the last day of the month in the printed dates.
 - More date styles are read: `201801`, `31JAN2018`, `31st January 2018`, `2018 Jan`, `2018M01`, `18-Jan`, `01/18`,
   `1Q18`, `01312018`, and a year with a month, day, week or quarter in columns of their own. Quarterly files are scored
   as quarterly.

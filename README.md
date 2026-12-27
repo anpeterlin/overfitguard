@@ -83,7 +83,7 @@ overfitguard validate examples/mirage_returns.csv --trials 500 --html report.htm
 overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
-`validate` picks the column that looks like returns, reads the frequency from the dates, and prints what it read.
+`validate` reads your return column and the frequency from the dates, and prints what it read. If several columns could be the strategy, it asks for `--column`.
 Name another column with `--column`. If your file has account balances or prices add `--balances`; if it has the
 return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
 started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.

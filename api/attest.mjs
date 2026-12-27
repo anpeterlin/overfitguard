@@ -83,7 +83,7 @@ export default async function handler(req, res, deps = {}) {
     const asserted = sanitizeAsserted(body.subject == null ? body : { ...body, subject: cleanText(body.subject) });
 
     try {
-      checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year });
+      checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year, dates: body.dates, returns: body.returns });
     } catch (e) {
       return res.status(400).json({ error: e.message });
     }

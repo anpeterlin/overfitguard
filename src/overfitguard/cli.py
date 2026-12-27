@@ -55,8 +55,8 @@ def _read_csv(path: str) -> pd.DataFrame:
     return _load(path).frame
 
 
-def _one_series(df: pd.DataFrame, column: str | None) -> pd.Series:
-    return df[pick_column(df, column)].dropna()
+def _one_series(df: pd.DataFrame, column: str | None, trades: bool = False, option: str = "--column") -> pd.Series:
+    return df[pick_column(df, column, trades, option)].dropna()
 
 
 _UNIT_MEANS = {"level": ("growth", "an account value or growth of $1"),
@@ -114,7 +114,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
         raise SystemExit(f"Column {name} looks like profit and loss in money, not returns.\n"
                          + ("Use a benchmark file of returns or prices." if benchmark else
                             "Add --capital 100000 (the account value you started with) to convert it, --column to read "
-                            "another column, or --as-is to use it unchanged."))
+                            "another column, or --as-is to use it unchanged.\nIf they are percents (4.2 means 4.2%), "
+                            "write % in the heading, such as 'Return %'."))
     if ready.scaled:
         points = _BPS.search(name.lower())
         _note(f"read {name} as " + ("basis points (40 means 0.4%)." if points else "percents (0.4 means 0.4%)."))
@@ -129,7 +130,7 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
 def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: bool, periods: int) -> pd.Series:
     """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
     table = _load(path)
-    raw = _one_series(table.frame, None)
+    raw = _one_series(table.frame, args.benchmark_column, option="--benchmark-column")
     bench = _as_returns(raw, args, table, benchmark=True)
     if not (dated and table.dates is not None):
         if len(bench) == len(returns) - 1 == len(raw) - 1:      # prices: nothing before the first one
@@ -157,14 +158,14 @@ def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: b
         [[before], filled.to_numpy()[:-1]]), index=returns.index)
 
 
-def _frequency(table: Table, given: int | None) -> int:
+def _frequency(table: Table, given: int | None, values: pd.Series | None = None) -> int:
     """Periods per year: what the user says, else what the dates say, else daily, and never silently."""
     if table.order == "unread":
         if given is None:
             raise SystemExit(f"{table.unread} Correct them and run it again. Or, if the oldest row is first, add "
                              "--periods 252 for daily, 52 for weekly, 12 for monthly or 4 for quarterly returns.")
         _note(f"{table.unread} Check that the oldest row is first.")
-    found, problems = check_dates(table.dates) if table.dates is not None else (None, [])
+    found, problems = check_dates(table.dates, values) if table.dates is not None else (None, [])
     for problem in problems:
         _note(problem)
     if given is not None:
@@ -221,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
+    v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
     v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
     v.add_argument("--periods", type=int, default=None,
                    help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates)")
@@ -251,12 +253,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "validate":
         table = _load(args.csv)
-        raw = _one_series(table.frame, args.column)
+        raw = _one_series(table.frame, args.column, table.trades > 0)
         if table.dates is not None and not table.trades:
             table.dates = pd.DatetimeIndex(raw.index)         # a row without a number is a missing period
-        periods = _frequency(table, args.periods)
+        periods = _frequency(table, args.periods, raw)
         returns = _as_returns(raw, args, table)
-        when = f", {returns.index[0]:%Y-%m-%d} to {returns.index[-1]:%Y-%m-%d}" if table.dates is not None else ""
+        when = ""
+        if table.dates is not None:
+            first, last = returns.index[0], returns.index[-1]
+            if table.no_day and periods in (4, 12):           # "Nov 2026" is all of November
+                first = first.replace(day=1) - pd.DateOffset(months=2 if periods == 4 else 0)
+                last += pd.offsets.MonthEnd(0)
+            when = f", {first:%Y-%m-%d} to {last:%Y-%m-%d}"
         read = f"Read {len(returns):,} {FREQUENCY.get(periods, 'periodic')} returns from {str(raw.name)!r}{when}."
         print(read + "\n")
         _said.insert(0, read)

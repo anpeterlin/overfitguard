@@ -7,7 +7,6 @@ the same separators, headings, dates, columns and units. tests/test_ingest.py co
 from __future__ import annotations
 
 import calendar
-import functools
 import math
 import re
 from collections import Counter
@@ -16,6 +15,9 @@ from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
+
+from .market_days import _1986, day_check
+from .market_days import day as _day
 
 FREQUENCY = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly"}
 _UNIT = {252: "trading day", 52: "week", 12: "month", 4: "quarter"}
@@ -43,6 +45,7 @@ class Table:
     order: str | None = None         # asc, reversed, unsorted, unread, or None without dates
     unread: str = ""                 # what is wrong with dates that could not be used
     freq: int | None = None          # periods per year, as far as the dates show it
+    no_day: bool = False             # the dates name a month or a quarter, not a day
 
 
 # --- numbers -------------------------------------------------------------------------------------------------------
@@ -389,7 +392,7 @@ def _fund_table(rows: list[list[str]], split: bool) -> Table | None:
         if any(len(vs) != 12 for vs in values.values()):       # blanks collapsed: can't tell which months
             return Table(frame, None, 0, notes, signed, "asc")
         dates = pd.DatetimeIndex([f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}" for y, m, _ in flat])
-        return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, "asc")
+        return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, "asc", no_day=True)
     return None
 
 
@@ -552,13 +555,40 @@ def basis_of(name: object) -> str | None:
     return None
 
 
+# Columns that stand beside a strategy: other benchmarks, accounts and assets, risk figures, the rest of a price or
+# trade list.
+_BESIDE = re.compile(
+    r"bloomberg|barclays|aggregate|\bagg\b|\bblend|\bacwi\b|\beafe\b|ftse|\bdow\b|\bdjia\b|\bvix\b|stoxx|"
+    r"nikkei|topix|\bdax\b|hang seng|wilshire|\bcrsp\b|t ?bills?\b|treasur|libor|\bsofr\b|"
+    r"\b(iwm|vti|voo|ivv|bnd|eem|efa|tlt)\b|\d\d ?/ ?\d\d\b|\baccounts\b|\bassets\b|\baum\b|\bflows?\b|"
+    r"deposits?\b|withdraw|contribut|dispersion|std\b|deviation|volatil|sharpe|\bweight|exposure|turnover|"
+    r"leverage|\bshares?\b|\bunits?\b|\blots?\b|\btax|dividend|^(open|high|low)( price)?$|\border\b|ticket|"
+    r"\bs ?/ ?l\b|\bt ?/ ?p\b|\bstop\b|\btarget\b|\bmae\b|\bmfe\b|run ?up|duration|\bbars\b")
+_FEES = r"( all| advisory| management)* fees?"
+_NO_RETURN = re.compile(r"asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|"
+                        r"dividend")
+
+
+def _beside(name: str) -> bool:
+    name = re.sub(r"\b(net|gross|after|before)( of)?" + _FEES + r"\b", r"\1", name)
+    return bool(_NOT_THE_STRATEGY.search(name) or _BESIDE.search(name))
+
+
+def _is_net(name: str) -> bool:
+    """"Net", "Composite Net", "Net of fees": what clients earned. Not net assets, net flows or net profit in money."""
+    return bool(re.search(r"\bnet\b|after" + _FEES, name)) and not _NO_RETURN.search(name) \
+        and not basis_of(name) and not _beside(name)
+
+
 def _column_rank(name: str) -> float:
     """Lower is better. Periodic returns beat profit amounts, which beat balances and prices."""
     if not name:
         return 9.0
-    other, basis = _NOT_THE_STRATEGY.search(name), basis_of(name)
+    basis, other = basis_of(name), _beside(name)
     if basis == "mtd":
         return 3.7
+    if _is_net(name):
+        return 1.3 if re.search(r"%|percent|pct", name) else 1.5
     if not other and basis:
         return 22.0
     if not other and re.search(r"total return", name):
@@ -567,12 +597,38 @@ def _column_rank(name: str) -> float:
     pct = re.search(r"%|percent|pct|\bchange\b|\bchg\b|\bgain", name)
     rank = (2 if ret else 3 if pct else 4 if re.search(r"pnl|p ?& ?l|p/l|profit", name)
             else 5 if re.search(r"adj.*close", name)
-            else 6 if re.search(r"equity|balance|\bnav\b|net liq|account value|total value", name)
+            else 6 if re.search(r"equity|balance|\bnav\b|net asset value|net liq|account value|total value", name)
             else 7 if re.search(r"\bclose\b|\bprice\b", name) else 9.0)
+    if rank == 9 and re.search(r"\bgross\b|before" + _FEES, name) and not _NO_RETURN.search(name):
+        rank = 2.7
     if rank == 9:
-        return 20.0 if other else 9.0
+        own = re.search(r"\bstrateg|\bfund\b|portfolio|composite|\bmodel\b", name)
+        return 20.0 if other else 8.5 if own else 9.0
     net = re.search(r"\bnet|after fee", name)
-    return rank + (20 if other else 0) - (0.5 if net else 0) - (0.2 if ret and pct else 0)
+    rank = rank - (0.5 if net else 0) - (0.2 if ret and pct else 0)
+    return rank + 20 if other and not re.search(r"account|adj.*close", name) else rank
+
+
+@dataclass
+class Guess:
+    column: str
+    ask: bool                        # more than one column could be the strategy
+    plain: bool                      # one is plainly the strategy's own return, so it can be used without asking
+
+
+def strategy_column(names: list[str], trades: bool = False) -> Guess:
+    """Which of these headings is the strategy? The website asks whenever `ask` is set; nothing here can."""
+    low = [str(n).lower().replace("_", " ") for n in names]
+    adjusted = any(re.search(r"adj.*close", n) for n in low)
+    rank = [_column_rank(n) + (20 if adjusted and n == "close" else 0) for n in low]
+    best = min(rank)
+    at = rank.index(best) if best < 9 else max(i for i, r in enumerate(rank) if r == best)
+    # the month so far stands beside a return as the year so far does
+    own = [i for i, r in enumerate(rank) if r < 20 and not (trades and r > 4.5) and not (r == 3.7 and best < 3.7)]
+    unknown, returns = sum(rank[i] >= 9 for i in own), sum(rank[i] < 4 for i in own)
+    nets = sum(_is_net(low[i]) for i in own)
+    ask = len(names) > 1 and not (len(own) == 1 and not unknown)
+    return Guess(names[at], ask, not ask or nets == 1 or (not nets and returns == 1 and not unknown))
 
 
 def read_table(path: str) -> Table:
@@ -675,7 +731,8 @@ def read_table(path: str) -> Table:
     if down:
         frame, dates, order = frame.iloc[::-1], dates[::-1], "reversed"
         notes.append(f"{path} lists the newest date first; reading it oldest first.")
-    return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order)
+    return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
+                 no_day=all(map(_NO_DAY.match, raw)))
 
 
 def spacing_of(days: list[int | None]) -> tuple[int | None, int]:
@@ -690,128 +747,9 @@ def spacing_of(days: list[int | None]) -> tuple[int | None, int]:
     return None, mid
 
 
-# --- the days a market is closed: the website's calendar -----------------------------------------------------------
-
-_ONCE = {date.fromisoformat(d).toordinal() - 719163 for d in (
-    "1985-09-27 1994-04-27 2001-09-11 2001-09-12 2001-09-13 2001-09-14 2004-06-11 2007-01-02 2012-10-29 2012-10-30 "
-    "2018-12-05 2025-01-09").split()}
-_1986 = date(1986, 1, 1).toordinal() - 719163
-
-
-def _day(y: int, m: int, d: int) -> int:
-    return date(y, m, d).toordinal() - 719163
-
-
-def _weekday(d: int) -> int:
-    return (d + 3) % 7                                        # Monday is 0
-
-
-def _nth(y: int, m: int, weekday: int, n: int) -> int:
-    first = _day(y, m, 1)
-    return first + (weekday - _weekday(first)) % 7 + 7 * (n - 1)
-
-
-@functools.cache
-def _holidays(y: int) -> frozenset[int]:
-    """New York's holidays. A New Year's Day on a Saturday is not made up."""
-    def near(m, d):
-        t = _day(y, m, d)
-        return t + {5: -1, 6: 1}.get(_weekday(t), 0)
-
-    a, b, c = y % 19, y // 100, y % 100                       # Easter
-    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
-    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
-    m, d = divmod(h + k - 7 * ((a + 11 * h + 22 * k) // 451) + 114, 31)
-    may = _day(y, 5, 31)
-    out = {near(7, 4), near(12, 25), _nth(y, 2, 0, 3), _day(y, m, d + 1) - 2, may - _weekday(may), _nth(y, 9, 0, 1),
-           _nth(y, 11, 3, 4)}
-    if _weekday(_day(y, 1, 1)) != 5:
-        out.add(near(1, 1))
-    if y >= 1998:
-        out.add(_nth(y, 1, 0, 3))
-    if y >= 2022:
-        out.add(near(6, 19))
-    return frozenset(out)
-
-
-def trading_day(d: int) -> bool:
-    """Was New York open? `d` counts days since 1970."""
-    return _weekday(d) < 5 and d not in _holidays(date.fromordinal(d + 719163).year) and d not in _ONCE
-
-
-def _open_weekdays(days: range, has: set[int]) -> list[bool]:
-    """Which days of the week this record trades, Monday first. A weekend day trades when half of them have rows. A
-    weekday is closed only where a weekend day trades and it never has one."""
-    of = Counter(map(_weekday, days))
-    on = Counter(_weekday(d) for d in days if d in has)
-    ends = [w for w in (5, 6) if on[w] > of[w] / 2]
-    return [w in ends if w > 4 else not (ends and of[w] > 3 and on[w] <= of[w] * 0.05) for w in range(7)]
-
-
-def missed_days(days: list[int]) -> list[int]:
-    """The days a daily file should have a row for and doesn't: `calendar()` and `missedDays()` of the website. New
-    York's calendar is only known from 1986. Another country's holidays are not, so a file from there is questioned
-    only when far more weekdays are missing than its holidays can explain."""
-    has, a, b = set(days), days[0], days[-1]
-    first, last = date.fromordinal(a + 719163).year, date.fromordinal(b + 719163).year
-    # Which days of the week trade is learned year by year, because markets change them.
-    usual, weeks = _open_weekdays(range(a, b + 1), has), {}
-    for y in range(first, last + 1):
-        span = range(max(a, _day(y, 1, 1)), min(b, _day(y, 12, 31)) + 1)
-        weeks[y] = _open_weekdays(span, has) if sum(_weekday(d) == 0 for d in span) > 7 else usual
-
-    def trades(d):
-        return weeks[min(last, max(first, date.fromordinal(d + 719163).year))][_weekday(d)]
-
-    def bond(d):                                               # Columbus Day and Veterans Day: bonds only
-        y = date.fromordinal(d + 719163).year
-        v = _day(y, 11, 11)
-        return d == _nth(y, 10, 0, 2) or d == v + (_weekday(v) == 6)
-
-    every, weekdays = all(usual), [d for d in range(a, b + 1) if _weekday(d) < 5 and trades(d)]
-    shut, bonds = [d for d in weekdays if not trading_day(d)], [d for d in weekdays if bond(d)]
-    ny = sum(d in has for d in shut) <= len(shut) / 4
-    no_bonds = ny and len(bonds) > 1 and sum(d in has for d in bonds) <= len(bonds) / 4
-
-    def never(d):                                              # a date with no row in any other year is a holiday there
-        t, seen = date.fromordinal(d + 719163), 0
-        for y in range(first, last + 1):
-            u = _same_day(y, t)
-            if u == d or u < a or u > b or not trades(u):
-                continue
-            if u in has:
-                return False
-            seen += 1
-        return seen > 0
-
-    def due(d):
-        if not trades(d):
-            return False
-        t = date.fromordinal(d + 719163)
-        if all(weeks[t.year]):
-            return True
-        if not trading_day(d) if _weekday(d) < 5 else (t.month, t.day) in ((12, 24), (12, 25), (12, 31), (1, 1)):
-            return False
-        return not (no_bonds and bond(d)) and (ny or not never(d))
-
-    start = max(a, _1986)
-    rows = Counter(map(_weekday, days))
-    gone = [d for d in range(max(a + 1, start), b + 1) if d not in has and rows[_weekday(d)] > 0.01 * len(days)
-            and due(d)]
-    shut = [d for d in range(start, b + 1) if _weekday(d) < 5 and not trading_day(d)]
-    ones = [d in has for d in shut if (date.fromordinal(d + 719163).month, date.fromordinal(d + 719163).day) == (1, 1)]
-    # A file with a row every weekday has New Year's Day too, which no country's market does.
-    own = sum(ones) > len(ones) / 2 and sum(d in has for d in shut) >= 0.9 * len(shut)
-    return gone if every or ny or own or len(gone) > 10 + 6 * (b - start) / 365.25 else []
-
-
-def _same_day(y: int, t: date) -> int:
-    """The same date in another year; February 29 becomes March 1, as on the website."""
-    return _day(y, 3, 1) if (t.month, t.day) == (2, 29) and not calendar.isleap(y) else _day(y, t.month, t.day)
-
-
-def check_dates(dates: pd.DatetimeIndex) -> tuple[int | None, list[str]]:
-    """(periods per year, or None; problems). Silence about missing months would be a false clean bill."""
+def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tuple[int | None, list[str]]:
+    """(periods per year, or None; problems). Silence about missing months would be a false clean bill. `values`: the
+    column to audit, so that a row of 0 on a holiday isn't taken for a return."""
     if len(dates) < 5:
         return None, []
     gaps = np.diff(dates.asi8 // {"ns": 86_400_000_000_000, "us": 86_400_000_000, "ms": 86_400_000,
@@ -827,15 +765,33 @@ def check_dates(dates: pd.DatetimeIndex) -> tuple[int | None, list[str]]:
     problems = []
     repeat, limit, per = {252: (0.5, 12, 1.4), 52: (4, 11, 7), 12: (15, 45, 30.44), 4: (60, 115, 91.3)}[ppy]
     unit = _UNIT[ppy]
-    gone = missed_days(days) if ppy == 252 else []
+    gone, extra, sure = [], [], True
+    if ppy == 252:
+        found = day_check(days, None if values is None else _steps(values))
+        gone, extra, sure = found.missing, found.extra, found.sure
     wide = [i for i in np.flatnonzero(gaps > limit) if not (gone and days[i] >= _1986)]
     if len(wide) or gone:
         n = int(sum(max(1, round(gaps[i] / per) - 1) for i in wide)) + len(gone)
         after = dates[wide[0]] if len(wide) else dates[max(i for i, d in enumerate(days) if d < gone[0])]
-        problems.append(f"{n} {unit}{'s are' if n > 1 else ' is'} missing"
-                        f"{', starting' if n > 1 else ''} after {after:%Y-%m-%d}. Add the missing returns, or "
-                        f"enter 0 for any {unit} with no trading. Leaving periods out can make a record look better "
-                        "than it was.")
+        if not sure:
+            problems.append(f"your file has no row for {n:,} weekday{'s, the first' if n > 1 else ','} after "
+                            f"{after:%Y-%m-%d}. Was your market closed {'on those days' if n > 1 else 'that day'}? If "
+                            f"so, enter 0 for {'them' if n > 1 else 'it'}. If not, add the missing returns: leaving "
+                            "days out can make a record look better than it was.")
+        else:
+            problems.append(f"{n:,} {unit}{'s are' if n > 1 else ' is'} missing"
+                            f"{', starting' if n > 1 else ''} after {after:%Y-%m-%d}. Add the missing returns, or "
+                            f"enter 0 for any {unit} with no trading. Leaving periods out can make a record look "
+                            "better than it was.")
+    if extra:
+        one = pd.Timestamp(extra[0], unit="D")
+        eg = f"{one:%A, %B} {one.day}, {one.year}"
+        problems.append(f"your file has a return on {len(extra):,} days when its market was closed, such as {eg}. "
+                        "Correct the dates, or remove those rows if they were copied. If your market does trade on "
+                        "such days, add a row for every one of them, with 0 where nothing changed." if len(extra) > 1
+                        else f"your file has a return on a day when its market was closed: {eg}. Correct the date, or "
+                        "remove that row if it was copied. If your market does trade on such days, add a row for "
+                        "every one of them, with 0 where nothing changed.")
     twice = int((gaps < repeat).sum())
     if twice:
         problems.append(f"{twice} {unit}{'s appear' if twice > 1 else ' appears'} more than once. "
@@ -847,14 +803,27 @@ def check_dates(dates: pd.DatetimeIndex) -> tuple[int | None, list[str]]:
     return ppy, problems
 
 
-def pick_column(frame: pd.DataFrame, column: str | None = None) -> str:
+def _steps(values: pd.Series) -> list[float]:
+    """Each row's own change: a balance or a running total moves only by the difference with the row before."""
+    v = values.to_numpy(dtype=float)
+    if basis_of(values.name) in ("cum", "cumpnl") or kind_of(v) in ("levels", "total"):
+        v = np.diff(v, prepend=v[:1])
+    return v.tolist()
+
+
+def pick_column(frame: pd.DataFrame, column: str | None = None, trades: bool = False, option: str = "--column") -> str:
+    """The column to audit: the one named, or the one that is plainly the strategy's own return. Otherwise stop: a guess
+    could audit the benchmark."""
     if column is not None:
         if column not in frame.columns:
             raise SystemExit(f"Column {column!r} not found; available: {list(frame.columns)}")
         return column
-    rank = {c: _column_rank(str(c).lower().replace("_", " ")) for c in frame.columns}
-    best = [c for c in frame.columns if rank[c] == min(rank.values())]
-    return best[0] if rank[best[0]] < 9 else best[-1]     # names that say nothing: the last column, as on the website
+    guess = strategy_column(list(frame.columns), trades)
+    if not guess.plain:
+        seen = "\n".join(f"  {str(c)!r}, first entry {frame[c].dropna().iloc[0]:.6g}" for c in frame.columns)
+        raise SystemExit(f"Several columns could be the strategy:\n{seen}\nSay which one with {option}, for example "
+                         f"{option} {str(guess.column)!r}.")
+    return guess.column
 
 
 # --- what the numbers are ------------------------------------------------------------------------------------------
@@ -947,8 +916,34 @@ def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
     return Prepared("total" if curve else kind, values, scaled, units)
 
 
+_BENCHMARK = re.compile(
+    r"(the )?(bench(mark)?|index|market|risk ?free|rf|s ?& ?p( ?500)?|sp ?500|nasdaq([ -]?100| composite)?|"
+    r"(msci )?(acwi|eafe)|msci( all country)? (world|em|emerging markets|usa)|russell ?[123],?000|"
+    r"dow( jones)?( industrial average)?|djia|ftse ?(100|all[ -]share)|"
+    r"(bloomberg )?(barclays )?(us )?agg(regate)?( bond)?|t[ -]?bills?|vix|spx|spy|qqq)"
+    r"( index)?( (total|net|price))?( (return|ret)s?| tr| %| \(%\))*")
+_TICKER = re.compile(r"[A-Z]{2,5}")
+
+
+def benchmarks(names: list[str]) -> list[str]:
+    """The columns with only a benchmark's name: not one of the versions tried. "SPY" may be, beside other tickers."""
+    known = [n for n in names if _BENCHMARK.fullmatch(str(n).lower().replace("_", " ").strip())]
+    rest = [n for n in names if n not in known]
+    if any(_TICKER.fullmatch(str(n).strip()) for n in rest):
+        known = [n for n in known if not _TICKER.fullmatch(str(n).strip())]
+    return known if rest else []
+
+
 def candidates_as_returns(frame: pd.DataFrame, table: Table | None = None) -> tuple[pd.DataFrame, str]:
     """(returns, note). A balance or price column would win every search, so convert those; refuse money."""
+    left = benchmarks(list(frame.columns))
+    if left:
+        out, note = candidates_as_returns(frame.drop(columns=left), table)
+        one = len(left) == 1
+        return out, (f"left out {' and '.join(repr(str(n)) for n in left)}, because "
+                     f"{'it is a benchmark' if one else 'they are benchmarks'} and not a version you tried. If you did "
+                     f"try {'it, give the column' if one else 'them, give the columns'} another name, or add --as-is."
+                     + (" Also " + note if note else ""))
     signed = table.signed if table else frozenset()
     monthly = table is not None and table.dates is not None and check_dates(table.dates)[0] == 12
     points = [c for c in frame.columns if _BPS.search(str(c).lower()) and c not in signed]

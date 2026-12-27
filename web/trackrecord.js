@@ -13,11 +13,30 @@
   var monthEnd = function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); };
 
   // Returns over several years ("Gross 1 Year", "Net 3 Yr Annualized"). Only a preference: "1-3 Year Bond" names a strategy.
-  var MANY = /annual|rolling|trailing|(^|[^-\d])\b(\d{1,2}|one|three|five|ten)[ -]?(yrs?|years?)\b/;
+  var MANY = /annual|rolling|trailing|(^|[^-\d])\b((\d{1,2}|one|two|three|five|seven|ten)[ -]?(y|yrs?|years?)|([2-9]|1[0-9]|24|36|60|two|three|six|nine|twelve)[ -]?(m|mos?|mths?|months?))\b/;
+  /** \u201cNet Assets\u201d, \u201cNet Income\u201d, \u201cGross Exposure\u201d: not returns. \u201cNet of fees\u201d is. */
+  var NOTRET = 'bench|index|asset|flow|contrib|deposit|withdraw|transfer|income|dividend|exposure|position|expense|leverage|\\baum\\b|\\bcash\\b|accounts?\\b|\\bcount\\b|\\bshares?\\b', OWN = [/\b(1|one)[ -]?(m|mo|mth|month)\b|\bmonthly\b|\bmtd\b|\bdaily\b/];
   /** Days between rows, as rows a year: 252, 12, 4, or 0 when it is none of these. */
   function pace(D) { var g = D.slice(1).map(function (d, i) { return (d - D[i]) / DAY; }).sort(function (a, b) { return a - b; }), med = g[g.length >> 1]; return med <= 4 ? 252 : med >= 26 && med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0; }
   /** Reads a table, never choosing a running total for a column of returns. `what` names the file. g.totals = [{j, head, is}], the running totals in it. */
-  function pick(text, roles, what, map) {
+  /** The file with dates such as 201801 or 18-Jan written out, which only a whole column can settle. Every other cell and line stays where it was. */
+  var kept = {}; function dated(text) {
+    if (kept.of === text) return kept.to; var R = G.records(text), h = R.slice(0, 40).findIndex(function (r) { return r.c.filter(Boolean).length > 1 && r.c.some(function (x) { return WHEN.test(x) && !/\d/.test(x); }); }), done = false;
+    if (h >= 0) R[h].c.forEach(function (x, j) { if (!WHEN.test(x)) return; var body = R.slice(h + 1), was = body.map(function (r) { return r.c[j] || ''; }), to = I.dateCells(was); body.forEach(function (r, i) { if (to[i] !== was[i]) { r.c[j] = to[i]; done = true; } }); });
+    var line = 1, out = !done ? text : R.map(function (r) { var s = ''; for (; line < r.line; line++) s += '\n'; return s + r.c.map(function (x) { return '"' + x.replace(/"/g, '""') + '"'; }).join(R.mark); }).join(''); if (done) out += '\n'; kept = { of: text, to: out }; return out;
+  }
+  var WHEN = /\b(date|month|quarter|period|day|as.?of)\b|_date/i;
+  function pick(text, roles, what, o) {
+    text = dated(text); o = o || {}; var g = settled(text, roles, what, o.map), a = o.map ? settled(text, roles, what) : g, wide = function (r) { return a.map[r.key] >= 0 && r.avoid && r.avoid.indexOf(MANY) >= 0 && MANY.test(a.head[a.map[r.key]].toLowerCase()); };
+    // Two columns that could fill one role: our guess is shown, and the person says. A choice in the panel counts only for the role it changed.
+    g.open = []; roles.forEach(function (r) { var d = a.doubts.filter(function (d) { return d.key === r.key; })[0], m = o.map && o.map[r.key]; if (r.kind !== 'ret' || !(d && (r.any || d.close)) && !wide(r)) return; if (m != null && (!o.page || (o.sure || {})[r.key] || m !== a.map[r.key])) return; g.open.push({ key: r.key, label: r.label, guess: wide(r) ? -1 : a.map[r.key], from: [a.map[r.key]].concat(d ? d.other : []) }); });
+    return g;
+  }
+  /** The questions for the panel under a file box, one for each open role. answer() puts what was chosen into the options. */
+  function questions(g) { return (g.open || []).map(function (q) { return { id: 'col-' + q.key, label: 'Which column holds this: ' + q.label.toLowerCase() + '?', value: '?', options: [['?', 'Choose']].concat(q.from.map(function (j) { return [String(j), '\u201c' + g.head[j] + '\u201d' + (j === q.guess ? ' (our guess)' : '')]; }), [['-1', 'None of these']]), ask: true, must: true, hint: q.from.length > 1 ? 'More than one column could be it, so please choose.' : 'Its heading suggests more than one month in each figure, so please check.' }; }); }
+  function answer(o) { o.page = true; if (o.map && o.map.account === -1) { o.map = o.map.when >= 0 ? { when: o.map.when } : {}; o.kind = 'returns'; }        // \u201cAccount: not in this file\u201d
+    Object.keys(o).forEach(function (k) { if (!/^col-/.test(k)) return; var v = +o[k], key = k.slice(4), m = {}; delete o[k]; if (!isFinite(v)) return; m[key] = v; o.map = Object.assign({}, o.map, m); o.sure = o.sure || {}; o.sure[key] = 1; }); return o; }
+  function settled(text, roles, what, map) {
     var g = G.read(text, roles, what, map), ds = (g.map.when < 0 ? [] : G.dates(g, 'when')).filter(function (d) { return d !== null && isFinite(d); }).sort(function (a, b) { return a - b; }), ppy = pace(ds), was = {};
     var is = function (h, j) { return h && j !== g.map.when ? P.running(h, ppy, g.rows.map(function (r) { return r.c[j] || ''; })) : ''; }, tot = g.head.map(function (h, j) { return { j: j, head: h, is: is(h, j) }; }).filter(function (t) { return t.is; }); if (!tot.length) { g.totals = []; return g; }
     tot.forEach(function (t) { was[t.head.toLowerCase()] = 1; }); var q = G.read(text, roles.map(function (r) { return r.kind !== 'ret' ? r : Object.assign({}, r, { not: { test: function (h) { return was[h] || !!r.not && r.not.test(h); } } }); }), what, map); q.totals = tot;
@@ -25,13 +44,13 @@
   }
   function notTotal(tot, ppy, what, g) { var per = { 252: 'day', 4: 'quarter' }[ppy] || 'month'; G.fail('\u201c' + tot[0].head + '\u201d in the ' + what + ' file is ' + tot[0].is + ', not the return of each ' + per + '. Add a column with each ' + per + '\u2019s own return, or one with account values.', g); }
 
-  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, re: /gross|before/, not: /bench|index|asset|flow/, avoid: [MANY] }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, re: /\bnet|after/, not: /bench|index|gross|asset|flow/, avoid: [MANY] }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
+  var COLS = [{ key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|day|as.?of/, not: /to date|return|value/ }, { key: 'gross', label: 'Returns before fees', kind: 'ret', show: true, any: true, re: /gross|before/, not: new RegExp(NOTRET), prefer: OWN, avoid: [MANY] }, { key: 'net', label: 'Returns after fees', kind: 'ret', show: true, any: true, re: /\bnet|after/, not: new RegExp('gross|' + NOTRET), prefer: OWN, avoid: [MANY] }, { key: 'bench', label: 'Benchmark', kind: 'ret', show: true, any: true, re: /bench|index|s&p|spx|russell|msci|bloomberg/ }];
   /** The columns of a returns file. One unnamed column of numbers is taken as returns before fees, and said so. */
-  function columns(text, map, what) {
-    var g = pick(text, COLS, what || 'returns', map), m = g.map, isTot = function (i) { return g.totals.some(function (t) { return t.j === i; }); }; if (m.gross < 0 && m.net < 0) {
+  function columns(text, o, what) {
+    var map = o.map, g = pick(text, COLS, what || 'returns', o), m = g.map, isTot = function (i) { return g.totals.some(function (t) { return t.j === i; }); }; if (m.gross < 0 && m.net < 0) {
       var rest = g.head.map(function (_, i) { return i; }).filter(function (i) { return g.head[i] && i !== m.when && i !== m.bench && !isTot(i) && g.rows.filter(function (r) { return isFinite(I.cleanNum(r.c[i])); }).length > g.rows.length * 0.8; });
       if (!rest.length && g.totals.length && !(map && map.gross === -1)) { var ds = G.dates(g, 'when').filter(isFinite).sort(function (a, b) { return a - b; }); notTotal(g.totals, pace(ds), what || 'returns', g); }
-      if (rest.length !== 1 || map && map.gross === -1) G.fail('Tell us which column holds returns before fees and which holds returns after fees, or name them \u201cGross\u201d and \u201cNet\u201d.', g); m.gross = rest[0]; g.guessed = g.head[rest[0]];
+      if (rest.length !== 1 || map && map.gross === -1) G.fail('Tell us which column holds returns before fees and which holds returns after fees, or name them \u201cGross\u201d and \u201cNet\u201d.', g); m.gross = rest[0]; g.guessed = g.head[rest[0]]; if (MANY.test(g.guessed.toLowerCase())) g.open.push({ key: 'gross', label: 'Returns for each period', guess: -1, from: [rest[0]] });
     } return g;
   }
   /** What the numbers are: 'percent' (1.2 = 1.2%), 'fraction' (0.012 = 1.2%), 'value' (an account value or index) or 'factor' (1.012 = 1.2%).
@@ -52,11 +71,14 @@
     if (is === 'fraction' && (v.some(function (x) { return x <= -1; }) || up && yearly > 1.5)) return { is: 'percent', sure: false, close: true };
     return { is: is, sure: false, close: mid > line / 4 && mid < line * 4, ask: n >= 12 && (mid > line / 1.5 && mid < line * (ppy === 252 ? 2 : 1.5) && big < 1 && !(up && yearly > 1.5) || is === 'fraction' && up && yearly > 0.4) };
   }
+  var nothing = function (s) { return G.blank(s) || /^\.+$/.test(s); };
   /** @param o {map, units} the person's own choices, and the mark that splits the file when `text` isn't the file itself */
   function read(text, o) {
-    o = o || {}; var g0 = columns(text, o.map, o.what), rows = g0.rows, ds = G.dates(g0, 'when'), badAt = ds.findIndex(function (d) { return d === null || !isFinite(d); }); if (badAt >= 0) G.fail('Line ' + rows[badAt].line + ' of the ' + (o.what || 'returns') + ' file has a date we could not read: \u201c' + G.cell(g0, rows[badAt], 'when') + '\u201d.', g0);
-    if (rows.length < 2) fail('The ' + (o.what || 'returns') + ' file needs at least two rows of data.'); var order = ds.map(function (_, i) { return i; }).sort(function (a, b) { return ds[a] - ds[b]; }), D = order.map(function (i) { return ds[i]; }), out = { guessed: g0.guessed || null, converted: false, percent: false, grid: g0 }, raw = {}, cells = {}, semi = (o.mark || G.records(text).mark) === ';';
-    ['gross', 'net', 'bench'].forEach(function (k) { if (g0.map[k] < 0) return; cells[k] = order.map(function (i) { return G.cell(g0, rows[i], k); }); var euro = I.commaIsPoint(cells[k], semi); raw[k] = cells[k].map(function (s, n) { var v = I.cleanNum(s, euro); if (!isFinite(v)) G.fail(g0.head[g0.map[k]] + ' has no readable number on line ' + rows[order[n]].line + ' (' + iso(D[n]) + ').', g0); return v; }); });
+    o = o || {}; var g0 = o.grid ? Object.assign({}, o.grid, { map: { when: o.grid.map.when, gross: o.grid.map.bench, net: -1, bench: -1 } }) : columns(text, o, o.what), rows = g0.rows, ds = G.dates(g0, 'when'), badAt = ds.findIndex(function (d) { return d === null || !isFinite(d); }); if (badAt >= 0) G.fail('Line ' + rows[badAt].line + ' of the ' + (o.what || 'returns') + ' file has a date we could not read: \u201c' + G.cell(g0, rows[badAt], 'when') + '\u201d.', g0);
+    // a holiday listed with nothing beside it, as FRED does: no trading, so no row
+    if (pace(ds.slice().sort(function (a, b) { return a - b; })) === 252) { var ks0 = ['gross', 'net', 'bench'].filter(function (k) { return g0.map[k] >= 0; }), use = rows.map(function (r, i) { return I.tradingDay(ds[i]) || !ks0.every(function (k) { return nothing(G.cell(g0, r, k)); }); }); rows = rows.filter(function (r, i) { return use[i]; }); ds = ds.filter(function (d, i) { return use[i]; }); }
+    if (rows.length < 2) fail('The ' + (o.what || 'returns') + ' file needs at least two rows of data.'); var order = ds.map(function (_, i) { return i; }).sort(function (a, b) { return ds[a] - ds[b]; }), D = order.map(function (i) { return ds[i]; }), pp = pace(D), cutAt = pp && pp !== 252 && P.unfinished(D, 12 / pp) ? D[D.length - 1] : null; if (cutAt) { D = D.slice(0, -1); order = order.slice(0, -1); } var out = { part: cutAt, guessed: g0.guessed || null, converted: false, percent: false, grid: g0 }, raw = {}, cells = {}, semi = (o.mark || G.records(text).mark) === ';';
+    ['gross', 'net', 'bench'].forEach(function (k) { if (g0.map[k] < 0) return; cells[k] = order.map(function (i) { return G.cell(g0, rows[i], k); }); var euro = I.commaIsPoint(cells[k], semi); raw[k] = cells[k].map(function (s, n) { var v = I.cleanNum(s, euro); if (!isFinite(v)) G.fail('\u201c' + g0.head[g0.map[k]] + '\u201d in the ' + (o.what || 'returns') + ' file has ' + (nothing(s) ? 'nothing' : 'no readable number') + ' on line ' + rows[order[n]].line + ' (' + iso(D[n]) + ').' + (nothing(s) && pp === 252 ? ' If your market was closed that day, delete the row.' : ''), g0); return v; }); });
     out.ppy = pace(D);
     if (!out.ppy) fail('The file needs one row for each month, quarter or trading day.');
     // Each column is judged on its own: Excel may show one as 1.2% and hold the next as 0.012.
@@ -77,7 +99,7 @@
       D.forEach(function (d, i) { if (i && d === D[i - 1]) fail('The file lists ' + iso(d) + ' more than once.'); if (i && d - D[i - 1] > 12 * DAY) fail('The file has a gap after ' + iso(D[i - 1]) + '.'); });
       if (!out.start) out.start = D[0] - DAY;
       // A first row on January 4 reaches back to December 31 when markets were closed in between. The first return then belongs to a whole month.
-      var cal = out.cal = I.calendar(all), m0 = monthEnd(mon(out.start) - 1), m1 = monthEnd(mon(out.start)); if (!cal.due(m0, out.start).length) out.start = m0; else if (m1 < D[0] && !cal.due(out.start, m1).length) out.start = m1;
+      var cal = out.cal = I.calendar(all, (out.converted ? [0] : []).concat(raw[raw[lead] ? lead : ks[0]])), m0 = monthEnd(mon(out.start) - 1), m1 = monthEnd(mon(out.start)); if (!cal.due(m0, out.start).length) out.start = m0; else if (m1 < D[0] && !cal.due(out.start, m1).length) out.start = m1;
       out.lossy = !ks.every(function (k) { return U[k].is === 'value'; });            // an account value carries a missing day into the next row; a return doesn't
     }
     out.D = D; out.gross = raw.gross || null; out.net = raw.net || null; out.bench = raw.bench || null; return out;
@@ -90,6 +112,7 @@
   function back(end, y) { var d = new Date(end), m = d.getUTCMonth(), last = new Date(Date.UTC(d.getUTCFullYear(), m + 1, 0)).getUTCDate() === d.getUTCDate(); return last ? Date.UTC(d.getUTCFullYear() - y, m + 1, 0) : Date.UTC(d.getUTCFullYear() - y, m, d.getUTCDate()); }
   /** Days in the period with no row, when that changes the result. `what` = the file. -> a finding, or null */
   var missing = function (R, end, what) { return R.cal && R.lossy ? P.missing(R.cal, R.D[0], Math.min(end, R.D[R.D.length - 1]), what) : null; };
+  var closed = function (R, end, what) { return R.cal && R.lossy ? P.closed(R.cal, R.D[0], Math.min(end, R.D[R.D.length - 1]), what) : null; };
   /** Do the returns run all the way to this date? Only days when markets were closed may be without a row. */
   var short = function (R, last, end) { return R.ppy === 252 ? R.cal.missed(last, end) : end > last ? [end] : []; };
   /** Returns for each required period ending on `end`. Yearly rates for periods over a year, totals below that. */
@@ -138,20 +161,23 @@
   var whole = function (R, fee) { var s = spread(R); return R.gross.map(function (x, i) { return (1 + x) * Math.pow(1 - fee, s[i]) - 1; }); };
 
   var readAs = function (R) { return (R.mixed ? 'The columns are written in different ways. For those with no % sign: ' : '') + (R.units === 'value' ? 'We read them as account values or an index, and worked out the returns from them.' : R.units === 'factor' ? 'We read 1.012 as 1.2%.' : R.units === 'percent' ? 'We read 1.2 as 1.2%.' : 'We read 0.012 as 1.2%.'); };
+  var chosen = function (g, what) { var q = (g.open || [])[0]; if (q) fail('More than one column in your ' + what + ' file could hold \u201c' + q.label.toLowerCase() + '\u201d: ' + q.from.map(function (j) { return '\u201c' + g.head[j] + '\u201d'; }).join(', ') + '. Answer the question under that file first.'); };
+  /** \u201cWe left out December 15, 2026 ...\u201d */
+  var partNote = function (d, unit) { return 'We left out the row dated ' + iso(d) + ', because the ' + unit + ' was not over. If it covers the whole ' + unit + ', date it at the ' + unit + '\u2019s end.'; };
   /** Nothing is worked out from numbers that could mean two things until the person has said which. */
-  var settle = function (R, what) { if (R.ask) fail('We can\u2019t tell what the numbers in your ' + what + ' file are: percents, fractions or account values. Answer the question under that file first.'); };
+  var settle = function (R, what) { if (R.grid) chosen(R.grid, what); if (R.ask) fail('We can\u2019t tell what the numbers in your ' + what + ' file are: percents, fractions or account values. Answer the question under that file first.'); };
   /** Over 100% or under -60% a year for a whole period is nearly always a misread file. */
   var wild = function (f) { return PERIODS.some(function (p) { var o = f.rows[p[0]]; return o && ['gross', 'net', 'bench'].some(function (k) { return o[k] > 1 || o[k] < -0.6; }); }); };
-  /** @param a {returns, fee (fraction|null), today 'YYYY-MM-DD', asOf 'YYYY-MM-DD', kind 'accounts'|'fund', ad:{gross:{'1','5','10','life'}, net:{…}}} */
+  /** @param a {returns, fee (fraction|null), today 'YYYY-MM-DD', asOf 'YYYY-MM-DD', kind 'accounts'|'fund', feeKind 'paid'|'model', ad:{gross:{'1','5','10','life'}, net:{…}}} */
   function check(a) {
-    var R = read(a.returns, { map: a.map, units: a.units }); settle(R, 'returns'); var today = Date.parse(a.today), F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
+    var R = read(a.returns, { map: a.map, units: a.units, sure: a.sure, page: a.page }); settle(R, 'returns'); var today = Date.parse(a.today), F = [], add = function (level, id, title, text) { F.push({ level: level, id: id, title: title, text: text }); };
     if (a.fee != null && !(a.fee >= 0 && a.fee < 0.2)) fail('Enter the yearly fee as a percent, such as 1.00.');
     if (a.fee == null && a.kind !== 'fund') fail('Enter the yearly fee. We use it to check that the returns after fees take all of it out.');
     if (!R.net) { if (a.fee == null) fail('Your file has returns before fees only. Enter the yearly fee so we can work out returns after fees.'); R.net = whole(R, a.fee); R.modelFee = a.fee; }
     var asOf = Date.parse(a.asOf); if (!isFinite(asOf)) fail('Enter the date the ad\u2019s figures run to.'); if (asOf > today) fail('The date in the ad is in the future.');
     var y = new Date(today).getUTCFullYear(), yearEnd = Date.UTC(y - 1, 11, 31), january = new Date(today).getUTCMonth() === 0, last = R.D[R.D.length - 1], fund = a.kind === 'fund';
     var at = figures(R, asOf), hi = R.D.filter(function (d) { return d <= asOf; }).length; if (!at && R.ppy === 252 && hi && short(R, R.D[hi - 1], asOf).length <= 15) fail('Your returns have ' + P.noRow(R.cal, short(R, R.D[hi - 1], asOf)) + ', so we can\u2019t check figures that run to ' + iso(asOf) + '. Add the missing days. If your market was closed, enter 0% or repeat the last value.');
-    if (!at) fail('Your returns run from ' + iso(R.start + DAY) + ' to ' + iso(last) + ', so we can\u2019t check figures that run to ' + iso(asOf) + '.' + (R.ppy !== 252 ? ' Use a ' + (R.ppy === 12 ? 'month' : 'quarter') + ' end inside that range.' : ''));
+    if (!at) fail('Your returns run from ' + iso(R.start + DAY) + ' to ' + iso(last) + ', so we can\u2019t check figures that run to ' + iso(asOf) + '.' + (R.part ? ' ' + partNote(R.part, R.ppy === 4 ? 'quarter' : 'month') : '') + (R.ppy !== 252 ? ' Use a ' + (R.ppy === 12 ? 'month' : 'quarter') + ' end inside that range.' : ''));
     var use = figures(R, asOf >= yearEnd ? asOf : yearEnd) || null, ad = a.ad || {}, G = ad.gross || {}, N = ad.net || {}, has = function (x) { return x != null && isFinite(x); }, any = PERIODS.some(function (p) { return has(G[p[0]]) || has(N[p[0]]); });
     if (!any) fail('Enter at least one return shown in the ad.');
 
@@ -162,8 +188,9 @@
     }
     // 2. the periods
     var shown = function (k) { return has(G[k]) || has(N[k]) || k === at.whole && (has(G.life) || has(N.life)); }, name = function (k) { return PERIODS.filter(function (p) { return p[0] === k; })[0][1].toLowerCase(); };
-    if (!fund) { var miss = at.need.filter(function (k) { return !shown(k); }); if (miss.length) add('fix', 'periods', 'Required periods are missing', 'The ad must also show ' + miss.map(function (k) { return k === 'life' ? 'the return since the portfolio began, because it is under ' + (at.rows['5'] ? 'ten' : at.rows['1'] ? 'five' : 'one') + ' year' + (at.rows['1'] ? 's' : '') + ' old' : 'the ' + ({ 1: 'one', 5: 'five', 10: 'ten' })[k] + '-year return'; }).join(', and ') + '. All periods need equal prominence.');
+    if (!fund) { var miss = at.need.filter(function (k) { return !shown(k); }); if (miss.length) add('fix', 'periods', 'Required periods are missing', 'The ad must also show ' + miss.map(function (k) { return k === 'life' ? 'the return since the portfolio began, because your file goes back less than ' + (at.rows['5'] ? 'ten years' : at.rows['1'] ? 'five years' : 'one year') : 'the ' + ({ 1: 'one', 5: 'five', 10: 'ten' })[k] + '-year return'; }).join(', and ') + '. All periods need equal prominence.');
       if (at.whole && shown(at.whole) && !has(G.life) && !has(N.life)) add('check', 'whole', 'The ' + name(at.whole).replace(/ years?$/, '-year') + ' return covers the portfolio\u2019s whole life', 'It is also the return since the portfolio began. You could label it \u201c' + (at.whole === '1' ? '1 year' : at.whole + ' years') + ' (since it began)\u201d.'); }
+    if (!at.rows['10'] || has(G.life) || has(N.life)) add('check', 'start', 'The start of the record comes from your file', 'Your file starts on ' + iso(R.start + DAY) + '. If the portfolio is older, add the earlier returns.' + (at.rows['10'] ? '' : ' The ' + (at.rows['5'] ? 'ten-year return is' : at.rows['1'] ? 'five- and ten-year returns are' : 'one-, five- and ten-year returns are') + ' then required too.'));
     // 3. net beside gross
     var bare = PERIODS.filter(function (p) { return has(G[p[0]]) && !has(N[p[0]]); }); if (bare.length) add('fix', 'net', 'Returns before fees are shown without returns after fees', 'This affects: ' + bare.map(function (p) { return p[1].toLowerCase(); }).join(', ') + '. Show the return after fees beside each one, at least as prominently.');
     // 4. is every fee taken out?
@@ -195,11 +222,15 @@
       else if (adFull && off) use = full, R.corrected = a.fee, add('check', 'feefile', 'The returns after fees in your file take out less than the fee you entered', 'They reflect about ' + rates(lev.none.length ? lev.none : lev.less) + '. The ad\u2019s figures take out the full ' + pct(a.fee) + ', so we compared them with that.');
       // never offer figures we just said are wrong: take the whole fee out of the returns before fees
       else if (lev.none.length) use = full, R.corrected = full ? a.fee : null, add('fix', 'nofee', 'The returns after fees have no fee taken out', 'In your file they are the same as the returns before fees ' + names(lev.none) + '.' + (a.fee == null ? ' Enter the yearly fee to see figures that take it out.' : ' The fee you entered is ' + pct(a.fee) + '.') + ' SEC staff described a similar mistake in their December 2026 alert.');
+      else if (lev.less.length && a.feeKind === 'model') use = full, R.corrected = full ? a.fee : null, add('fix', 'modelshort', 'The model fee in your file is less than the fee you entered', 'It comes to about ' + rates(lev.less) + ', but the fee you entered is ' + pct(a.fee) + '. A model fee must give a result no higher than your actual fees would, or equal the highest fee charged to the people who will see the ad.');
       else if (lev.less.length) R.full = full && a.fee, add('check', 'feeshort', 'The returns after fees take out less than the fee you entered', 'They reflect about ' + rates(lev.less) + ', but the fee you entered is ' + pct(a.fee) + '. If new clients would pay more than your clients have paid, SEC staff said on January 15, 2026 that whether actual fees may be used \u201cdepends on all of the facts and circumstances of a specific advertisement, including, but not limited to, relevant disclosures.\u201d' + (full ? ' We show both sets of figures.' : ''));
       if (a.fee == null) add('check', 'feeunknown', 'We didn\u2019t check the fee, because you didn\u2019t enter it', 'Enter it, and we will check that the returns after fees take all of it out.');
     }
     if (!R.gross) add('check', 'feeunknown', 'We couldn\u2019t check that the whole fee is taken out', 'Your file has only returns after fees. Add a \u201cGross\u201d column to check it.');
-    var gone = missing(R, asOf, 'returns'); if (gone) F.push(gone);
+    if (R.part) add('check', 'part', 'We left out an unfinished ' + (R.ppy === 4 ? 'quarter' : 'month'), partNote(R.part, R.ppy === 4 ? 'quarter' : 'month'));
+    var gone = missing(R, asOf, 'returns'), dead = closed(R, asOf, 'returns'); if (gone) F.push(gone); if (dead) F.push(dead);
+    if (R.modelFee == null && a.feeKind !== 'paid' && a.feeKind !== 'model') add('check', 'feekind', 'Say what the fees in your file are', 'Are they the fees clients paid, or a model fee? The ad should tell the reader which.');
+    if (R.modelFee == null) R.feeKind = a.feeKind === 'paid' ? 'the fees clients paid' : a.feeKind === 'model' ? 'a model fee' : 'not answered';
     if (R.modelFee != null) add('check', 'model', 'Returns after fees use a model fee of ' + pct(a.fee) + ' a year', 'A model fee must give a result no higher than your actual fees would, or equal the highest fee charged to the people who will see the ad.');
     if (!fund) add('check', 'accounts', 'Include every account that follows this strategy', 'You may leave some out only if the result isn\u2019t materially better because of it, and the required periods are still shown.');
     if (!R.sure) add('check', 'units', 'Check how we read your numbers', readAs(R)); if (wild(at)) add('fix', 'wild', 'These returns look too large to be real', 'Check whether the numbers in your file are percents, fractions or account values. ' + readAs(R));
@@ -230,14 +261,14 @@
     h += '<h3>The ad compared with your returns</h3><div class="tw"><table><thead>' + tr(['Figure, to ' + c.asOf, 'Ad', 'Your returns', 'Result'], 'th') + '</thead><tbody>' + c.rows.map(function (r) { return tr([r.p + ', ' + r.s, pct(r.ad), r.calc == null ? '\u2013' : pct(r.calc), r.ok ? 'Matches' : r.ok === null ? 'Not checked' : 'Fix']); }).join('') + '</tbody></table></div>';
     h += '<h3>To check yourself</h3><ul>' + list('check') + '</ul>';
     h += '<h3>How it was calculated</h3><ul><li>Each ' + c.unit + '\u2019s return is compounded with the next. ' + c.R.D.length.toLocaleString('en-US') + ' ' + c.unit + 's were read.</li>'
-      + (c.R.modelFee != null ? '<li>Returns after fees take out ' + pct(c.R.modelFee) + ' a year, spread evenly.</li>' : c.R.implied != null ? '<li>Your returns after fees reflect a fee of about ' + pct(c.R.implied) + ' a year.</li>' : '') + (c.R.converted ? '<li>Your file held account values or an index, so we converted them to returns.</li>' : '') + (c.R.percent ? '<li>Returns were read as percents (1.2 means 1.2%).</li>' : '')
+      + (c.R.modelFee != null ? '<li>Returns after fees take out ' + pct(c.R.modelFee) + ' a year, spread evenly.</li>' : c.R.implied != null ? '<li>Your returns after fees reflect a fee of about ' + pct(c.R.implied) + ' a year.</li>' : '') + (c.R.modelFee == null ? '<li>Fees in your returns after fees: ' + c.R.feeKind + '.</li>' : '') + (c.R.converted ? '<li>Your file held account values or an index, so we converted them to returns.</li>' : '') + (c.R.percent ? '<li>Returns were read as percents (1.2 means 1.2%).</li>' : '')
       + '<li>A figure matches if it is within 0.05 of a percentage point.</li>' + (c.fund ? '<li>You told us this is a private fund, so the required periods and end date were not checked. They don\u2019t apply to private funds.</li>' : '') + '</ul>';
     if (m.full) h += '<h3>What changed since the last file</h3>' + (m.previous ? changes(m.previous, snapshot(c, m)) : '<p>No earlier file was added, so there is nothing to compare.</p>');
     h += '<h3>File used</h3><p class="m">Keep this file with your returns. The fingerprint changes if they are altered by even one character.</p>' + m.files.map(function (f) { return '<p class="f"><b>' + esc(f.role) + ':</b> ' + esc(f.name) + '<br><code>' + esc(f.sha256) + '</code></p>'; }).join('');
     return h + '<h3>Limits</h3><p>This checks arithmetic, dates and periods, using returns the firm supplied. Nobody else has confirmed those returns. It doesn\u2019t check how accounts were grouped, the rest of the ad, or your policies. It is not an audit, an attestation by an accountant, or a GIPS verification.</p><p><b>It is not a substitute for the advice of an attorney.</b></p><p><b>Don\u2019t use OverfitGuard\u2019s name in an ad</b> to suggest that anyone verified, approved or audited these results.</p><div class="s"><p>Prepared by</p><p>Reviewed by</p><p>Date</p></div>';
   }
   function snapshot(c, m) {
-    var f = c.use || c.at, rows = [['Ad\u2019s figures run to', c.asOf], ['Latest returns', c.to], ['Yearly fee', m.fee == null ? 'not given' : pct(m.fee)]];
+    var f = c.use || c.at, rows = [['Ad\u2019s figures run to', c.asOf], ['Latest returns', c.to], ['Yearly fee', m.fee == null ? 'not given' : pct(m.fee)]].concat(c.R.modelFee == null ? [['Fees in the returns after fees', c.R.feeKind]] : []);
     PERIODS.forEach(function (p) { var o = f.rows[p[0]]; if (o) ['gross', 'net'].forEach(function (k) { if (o[k] != null) rows.push([p[1] + (k === 'net' ? ', after fees' : ', before fees'), pct(o[k])]); }); });
     if (c.full) PERIODS.forEach(function (p) { var o = c.full.rows[p[0]]; if (o) rows.push([p[1] + ', after the full fee', pct(o.net)]); }); if (c.open) rows.push(['Figures not checked', String(c.open)]);
     return { v: 1, kind: 'track', strategy: m.strategy || '', prepared: m.prepared, rows: rows, open: c.open, fixes: c.findings.filter(function (x) { return x.level === 'fix' || x.id === 'nogross'; }).map(function (x) { return x.title; }), file: (m.files[0] || {}).sha256 || '' };
@@ -262,7 +293,7 @@
     var seed = 77, rnd = function () { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }, g = function () { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd()); };
     var end = mon(Date.parse(today)) - 1, rows = ['Month,Gross,Net,Benchmark']; for (var m = end - 12 * 14; m <= end; m++) { var z = g(), a = 0.0078 + 0.033 * z, b = 0.0074 + 0.034 * (0.92 * z + 0.39 * g()); rows.push([iso(monthEnd(m)), (a * 100).toFixed(2) + '%', ((a - 0.0085 / 12) * 100).toFixed(2) + '%', (b * 100).toFixed(2) + '%'].join(',')); }
     var y = new Date(Date.parse(today)).getUTCFullYear(), text = rows.join('\n') + '\n', f = figures(read(text), Date.UTC(y - 2, 11, 31)), r = function (x) { return Math.round(x * 1e4) / 1e4; };
-    return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
+    return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, feeKind: 'paid', asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
   }
-  return { pick: pick, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
+  return { dated: dated, partNote: partNote, pick: pick, questions: questions, answer: answer, chosen: chosen, COLS: COLS, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, closed: closed, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
 });

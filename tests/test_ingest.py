@@ -11,15 +11,16 @@ import pytest
 from overfitguard import validate
 from overfitguard.cli import main
 from overfitguard.ingest import (
-    _weekday,
+    benchmarks,
     check_dates,
     kind_of,
-    missed_days,
     pick_column,
     prepare,
     read_table,
-    trading_day,
+    strategy_column,
 )
+from overfitguard.market_days import _MARKETS, DayCheck, _shuts, day_check, trading_day
+from overfitguard.market_days import weekday as _weekday
 
 READER = Path(__file__).resolve().parents[1] / "web" / "ingest.js"
 N = 90
@@ -147,7 +148,7 @@ def test_a_tradingview_list_counts_each_trade_once(tmp_path, capsys):
     p = tmp_path / "tv.csv"
     p.write_text("\ufeffTrade number,Type,Date and time,Net PnL USDT,Return %\n" + "\n".join(rows))
     table = read_table(str(p))
-    assert table.trades == 60 and pick_column(table.frame) == "Return %"
+    assert table.trades == 60 and strategy_column(table.frame.columns, True).column == "Return %"
     assert table.frame["Return %"].sum() == pytest.approx(pct.sum())
     if shutil.which("node") and READER.exists():
         js = ("const I=require(process.argv[1]);"
@@ -155,7 +156,9 @@ def test_a_tradingview_list_counts_each_trade_once(tmp_path, capsys):
         web = subprocess.run(["node", "-e", js, str(READER)], input=p.read_text(),
                              capture_output=True, text=True, check=True)
         np.testing.assert_allclose(table.frame["Return %"], json.loads(web.stdout), atol=1e-9)
-    main(["validate", str(p), "--trials", "5"])
+    with pytest.raises(SystemExit, match="Several columns could be the strategy"):
+        main(["validate", str(p), "--trials", "5"])
+    main(["validate", str(p), "--trials", "5", "--column", "Return %"])
     assert "list of trades" in capsys.readouterr().err
 
 
@@ -205,7 +208,7 @@ def test_python_and_the_website_agree_on_what_each_column_is(tmp_path):
     same = {"ok": "returns", "bigpct": "percent", "dollar": "money", "cumulative": "levels"}
     for path, (kind, units, scaled, values, ppy) in zip(paths, json.loads(out.stdout)):
         table = read_table(str(path))
-        r = table.frame[pick_column(table.frame)].dropna()
+        r = table.frame[strategy_column(table.frame.columns).column].dropna()
         found = check_dates(table.dates)[0] if table.dates is not None else None
         mine = prepare(r, str(r.name) in table.signed, found)
         assert (mine.kind, mine.units, mine.scaled, found) == (same.get(kind, kind), units, scaled, ppy), path.name
@@ -232,8 +235,10 @@ def test_a_return_since_the_start_is_converted_or_refused(tmp_path, capsys):
     for name in ("year to date", "running profit"):
         with pytest.raises(SystemExit, match="not each period's own result"):
             main(write(name))
-    for name in ("total first", "month to date first"):
-        main(write(name))
+    with pytest.raises(SystemExit, match="Several columns could be .*\n.*'Total Return'.*\n.*'Daily Change %'"):
+        main(write("total first"))
+    for name, more in (("total first", ["--column", "Daily Change %"]), ("month to date first", [])):
+        main([*write(name), *more])
         assert f"full {validate(STEPS).full_sharpe:.2f}" in capsys.readouterr().out
     assert any("running total" in n for n in validate(SINCE).notes)               # the library says so too
 
@@ -398,6 +403,54 @@ def test_the_worst_days_cannot_be_left_out_in_silence(tmp_path, capsys):
     assert "1 trading day is missing" in capsys.readouterr().err
 
 
+def test_month_labels_run_to_the_month_end_percents_are_offered_and_a_benchmark_is_no_candidate(tmp_path, capsys):
+    p = tmp_path / "m.csv"
+    pd.DataFrame({"Month": MONTHS.strftime("%b %Y"), "Return": X}).to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1"])
+    assert "2015-01-01 to 2022-06-30" in capsys.readouterr().out
+    quarters = [f"Q{d.quarter} {d.year}" for d in QUARTERS]
+    pd.DataFrame({"Quarter": quarters, "Return": X[:70] * 900}).to_csv(p, index=False)
+    with pytest.raises(SystemExit, match="If they are percents"):
+        main(["validate", str(p), "--trials", "1"])
+    pd.DataFrame({"Month": MONTHS, "A": X, "B": X[::-1], "S&P 500": X + 0.01}).to_csv(p, index=False)
+    main(["screen", str(p), "--bootstrap", "200"])
+    out, err = capsys.readouterr()
+    assert "Searched 2 candidates" in out and "left out 'S&P 500', because it is a benchmark" in err
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_the_same_columns_are_benchmarks_on_the_website():
+    grids = [["A", "B", "S&P 500"], ["cfg_1", "SPY", "Benchmark return"], ["Russell 2000 TR (%)", "x"], ["SPY", "GLD"],
+             ["Benchmark"], ["Market neutral", "S&P 500 momentum", "index arb"], ["MSCI World Index", "T-Bills", "RSI"],
+             ["risk_free", "qqq", "MACD"], ["Bloomberg US Aggregate Bond Index", "Market", "v2"]]
+    js = ("const I=require(process.argv[1]),c=JSON.parse(require('fs').readFileSync(0,'utf8')),"
+          "v=[...Array(80)].map((_,i)=>Math.sin(i*7.3)/100);console.log(JSON.stringify(c.map(l=>{"
+          "const o=I.candidatesAsReturns(Object.fromEntries(l.map(n=>[n,v]))).cols;return l.filter(n=>!(n in o))})))")
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(grids), capture_output=True, text=True,
+                         check=True)
+    assert json.loads(out.stdout) == [benchmarks(g) for g in grids]
+
+
+def test_good_days_copied_onto_closed_days_are_named_and_a_foreign_calendar_is_asked_about(tmp_path, capsys):
+    p, r = tmp_path / "d.csv", np.random.default_rng(7).normal(0.0001, 0.01, len(NY))
+    frame = pd.DataFrame({"Date": NY, "Return": r})
+    sat = pd.date_range(NY[0], NY[-1], freq="W-SAT")[::6]
+    more = pd.DataFrame({"Date": sat, "Return": np.sort(r)[::-1][:len(sat)]})
+    pd.concat([frame, more]).sort_values("Date").to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1"])
+    err = " ".join(capsys.readouterr().err.split())
+    assert f"return on {len(sat)} days when its market was closed, such as Saturday, January 4, 2020" in err
+    zeros = frame.set_index("Date").reindex(pd.bdate_range(NY[0], NY[-1]), fill_value=0.0).rename_axis("Date")
+    zeros.to_csv(p)                                                  # holidays shown as 0
+    main(["validate", str(p), "--trials", "1"])
+    assert "closed" not in capsys.readouterr().err
+    zeros = zeros.assign(Return=np.random.default_rng(8).normal(0.0001, 0.01, len(zeros)))
+    zeros.drop(pd.bdate_range("2021-06-07", "2021-06-11")).to_csv(p)
+    main(["validate", str(p), "--trials", "1"])
+    err = " ".join(capsys.readouterr().err.split())
+    assert "no row for 5 weekdays, the first after 2021-06-04. Was your market closed on those days?" in err
+
+
 def test_basis_points_and_the_first_period_of_a_total(tmp_path, capsys):
     p = tmp_path / "b.csv"
     pd.DataFrame({"Date": LONG, "Return (bps)": STEPS * 1e4}).to_csv(p, index=False)
@@ -427,10 +480,71 @@ def test_the_market_calendar_is_the_same_as_the_website():
                                             and 8 <= pd.Timestamp(d, unit="D").day <= 14)]
         gone = set(rng.choice(days, int(rng.integers(0, 30)), replace=False).tolist())
         cases.append([d for d in days if d not in gone])
-    js = ("const I=require(process.argv[1]),c=JSON.parse(require('fs').readFileSync(0,'utf8'));"
-          "console.log(JSON.stringify(c.map(l=>I.missedDays(l.map(d=>d*864e5)).map(d=>d/864e5))))")
-    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(cases), capture_output=True,
+    for i, market in enumerate(_MARKETS * 4):
+        a = int(rng.integers(6000, 17000))
+        shut = {} if market == "none" else {d for y in range(1986, 2027) for d, r in _shuts(market, y).items()
+                                            if r != "?" or market != "xmas"}
+        cases.append([d for d in range(a, a + 1500 + 400 * (i % 6)) if _weekday(d) < 5 and d not in shut])
+        assert day_check(cases[-1]) == DayCheck([], [], market not in ("none", "xmas")), market
+    records = [(c, None) for c in cases]
+    for i, (days, _) in enumerate(records[:]):                                     # with returns, idle days and copies
+        r = np.where(rng.random(len(days)) < (1, 0.4, 0.05)[i % 3], rng.normal(0.0002, 0.01, len(days)), 0.0)
+        shut = [d for d in range(days[0], days[-1]) if d not in set(days) and (i % 2 or _weekday(d) == 5)]
+        copied = rng.choice(shut, len(shut) // (1 + i % 7), replace=False).tolist() if shut else []
+        best = np.sort(r)[::-1][:len(copied)].tolist()
+        both = sorted([*zip(days, r.tolist()), *zip(copied, best)])
+        records.append(([d for d, _ in both], [x for _, x in both]))
+    js = ("const I=require(process.argv[1]),c=JSON.parse(require('fs').readFileSync(0,'utf8')),n=l=>l.map(d=>d/864e5);"
+          "console.log(JSON.stringify(c.map(([d,r])=>{const x=I.dayCheck(d.map(d=>d*864e5),r||undefined);"
+          "return [n(x.missing),n(x.extra),x.sure]})))")
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(records), capture_output=True,
                          text=True, check=True)
     theirs = json.loads(out.stdout)
-    assert [missed_days(c) for c in cases] == theirs
-    assert sum(map(bool, theirs)) > 60
+    for (days, r), want in zip(records, theirs):
+        got = day_check(days, r)
+        assert [got.missing, got.extra, got.sure] == want
+    assert sum(bool(m) for m, _, _ in theirs) > 120 and sum(bool(e) for _, e, _ in theirs) > 90
+
+
+# --- fourth audit -----------------------------------------------------------------------------------------------------
+
+HEADINGS = ["Gross|Net|60/40 Blend", "Composite Gross|Composite Net|Bloomberg US Agg", "Net|Gross", "A|B", "Return",
+            "Gross|Net|Accounts|Assets", "Net of fees|Gross of fees|Russell 2000", "Before fees|After fees",
+            "Return|SPY", "MTD return|Daily return",
+            "Equity|Return", "Momentum v3|SPX", "Strategy|SPY", "Return|Excess return", "S&P 500 covered call|Cash",
+            "Price|Open|High|Low|Vol.|Change %", "Open|High|Low|Close|Adj Close|Volume", "MTD|YTD", "Fund|Benchmark",
+            "Net Asset Value|Net Flows", "Net P&L|Return %", "Total Return|Net Return %|Accounts", "Assets",
+            "Alpha|Beta", "Cumulative return|Daily return", "Account value|Deposits", "Return|Monthly gain",
+            "Net|Net (USD)", "Net|ACWI ex"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_python_and_the_website_see_the_same_strategy_column(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(f.map(t=>{const r=I.parseInput(t);return [r.column,r.ask,r.plain]})))")
+    rows = ["\n".join(",".join([f"{d:%Y-%m-%d}"] + [f"{0.01 * np.sin(i * 7 + k):.4f}" for k in range(h.count("|") + 1)])
+                      for i, d in enumerate(MONTHS)) for h in HEADINGS]
+    texts = [f"Date,{h.replace('|', ',')}\n{r}" for h, r in zip(HEADINGS, rows)]
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(texts), capture_output=True, text=True,
+                         check=True)
+    for h, text, web in zip(HEADINGS, texts, json.loads(out.stdout)):
+        p = tmp_path / "h.csv"
+        p.write_text(text)
+        frame = read_table(str(p)).frame
+        mine = strategy_column(frame.columns)
+        assert [mine.column, mine.ask, mine.plain] == web, h
+        if mine.plain:
+            assert pick_column(frame) == mine.column
+        else:
+            with pytest.raises(SystemExit, match="Say which one with --column"):
+                pick_column(frame)
+
+
+def test_the_benchmark_file_can_name_its_column(tmp_path, capsys):
+    s, b = tmp_path / "s.csv", tmp_path / "b.csv"
+    pd.DataFrame({"Date": MONTHS, "Return": X}).to_csv(s, index=False)
+    pd.DataFrame({"Date": MONTHS, "World": X - 0.001, "Europe": X + 0.001}).to_csv(b, index=False)
+    with pytest.raises(SystemExit, match="--benchmark-column 'Europe'"):
+        main(["validate", str(s), "--trials", "1", "--benchmark", str(b)])
+    main(["validate", str(s), "--trials", "1", "--benchmark", str(b), "--benchmark-column", "World"])
+    assert "beats it out-of-sample: yes" in capsys.readouterr().out
