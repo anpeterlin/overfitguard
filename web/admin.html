@@ -30,7 +30,11 @@
 
 <main id="main" class="wrap legal wide">
   <h1>Owner’s page</h1>
-  <p id="status">Loading&hellip;</p>
+  <p id="status" role="status">Loading&hellip;</p>
+  <section id="in" class="box" hidden><h2>Sign in as the owner</h2>
+    <form id="mailForm" novalidate><div class="inline"><div class="fld"><label for="oMail">Owner’s email address</label><input id="oMail" type="email" autocomplete="off" required></div><button class="btn btn-primary" type="submit" id="oSend">Email me a code</button></div><p id="oMailMsg" class="hint" role="alert"></p></form>
+    <form id="oCodeForm" hidden novalidate><div class="inline"><div class="fld"><label for="oCode">Code from the email</label><input id="oCode" inputmode="numeric" autocomplete="one-time-code"></div><button class="btn btn-primary" type="submit" id="oGo">Sign in</button></div><p id="oHint" class="hint"></p><p id="oCodeMsg" class="hint" role="alert"></p><button class="linkish" type="button" id="oAgain">Use another email or send a new code</button></form>
+  </section>
   <div id="page" hidden>
     <p class="hint" id="made"></p><div id="alerts"></div><div class="nums" id="nums"></div>
     <section class="box"><h2>Customers</h2><div id="customers"></div></section>
