@@ -346,9 +346,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <div class="field">
             <label for="freq">Return frequency</label>
             <select id="freq">
+              <option value="" hidden>Choose</option>
               <option value="252">Daily</option>
               <option value="52">Weekly</option>
               <option value="12">Monthly</option>
+              <option value="4">Quarterly</option>
             </select>
             <div class="hint">Used to annualize the Sharpe.</div>
           </div>
@@ -493,7 +495,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="row">
           <div class="field"><label for="boot">Bootstraps</label><input type="number" id="boot" min="200" step="100" value="1000"><div class="hint">More = steadier p-value.</div></div>
           <div class="field"><label for="block">Block length</label><input type="number" id="block" min="1" step="1" placeholder="Automatic"><div class="hint">Leave empty to fit it to your record.</div></div>
-          <div class="field"><label for="sfreq">Frequency</label><select id="sfreq"><option value="252">Daily</option><option value="52">Weekly</option><option value="12">Monthly</option></select></div>
+          <div class="field"><label for="sfreq">Frequency</label><select id="sfreq"><option value="" hidden>Choose</option><option value="252">Daily</option><option value="52">Weekly</option><option value="12">Monthly</option><option value="4">Quarterly</option></select></div>
         </div>
         <div class="actions"><button class="btn btn-primary" id="runScreen">Run screener</button><button class="linklike" id="sampleScreen">Load sample</button></div>
         <div class="err" id="screenErr" role="alert"></div>
@@ -722,6 +724,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function fmtBack(arr){ return arr.map(function(x){ return String(+x.toFixed(10)); }).join('\n'); }
   function analyzeInput(v){ return OGIngest.analyzeInput(v); }
   function hideNotice(){ var el=$('inputNotice'); if(el){ el.style.display='none'; el.innerHTML=''; } }
+  // What was read goes with the converted numbers. The first balance is only the start: the first return belongs to the next date.
+  function carry(later){ carryRead = later && lastRead.next ? Object.assign({}, lastRead, { from:lastRead.next }) : lastRead; }
   function showNotice(kind, raw, ready){
     var el=$('inputNotice'); if(!el) return; var html;
     var twoBtn='<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeConvert">Convert to returns &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
@@ -751,11 +755,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
     }
     el.innerHTML=html; el.style.display='block';
-    if($('noticeConvert')) $('noticeConvert').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(levelsToReturns(raw)); hideNotice(); run(); };
+    if($('noticeConvert')) $('noticeConvert').onclick=function(){ carry(true); $('data').value=fmtBack(levelsToReturns(raw)); hideNotice(); run(); };
     el.querySelectorAll('.noticeUnit').forEach(function(b){ b.onclick=function(){
-      var out=OGIngest.totalToReturns(raw, b.getAttribute('data-unit')); hideNotice();
+      var out=OGIngest.totalToReturns(raw, b.getAttribute('data-unit'), true); hideNotice();
       if(!out.every(isFinite)){ showErr('This running total falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; }
-      carryRead=lastRead; $('data').value=fmtBack(out); run();
+      carry(out.length<raw.length); $('data').value=fmtBack(out); run();
     }; });
     if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } carryRead=lastRead; $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
     if($('noticeFactor')) $('noticeFactor').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(OGIngest.factorToReturns(raw)); hideNotice(); run(); };
@@ -765,23 +769,30 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
   var _ogRanAsIs=false;
   // What was read from the file. Kept across "Convert to returns", which replaces the box with bare numbers.
-  var lastRead=null, carryRead=null, freqTouched=false, sampleTrials=false;
+  var lastRead=null, carryRead=null, freqTouched=false, freqAsked=false, sfreqAsked=false, sampleTrials=false;
   $('freq').addEventListener('change', function(){ freqTouched=true; });
   $('trials').addEventListener('input', function(){ sampleTrials=false; });
   // The demo fills in its own trial count. Once the visitor brings their own data it must not penalize them.
-  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; checkStale(); } }
+  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; checkStale(); } if(freqAsked) freqTouched=freqAsked=false; }      // a frequency chosen for a file that didn't say belongs to that file
   $('data').addEventListener('input', dropSampleTrials);
   $('data').addEventListener('input', hideNotice);   // a question about the old numbers must not convert them over the new ones
+  // Dates that don't show how often the returns come leave that to the person. Assuming daily would multiply a monthly Sharpe by 4.6.
+  function askFrequency(id, read){
+    var el=$(id); el.value='';
+    return (OGIngest.dateProblem(read) || (read.order==='unsorted' ? 'The dates are not in order. Sort your file by date.' : 'Your dates don\u2019t show how often your returns are measured.'))
+      + ' To go on with the file as it is, choose the ' + (id==='freq' ? 'return frequency' : 'frequency') + ' yourself and run it again.';
+  }
   function run(){
     $('err').style.display = 'none'; hideNotice();
     var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
-    if(carryRead){ read = Object.assign({}, carryRead, { values:returns, basis:null, percent:false, signed:false }); carryRead = null; }      // already the return of each period
+    if(carryRead){ read = Object.assign({}, carryRead, { values:returns, basis:null, percent:false, points:false, signed:false }); carryRead = null; }      // already the return of each period
     lastRead = read;
     if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(read.dated && !read.ppy && !freqTouched && !read.tradeLog){ $('result').style.display='none'; showErr(askFrequency('freq', read)); freqAsked=true; $('freq').focus(); return; }
     var info = OGIngest.prepare(read, freqTouched ? Number($('freq').value) || 252 : read.ppy || 252); returns = info.values;
     var soFar = { ytd:'the year so far', qtd:'the quarter so far', mtd:'the month so far', cumpnl:'a running total of profit' }[info.kind];
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
-    if(!_ogRanAsIs && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', info.scaled ? read.values.map(function(x){ return x/100; }) : read.values, info); return; }
+    if(!_ogRanAsIs && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', returns, info); return; }
     if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
     var sure = _ogRanAsIs; _ogRanAsIs=false;
     var trials = Number($('trials').value);
@@ -793,6 +804,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
+      var dates = OGIngest.dateProblem(read); if(dates) res.notes.unshift('About your dates: ' + dates.trim());      // the downloaded report carries it too
       addTrialsNote(res, returns, trials, ppy);
       addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
       render(res, kf);
@@ -808,8 +820,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
   // Most managers with a short record don't need more history, only finer-grained returns for the same period.
   function tooShort(n, ppy){
-    var have = 'You have ' + n + ' ' + ({12:'monthly',52:'weekly'}[ppy]||'daily') + ' returns, and the test needs at least 60. ';
-    if(ppy===12) return have + 'You may not need a longer history: 60 is five years of months, but only about 14 months of weekly returns or three months of daily ones. If your administrator, broker or backtest can give you weekly or daily returns for the same period, upload those instead.';
+    var have = 'You have ' + n + ' ' + ({4:'quarterly',12:'monthly',52:'weekly'}[ppy]||'daily') + ' returns, and the test needs at least 60. ';
+    if(ppy===12 || ppy===4) return have + 'You may not need a longer history: 60 is ' + (ppy===4 ? 'fifteen years of quarters' : 'five years of months') + ', but only about 14 months of weekly returns or three months of daily ones. If your administrator, broker or backtest can give you weekly or daily returns for the same period, upload those instead.';
     if(ppy===52) return have + 'You may not need a longer history: 60 daily returns is about three months. If you can get daily returns for the same period, upload those instead.';
     return have + 'That is about three months of trading days. Add more of your history and run it again.';
   }
@@ -900,7 +912,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           "<p style='color:#57606a;font-size:13px;margin:10px 0 0'>mean "+fmt(kf.meanSharpe)+" · min "+fmt(kf.minSharpe)+" · positive in "+Math.round(kf.fracFoldsPositive*100)+"% of folds — "+(kf.consistent?'CONSISTENT':'NOT consistent')+"</p>";
       })()+((res.notes||[]).length ? "<h2 style='font-size:14px;color:#57606a;margin:22px 0 6px'>Read this with the result</h2><ul style='margin:0;padding-left:18px;font-size:13.5px'>"+res.notes.map(function(n){ return "<li style='margin:5px 0'>"+esc(n)+"</li>"; }).join('')+"</ul>" : '')+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
       "<b>Not financial advice.</b> A statistical estimate computed from the return series provided &mdash; not a prediction, recommendation, or guarantee of future results. A LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the reader's own.</p>"+
-      "<p class='foot'>"+res.nPeriods+" "+({252:'daily',52:'weekly',12:'monthly'}[lastPpy]||'')+" returns · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
+      "<p class='foot'>"+res.nPeriods+" "+({252:'daily',52:'weekly',12:'monthly',4:'quarterly'}[lastPpy]||'')+" returns · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
       "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated by OverfitGuard on "+new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})+" · overfitguard.com</p>"+
       "<button class='pbtn' onclick='window.print()'>Print / Save as PDF</button></div></div></body></html>";
   }
@@ -1586,8 +1598,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     cols = ready.cols;
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
     var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
-    var seen = parseInput($('screenData').value).ppy;
-    if(!sfreqTouched) $('sfreq').value = String(seen || 252);   // what the dates say, never what the last file was
+    var when = parseInput($('screenData').value), wrong = (when.order==='unsorted' ? 'The dates are not in order. ' : '') + (when.ppy===4 && !when.missing && !when.repeats && !when.future ? '' : OGIngest.dateProblem(when));
+    if(when.dated && (!when.ppy || when.tradeLog) && !sfreqTouched){ $('screenResult').style.display='none'; showScreenErr((when.tradeLog ? 'Several rows share a date. The screener needs one row for each day, week or month. ' : '') + askFrequency('sfreq', when)); sfreqAsked=true; $('sfreq').focus(); return; }
+    if(!sfreqTouched) $('sfreq').value = String(when.ppy || 252);   // what the dates say, never what the last file was
     var ppy = Number($('sfreq').value)||252, rows = cols[names[0]].length;
     var btn = $('runScreen'); btn.disabled=true; btn.textContent='Running…';
     setTimeout(function(){   // let the button repaint before the (synchronous) bootstrap
@@ -1596,6 +1609,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         renderScreen(res);
         // Every candidate is compared over the same periods, so one late starter shortens the test for all.
         if(ready.note) $('sBlurb').textContent += ' ' + ready.note;
+        if(when.ppy && when.ppy!==ppy) wrong += (wrong ? ' ' : '') + 'Your dates look ' + {252:'daily',52:'weekly',12:'monthly',4:'quarterly'}[when.ppy] + ', but the frequency is set to ' + {252:'daily',52:'weekly',12:'monthly',4:'quarterly'}[ppy] + '.';
+        if(wrong) showScreenErr(wrong);
         if(res.verdict==='BEST_IS_SIGNIFICANT'){
           if(res.bestLossShare < 0.1) $('sBlurb').textContent += ' It lost money in very few periods. Strategies that win small and rarely lose big look like this until the first large loss, and no test can see a loss that hasn\u2019t happened yet.';
           var less = {}; names.forEach(function(n){ less[n] = cols[n].map(function(x){ return x - 0.04/ppy; }); });
@@ -1616,19 +1631,21 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     header.push('cfg_edge');
     out.push(header.join(','));
     for(var i=0;i<n;i++){
-      var row=['2020-'+(1+(i%12)).toString().padStart(2,'0')+'-01'];
+      var row=[new Date(Date.UTC(2020,0,6+Math.floor(i/5)*7+i%5)).toISOString().split('T')[0]];
       for(var j=0;j<K;j++) row.push((0.010*gauss(rnd)).toFixed(6));
       row.push((0.0015 + 0.009*gauss(rnd)).toFixed(6));   // the planted real edge
       out.push(row.join(','));
     }
-    $('screenData').value = out.join('\n'); checkStale();
+    $('screenData').value = out.join('\n'); sfreqTouched=sfreqAsked=false; checkStale();
   }
 
   $('runScreen').addEventListener('click', runScreen);
+  $('screenData').addEventListener('input', newScreenData);
+  function newScreenData(){ if(sfreqAsked) sfreqTouched=sfreqAsked=false; }
   $('sampleScreen').addEventListener('click', loadScreenSample);
   $('screenFile').addEventListener('change', function(e){
     var f=e.target.files[0]; if(!f) return;
-    loadFileInto('screenData', f);
+    newScreenData(); loadFileInto('screenData', f);
     e.target.value='';
   });
 

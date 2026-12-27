@@ -81,7 +81,7 @@
       <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12" selected>Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
       <div class="fld"><label for="bench">Benchmark Sharpe (optional)</label><input id="bench" type="number" step="0.01" value="0" aria-describedby="benchHint"><div class="hint" id="benchHint">The bar to beat. 0 = just "better than nothing".</div></div>
       <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0" aria-describedby="skewHint"><div class="hint" id="skewHint">0 = symmetric. Negative skew lengthens the record needed.</div></div>
-      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lengthen the record needed.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lengthen the record needed. Excel's KURT gives excess kurtosis: add 3 to it.</div></div>
     </div>
 
     <div class="out" id="out">
@@ -176,7 +176,7 @@
       $('periodsVal').innerHTML = '&nbsp;';
       var why = low ? [null, 'Your Sharpe does not exceed the benchmark, so no length of record can prove it beats that benchmark. Raise the Sharpe or lower the benchmark.']
         : odd ? [odd, 'One of the boxes above does not hold a number. Type digits only, with a point for decimals.']
-        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. Check both numbers.'] : ['sharpe', 'Enter the Sharpe ratio your track record reports.'];
+        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. The kurtosis must be at least the skewness squared plus 1. Excel\u2019s KURT leaves out 3, so add 3 to it.'] : ['sharpe', 'Enter the Sharpe ratio your track record reports.'];
       $('explain').textContent = why[1]; told(why[0], '');
       return;
     }

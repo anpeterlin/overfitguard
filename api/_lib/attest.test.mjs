@@ -179,7 +179,7 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
   const signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' };
   const store = new MemoryAttestationStore();
-  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: 1500, n_trials: 150, periods_per_year: 252 }, commitment: HEX64 });
+  const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: 1510, n_trials: 150, periods_per_year: 252 }, commitment: HEX64 });
   const res = mockRes();
   await attestHandler(
     { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' },

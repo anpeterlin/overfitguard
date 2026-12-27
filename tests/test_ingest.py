@@ -10,7 +10,16 @@ import pytest
 
 from overfitguard import validate
 from overfitguard.cli import main
-from overfitguard.ingest import check_dates, kind_of, pick_column, prepare, read_table
+from overfitguard.ingest import (
+    _weekday,
+    check_dates,
+    kind_of,
+    missed_days,
+    pick_column,
+    prepare,
+    read_table,
+    trading_day,
+)
 
 READER = Path(__file__).resolve().parents[1] / "web" / "ingest.js"
 N = 90
@@ -209,7 +218,7 @@ def test_a_return_since_the_start_is_converted_or_refused(tmp_path, capsys):
         pd.DataFrame({"Date": LONG, **RUNNING[name]}).to_csv(p, index=False)
         return ["validate", str(p), "--trials", "1"]
 
-    truth = f"full {validate(STEPS[1:]).full_sharpe:.2f}"
+    truth = f"full {validate(STEPS).full_sharpe:.2f}"
     for name in ("cumulative", "since inception", "unnamed total", "percent numbers"):
         with pytest.raises(SystemExit, match="running total"):
             main(write(name))
@@ -304,3 +313,124 @@ def test_growth_factors_are_refused_with_what_to_do(tmp_path):
         with pytest.raises(SystemExit, match="growth factors"):
             main(["validate", str(path), "--trials", "1", "--periods", "252"])
     assert kind_of(x) == "returns"
+
+
+# --- third audit: days left out, date styles, dates in parts, and a frequency nobody stated ---------------------------
+
+NY = [d for d in pd.date_range("2020-01-02", "2023-06-30") if trading_day((d - pd.Timestamp(0)).days)]
+QUARTERS = [d + pd.offsets.MonthEnd(0) for d in pd.date_range("2003-03-01", periods=70, freq="3MS")]
+STYLES = {                                                          # heading, how each date is written, the frequency
+    "31JAN2018": ("Date", NY, lambda d: f"{d:%d%b%Y}".upper(), 252), "yymmdd": ("Date", NY, "{:%y%m%d}".format, 252),
+    "dd/mm/yyyy": ("Date", NY, "{:%d/%m/%Y}".format, 252), "2018-Jan-31": ("Date", NY, "{:%Y-%b-%d}".format, 252),
+    "mmddyyyy": ("Date", NY, "{:%m%d%Y}".format, 252), "ddmmyyyy": ("Date", NY, "{:%d%m%Y}".format, 252),
+    "5th of March": ("Date", MONTHS, lambda d: f"{d.day}th of {d:%B %Y}", 12),
+    "201801": ("Date", MONTHS, "{:%Y%m}".format, 12), "month 201801": ("Month", MONTHS, "{:%Y%m}".format, 12),
+    "18-Jan": ("Date", MONTHS, "{:%y-%b}".format, 12), "01/18": ("Date", MONTHS, "{:%m/%y}".format, 12),
+    "2018 Jan": ("Date", MONTHS, "{:%Y %b}".format, 12), "2018M01": ("Date", MONTHS, "{:%YM%m}".format, 12),
+    "y m d": ("Year,Month,Day", NY, "{:%Y,%m,%d}".format, 252),
+    "day of the year": ("Year,Day", NY, lambda d: f"{d.year},{d.dayofyear}", 252),
+    "y q": ("Year,Quarter", QUARTERS, lambda d: f"{d.year},{d.quarter}", 4),
+    "1Q18": ("Quarter", QUARTERS, lambda d: f"{d.quarter}Q{d:%y}", 4),
+    "y w": ("Year,Week", pd.date_range("2019-01-04", periods=200, freq="7D"),
+            lambda d: "{},{}".format(*d.isocalendar()[:2]), 52),
+    # these say too little, so the frequency is asked for
+    "year only": ("Year", NY, "{:%Y}".format, None), "year and month": ("Year,Month", NY, "{:%Y,%m}".format, None),
+    "month label": ("Date", NY, "{:%Y-%m}".format, None), "day-month": ("Date", NY, "{:%d-%b}".format, None),
+    "counter": ("Month", range(1, 91), str, None),
+}
+
+
+def _styled(tmp_path, name, newest_first=False):
+    head, days, write, ppy = STYLES[name]
+    r = np.round(np.sin(np.arange(len(days)) * 7.3) * 0.02, 5)
+    lines = [f"{write(d)},{x}" for d, x in zip(days, r)]
+    p = tmp_path / f"{name.replace('/', '')}{newest_first}.csv"
+    p.write_text(f"{head},Return\n" + "\n".join(lines[::-1] if newest_first else lines))
+    return p, r, ppy
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+@pytest.mark.parametrize("name", STYLES)
+def test_every_date_style_is_read_or_asked_about(tmp_path, capsys, name, newest_first):
+    p, r, ppy = _styled(tmp_path, name, newest_first)
+    table = read_table(str(p))
+    assert table.trades == 0 and list(table.frame) == ["Return"]
+    if ppy:
+        assert check_dates(table.dates) == (ppy, [])
+        np.testing.assert_allclose(table.frame["Return"], r)
+        return
+    assert table.order == "unread" and len(table.frame) == len(r)
+    for command in ("validate", "screen"):
+        with pytest.raises(SystemExit, match="--periods"):
+            main([command, str(p)])
+    main(["validate", str(p), "--periods", "12", "--trials", "1"])
+    assert "monthly returns" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_the_website_reads_every_date_style_the_same_way(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(f.map(t=>{const r=I.parseInput(t);"
+          "return [r.values,r.ppy,!!r.unread,r.missing]})))")
+    paths = [_styled(tmp_path, n, back)[0] for n in STYLES for back in (False, True)]
+    worst = np.argsort(np.sin(np.arange(len(NY)) * 7.3)[1:-1])[:40] + 1
+    paths.append(tmp_path / "left out.csv")
+    pd.DataFrame({"Date": NY, "Return": X[0]}).drop(index=worst).to_csv(paths[-1], index=False)
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps([p.read_text() for p in paths]),
+                         capture_output=True, text=True, check=True)
+    for path, (values, ppy, unread, missing) in zip(paths, json.loads(out.stdout)):
+        table = read_table(str(path))
+        found, problems = check_dates(table.dates) if table.dates is not None else (table.freq, [])
+        assert (found, table.order == "unread", bool(problems)) == (ppy, unread, missing > 0), path.name
+        np.testing.assert_allclose(table.frame["Return"], values, atol=1e-9, err_msg=path.name)
+    assert missing == 40 and problems[0].startswith("40 trading days are missing, starting after ")
+
+
+def test_the_worst_days_cannot_be_left_out_in_silence(tmp_path, capsys):
+    p, r = tmp_path / "d.csv", np.random.default_rng(7).normal(0.0001, 0.01, len(NY))
+    frame = pd.DataFrame({"Date": NY, "Return": r})
+    frame.drop(index=np.argsort(r[1:-1])[:40] + 1).to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1"])
+    assert "40 trading days are missing" in capsys.readouterr().err
+    frame.loc[5, "Return"] = np.nan                                  # a row without a number is a missing day too
+    frame.to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1"])
+    assert "1 trading day is missing" in capsys.readouterr().err
+
+
+def test_basis_points_and_the_first_period_of_a_total(tmp_path, capsys):
+    p = tmp_path / "b.csv"
+    pd.DataFrame({"Date": LONG, "Return (bps)": STEPS * 1e4}).to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1"])
+    out, err = capsys.readouterr()
+    assert f"full {validate(STEPS).full_sharpe:.2f}" in out and "as basis points" in err
+    pd.DataFrame({"Date": LONG, "Cumulative return": SINCE}).to_csv(p, index=False)
+    main(["validate", str(p), "--trials", "1", "--cumulative"])
+    assert "Read 300 daily returns" in capsys.readouterr().out
+    pd.DataFrame({"Date": LONG, "Cumulative return": 0.4 + SINCE}).to_csv(p, index=False)  # began earlier
+    main(["validate", str(p), "--trials", "1", "--cumulative"])
+    assert "Read 299 daily returns" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_market_calendar_is_the_same_as_the_website():
+    rng, cases = np.random.default_rng(11), []
+    weeks = [range(5), range(5), range(5), (6, 0, 1, 2, 3), (6, 0, 1, 2, 3, 4), range(7), (5, 6, 0, 1, 2)]
+    for i in range(140):
+        a = int(rng.integers(5500, 20000))
+        span, week = range(a, a + int(rng.integers(90, 2600))), weeks[i % len(weeks)]
+        later = span[len(span) // 2] if i % 9 == 0 else span[-1] + 1                # some start trading every day
+        days = [d for d in span if (_weekday(d) in week or d >= later)
+                and (i % 4 == 0 or trading_day(d) or _weekday(d) > 4)]
+        if i % 5 == 0:                                                             # bonds
+            days = [d for d in days if not (_weekday(d) == 0 and pd.Timestamp(d, unit="D").month == 10
+                                            and 8 <= pd.Timestamp(d, unit="D").day <= 14)]
+        gone = set(rng.choice(days, int(rng.integers(0, 30)), replace=False).tolist())
+        cases.append([d for d in days if d not in gone])
+    js = ("const I=require(process.argv[1]),c=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(c.map(l=>I.missedDays(l.map(d=>d*864e5)).map(d=>d/864e5))))")
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(cases), capture_output=True,
+                         text=True, check=True)
+    theirs = json.loads(out.stdout)
+    assert [missed_days(c) for c in cases] == theirs
+    assert sum(map(bool, theirs)) > 60

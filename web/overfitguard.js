@@ -175,6 +175,8 @@
   // Two optional inputs replace what one series can't tell us. `trialVariance`: the variance of the trials' Sharpes, in
   // the same units as `sharpe` squared (the paper's V); without it, sampling noise stands in for it. `autocorrelation`:
   // lag-1, handled exactly as validate() does.
+  // No set of returns has a kurtosis below its skewness squared plus 1. A little room for sample estimates.
+  function possibleShape(skew, kurt) { return isFinite(skew) && kurt >= 0.95 * (skew * skew + 1); }
   function deflatedSharpeFromStats(opts) {
     opts = opts || {};
     var ppy = opts.ppy || 1;
@@ -185,7 +187,7 @@
     var srPp = Number(opts.sharpe) / Math.sqrt(ppy);
     var bad = { dsr: NaN, srStarAnnual: NaN, srStarPerPeriod: NaN, srPerPeriod: srPp, variance: NaN, ok: false };
     var spread = opts.trialVariance == null ? null : Number(opts.trialVariance) / ppy, rho = Number(opts.autocorrelation || 0);
-    if (!isFinite(srPp) || !(n >= 3) || !(nTrials >= 1) || (spread !== null && !(spread > 0)) || !(rho > -1 && rho < 1)) return bad;
+    if (!isFinite(srPp) || !(n >= 3) || !(nTrials >= 1) || (spread !== null && !(spread > 0)) || !(rho > -1 && rho < 1) || !possibleShape(skew, kurt)) return bad;
     var vr = srEstimatorVariance(srPp, n, skew, kurt) * carryOverFactor(rho, n);
     if (!isFinite(vr) || vr <= 0) return bad;   // non-normal inputs can make the estimator variance degenerate
     var sd = Math.sqrt(vr);
@@ -215,7 +217,7 @@
     var srPp = Number(opts.sharpe) / Math.sqrt(ppy);
     var srStarPp = (opts.benchmarkSharpe == null ? 0 : Number(opts.benchmarkSharpe)) / Math.sqrt(ppy);
     var bad = { minTRL: Infinity, years: Infinity, srPerPeriod: srPp, ok: false };
-    if (!isFinite(srPp) || !isFinite(srStarPp) || !(conf > 0 && conf < 1)) return bad;
+    if (!isFinite(srPp) || !isFinite(srStarPp) || !(conf > 0 && conf < 1) || !possibleShape(skew, kurt)) return bad;
     if (!(srPp > srStarPp)) return bad;                 // can never clear the bar with more data
     // bracket = Var-of-SR numerator = srEstimatorVariance(srPp, 2, ...) * 1
     var bracket = 1.0 - skew * srPp + ((kurt - 1.0) / 4.0) * srPp * srPp;
@@ -475,6 +477,7 @@
     annualizedSharpe: annualizedSharpe,
     autocorrelationInflation: autocorrelationInflation,
     showPct: showPct,
+    possibleShape: possibleShape,
     normCdf: normCdf,
     normInvCdf: normInvCdf,
     pandasSkew: pandasSkew,

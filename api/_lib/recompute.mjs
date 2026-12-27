@@ -38,11 +38,26 @@ export function checkPeriod({ start, end, n, ppy }) {
     throw new IssueError(`Those dates cover ${months} months, but there are ${n} monthly returns. `
       + 'Include every month (enter 0 for a month with no trading), or correct the return frequency or the dates.');
   }
-  const years = (Date.parse(end) - Date.parse(start)) / (365.25 * 86400000);
+  const [a, b] = [Date.parse(start), Date.parse(end)], DAY = 86400000, years = (b - a) / (365.25 * DAY), many = (k) => k.toLocaleString('en-US');
   const ratio = n / Math.max(1, years * ppy);
-  if (ratio >= 0.9 && ratio <= 1.6) return;                    // holidays, partial months, 365-day markets
-  throw new IssueError(`Those dates span about ${years.toFixed(1)} years, which doesn't fit ${n} ${FREQUENCIES[ppy]} returns. `
+  if (!(ratio >= 0.9 && ratio <= 1.6)) throw new IssueError(`Those dates span about ${years.toFixed(1)} years, which doesn't fit ${n} ${FREQUENCIES[ppy]} returns. `
     + 'Check the return frequency and the dates, and that no periods are left out.');
+  if (ppy === 52) {
+    const weeks = Math.floor((b - a) / (7 * DAY)) + 1;
+    if (Math.abs(n - weeks) <= 2) return;
+    throw new IssueError(`Those dates cover ${many(weeks)} weeks, but there are ${many(n)} weekly returns. `
+      + 'Include every week (enter 0 for a week with no trading), or correct the return frequency or the dates.');
+  }
+  // Daily: a complete record has a row for every day New York was open, every weekday, every day but Saturday (futures), or every
+  // day of the week. Between the first two lie the records of other countries, and those that count some holidays.
+  let ny = 0, weekdays = 0, six = 0, all = 0;
+  for (let d = a; d <= b; d += DAY) { const w = new Date(d).getUTCDay(); all++; if (w !== 6) six++; if (w % 6) { weekdays++; if (OGIngest.tradingDay(d)) ny++; } }
+  const few = 3 + Math.round(years / 2) + 4 * Math.max(0, Math.round((Date.UTC(1986, 0, 1) - a) / (365.25 * DAY)));      // a few closures; New York's older holidays aren't known
+  if ((n >= ny - few && n <= weekdays + 1) || (n >= six - few - 9 * years && n <= six + 1) || (n >= all - few && n <= all + 1)) return;
+  if (n < ny) throw new IssueError(`Those dates cover ${many(ny)} trading days in New York, but there are ${many(n)} daily returns, so ${many(ny - n)} are missing. `
+    + 'Add the missing returns, or enter 0 for a day with no trading. If your market was closed on days when New York was open, enter 0 for those too. Leaving days out can make a record look better than it was.');
+  throw new IssueError(`Those dates cover ${many(weekdays)} weekdays, but there are ${many(n)} daily returns. `
+    + 'Check the return frequency and the dates, that no periods are left out, and that each day is listed once.');
 }
 
 /**
