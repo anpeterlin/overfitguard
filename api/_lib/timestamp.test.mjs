@@ -2,7 +2,7 @@
 // Run: node --test api/_lib/timestamp.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTimeStampReq, DEFAULT_TSAS, requestTimestamp, sha256Hex } from './timestamp.mjs';
+import { buildTimeStampReq, DEFAULT_TSAS, granted, requestTimestamp, sha256Hex } from './timestamp.mjs';
 
 const H = 'ea252e7618f2c2d45ea9853c29c936b9e568686b40b7979d4c2e68e6e0471f2f';
 
@@ -32,8 +32,9 @@ test('sha256Hex: stable hex digest of the canonical bytes', () => {
   assert.equal(sha256Hex(Buffer.from('abc')), sha256Hex('abc'));
 });
 
-// A plausible granted TimeStampResp: a DER SEQUENCE, > 40 bytes.
-const fakeToken = Buffer.concat([Buffer.from([0x30, 0x82, 0x01, 0x00]), Buffer.alloc(260, 7)]);
+// Real replies from `openssl ts -reply`: one granted for digest H by a test authority, one refused ("Status: Rejected.").
+const fakeToken = Buffer.from('MIIB1jADAgEAMIIBzQYJKoZIhvcNAQcCoIIBvjCCAboCAQMxDzANBglghkgBZQMEAgEFADBiBgsqhkiG9w0BCRABBKBTBFEwTwIBAQYDKgMEMDEwDQYJYIZIAWUDBAIBBQAEIOolLnYY8sLUXqmFPCnJNrnlaGhrQLeXnUwuaObgRx8vAgECGA8yMDI2MTIyNzAzMDgwOFoxggE+MIIBOgIBATArMBMxETAPBgNVBAMMCFRlc3QgVFNBAhRmAof+rVrtoZMQNI0rxMjc2y3YSTANBglghkgBZQMEAgEFAKCBpDAaBgkqhkiG9w0BCQMxDQYLKoZIhvcNAQkQAQQwHAYJKoZIhvcNAQkFMQ8XDTI2MTIyNzAzMDgwOFowLwYJKoZIhvcNAQkEMSIEINhj1kRs2cpPW/QxB7fYDhFuEWMr+OaVf5S/BVAAXLLRMDcGCyqGSIb3DQEJEAIvMSgwJjAkMCIEIHmq8f/C7AYWqay5mKRVrm5NYxwQeJe5sBG76bFVsyPhMAoGCCqGSM49BAMCBEYwRAIgapilEuANZsDcswXTnzdtDvBZsSkF8cojFcmamqB4qvwCICIjedKGKdtLLkqhqArVWLGOIY8kvEN2R8KSlexC73eG', 'base64');
+const refusal = Buffer.from('MDcwNQIBAjAsDCpNZXNzYWdlIGRpZ2VzdCBhbGdvcml0aG0gaXMgbm90IHN1cHBvcnRlZC4DAgeA', 'base64');
 const okFetch = async () => ({ ok: true, arrayBuffer: async () => fakeToken.buffer.slice(fakeToken.byteOffset, fakeToken.byteOffset + fakeToken.length) });
 
 test('requestTimestamp: returns the token + which TSA on success', async () => {
@@ -63,6 +64,15 @@ test('requestTimestamp: best-effort — returns null (never throws) when every T
 test('requestTimestamp: rejects a non-granted / garbage response', async () => {
   const fetchImpl = async () => ({ ok: true, arrayBuffer: async () => Buffer.from([0x00, 0x01]).buffer });
   assert.equal(await requestTimestamp(H, { fetchImpl, tsas: ['http://a'] }), null);
+});
+
+test('a refusal, a token for another file, or half a reply is never stored as a timestamp; the next service is asked', async () => {
+  assert.equal(granted(fakeToken, H), true); assert.equal(granted(fakeToken.toString('base64'), H), true); assert.equal(granted(refusal, H), false); assert.equal(granted(fakeToken, 'a'.repeat(64)), false);
+  for (let i = 0; i < fakeToken.length; i++) assert.equal(granted(fakeToken.subarray(0, i), H), false, String(i));
+  for (const x of [null, '', 'dG9r', Buffer.alloc(300, 0x30)]) assert.equal(granted(x, H), false);
+  const long = Buffer.concat([Buffer.from([0x30, 0x3b, 0x30, 0x39, 2, 1, 2, 0x30, 0x34, 0x0c, 0x32]), Buffer.from('Error during serial number generation, try again...')]);                  // over 40 bytes, and still a no
+  const calls = [], out = await requestTimestamp(H, { tsas: ['http://a', 'http://b', 'http://c'], fetchImpl: async (u) => { calls.push(u); return u === 'http://c' ? okFetch() : { ok: true, arrayBuffer: async () => (u === 'http://a' ? long : refusal) }; } });
+  assert.equal(out.tsa, 'http://c'); assert.equal(calls.length, 3); assert.equal(await requestTimestamp(H, { tsas: ['http://a'], fetchImpl: async () => ({ ok: true, arrayBuffer: async () => refusal }) }), null);
 });
 
 test('requestTimestamp: honours the total latency budget', async () => {

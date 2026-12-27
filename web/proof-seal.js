@@ -1,7 +1,7 @@
 /* The sealed backtest support file: building it, checking it, and the few requests it needs.
  *
  * A sealed file is: the finished report + MARK + a seal block built only from the signed record. The fingerprint covers
- * everything before MARK. A check rebuilds the seal block and compares it, so nothing can be slipped in after the seal.
+ * everything before MARK. A check rebuilds the seal block from our own record and compares it, so nothing can be slipped in after the seal.
  * What leaves the browser: the sign-in, the fingerprint, and a one-way key for the strategy name. Never the file.
  * Tests: web/_parity/check_proof.mjs, api/_lib/supportfile.test.mjs
  */
@@ -17,7 +17,7 @@
   function strategyKey(name) { return sha256('overfitguard-strategy:' + String(name).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()); }
 
   /** Who else vouches for the date, in words. */
-  function clock(tsa) { var h = String(tsa || '').toLowerCase(); return !h ? 'none (no timestamping service answered, so the date rests on our record alone)' : /digicert/.test(h) ? 'DigiCert' : /sectigo/.test(h) ? 'Sectigo' : h.replace(/^https?:\/\//, '').split('/')[0]; }
+  function clock(tsa) { var h = String(tsa || '').toLowerCase(); return !h ? 'none (no timestamping service answered, so the date rests on our record alone)' : /digicert/.test(h) ? 'DigiCert' : /sectigo/.test(h) ? 'Sectigo' : /^[a-z0-9.:-]+$/.test(h = h.replace(/^https?:\/\//, '').split('/')[0]) ? h : 'a service we can\u2019t name'; }
   // The block is rebuilt when a file is checked, so a published wording never changes: add a new one, and old files still check.
   var WORDS = [
     function (s, d) { return { date: esc(s.issued_at.slice(0, 10)) + ' (UTC)', clock: '<p class="m">Outside timestamp: ' + esc(clock(d.timestamp ? d.timestamp_tsa : '')) + '</p>', how: 'To check it, open overfitguard.com/check-seal. The file stays on your computer. That page also explains how to check it without our website.' }; },
@@ -28,20 +28,37 @@
       + '</p><p class="m">Seal ' + esc(s.id) + '<br>Fingerprint <code>' + esc(s.sha256) + '</code></p>' + w.clock + '<p class="m">' + w.how + '</p></div>\n'
       + '<script type="application/json" id="seal">' + JSON.stringify(data).replace(/</g, '\\u003c') + '</script></body></html>\n';
   }
+  // Our tools write these tags and nothing else. Whatever a person typed has its < turned into &lt;. A script, a picture or an outside
+  // address in a sealed file was put there by someone else, and what it shows can change after the seal.
+  var TAG = /^<(?:!doctype html|\/?(?:html|head|meta|title|style|body|section|div|span|h[1-6]|p|ul|ol|li|table|caption|thead|tbody|tfoot|tr|th|td|b|i|em|strong|small|u|mark|code|pre|br|hr|dl|dt|dd)(?:\s+(?:class|id|style|scope|lang|charset|name|content|colspan|rowspan|title|data-[a-z-]+)="[^"<>]*")*\s*\/?)>/i;
+  function foreign(body) {
+    var s = String(body).replace(/<script type="application\/json"(?: id="[a-z0-9-]+")?>[^<]*<\/script>/g, ''), i = -1;
+    while ((i = s.indexOf('<', i + 1)) >= 0) if (!TAG.test(s.slice(i, i + 4000))) return true;
+    return (s.match(/<style[^>]*>[^<]*|\sstyle="[^"]*"/gi) || []).some(function (c) { return /(?:url|src)\s*\(|@import|image-set|[\\&]/i.test(c); });
+  }
   /** Reads a sealed file. -> {body, claimed, intact} ; intact = the part after MARK is exactly what its own record produces */
   function open(text) {
     var i = String(text).indexOf(MARK), g = i < 0 ? null : /<script type="application\/json" id="seal">([^<]*)<\/script>/.exec(text.slice(i)), d = null;
     try { d = JSON.parse(g[1].replace(/\\u003c/g, '<')); } catch (e) { d = null; }
     if (!d || !d.seal || typeof d.seal.id !== 'string' || typeof d.seal.sha256 !== 'string' || typeof d.seal.issued_at !== 'string') return null;
-    return { body: text.slice(0, i), claimed: d, intact: WORDS.some(function (_, n) { return block(d, n) === text.slice(i); }) };
+    return { body: text.slice(0, i), claimed: d, intact: matches(text.slice(i), d) };
   }
-  /** -> {ok, reason?: 'none'|'changed'|'unknown', seal?} ; rejects when the service can't answer, which is not a "no" */
+  /** Is this exactly the block that record r produces, in any wording we have published? */
+  function matches(tail, r) { return WORDS.some(function (_, n) { return block(r, n) === tail; }); }
+  /** Our public record, with the seal's lines in the order this file has them. A line we don't have, or one left out, is not a match. */
+  function ours(r, claimed) {
+    var s = {}, k = Object.keys(claimed.seal); if (k.length !== Object.keys(r.seal).length) return null;
+    for (var i = 0; i < k.length; i++) { if (!Object.prototype.hasOwnProperty.call(r.seal, k[i])) return null; s[k[i]] = r.seal[k[i]]; }
+    return { seal: s, signature: r.signature, timestamp: r.timestamp, timestamp_tsa: r.timestamp_tsa };
+  }
+  /** -> {ok, reason?: 'none'|'changed'|'unknown'|'foreign', seal?} ; 'foreign' = sealed like this, but it holds things our tools never write ; rejects when the service can't answer, which is not a "no" */
   function check(text, fetchSeal) {
     var o = open(text); if (!o) return Promise.resolve({ ok: false, reason: 'none' });
     return Promise.all([sha256(o.body), (fetchSeal || publicSeal)(o.claimed.seal.id)]).then(function (r) {
       if (!r[1]) return { ok: false, reason: 'unknown' };
-      var s = r[1].seal, same = r[1].valid && r[0] === s.sha256 && o.intact && s.id === o.claimed.seal.id && s.sha256 === o.claimed.seal.sha256 && s.issued_at === o.claimed.seal.issued_at && s.scope === o.claimed.seal.scope;
-      return same ? { ok: true, seal: s, timestamp_tsa: r[1].timestamp_tsa } : { ok: false, reason: 'changed', seal: s };
+      var s = r[1].seal, rec = ours(r[1], o.claimed), same = r[1].valid === true && r[0] === s.sha256 && s.id === o.claimed.seal.id && !!rec && matches(text.slice(o.body.length), rec);
+      if (!same) return { ok: false, reason: 'changed', seal: s };
+      return foreign(o.body) ? { ok: false, reason: 'foreign', seal: s } : { ok: true, seal: s, timestamp_tsa: r[1].timestamp && r[1].timestamp_granted !== false ? r[1].timestamp_tsa : null };
     });
   }
 
@@ -75,5 +92,5 @@
     });
   }
   function count() { return fetch(base() + '/api/proof-check', { method: 'POST' }).catch(function () {}); }
-  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, clock: clock, check: check, offer: offer, mine: mine, buy: buy, seal: seal, withFiles: withFiles, count: count, call: signed };
+  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, foreign: foreign, clock: clock, check: check, offer: offer, mine: mine, buy: buy, seal: seal, withFiles: withFiles, count: count, call: signed };
 });

@@ -37,6 +37,11 @@ test('a buyer gets a signed seal that anyone can check, and it holds nothing pri
   d.store.rows[0].canonical = d.store.rows[0].canonical.replace(F, B); assert.equal((await call(d, 'GET', null, { id: r.body.seal.id }, false)).body.valid, false);
 });
 
+test('the public record says when what was saved as a timestamp was really a refusal', async () => {
+  const at = async (ts) => { const d = deps({ requestTimestamp: async () => ts }), r = await call(d, 'POST', { sha256: F, strategy: A }); return (await call(d, 'GET', null, { id: r.body.seal.id }, false)).body; };
+  const old = await at({ token: 'MDcwNQIBAjAsDCpNZXNzYWdlIGRpZ2VzdCBhbGdvcml0aG0gaXMgbm90IHN1cHBvcnRlZC4DAgeA', tsa: 'http://timestamp.digicert.com' }); assert.equal(old.valid, true); assert.equal(old.timestamp_granted, false); assert.equal('timestamp_granted' in await at(null), false);
+});
+
 test('no seal without signing in, paying, or a proper fingerprint; the same strategy can be saved again, another cannot', async () => {
   const d = deps(); assert.equal((await call(d, 'POST', { sha256: F, strategy: A }, {}, false)).code, 401);
   assert.equal((await call(d, 'POST', { sha256: 'x', strategy: A })).code, 400); assert.equal((await call(d, 'POST', '{bad')).code, 400);

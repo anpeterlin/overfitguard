@@ -9,8 +9,9 @@
 // openssl against a TSA root already in every trust store:
 //   openssl ts -verify -digest <sha256-of-canonical> -in token.tsr -CAfile <tsa-ca.pem>
 //
-// No runtime dependency: the RFC 3161 TimeStampReq has a tiny, fixed shape, so we hand-build the DER
-// and never parse the response server-side (the verifier does that offline).
+// No runtime dependency: the RFC 3161 TimeStampReq has a tiny, fixed shape, so we hand-build the DER. Of the
+// reply we read only what we must not get wrong: was it granted, and is it about our digest? The signature in
+// it is checked offline by the recipient.
 import crypto from 'node:crypto';
 
 // Trusted public TSAs, tried in order. Their roots are already in OS/Adobe trust stores (same TSAs the
@@ -59,6 +60,24 @@ export function sha256Hex(data) {
   return crypto.createHash('sha256').update(typeof data === 'string' ? Buffer.from(data, 'utf8') : data).digest('hex');
 }
 
+/** One DER element at `at`: { tag, from, to }, or null when it doesn't fit in the buffer. */
+function element(buf, at, end) {
+  if (at + 2 > end) return null;
+  let n = buf[at + 1], from = at + 2;
+  if (n > 0x84 || n === 0x80) return null;
+  if (n > 0x80) { const k = n & 0x7f; if (from + k > end) return null; n = buf.readUIntBE(from, k); from += k; }
+  return from + n > end ? null : { tag: buf[at], from, to: from + n };
+}
+/** Did the service grant a timestamp for this digest? A refusal is also a well-formed reply, with a status and no token (RFC 3161, 2.4.2). */
+export function granted(reply, digestHex) {
+  const buf = Buffer.isBuffer(reply) ? reply : Buffer.from(String(reply || ''), 'base64'), all = element(buf, 0, buf.length);
+  if (!all || all.tag !== 0x30 || !HEX64.test(String(digestHex || ''))) return false;
+  const info = element(buf, all.from, all.to), status = info && info.tag === 0x30 && element(buf, info.from, info.to);
+  if (!status || status.tag !== 0x02 || status.to - status.from !== 1 || buf[status.from] > 1) return false;       // 0 = granted, 1 = granted with changes
+  const token = element(buf, info.to, all.to);
+  return !!token && token.tag === 0x30 && buf.subarray(token.from, token.to).includes(Buffer.from(`0420${digestHex}`, 'hex'));
+}
+
 /**
  * Request an RFC 3161 timestamp token for a digest, best-effort, within a total latency budget.
  * @param {string} digestHex sha256 hex to timestamp
@@ -89,9 +108,7 @@ export async function requestTimestamp(digestHex, opts = {}) {
       });
       if (!r.ok) continue;
       const buf = Buffer.from(await r.arrayBuffer());
-      // A granted TimeStampResp is a DER SEQUENCE; reject empties/garbage. We don't parse further —
-      // the token is verified offline by the recipient, not trusted by us.
-      if (buf.length > 40 && buf[0] === 0x30) {
+      if (granted(buf, digestHex)) {
         return { token: buf.toString('base64'), tsa, digest: digestHex };
       }
     } catch {

@@ -8,11 +8,12 @@
 
   $('files').addEventListener('change', function () {
     var list = Array.prototype.slice.call(this.files); if (!list.length) return; $('results').textContent = ''; $('msg').className = 'hint'; $('msg').textContent = 'Checking\u2026';
-    Promise.all(list.map(function (f) { return f.arrayBuffer().then(function (b) { var html = /\.html?$/i.test(f.name) ? new TextDecoder().decode(b) : ''; return OGSeal.sha256(b).then(function (h) { return { name: f.name, sha: h, html: html, seal: html && OGSeal.open(html) }; }); }); })).then(function (all) {
+    Promise.all(list.map(function (f) { return f.arrayBuffer().then(function (b) { var html = /\.html?$/i.test(f.name) ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(b) : ''; return Promise.all([OGSeal.sha256(b), OGSeal.sha256(html)]).then(function (h) { return { name: f.name, sha: h[0], html: html, seal: html && OGSeal.open(html), exact: h[0] === h[1] }; }); }); })).then(function (all) {
       var sealed = all.filter(function (f) { return f.seal; }), rest = all.filter(function (f) { return !f.seal; });
       return Promise.all(sealed.map(function (f) { return OGSeal.check(f.html).then(function (r) {
+        if (r.ok && !f.exact) r = { ok: false, reason: 'changed' };      // bytes that aren't text were swapped or added
         if (r.ok) line(true, f.name, 'It has not changed since it was sealed on ' + day(r.seal.issued_at) + '. Outside timestamp: ' + OGSeal.clock(r.timestamp_tsa) + '. ' + r.seal.scope);
-        else line(false, f.name, r.reason === 'unknown' ? 'We have no record of this seal.' : 'This is not the file that was sealed. Something in it has changed.');
+        else line(false, f.name, r.reason === 'unknown' ? 'We have no record of this seal.' : r.reason === 'foreign' ? 'The seal is ours, but this file holds code, pictures or addresses that our tools never put in a file. What it shows can change after the seal, so don\u2019t rely on it. Ask for the file as our tool saved it.' : 'This is not the file that was sealed. Something in it has changed.');
         f.ok = r.ok;
       }); })).then(function () {
         rest.forEach(function (f) {
