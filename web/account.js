@@ -36,12 +36,12 @@
     // payments
     var R = $('pays'); R.textContent = ''; $('noPays').hidden = D.payments.length > 0; $('payTable').hidden = !D.payments.length;
     D.payments.forEach(function (p) { var tr = el('tr'), links = el('td'); if (p.receipt) add(links, el('a', 'View', { href: p.receipt, target: '_blank', rel: 'noopener' })); if (p.pdf) add(links, p.receipt ? ' \u00b7 ' : '', el('a', 'PDF', { href: p.pdf, target: '_blank', rel: 'noopener' }));
-      add(tr, el('td', p.date), add(el('td'), p.what, el('br'), el('span', STATE[p.state] + (p.until ? (p.state === 'ended' ? ' on ' : ' until ') + p.until : '') + (p.refunded && p.state !== 'refunded' ? ', ' + p.refunded + ' refunded' : ''), { className: 'hint' })), el('td', p.amount), links); R.appendChild(tr); });
+      add(tr, el('td', day(p.date)), add(el('td'), p.what, el('br'), el('span', STATE[p.state] + (p.until ? (p.state === 'ended' ? ' on ' : ' until ') + day(p.until) : '') + (p.refunded && p.state !== 'refunded' ? ', ' + p.refunded + ' refunded' : ''), { className: 'hint' })), el('td', p.amount), links); R.appendChild(tr); });
     // subscription
     $('subBox').hidden = !D.pro && !D.billing; if (D.pro) $('subText').textContent = 'You have ' + (D.pro.plan === 'team' ? 'Team' : 'Pro') + ' for the backtest audit' + (D.pro.until ? ' until ' + day(D.pro.until) : '') + '.'; else $('subText').textContent = 'You don\u2019t have a subscription now.'; $('portal').hidden = !D.billing;
     // files
     var F = $('files'); F.textContent = ''; $('noFiles').hidden = D.files.length > 0; $('fileTable').hidden = !D.files.length;
-    D.files.slice(0, 50).forEach(function (f) { add(F, add(el('tr'), el('td', f.date), el('td', TOOL[f.tool] || 'Sealed file'), el('td', f.by || 'You'), add(el('td'), el('code', f.id)))); }); $('moreFiles').hidden = D.files.length <= 50;
+    D.files.slice(0, 50).forEach(function (f) { add(F, add(el('tr'), el('td', day(f.date)), el('td', TOOL[f.tool] || 'Sealed file'), el('td', f.by || 'You'), add(el('td'), el('code', f.id)))); }); $('moreFiles').hidden = D.files.length <= 50;
   }
 
   $('signin').addEventListener('submit', function (e) { e.preventDefault(); var v = $('email').value.trim(); msg('inMsg'); busy($('sendBtn'), function () { return OGAuth.sendLink(v, 'account').then(function (r) { $('signin').hidden = true; $('codeForm').hidden = false; $('codeHint').textContent = r.note ? r.note : r.code ? 'Sent to ' + v + '. It can take a minute. Check your junk folder too.' : 'Open the link we sent to ' + v + '.'; $('code').focus(); }); }).catch(function (e) { msg('inMsg', e.message === 'rate limit' ? 'Too many emails. Wait a few minutes and try again.' : e.message, true); }); });
