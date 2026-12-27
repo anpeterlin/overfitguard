@@ -86,3 +86,12 @@ test("the owner's page never leaves someone signed in with another address at a 
   const js = read("web/admin.js"), html = read("web/admin.html"); for (const id of ["in", "mailForm", "oMail", "oSend", "oMailMsg", "oCodeForm", "oCode", "oGo", "oHint", "oCodeMsg", "oAgain"]) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(js, /_status === 403\) return askWho\('You are signed in as ' \+ OGAuth\.currentEmail\(\)/); assert.match(js, /_status === 401\) return askWho\(/); assert.match(js, /if \(!OGAuth\.getSession\(\)\) return askWho\(''\)/);
 });
+
+test("a corrected file added again under the same name is read again, on every page with a file box", () => {
+  const listeners = {}, doc = { addEventListener: (n, f) => (listeners[n] = f) }; class DT { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } }
+  new Function("document", "DataTransfer", read("web/repick.js"))(doc, DT);
+  const box = { type: "file", files: ["a.csv"], set value(v) { this.files = []; } }; listeners.click({ target: box }); assert.equal(box.files.length, 0, "emptied, so the same file counts as a change");
+  listeners.cancel({ target: box }); assert.deepEqual(box.files, ["a.csv"], "put back when nothing is chosen");
+  const pages = readdirSync(new URL("..", import.meta.url)).filter((p) => p.endsWith(".html") && !["index.html", "verify.html"].includes(p) && /type="file"/.test(read(`web/${p}`))); assert.ok(pages.length >= 7);      // those two empty the box themselves
+  for (const p of pages) assert.ok(read(`web/${p}`).includes("/web/repick.js"), p);
+});
