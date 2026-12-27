@@ -176,3 +176,7 @@ test("a daily file with no weekends: the average is said to be over the days lis
   assert.deepEqual(fees(b), { A: f(sum / n) }); assert.match(says(b), /Average balance: Your file has no values for weekends and holidays\. We averaged the days it lists, each counted once\. .*most of all A, by about \$\d/); const fee = (v) => check(csv.trim().split("\n").map((l, i) => l + (i ? i === 1 ? "," + v : "," : ",Fee")).join("\n"), null, x);
   assert.ok(Math.abs(f(cal / all) - f(sum / n)) > 1); assert.equal(fee(f(sum / n)).bad.length, 0); const c = fee(f(cal / all)); assert.equal(c.bad.length, 0); assert.ok(c.notes.some((q) => /1 fee matches only if each missing day counts at the last value before it, and we accepted that: A/.test(q))); assert.equal(fee(f(cal / all) + 50).bad.length, 1);
 });
+
+test("28 to 30. the page says what each custodian's layout is based on, and what it isn't", () => {
+  const h = src("fee-billing.html"), row = (n) => new RegExp(`<tr><td>${n}</td>.*?</tr>`).exec(h)[0]; assert.match(row("Schwab"), /redesigned its fee tool since then.*Compare with its own template/); assert.match(row("Altruist"), /doesn\u2019t give the headings, so ours are a guess/); assert.match(row("Interactive Brokers"), /master account\u2019s base currency unless the file has a Currency column/); assert.ok(!/published (examples|layouts)/.test(h + src("feepage.js")));
+});
