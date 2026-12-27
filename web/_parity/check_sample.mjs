@@ -2,6 +2,7 @@
 // the mirage must still FAIL out-of-sample, and the genuine-edge sample must still score LIKELY_REAL
 // (which is what surfaces the "Issue Verified Report" upsell). Run: node --test web/_parity/check_sample.mjs
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -50,4 +51,11 @@ test('the app wires both samples and keeps the generator params in sync with thi
   // the exact literals this test reproduces must appear in the page, or the two drift apart
   assert.ok(h.includes('mulberry32(113)') && h.includes('0.00068') && h.includes('0.0085'), 'genuine-edge params drifted from the test');
   assert.ok(h.includes('mulberry32(7)') && h.includes('0.0012'), 'mirage params drifted from the test');
+});
+
+test("the sample report's returns file is the data behind it, and gives the signed result", () => {
+  const v = JSON.parse(read("examples/data/sample_attestation.json")), text = read("examples/data/sample_returns_file.json"), a = v.attestation, d = JSON.parse(text), r = OG.validate(d.returns, { nTrials: d.trials, periodsPerYear: d.ppy });
+  assert.equal(createHash("sha256").update(text).digest("hex"), a.commitment); assert.deepEqual(JSON.parse(v.canonical), Object.fromEntries(Object.entries(a).filter(([k]) => k !== "created_at")));
+  assert.deepEqual([r.verdict, r.deflatedSharpe, r.outOfSampleSharpe], [a.verdict, a.metrics.dsr, a.metrics.oos_sharpe]);
+  for (const f of ["web/for-managers.html", "web/for-allocators.html", "web/backtest.html", "web/index.html"]) assert.ok(read(f).includes(a.id), f);
 });
