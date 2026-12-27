@@ -113,3 +113,58 @@ def test_newest_first_csv_is_read_oldest_first(tmp_path, capsys):
 
     p.write_text("Date,Return\n20240102,0.01\n20240103,0.02\n")
     assert _read_csv(str(p))["Return"].tolist() == [0.01, 0.02]
+
+
+def test_demo_shows_what_it_says(capsys):
+    # It announced "looks great in-sample" and then printed an in-sample Sharpe of 0.06.
+    import re
+
+    main(["demo"])
+    out = capsys.readouterr().out
+    inside, outside = (float(re.search(rf"{part}-of-sample (-?[\d.]+)|{part}-sample (-?[\d.]+)", out)[i])
+                       for part, i in (("in", 2), ("out", 1)))
+    assert inside > 1 > 0 > outside and "FAILS_OUT_OF_SAMPLE" in out
+
+
+def test_the_sample_reports_are_what_the_engine_writes_today():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "examples" / "build_reports.py"
+    spec = importlib.util.spec_from_file_location("build_reports", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    for name in build.SAMPLES:
+        assert (path.parent / f"{name}_report.html").read_text(encoding="utf-8") == build.page(name), name
+
+
+def test_the_course_capstone_and_chapter_two_do_what_they_say(tmp_path, capsys, monkeypatch):
+    import importlib.util
+    import re
+    import shutil
+    from pathlib import Path
+
+    course = Path(__file__).resolve().parents[1] / "course"
+    (tmp_path / "data").mkdir()
+    for f in ("capstone.py", "data/prices.csv", "data/your_strategy.csv"):
+        shutil.copy(course / "labs" / f, tmp_path / f)
+    spec = importlib.util.spec_from_file_location("capstone", tmp_path / "capstone.py")
+    lab = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lab)
+    monkeypatch.setattr("sys.argv", ["capstone.py"])
+    lab.main()
+    out = capsys.readouterr().out
+    assert "Benchmark Sharpe 0.84" in out and "Benchmark ignored" not in out
+    mine = tmp_path / "mine.csv"
+    pd.DataFrame({"returns": _returns()}).to_csv(mine, index=False)
+    monkeypatch.setattr("sys.argv", ["capstone.py", str(mine), "1"])
+    lab.main()
+    out = capsys.readouterr().out
+    assert "LIKELY_REAL" in out and "Benchmark Sharpe" not in out and "It has not beaten a benchmark yet" in out
+
+    text = (course / "02-the-four-defenses.md").read_text(encoding="utf-8")
+    code = re.search(r"```python\n(import numpy.*?)```", text, re.DOTALL)[1]
+    exec(code, {})
+    printed = capsys.readouterr().out
+    for line in re.search(r"```\n(VERDICT.*?)```", text, re.DOTALL)[1].strip().splitlines():
+        assert line in printed

@@ -43,7 +43,7 @@ traded all of them. *That* is the billion-keys problem, live.
 **3. Even the "real" premium wasn't free money.** The one effect that survived — the overnight return
 — is genuinely persistent. But harvesting it means trading at the open and close *every single day*,
 and realistic costs eat the thin margin. And put-writing, the internet's favorite "income" strategy,
-lost to just holding the index in our test: **8.3%/yr vs 14.7%.** Its famous "yield" was
+lost to just holding the index in our test. Its famous "yield" was
 upside sold at a bad price, dressed up as income.
 
 ## The one pattern behind all of it

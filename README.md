@@ -81,14 +81,15 @@ overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
 `validate` picks the column that looks like returns, reads the frequency from the dates, and prints what it read.
-Name another column with `--column`. If your file has account balances or prices add `--balances`; if it has profit
-and loss in money add `--capital 100000` (the value you started with).
+Name another column with `--column`. If your file has account balances or prices add `--balances`; if it has the
+return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
+started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.
 
 `--html` writes a self-contained, theme-aware report you can open in any browser or hand to a client.
 See two real outputs without installing anything: a **[caught mirage](https://github.com/anpeterlin/overfitguard/blob/main/examples/mirage_report.html)**
 (`FAILS_OUT_OF_SAMPLE`) and a **[genuine edge](https://github.com/anpeterlin/overfitguard/blob/main/examples/sample_report.html)** (`LIKELY_REAL`) — proof
-the verdict swings both ways. Regenerate them with `--trials 500` (mirage) and `--trials 300` (genuine
-edge) on the matching `*_returns.csv`.
+the verdict swings both ways. Regenerate them with `python examples/build_reports.py`, or run `validate` on the
+matching `*_returns.csv` with `--kfold 5` and `--trials 500` (mirage) or `--trials 300` (genuine edge).
 
 ## The verdicts
 
@@ -132,16 +133,20 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](https://github
   configurations you tried, you are weakening the deflation — the sealed holdout is the backstop, but
   be honest with `n_trials`.
 - **`screen()` tests each candidate's mean return against zero (cash), not against a benchmark.** It
+  compares them by return for the volatility they took, and
   answers "does the best of these have positive expected return beyond luck?" — not "does it beat
   buy-and-hold." Bring your own benchmark by screening excess-over-benchmark returns.
+  `NO_STRATEGY_BEATS_LUCK` is not proof that none of them works.
 - **Smoothed or overlapping returns are adjusted for.** When each period partly carries over into the next,
   the record holds less independent evidence than its length suggests; `validate` widens the uncertainty
   accordingly (Lo 2002) and says so.
 - **Audit returns in excess of cash.** Interest earned on cash looks like a small, steady edge.
 - **Approximations, stated plainly:** the deflation's multiplicity bar uses the strategy's own Sharpe
-  estimator variance as a proxy for the dispersion of your trial Sharpes; and the default out-of-sample
-  check is a *single* 35% holdout, which is itself noisy — for a more robust read, cross-validate across
-  sub-periods with `kfold_oos_sharpe(returns, k=5)` or `overfitguard validate ... --kfold 5`.
+  estimator variance as a proxy for the dispersion of your trial Sharpes, which makes the bar too high for near-copies
+  and too low for very different strategies; and the default out-of-sample
+  check is a *single* 35% holdout, which is itself noisy — to see each sub-period, use
+  `kfold_oos_sharpe(returns, k=5)` or `overfitguard validate ... --kfold 5`. That is printed for information and does
+  not change the verdict.
 - It is a **research / due-diligence tool, not financial advice.** `LIKELY_REAL` means "you have earned
   the right to believe it," not "trade this."
 

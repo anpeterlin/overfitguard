@@ -18,6 +18,9 @@ import pandas as pd
 from overfitguard.core import autocorrelation_inflation
 
 _TRADING_DAYS = 252
+RARE_LOSS = 0.1
+RARE_LOSS_NOTE = ("It lost money in very few periods. Strategies that win small and rarely lose big look like this "
+                  "until the first large loss, and no test can see a loss that hasn't happened yet.")
 
 
 @dataclass(frozen=True)
@@ -31,22 +34,29 @@ class ScreenResult:
     n_periods: int
     n_bootstrap: int
     block: int
+    best_loss_share: float = 0.0     # share of the winner's periods that lost money
 
     def report(self) -> str:
         ok = self.reality_check_p_value < 0.05
-        return "\n".join([
+        # 0.0497 is a pass, so don't print 0.050
+        p = min(self.reality_check_p_value, 0.049) if ok else self.reality_check_p_value
+        lines = [
             "=== OverfitGuard — search screen (White's Reality Check) ===",
             f"VERDICT: {self.verdict}",
             f"Best candidate: {self.best_name}  (annual return {self.best_mean_annual * 100:.1f}%, "
             f"Sharpe {self.best_sharpe_annual:.2f})",
-            f"Reality-Check p-value: {self.reality_check_p_value:.3f}  "
+            f"Reality-Check p-value: {p:.3f}  "
             f"{'PASS' if ok else 'FAIL'} (bar 0.05)",
             f"Searched {self.n_candidates} candidates over {self.n_periods} periods "
             f"({self.n_bootstrap} bootstraps, block {self.block}).",
             "  - " + ("The best strategy beats what a search this wide throws up by luck."
                      if ok else
-                     "The best strategy is NOT distinguishable from the luckiest of this many random tries."),
-        ])
+                     "The best strategy is NOT distinguishable from the luckiest of this many random tries. That is "
+                     "not proof that none of them works: a small edge can hide in a short record."),
+        ]
+        if ok and self.best_loss_share < RARE_LOSS:
+            lines.append(f"  - {RARE_LOSS_NOTE}")
+        return "\n".join(lines)
 
 
 def _block_bootstrap_index(n: int, block: int, rng: np.random.Generator) -> np.ndarray:
@@ -93,27 +103,30 @@ def screen(
 
     means = F.mean(axis=0)                      # per-candidate mean per period
     stds = F.std(axis=0, ddof=1)
-    best = int(np.argmax(means))
+    flat = (np.ptp(F, axis=0) == 0.0) | (stds <= 0)      # float noise in a constant column must not become a Sharpe
+    # Each candidate is judged by its mean over its own volatility. Raw means would let the wildest candidate win and
+    # hide a steady one. Resamples are scaled by their own volatility too, which keeps skewed returns honest.
+    score = np.where(flat, 0.0, means / np.where(flat, 1.0, stds))
+    best = int(np.argmax(score))
     best_name = str(df.columns[best])
-    v_obs = math.sqrt(n) * float(means[best])   # White's test statistic on the winner
 
     rng = np.random.default_rng(seed)
-    boot = np.empty((n_bootstrap, k))
+    boot, vol = np.empty((n_bootstrap, k)), np.empty((n_bootstrap, k))
     for b in range(n_bootstrap):
         # Centre by the observed means to impose the null (no candidate has a true edge).
-        boot[b] = F[_block_bootstrap_index(n, block, rng)].mean(axis=0) - means
+        sample = F[_block_bootstrap_index(n, block, rng)] - means
+        boot[b], vol[b] = sample.mean(axis=0), sample.std(axis=0, ddof=1)
     # On short records a block bootstrap understates how much a mean can vary, which makes luck look
     # significant. Never let a candidate's resampled spread fall below its own standard error.
     boot_var = (boot ** 2).mean(axis=0)
     se2 = stds ** 2 / n * np.array([autocorrelation_inflation(F[:, j])[1] for j in range(k)])
     widen = np.sqrt(np.maximum(1.0, np.divide(se2, boot_var, out=np.ones(k), where=boot_var > 0)))
-    ge = int((math.sqrt(n) * (boot * widen).max(axis=1) >= v_obs).sum())
+    scaled = np.where(flat, 0.0, boot * widen / np.maximum(vol, np.where(flat, 1.0, 1e-12 * stds)))
+    ge = int((scaled.max(axis=1) >= score[best]).sum())
     p_value = (ge + 1) / (n_bootstrap + 1)      # +1: never report an impossible p=0
 
-    # A constant (zero-range) best column has no risk-adjusted return; numpy leaves float noise in the
-    # std, so gate on the actual range too -- otherwise a flat candidate leaks a spurious ~1e17 Sharpe.
-    best_sharpe = (float(means[best] / stds[best] * math.sqrt(periods_per_year))
-                   if stds[best] > 0 and float(np.ptp(F[:, best])) > 0.0 else 0.0)
+    best_sharpe = float(score[best]) * math.sqrt(periods_per_year)
     verdict = "BEST_IS_SIGNIFICANT" if p_value < 0.05 else "NO_STRATEGY_BEATS_LUCK"
     return ScreenResult(verdict, best_name, float(p_value), float(means[best] * periods_per_year),
-                        best_sharpe, int(k), int(n), int(n_bootstrap), int(block))
+                        best_sharpe, int(k), int(n), int(n_bootstrap), int(block),
+                        float((F[:, best] < 0).mean()))

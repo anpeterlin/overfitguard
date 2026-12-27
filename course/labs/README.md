@@ -28,7 +28,9 @@ python capstone.py                          # audit the sample (a mirage — wat
 python capstone.py your_returns.csv 300     # audit YOUR returns, honest about how many configs you tried
 ```
 
-Your CSV needs a column of periodic net-of-cost returns (a `date` column is optional). You'll get a
+Your CSV needs a column of periodic net-of-cost returns, oldest first (a `date` column is optional). The bundled index
+is only compared with the sample. For your own benchmark, run `overfitguard validate your.csv --trials 300 --benchmark
+spy.csv`. You'll get a
 verdict, a shareable HTML report, and a plain-English read on whether you've *earned the right to
 believe it.* Most strategies — including ones that felt like discoveries — do not. That knowledge, on
 your own strategy, before you risk money on it, is the single most valuable thing in this course.

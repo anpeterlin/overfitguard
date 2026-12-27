@@ -26,8 +26,8 @@ themselves. You need basic Python and `pip install overfitguard`. No PhD require
    Reality Check, and costs — hands-on with OverfitGuard.
 3. **[The graveyard](03-the-graveyard.md)** — a guided tour of ~13 "edges" that died, and the one
    pattern behind all of them.
-4. **[What actually works](04-what-actually-works.md)** — the boring, reliable answer the evidence
-   keeps pointing to.
+4. **[What actually works](04-what-actually-works.md)** — the difference between holding a market and
+   beating it, and where real edges come from.
 5. **[A research protocol that won't fool you](05-a-research-protocol.md)** — the checklist, and how to
    operationalize it.
 

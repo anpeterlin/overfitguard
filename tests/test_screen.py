@@ -71,3 +71,27 @@ def test_html_report_embeds_kfold_block_and_stays_self_contained():
     assert "class='brand'" in page and "<svg" in page and "@media print" in page  # branded + printable
     assert "http://" not in page and "https://" not in page     # still self-contained (inline SVG, no xmlns URL)
     assert "cross-validation" not in html_report(v)             # absent when no kfold passed
+
+
+def test_a_steady_edge_is_not_hidden_by_volatile_candidates():
+    # Raw means let the wildest candidate win: a Sharpe 4 at 0.3% volatility lost to noise at 3%.
+    rng = np.random.default_rng(4)
+    noise = rng.normal(0, 0.03, (1000, 20))
+    noise[:, 3] = rng.normal(0.0008, 0.003, 1000)
+    res = screen(pd.DataFrame(noise).add_prefix("cfg_"), n_bootstrap=300)
+    assert (res.verdict, res.best_name) == ("BEST_IS_SIGNIFICANT", "cfg_3")
+
+
+def test_skewed_and_unequal_noise_stays_near_the_five_percent_line():
+    rng, fooled = np.random.default_rng(6), 0
+    for t in range(300):
+        noise = (1 - rng.exponential(size=(84, 10))) * np.exp(rng.uniform(np.log(0.003), np.log(0.03), 10))
+        fooled += screen(pd.DataFrame(noise), n_bootstrap=200, seed=t).verdict == "BEST_IS_SIGNIFICANT"
+    assert fooled <= 24          # about 3%; scaling without re-estimating each resample's volatility gave 18%
+
+
+def test_a_winner_that_never_lost_comes_with_a_warning():
+    rng = np.random.default_rng(3)
+    frame = pd.DataFrame({"steady": 0.01 + rng.normal(0, 0.002, 84), "other": rng.normal(0, 0.01, 84)})
+    res = screen(frame, n_bootstrap=200)
+    assert res.verdict == "BEST_IS_SIGNIFICANT" and "a loss that hasn't happened yet" in res.report()

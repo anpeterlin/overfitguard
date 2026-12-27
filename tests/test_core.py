@@ -91,18 +91,16 @@ def test_benchmark_shorter_is_not_silently_dropped():
     assert any("Benchmark ignored" in n for n in v.notes)
 
 
-def test_benchmark_longer_is_aligned_not_miswindowed():
-    # A longer benchmark must be aligned to the strategy's first n periods (with a note), so the
-    # out-of-sample comparison uses the SAME window — not a misaligned tail of the longer series.
-    strat = _series(7, 0.0009, 0.008, n=2600)
-    long_b = _series(8, 0.0007, 0.010, n=3200)
-    v = validate(strat, n_trials=10, benchmark=long_b)
-    assert v.benchmark_sharpe is not None and v.beats_benchmark_oos in {True, False}
-    assert any("truncated" in n for n in v.notes)
-    # aligning to the first 2600 must match validating against an explicitly-truncated benchmark
-    import numpy as _np
-    truncated = _np.asarray(long_b)[:2600]
-    assert validate(strat, n_trials=10, benchmark=truncated).benchmark_sharpe == v.benchmark_sharpe
+def test_benchmark_longer_is_matched_by_date_or_ignored():
+    # Taking the longer file's first n rows compared 2020-2024 with 2015-2019. Dates settle it; without them, say so.
+    days = pd.bdate_range("2015-01-01", periods=2600)
+    bench = pd.Series(np.random.default_rng(1).normal(0.0004, 0.01, 2600), index=days)
+    strat = bench.iloc[1300:] + 0.0003                       # better than the benchmark every single day
+    v = validate(strat, benchmark=bench)
+    assert v.beats_benchmark_oos is True
+    assert v.benchmark_sharpe == validate(strat, benchmark=bench.iloc[1300:]).benchmark_sharpe
+    v = validate(strat.to_numpy(), benchmark=bench.to_numpy())
+    assert v.benchmark_sharpe is None and any("Benchmark ignored" in n for n in v.notes)
 
 
 def test_report_is_readable_and_mentions_verdict():
@@ -172,3 +170,24 @@ def test_kfold_embargo_and_degenerate_guards():
     empty = kfold_oos_sharpe(pd.Series(np.zeros(6)), k=5)        # too little data for 5 folds
     assert empty.fold_sharpes == () and empty.consistent is False
     assert "cross-validation" in kfold_oos_sharpe(r, k=4).report()
+
+
+def test_a_score_below_a_bar_is_never_printed_as_the_bar():
+    from overfitguard.core import show_pct
+
+    assert [show_pct(x) for x in (0.9497, 0.95, 0.4999, 0.9999, 0.82)] == ["94.9%", "95.0%", "49.9%", "99.9%", "82.0%"]
+    assert show_pct(0.4983, 0, 0.5) == "49%" and show_pct(float("nan")) == "\u2014"
+
+
+def test_no_retention_when_the_earlier_part_had_no_edge():
+    rng = np.random.default_rng(0)
+    r = np.r_[rng.normal(-0.0004, 0.01, 488), rng.normal(0.0035, 0.01, 262)]
+    v = validate(r)
+    assert v.in_sample_sharpe < 0 < v.out_of_sample_sharpe and np.isnan(v.oos_retention)
+    assert "(retained \u2014)" in v.report() and any("earlier part of the record shows no edge" in n for n in v.notes)
+
+
+def test_a_holdout_that_sums_to_zero_is_not_alive():
+    r = np.r_[np.tile([0.003, -0.001], 65), np.tile([0.1, 0.2, -0.3], 24)[:70]]
+    r[-1] -= r[130:].sum()
+    assert validate(r).verdict == "FAILS_OUT_OF_SAMPLE"

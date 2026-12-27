@@ -32,8 +32,11 @@ would the *best of 300 worthless* strategies look, by luck alone?** — and make
 *that* bar, not zero. The more you searched, the higher the bar climbs.
 
 ```python
-validate(my_returns, n_trials=300).deflated_sharpe   # P(real) after 300 trials
+validate(my_returns, n_trials=300).deflated_sharpe   # how far above luck, after 300 trials
 ```
+
+It runs from 0 to 1. A strategy with no edge scores 0.95 or more only about one time in twenty. It is not the
+chance that yours is real, which also depends on how common real edges are.
 
 Be honest with `n_trials`. A grid of 20 parameters × 15 thresholds is **300 trials, not one.**
 Under-report it and you've disabled your own smoke detector.
@@ -61,18 +64,23 @@ dead net — high-turnover strategies especially. The friction was always part o
 ## Putting it together
 
 ```python
-result = validate(net_returns, n_trials=300, benchmark=buy_and_hold_returns)
-print(result.report())
+import numpy as np
+from overfitguard import validate
+
+noise = np.random.default_rng(3).normal(0, 0.01, (300, 2600))   # 300 strategies with no edge at all
+train = int(2600 * 0.65)                                        # choose the best on the first 65% only
+winner = noise[noise[:, :train].mean(axis=1).argmax()]
+print(validate(winner, n_trials=300).report())
 ```
 
 ```
 VERDICT: LIKELY_OVERFIT
-Deflated Sharpe (P edge is real after 300 trials): 26.1%  FAIL (bar 95%)
+Deflated Sharpe, P(SR > deflated null) after 300 trials: 26.1%  FAIL (bar 95%)
 Sharpe — full 0.70 | in-sample 1.07 | out-of-sample 0.01 (retained 1%)
 ```
 
-*(This is a real run: the best of 300 pure-noise strategies, chosen on the training data. Reproduce it
-with the `validate()` call above on `examples/` data.)*
+*(This is what the code above prints: the best of 300 pure-noise strategies, chosen on the training data. For your
+own strategy, pass its net returns, your honest trial count, and `benchmark=` with buy-and-hold returns.)*
 
 That 1.07 in-sample Sharpe felt like a discovery. Out of sample it's **0.01** — a coin that came up
 heads a few extra times in training and nothing at all afterwards. The tool didn't *make* it fake — it

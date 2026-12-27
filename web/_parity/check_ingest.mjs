@@ -10,7 +10,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const require = createRequire(import.meta.url);
 const I = require(join(repo, "web", "ingest.js"));
 const OverfitGuard = require(join(repo, "web", "overfitguard.js"));
-const near = (a, b) => { assert.equal(a.length, b.length, JSON.stringify(a)); a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${i}: ${x} vs ${b[i]}`)); };
+const near = (a, b, tol = 1e-9) => { assert.equal(a.length, b.length, JSON.stringify(a)); a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < tol, `${i}: ${x} vs ${b[i]}`)); };
 const col = (t) => { const r = I.parseInput(t); return [r.column, r.values]; };
 
 test("numbers: accounting percents, European decimals, currency", () => {
@@ -86,7 +86,7 @@ test("the page states what it read, in words", () => {
   const s = I.describe(r, 252);
   for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first", "1 row had no number"]) assert.ok(s.includes(part), s);
   const html = readFileSync(join(repo, "web", "index.html"), "utf8");
-  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, converted)") && html.includes('src="ingest.js"'));
+  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, converted, info.scaled)") && html.includes('src="ingest.js"'));
 });
 
 test("screener: dates and row numbers are not candidates; repeated names still count", () => {
@@ -210,4 +210,74 @@ test("trade lists: deposits are not profit; NinjaTrader results belong to the ex
   near(mt.values, [22.8, -10, 15]); assert.equal(mt.trades, 3);
   const nt = I.parseInput("Trade number,Instrument,Market pos.,Entry time,Exit time,Profit\n1,ES,Long,1/2/2024 10:00,1/3/2024 11:00,$50.00\n2,ES,Short,1/3/2024 12:00,1/5/2024 9:00,($20.00)");
   near(nt.values, [50, 0, -20]); assert.equal(nt.from, "2024-01-03");
+});
+
+// ---- running totals, date order and units (each of these once gave a confident verdict about the wrong numbers) ----
+const file = (n) => readFileSync(join(repo, "web", "_parity", "fixtures", "returns", n + ".csv"), "utf8");
+const steps = Array.from({ length: 300 }, (_, i) => Number((Math.sin(i * 7.3) * 0.01 + 0.0006).toFixed(6)));
+const bday = (i) => new Date(Date.UTC(2023, 0, 2 + Math.floor(i / 5) * 7 + (i % 5))).toISOString().slice(0, 10);
+const sums = steps.reduce((a, x) => a.concat((1 + (a.length ? a[a.length - 1] : 0)) * (1 + x) - 1), []);
+const grid = (head, ...cols) => head + "\n" + steps.map((_, i) => [bday(i), ...cols.map((c) => c[i])].join(",")).join("\n");
+const pc = (a) => a.map((x) => (x * 100).toFixed(4) + "%");
+const sharpe = (v, ppy) => Number(OverfitGuard.annualizedSharpe(v, ppy).toFixed(2));
+
+test("a return since the start is converted with 1 added first, never audited as each period's return", () => {
+  for (const [head, col, unit] of [["Cumulative return", pc(sums), "decimal"], ["Return since inception", sums, "decimal"], ["Cumulative return %", sums.map((x) => x * 100), "decimal"],
+    ["Return", pc(sums), "decimal"], ["Total Return", sums, "decimal"]]) {
+    const r = I.parseInput(grid("Date," + head, col)), q = I.prepare(r, r.ppy);
+    assert.deepEqual([q.kind, q.units], ["total", [unit]], head);
+    near(I.totalToReturns(q.values, unit), steps.slice(1), 1e-5);
+  }
+  // 1.05 can be growth of $1, up 105% or up 1.05%: ask
+  const q = I.prepare(I.parseInput(grid("Date,Cumulative return", sums.map((x) => 1.004 + x))), 252); assert.ok(q.units.length > 1);
+  assert.deepEqual(I.totalUnits([1, 1.02, 1.05], false), ["level"]); assert.deepEqual(I.totalUnits([0.4, -2.5, 60], false), ["percent"]);
+  const html = readFileSync(join(repo, "web", "index.html"), "utf8");
+  assert.match(html, /if\(!freqTouched\) \$\('freq'\)\.value = String\(read\.ppy \|\| 252\)/);      // an undated file after a monthly one is not monthly
+  assert.match(html, /lastRead\.basis \? '' : '<button[^>]*id="noticeAsis"/);                      // a heading that says "cumulative" can't be waved through
+});
+
+test("a periodic column always wins over a total, and totals to date are refused", () => {
+  for (const head of ["Date,Total Return,Daily Change %", "Date,Return since inception,Daily return", "Date,MTD return,Daily return", "Date,YTD,Return", "Date,ITD,Return", "Date,QTD Return,Return"]) near(I.parseInput(grid(head, pc(sums), pc(steps))).values, steps, 1e-6);
+  for (const [head, kind] of [["YTD", "ytd"], ["Year to date return", "ytd"], ["QTD %", "qtd"], ["MTD return", "mtd"], ["Cumulative P&L", "cumpnl"]]) assert.equal(I.prepare(I.parseInput(grid("Date," + head, sums)), 252).kind, kind, head);
+  const months = I.parseInput(table(Array.from({ length: 72 }, (_, i) => eom(i - 12)), "Date,MTD")); assert.equal(I.prepare(months, 12).kind, "ok");      // month to date at month end is the month's return
+});
+
+test("curves are recognised by how they move; smoothed monthly returns are not mistaken for them", () => {
+  let a = 5; const R = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const g = () => Math.sqrt(-2 * Math.log(R() || 1e-9)) * Math.cos(2 * Math.PI * R());
+  const smooth = (n, mu, sd, rho) => { let x = g() * sd; return Array.from({ length: n }, () => mu + (x = rho * x + Math.sqrt(1 - rho * rho) * sd * g())); };
+  let missed = 0, alarms = 0;
+  for (let t = 0; t < 300; t++) {
+    let e = 1; if (I.analyzeInput(Array.from({ length: 84 }, () => (e *= 1.009 + 0.03 * g()) - 1)).kind === "ok") missed++;
+    for (const rho of [0, 0.4, 0.8]) if (I.analyzeInput(smooth(84, 0.0085, 0.002, rho)).kind !== "ok") alarms++;               // private credit, decimals
+    if (I.analyzeInput(smooth(84, 0.85, 0.2, 0.4)).kind !== "bigpct") alarms++;                                                    // the same as 0.85 for 0.85%
+  }
+  assert.ok(missed <= 9, "missed " + missed); assert.equal(alarms, 0);
+  const credit = I.parseInput(file("credit")); assert.deepEqual([I.prepare(credit, 12).kind, I.prepare(credit, 12).scaled], ["ok", true]);
+});
+
+test("screener: balances listed newest first name the same winner as oldest first", () => {
+  const cols = [0, 1, 2].map((j) => { let b = 1000; return steps.map((x, i) => (b *= 1 + (j === 2 ? -Math.abs(x) : j ? x : steps[(i * 7) % 300] - 0.0006))); });
+  const lines = grid("Date,A,B,Loser", ...cols).split("\n"), run = (rows) => { const s = {}, c = I.parseCandidates([lines[0], ...rows].join("\n"), s); return [I.candidatesAsReturns(c, s), s.order]; };
+  const [up, o1] = run(lines.slice(1)), [down, o2] = run(lines.slice(1).reverse()); assert.deepEqual([o1, o2], ["asc", "reversed"]);
+  for (const k of ["A", "B", "Loser"]) near(down.cols[k], up.cols[k], 1e-12);
+  assert.equal(OverfitGuard.screen(down.cols).bestName, "B"); assert.match(down.note, /newest first/);
+  assert.match(run([...lines.slice(100), ...lines.slice(1, 100)])[0].error, /not in order/);
+  const s = {}, c = I.parseCandidates(grid("Date,A,B", pc(sums), pc(sums.map((x) => -x / 3))) + "\nTotal,5%,6%", s); assert.equal(c.A.length, 300); near(I.candidatesAsReturns(c, s).cols.A, steps.slice(1), 1e-5);
+});
+
+test("files from the statistics review read as written: order, frequency, units", () => {
+  for (const [f, n, sr] of [["paren", 84, 0.94], ["total", 84, 0.94], ["pre", 84, 0.94], ["pre2", 84, 0.94], ["monyy", 84, 0.94], ["monyy_rev", 84, 0.94], ["uk_first", 72, 1.21], ["uk_first_dot", 72, 1.21], ["uk_first_rev", 72, 1.21], ["fund_trans", 72, 0.45], ["fund_num", 72, 0.45], ["ymname_cols_rev", 72, 0.45]]) {
+    const r = I.parseInput(file(f)); assert.deepEqual([r.values.length, r.ppy, I.dateProblem(r)], [n, 12, ""], f); assert.equal(sharpe(r.values, 12), sr, f);
+  }
+  assert.equal(I.parseInput(file("monyy_rev")).values[0], I.parseInput(file("monyy")).values[0]);
+  const pctnum = I.prepare(I.parseInput(file("cash_pctnum")), 12), dec = I.prepare(I.parseInput(file("cash_dec")), 12); near(pctnum.values, dec.values, 1e-6);
+  // US dates whose days never pass 12 stay month-first
+  assert.equal(I.parseInput(table(["01/02/2024", "01/03/2024", "01/04/2024", "01/05/2024", "01/08/2024", "01/09/2024", "01/10/2024"])).ppy, 252);
+});
+
+test("dates that can't be read, and markets that never close, are said out loud", () => {
+  const bad = I.parseInput(table([...Array(40)].map((_, i) => (i === 7 ? "31.31.2020" : eom(i))))); assert.match(I.dateProblem(bad), /could not read one of your dates \(\u201c31\.31\.2020\u201d\)/);
+  assert.match(I.dateProblem(I.parseInput(table([...Array(40)].map((_, i) => "wk" + i + " of year"), "Date,Return"))), /could not read 40 of your dates/);
+  const all = I.parseInput(table([...Array(70)].map((_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toISOString().slice(0, 10)))); assert.match(I.describe(all, 252), /weekends too.*about 17% too low\. The verdict is the same\./);
 });

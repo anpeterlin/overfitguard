@@ -16,6 +16,8 @@ from statistics import NormalDist
 import numpy as np
 import pandas as pd
 
+from overfitguard.ingest import kind_of
+
 _NORM = NormalDist()
 _EULER_GAMMA = 0.5772156649015329
 _TRADING_DAYS = 252
@@ -99,6 +101,18 @@ def autocorrelation_inflation(returns: pd.Series | np.ndarray) -> tuple[float, f
     return rho, (1.0 + c) / (1.0 - c)
 
 
+def show_pct(x: float, digits: int = 1, bar: float | None = None) -> str:
+    """A share as "94.9%": rounded, but never up to a bar it is below (0.9497 must not read 95.0%).
+    Without a `bar` this is a confidence: its bars are 50% and 95%, and 99.9% is the most we show."""
+    if not math.isfinite(x):
+        return "\u2014"
+    v = round(x * 100, digits)
+    for b in (50.0, 95.0) if bar is None else (bar * 100,):
+        if x * 100 < b <= v:
+            v = b - 10.0 ** -digits
+    return f"{min(99.9, v) if bar is None else v:.{digits}f}%"
+
+
 def _expected_max_sharpe(n_trials: int, sr_estimator_sd: float) -> float:
     """Expected MAXIMUM per-period Sharpe from `n_trials` truly-worthless strategies (true Sharpe = 0).
     This is the bar a real edge must clear: if your best backtest isn't better than the best fluke a
@@ -118,11 +132,12 @@ def deflated_sharpe_ratio(
     returns: pd.Series | np.ndarray, n_trials: int, periods_per_year: int = _TRADING_DAYS,
     *, variance_inflation: float = 1.0,
 ) -> float:
-    """Probability the strategy's Sharpe is real AFTER penalising for `n_trials` configurations tried.
+    """How far the Sharpe stands above luck AFTER penalising for `n_trials` configurations tried.
 
     Deflated Sharpe = PSR measured against the expected-maximum Sharpe of `n_trials` worthless
-    strategies, not against zero. The more you searched, the higher the bar. Returns a probability;
-    >= 0.95 means the edge survives the multiplicity you subjected it to. `variance_inflation` widens
+    strategies, not against zero. The more you searched, the higher the bar. Returns a number in
+    [0, 1]: a strategy with no edge would score 0.95 or more about 5% of the time. It is one minus a
+    p-value, not the chance that the edge is real. `variance_inflation` widens
     the estimator variance for autocorrelated returns (`validate` sets it; see autocorrelation_inflation).
     """
     r = _clean(returns)
@@ -147,11 +162,11 @@ def deflated_sharpe_ratio(
 @dataclass(frozen=True)
 class ValidationResult:
     verdict: str
-    deflated_sharpe: float           # P(edge real | n_trials) — the multiplicity-honest number
+    deflated_sharpe: float           # confidence after n_trials: no edge scores >= 0.95 about 5% of the time
     full_sharpe: float               # annualised, whole sample
     in_sample_sharpe: float          # annualised, training portion
     out_of_sample_sharpe: float      # annualised, sealed holdout (the "next message")
-    oos_retention: float             # oos / in-sample (1.0 = no decay; <=0 = died out of sample)
+    oos_retention: float             # oos / in-sample (1.0 = no decay); nan if in-sample was not positive
     n_trials: int
     n_periods: int
     holdout_frac: float
@@ -160,14 +175,14 @@ class ValidationResult:
     notes: tuple[str, ...]
 
     def report(self) -> str:
-        pct = f"{min(99.9, self.deflated_sharpe * 100):.1f}%"
+        pct = show_pct(self.deflated_sharpe)
         lines = [
             "=== OverfitGuard — strategy reality check ===",
             f"VERDICT: {self.verdict}",
             f"Deflated Sharpe, P(SR > deflated null) after {self.n_trials} trials: {pct}"
             f"  {'PASS' if self.deflated_sharpe >= 0.95 else 'FAIL'} (bar 95%)",
             f"Sharpe — full {self.full_sharpe:.2f} | in-sample {self.in_sample_sharpe:.2f} "
-            f"| out-of-sample {self.out_of_sample_sharpe:.2f} (retained {self.oos_retention * 100:.0f}%)",
+            f"| out-of-sample {self.out_of_sample_sharpe:.2f} (retained {show_pct(self.oos_retention, 0, 0.5)})",
             f"Track record: {self.n_periods} periods, {int(self.holdout_frac * 100)}% sealed as holdout",
         ]
         if self.benchmark_sharpe is not None:
@@ -176,6 +191,16 @@ class ValidationResult:
         lines.extend("  - " + n for n in self.notes)
         lines.append("Not financial advice — a statistical estimate, not a guarantee of future results.")
         return "\n".join(lines)
+
+
+def _same_dates(returns: pd.Series | np.ndarray, benchmark: pd.Series | np.ndarray) -> pd.Series | np.ndarray:
+    """The benchmark over the strategy's own dates, when both are dated Series. Otherwise unchanged."""
+    if not all(isinstance(x, pd.Series) and isinstance(x.index, pd.DatetimeIndex) for x in (returns, benchmark)):
+        return benchmark
+    if benchmark.index.has_duplicates:
+        return benchmark
+    kept = returns[np.isfinite(returns.astype(float))]
+    return benchmark.reindex(kept.index)
 
 
 def validate(
@@ -195,7 +220,8 @@ def validate(
             this and you are lying to yourself.
         holdout_frac: fraction of the tail sealed as out-of-sample. The search must never have touched
             it (that is your responsibility — pass the returns of the config chosen on the training part).
-        benchmark: optional buy-and-hold (or any) benchmark returns, aligned to `returns`.
+        benchmark: optional buy-and-hold (or any) benchmark returns. Two Series with dates are matched by date;
+            otherwise it must cover exactly the same periods as `returns`, or it is ignored with a note.
         periods_per_year: annualisation factor (252 daily, 52 weekly, 12 monthly).
 
     Returns:
@@ -204,10 +230,15 @@ def validate(
     """
     if not n_trials >= 1:  # 0 would quietly be treated as 1, the most flattering count
         raise ValueError("n_trials must be 1 or more: how many configurations you tried, counting this one")
+    if benchmark is not None:
+        benchmark = _same_dates(returns, benchmark)
     r = _clean(returns)
     notes: list[str] = []
+    if kind_of(r) in ("levels", "total"):
+        notes.append("These numbers look like balances, prices or a running total, not returns. If they are, the "
+                     "result below means nothing: convert them to the change each period first.")
     if r.size < 60:
-        return ValidationResult("INSUFFICIENT_DATA", 0.0, 0.0, 0.0, 0.0, 0.0, int(n_trials),
+        return ValidationResult("INSUFFICIENT_DATA", 0.0, 0.0, 0.0, 0.0, math.nan, int(n_trials),
                                 int(r.size), holdout_frac, None, None,
                                 ("Need >= 60 periods to say anything honest.",))
 
@@ -224,29 +255,22 @@ def validate(
     full_sr = annualized_sharpe(r, periods_per_year)
     is_sr = annualized_sharpe(is_r, periods_per_year)
     oos_sr = annualized_sharpe(oos_r, periods_per_year)
-    retention = float(oos_sr / is_sr) if is_sr > 0 else (0.0 if oos_sr <= 0 else 1.0)
+    retention = float(oos_sr / is_sr) if is_sr > 0 else math.nan  # nothing to keep when the earlier part had no edge
 
     bench_sr: float | None = None
     beats_oos: bool | None = None
     if benchmark is not None:
         b = _clean(benchmark)
-        # The benchmark must be aligned to the strategy period-for-period. Never silently drop it:
-        # if it is too short we cannot align the sealed-holdout window, so we say so; if it is longer
-        # we align to the strategy's first n periods (and note the truncation) rather than compare a
-        # mismatched window. A same-length benchmark is used as-is (the common case).
-        if b.size < r.size:
-            notes.append(f"Benchmark ignored: it has {b.size} periods but the strategy has {r.size} — "
-                         "pass a benchmark aligned to (and at least as long as) the returns.")
+        # Never silently drop a benchmark, and never guess which periods line up.
+        if b.size != r.size:
+            notes.append(f"Benchmark ignored: it has {b.size} periods but the strategy has {r.size}. "
+                         "Pass a benchmark covering exactly the same periods as the returns.")
         else:
-            if b.size > r.size:
-                notes.append(f"Benchmark truncated to the strategy's first {r.size} periods "
-                             f"(it had {b.size}) — ensure it is aligned to the returns.")
-            b = b[:r.size]
             bench_sr = annualized_sharpe(b, periods_per_year)
             beats_oos = bool(annualized_sharpe(b[split:], periods_per_year) < oos_sr)
 
     deflation_ok = dsr >= 0.95
-    oos_alive = oos_sr > 0
+    oos_alive = oos_sr > 1e-9          # a holdout that sums to zero is not alive, whatever the rounding
     oos_holds = oos_sr >= 0.5 * is_sr  # retains at least half the in-sample edge
 
     # Order matters: an edge that DIES out-of-sample is the clearest mirage, so test it first —
@@ -264,12 +288,15 @@ def validate(
     elif dsr < 0.5:
         verdict = "LIKELY_OVERFIT"
         notes.append(f"A search of {n_trials} trials would throw up a Sharpe this good by luck; deflated "
-                     f"probability is only {dsr * 100:.1f}%.")
+                     f"probability is only {show_pct(dsr)}.")
     else:
         verdict = "INCONCLUSIVE"
-        notes.append(f"Out-of-sample is positive, but at {dsr * 100:.1f}% deflated confidence the record "
+        notes.append(f"Out-of-sample is positive, but at {show_pct(dsr)} deflated confidence the record "
                      "is too short / the Sharpe too modest to prove real for the trials tried — promising, "
                      "not proven. Collect more track record before trusting it.")
+    if oos_alive and not is_sr > 0:
+        notes.append("The earlier part of the record shows no edge, so there was nothing for the final stretch to "
+                     "confirm.")
     if benchmark is not None and beats_oos is False:
         notes.append("Does NOT beat the benchmark out-of-sample — even if 'real', it isn't worth trading.")
 
@@ -300,7 +327,7 @@ class KFoldResult:
         folds = ", ".join(f"{s:.2f}" for s in self.fold_sharpes)
         tail = (f", embargo {self.embargo}" if self.embargo else "")
         return "\n".join([
-            f"K-fold OOS cross-validation ({self.k} folds{tail}):",
+            f"K-fold OOS cross-validation ({self.k} folds{tail}), for information, not part of the verdict:",
             f"  per-fold Sharpe: [{folds}]",
             f"  mean {self.mean_sharpe:.2f} | min {self.min_sharpe:.2f} | std {self.std_sharpe:.2f} "
             f"| positive in {self.frac_folds_positive * 100:.0f}% of folds",

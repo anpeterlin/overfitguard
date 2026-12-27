@@ -15,7 +15,7 @@ JS = """
 const OG = require(process.argv[1]);
 const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 console.log(JSON.stringify(cases.map(c => { const v = OG.validate(c.r, { nTrials: c.n, periodsPerYear: c.ppy });
-  return [v.verdict, v.deflatedSharpe, v.outOfSampleSharpe, v.notes]; })));
+  return [v.verdict, v.deflatedSharpe, v.outOfSampleSharpe, v.notes, v.oosRetention]; })));
 """
 
 
@@ -37,13 +37,14 @@ def test_python_and_browser_engines_agree():
     adjusted = 0
     results = json.loads(out.stdout)
     assert len(results) == len(cases)
-    for i, (verdict, dsr, oos, notes) in enumerate(results):
+    for i, (verdict, dsr, oos, notes, kept) in enumerate(results):
         case = cases[i]
         res = validate(np.array(case["r"]), n_trials=case["n"], periods_per_year=case["ppy"])
         assert res.verdict == verdict
         assert res.deflated_sharpe == pytest.approx(dsr, abs=1e-7)
         assert res.out_of_sample_sharpe == pytest.approx(oos, abs=1e-7)
-        assert [n for n in res.notes if "autocorrelation" in n] == [n for n in notes if "autocorrelation" in n]
+        assert (None if np.isnan(res.oos_retention) else pytest.approx(res.oos_retention, rel=1e-6)) == kept
+        assert [n for n in res.notes if "running total" not in n] == notes
         adjusted += any("autocorrelation" in n for n in res.notes)
     assert 50 < adjusted < 120
 

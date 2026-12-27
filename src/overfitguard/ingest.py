@@ -1,14 +1,17 @@
 """Turn a CSV into the right series of returns, or say plainly why it can't.
 
 The audit seals the LAST 35% of the series, so reading the wrong column or the wrong date order gives a
-confident verdict about the wrong thing. Column choice and date checks follow the website's reader
-(web/ingest.js); tests/test_ingest.py compares the two on the same files.
+confident verdict about the wrong thing. This is the website's reader (web/ingest.js) in Python, rule for rule:
+the same separators, headings, dates, columns and units. tests/test_ingest.py compares the two on the same files.
 """
 from __future__ import annotations
 
+import calendar
+import math
 import re
-import warnings
+from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 
 import numpy as np
 import pandas as pd
@@ -19,6 +22,13 @@ _NOT_THE_STRATEGY = re.compile(
     r"bench|s ?& ?p|\bspx?\b|\bspy\b|nasdaq|\bqqq\b|msci|russell|\bindex\b|risk ?free|\brf\b|alpha|\bbeta\b|cumul|"
     r"\bcum\b|\bytd\b|\bitd\b|draw ?down|\bdd\b|volume|factor|\btrades?\b|\bcount\b|quantity|\bqty\b|\bfees?\b|"
     r"commission|\bswap\b")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MON = "(" + "|".join(_MONTHS) + r")[a-z]*\.?"
+_BLANK = re.compile(r"(|-+|\u2013|\u2014|\.|n\.?/?a\.?|#n/a|nan|null|none)$", re.IGNORECASE)
+_SUMMARY_ROW = re.compile(r"(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|"
+                          r"sharpe|min|max)\b", re.IGNORECASE)
+_PERCENT_NAME = re.compile(r"%|percent|\bpct\b")
+_NAMED_BALANCE = re.compile(r"close|price|equity|balance|\bnav\b|value|index", re.IGNORECASE)
 
 
 @dataclass
@@ -28,94 +38,333 @@ class Table:
     dates: pd.DatetimeIndex | None = None
     trades: int = 0                  # rows of a trade list, already added up by weekday
     notes: list[str] = field(default_factory=list)
+    signed: frozenset[str] = frozenset()      # columns whose cells carry percent signs
+    order: str | None = None         # asc, reversed, unsorted, unread, or None without dates
+    unread: str = ""                 # what is wrong with dates that could not be read
 
 
-def _to_number(col: pd.Series) -> pd.Series:
-    """Numbers as people write them: 0.4%, $1,234.50, (120.00), and 0,004 with a decimal comma."""
-    s = col.astype(str).str.strip().str.replace("\u2212", "-", regex=False)
-    pct = s.str.endswith("%")
-    s = s.str.replace(r"[%$\u00a3\u20ac\s]", "", regex=True)
-    neg = s.str.match(r"^\(.*\)$")
-    s = s.str.replace(r"[()]", "", regex=True)
-    if s.str.match(r"^[-+]?\d+,\d+$").any() and not s.str.contains(".", regex=False).any() \
-            and not s.str.match(r"^[-+]?[1-9]\d{0,2}(,\d{3})+$").all():
-        s = s.str.replace(",", ".", regex=False)
-    n = pd.to_numeric(s.str.replace(",", "", regex=False), errors="coerce")
-    n = n.where(~neg, -n.abs()).where(~pct, n.where(~neg, -n.abs()) / 100)
-    return n.where(np.isfinite(n))
+# --- numbers -------------------------------------------------------------------------------------------------------
 
 
-def _days(text: pd.Series) -> pd.DatetimeIndex | None:
-    """Calendar days, trying month-first and day-first and keeping the reading that runs in one direction."""
-    text = text.astype(str).str.strip()
-    if text.str.match(r"^[-+]?[\d.,%$()]+$").mean() > 0.5 and not text.str.match(r"^(19|20)\d{6}$").all():
-        if not text.str.match(r"^\d{1,4}\.\d{1,2}\.\d{1,4}$").all():
-            return None                                            # plain numbers
-    best = None
-    for day_first in (False, True):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            try:
-                when = pd.to_datetime(text, errors="coerce", dayfirst=day_first, utc=True)
-                if 0 < when.isna().sum() < len(text):  # pandas guessed one format from "May"
-                    when = pd.to_datetime(
-                        [pd.to_datetime(t, errors="coerce", dayfirst=day_first, utc=True) for t in text], utc=True)
-            except (ValueError, OverflowError):
-                continue
-        d = pd.DatetimeIndex(when).tz_localize(None)
-        bad = int(d.isna().sum())
-        if bad > 0.2 * len(d):
+def _clean_number(s: str, euro: bool = False) -> float:
+    """A number as people write it: 0.4%, $1,234.50, (120.00), (0.40%), 12.5- and, in a `euro` column, 0,004."""
+    s = s.strip("\ufeff\u200b \t\u00a0")
+    if len(s) >= 2 and s[0] == '"' == s[-1]:
+        s = s[1:-1].replace('""', '"').strip()
+    if not s:
+        return math.nan
+    pct = "%" in s
+    s = re.sub("[\u2212\u2012\u2013\u2014]", "-", s)
+    s = re.sub(r"^(usd|eur|gbp|chf)\s*", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[%\s$\u00a3\u20ac\u00a5\u20b9'\u2019]", "", s)
+    neg = False
+    if re.fullmatch(r"\(.*\)", s):
+        neg, s = True, s[1:-1]
+    elif re.fullmatch(r"[\d.,]+-", s):
+        neg, s = True, s[:-1]
+    c, d = s.rfind(","), s.rfind(".")
+    if c >= 0 and d >= 0:
+        if not re.fullmatch(r"[-+]?[1-9]\d{0,2}((,\d{2,3})*,\d{3}(\.\d*)?|(\.\d{3})+,\d*)", s):
+            return math.nan
+        s = s.replace(".", "").replace(",", ".") if c > d else s.replace(",", "")
+    elif c >= 0:
+        grouped = re.fullmatch(r"[-+]?[1-9]\d{0,2}(,\d{3})+", s)
+        s = s.replace(",", "") if grouped and not (euro and s.count(",") == 1) else s.replace(",", ".", 1)
+    elif d >= 0 and euro and re.fullmatch(r"[-+]?[1-9]\d{0,2}(\.\d{3})+", s):
+        s = s.replace(".", "")
+    if not re.fullmatch(r"[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?", s, re.IGNORECASE):
+        return math.nan
+    v = float(s)
+    if not math.isfinite(v):
+        return math.nan
+    v = -abs(v) if neg else v
+    return v / 100 if pct else v
+
+
+def _is_euro(cells: list[str]) -> bool:
+    """Does this column use a decimal comma? Only when a cell can't be read any other way and none disagrees."""
+    yes = False
+    for cell in cells:
+        s = re.sub(r"[^\d.,]", "", cell)
+        c, d = s.rfind(","), s.rfind(".")
+        if d > c and (c >= 0 or not re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", s)):
+            return False
+        if c > d and (d >= 0 or (s.find(",") == c and not re.fullmatch(r"[1-9]\d{0,2},\d{3}", s))):
+            yes = True
+    return yes
+
+
+def _to_number(col: pd.Series | list[str]) -> pd.Series:
+    """One column of text as numbers, NaN where a cell isn't one."""
+    cells = ["" if v is None else str(v) for v in col]
+    fast = pd.to_numeric(pd.Series(cells, dtype=object), errors="coerce").astype(float)
+    fast = fast.where(np.isfinite(fast))
+    if fast.isna().any():
+        euro = _is_euro(cells)
+        return pd.Series([_clean_number(c, euro) for c in cells], dtype=float)
+    return fast
+
+
+def _is_number(s: str) -> bool:
+    return not math.isnan(_clean_number(s))
+
+
+def _has_pct(cells: list[str]) -> bool:
+    return any(re.search(r"\d\s*%", c) for c in cells)
+
+
+# --- dates ---------------------------------------------------------------------------------------------------------
+
+_WEEKDAY = re.compile(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+(?=\S)", re.IGNORECASE)
+_DATE_SHAPES = [re.compile(p, re.IGNORECASE) for p in (
+    r"(?P<y>\d{4})[-\s]?q(?P<q>[1-4])$",
+    r"q(?P<q>[1-4])[-\s']*(?P<y>\d{4})$",
+    r"(?P<y>\d{4})[-/.](?P<m>\d{1,2})(?:[-/.](?P<d>\d{1,2}))?(?!\d)",
+    r"(?P<y>(?:19|20)\d{2})(?P<m>\d{2})(?P<d>\d{2})$",
+    r"(?P<a>\d{1,2})([-/.])(?P<b>\d{1,2})\2(?P<y>\d{4}|\d{2})(?!\d)",
+    r"(?P<m>\d{1,2})[-/](?P<y>\d{4})$",
+    r"(?P<d>\d{1,2})[-/\s]+(?P<n>" + _MON + r")[-/\s,]+(?P<y>\d{4}|\d{2})(?!\d)",
+    r"(?P<n>" + _MON + r")\s+(?P<d>\d{1,2}),?\s+(?P<y>\d{4})(?!\d)",
+    r"(?P<n>" + _MON + r")[-/\s,']*(?P<y>\d{4}|\d{2})$",
+)]
+_LOOKS_DATED = re.compile(
+    r"\d{4}[-/.]\d{1,2}([-/.]\d{1,2}|$)|\d{1,2}([-/.])\d{1,2}\2\d{2,4}(\D|$)|\d{1,2}[-/]\d{4}$|"
+    r"\d{1,2}[-/\s](" + "|".join(_MONTHS) + r")|(" + "|".join(_MONTHS) + r")[a-z]*\.?[-/\s]*\d|\d{8}$|"
+    r"\d{4}[-\s]?q[1-4]$|q[1-4][-\s']*\d{4}$", re.IGNORECASE)
+
+
+def _parse_day(s: str, day_first: bool) -> int | None:
+    """Days since 1970, or None. `day_first` settles 03/04/2024."""
+    s = _WEEKDAY.sub("", s.strip())
+    for shape in _DATE_SHAPES:
+        found = shape.match(s)
+        if not found:
             continue
-        step = np.diff(d.normalize().asi8)
-        messy = 2 * bad + min(int((step > 0).sum()), int((step < 0).sum()))
-        if best is None or messy < best[0]:
-            best = (messy, d.normalize())
-    return None if best is None else best[1]
-
-
-def _hidden_days(raw: pd.DataFrame) -> tuple[list, pd.DatetimeIndex] | None:
-    """Dates that don't look like dates: Excel day numbers, Unix timestamps, Year and Month columns."""
-    names = {c: str(c).strip().lower().replace("_", " ") for c in raw.columns}
-    year = next((c for c in raw.columns if names[c] in ("year", "yr")), None)
-    month = next((c for c in raw.columns if names[c] in ("month", "mon", "mo")), None)
-    if year is not None and raw[year].astype(str).str.match(r"^(19|20)\d{2}$").all():
-        text = raw[year].astype(str) + "-" + (raw[month].astype(str) if month is not None else "1") + "-1"
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            d = pd.DatetimeIndex(pd.to_datetime(text, errors="coerce"))
-        if not d.isna().any():
-            return [year] + ([month] if month is not None else []), d
-    for c in raw.columns:
-        if not re.search(r"date|time|\bday\b|\bts\b", names[c]) or _column_rank(names[c]) < 9:
-            continue
-        n = pd.to_numeric(raw[c], errors="coerce")
-        if n.isna().any():
-            continue
-        kinds = ((2e4, 8e4, "D", "1899-12-30"), (3e8, 4e9, "s", "unix"), (3e11, 4e12, "ms", "unix"))
-        for lo, hi, unit, origin in kinds:
-            if n.between(lo, hi).all():
-                return [c], pd.DatetimeIndex(pd.to_datetime(n, unit=unit, origin=origin)).normalize()
+        g = found.groupdict()
+        y = int(g["y"])
+        if g.get("q"):
+            m, d = int(g["q"]) * 3, 1
+        elif g.get("a"):
+            m, d = (int(g["b"]), int(g["a"])) if day_first else (int(g["a"]), int(g["b"]))
+        else:
+            m = _MONTHS.index(g["n"][:3].lower()) + 1 if g.get("n") else int(g["m"])
+            d = int(g.get("d") or 1)
+        if y < 100:
+            y += 2000 if y < 70 else 1900
+        if not (1 <= m <= 12 and 1 <= y and 1 <= d <= calendar.monthrange(y, m)[1]):
+            return None                                       # February 30 is a typing mistake, not March 2
+        return date(y, m, d).toordinal() - 719163
     return None
 
 
-_OPENING = r"^(?:entry|open|in)\b"
-_CLOSING = r"^(?:exit|close|out|in/out)\b"
-_CASH_MOVE = r"^(?:balance|credit|deposit|withdrawal)\b"
+def _looks_like_date(s: str) -> bool:
+    s = _WEEKDAY.sub("", s.strip())
+    return bool(_LOOKS_DATED.match(s)) and not re.fullmatch(r"\d+\.\d+", s)
+
+
+def _is_date(s: str) -> bool:
+    return _parse_day(s, False) is not None or _parse_day(s, True) is not None
+
+
+def _read_days(raw: list[str]) -> tuple[list[int | None], int, int, int]:
+    """(days, ups, downs, unread). Tries month-first and day-first and keeps the reading that runs in one direction.
+    If both do (01/01, 01/02, 01/03), day-first wins only when it spaces the dates evenly and month-first doesn't."""
+    readings = []
+    for day_first in (False, True):
+        days = [_parse_day(x, day_first) for x in raw]
+        step = [b - a for a, b in zip(days, days[1:]) if a is not None and b is not None]
+        up, down, bad = sum(s > 0 for s in step), sum(s < 0 for s in step), days.count(None)
+        gaps = sorted(abs(s) for s in step)
+        uneven = gaps[-1] / (gaps[len(gaps) // 2] or 1) if gaps else 0
+        readings.append((2 * bad + min(up, down), uneven, (days, up, down, bad)))
+    (messy0, uneven0, month_first), (messy1, uneven1, day_first_) = readings
+    return day_first_ if messy1 < messy0 or (messy1 == messy0 and uneven1 * 2 < uneven0) else month_first
+
+
+def _index(days: list[int]) -> pd.DatetimeIndex:
+    return pd.DatetimeIndex(pd.to_datetime(np.asarray(days, dtype="int64"), unit="D", origin="unix"))
+
+
+# --- rows and headings ---------------------------------------------------------------------------------------------
+
+
+def _split(line: str, sep: str) -> list[str]:
+    if sep == "\t":
+        return line.split(sep)
+    out, cur, quoted, i = [], "", False, 0
+    while i < len(line):
+        ch = line[i]
+        if quoted:
+            if ch == '"' and line[i + 1:i + 2] == '"':
+                cur, i = cur + '"', i + 1
+            elif ch == '"':
+                quoted = False
+            else:
+                cur += ch
+        elif ch == '"':
+            quoted = True
+        elif ch == sep:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+        i += 1
+    return [*out, cur]
+
+
+def _mode(counts: list[int]) -> int:
+    n = Counter(counts)
+    return max(n, key=lambda k: (n[k], k)) if n else 0
+
+
+def _rows(text: str) -> tuple[list[list[str]], bool]:
+    """(cells per line, whether a separator split them). Blank lines are dropped."""
+    lines = [ln.lstrip("\ufeff\u200b").strip(" ") for ln in re.split(r"\r\n|\n|\r", text)]
+    lines = [ln for ln in lines if ln.strip()]
+    sample, sep = lines[:40], None
+    if sum(map(_is_number, sample)) < math.ceil(len(sample) * 0.8):
+        for cand in ("\t", ";", ","):
+            counts = [len(_split(ln, cand)) for ln in sample]
+            m = _mode(counts)
+            if m >= 2 and counts.count(m) >= math.ceil(len(sample) * 0.6):
+                sep = cand
+                break
+    if sep:
+        return [[c.strip() for c in (_split(ln, sep) if '"' in ln else ln.split(sep))] for ln in lines], True
+    out = []
+    for ln in lines:
+        ln = re.sub("([$\u00a3\u20ac]) +", r"\1", re.sub(" +%", "%", ln.strip()))
+        out.append([ln] if ln[0] == '"' == ln[-1] else re.split(r"[ \t]+", ln))
+    return out, False
+
+
+def _head_and_data(rows: list[list[str]], wide: bool) -> tuple[list[str] | None, list[list[str]]]:
+    """(headings, data rows). Titles and account details above the headings go, and so do totals below the data."""
+    width, head = _mode([len(r) for r in rows]), -1
+    for i, row in enumerate(rows[:-1][:25]):
+        filled = [c for c in row if c]
+        if filled and not any(_is_number(c) or _looks_like_date(c) for c in filled) \
+                and (not wide or (len(row) == width and len(filled) >= min(2, width))):
+            head = i
+        elif len(row) == width and any(map(_looks_like_date, filled)) and any(map(_is_number, filled)):
+            break                                              # data started
+    if head < 0 and any(c and not _is_number(c) and not _looks_like_date(c) for c in rows[0]):
+        head = 0
+    data = rows[head + 1:]
+    while len(data) > 1 and _SUMMARY_ROW.match(data[-1][0]):
+        data = data[:-1]
+    return (rows[head] if head >= 0 and len(rows[head]) == width else None), data
+
+
+def _month_of(s: str) -> int:
+    """Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none."""
+    m = re.fullmatch(_MON, s.strip(), re.IGNORECASE)
+    if m:
+        return _MONTHS.index(m[1].lower()) + 1
+    return int(s) if re.fullmatch(r"0?[1-9]|1[0-2]", s.strip()) else 0
+
+
+def _upright(rows: list[list[str]]) -> list[list[str]] | None:
+    """A year-by-month table turned on its side (years across the top, months down), put the usual way round."""
+    for h, row in enumerate(rows[:-2][:25]):
+        years = [c for c in row[1:] if c]
+        below = [r for r in rows[h + 1:] if _month_of(r[0])]
+        if len(years) < 2 or not all(re.fullmatch(r"(19|20)\d{2}", y) for y in years) or not 2 <= len(below) <= 12:
+            continue
+        at = {_month_of(r[0]): r for r in reversed(below)}
+        return [["Year", *_MONTHS]] + [[y] + [(at[m][c] if m in at and c < len(at[m]) else "") for m in range(1, 13)]
+                                       for c, y in enumerate(row) if c and y]
+    return None
+
+
+def _fund_table(rows: list[list[str]], split: bool) -> Table | None:
+    """Fund-style performance table: Year | Jan ... Dec | YTD."""
+    turned = _upright(rows)
+    if turned:
+        rows, split = turned, True
+    for h, row in enumerate(rows[:25]):
+        numbered = bool(re.fullmatch(r"(year|yr)?", row[0], re.IGNORECASE))
+        cols = [next((c for c, v in enumerate(row) if _month_of(v) == m and (numbered or not v[0].isdigit())), -1)
+                for m in range(1, 13)]
+        if -1 in cols:
+            continue
+        by_year: dict[int, list[str]] = {}
+        notes = []
+        for r in rows[h + 1:]:
+            ym = re.match(r"((?:19|20)\d{2})\b", r[0])
+            if not ym:
+                continue
+            if int(ym[1]) in by_year:
+                notes = ["some years appear more than once; the first row for each was used."]
+                continue
+            if not split and len(r) < len(row):                # pasted with spaces: blank months collapsed
+                cells = r[1:]
+                cells = cells[:len(cells) - max(0, len(row) - 13)]
+            else:
+                cells = [r[c] if c < len(r) else "" for c in cols]
+            by_year[int(ym[1])] = cells
+        every = [c for y in sorted(by_year) for c in by_year[y]]
+        euro = _is_euro(every)
+        values = {y: [_clean_number(c, euro) for c in by_year[y]] for y in sorted(by_year)}
+        flat = [(y, m, v) for y, vs in values.items() for m, v in enumerate(vs, 1) if not math.isnan(v)]
+        if len(flat) < 2:
+            continue
+        name = "year-by-month table"
+        frame = pd.DataFrame({name: [v for _, _, v in flat]})
+        signed = frozenset([name]) if _has_pct(every) else frozenset()
+        if any(len(vs) != 12 for vs in values.values()):       # blanks collapsed: can't tell which months
+            return Table(frame, None, 0, notes, signed, "asc")
+        dates = pd.DatetimeIndex([f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}" for y, m, _ in flat])
+        return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, "asc")
+    return None
+
+
+def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[int], list[str]] | None:
+    """Dates that don't look like dates: Excel day numbers, Unix timestamps, Year and Month columns.
+    Returns (the columns used, one date string per row)."""
+    if not header or len(cols) < 2:
+        return None
+
+    def most(cells, ok):
+        return len(cells) > 1 and sum(bool(ok(v)) for v in cells) / len(cells) > 0.8
+
+    year = next((i for i, h in enumerate(header) if h in ("year", "yr")), -1)
+    month = next((i for i, h in enumerate(header) if h in ("month", "mon", "mo")), -1)
+    if year >= 0 and most(cols[year], lambda v: re.fullmatch(r"(19|20)\d{2}", v)):
+        if month < 0:
+            return [year], [f"{y}-01" for y in cols[year]]
+        return [year, month], [f"{y}-{m}" if m.isdigit() else f"{m} {y}" for y, m in zip(cols[year], cols[month])]
+    for c, h in enumerate(header):
+        if not re.search(r"date|time|\bday\b|\bts\b", h) or _column_rank(h) < 9:
+            continue
+        for lo, hi, unit, origin in ((2e4, 8e4, "D", "1899-12-30"), (3e8, 4e9, "s", "unix"),
+                                     (3e11, 4e12, "ms", "unix")):
+            def ok(s, lo=lo, hi=hi):
+                return bool(re.fullmatch(r"\d+(\.\d+)?", s)) and lo <= float(s) < hi
+            if most(cols[c], ok):
+                return [c], [f"{pd.to_datetime(float(s), unit=unit, origin=origin):%Y-%m-%d}" if ok(s) else ""
+                             for s in cols[c]]
+    return None
+
+
+_OPENING = re.compile(r"(?:entry|open|in)\b", re.IGNORECASE)
+_CLOSING = re.compile(r"(?:exit|close|out|in/out)\b", re.IGNORECASE)
+_CASH_MOVE = re.compile(r"(?:balance|credit|deposit|withdrawal)\b", re.IGNORECASE)
 _TRADE_HEADER = re.compile(r"(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$")
 
 
-def _result_rows(raw: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
+def _result_rows(data: list[list[str]], header: list[str] | None) -> tuple[list[list[str]], bool]:
     """(rows that are results, is this a trade list?). TradingView repeats the profit on the entry row, and
     MetaTrader books deposits in the Profit column."""
-    trades = any(_TRADE_HEADER.match(str(c).strip().lower()) for c in raw.columns)
-    low = raw.apply(lambda s: s.astype(str).str.strip().str.lower())
-    for c in raw.columns:
-        opening, closing, cash = (low[c].str.contains(p, regex=True) for p in (_OPENING, _CLOSING, _CASH_MOVE))
-        if opening.any() and closing.any() and (opening | closing).mean() > 0.8:
-            return raw[~opening & ~cash], True
-        if 0 < cash.sum() < len(raw) / 2 and low[c].str.contains(r"^(?:buy|sell|long|short)\b").any():
-            return raw[~cash], True
-    return raw, trades
+    trades = any(_TRADE_HEADER.match(h) for h in header or [])
+    for col in zip(*data):
+        opening, closing = [bool(_OPENING.match(v)) for v in col], [bool(_CLOSING.match(v)) for v in col]
+        cash = [bool(_CASH_MOVE.match(v)) for v in col]
+        if any(opening) and any(closing) and sum(opening) + sum(closing) > 0.8 * len(data):
+            return [r for r, o, c in zip(data, opening, cash) if not o and not c], True
+        if 0 < sum(cash) < len(data) / 2 and any(re.match(r"(?:buy|sell|long|short)\b", v, re.IGNORECASE) for v in col):
+            return [r for r, c in zip(data, cash) if not c], trades
+    return data, trades
 
 
 def _by_weekday(frame: pd.DataFrame, dates: pd.DatetimeIndex) -> pd.DataFrame:
@@ -124,100 +373,159 @@ def _by_weekday(frame: pd.DataFrame, dates: pd.DatetimeIndex) -> pd.DataFrame:
     every = pd.bdate_range(day.min(), day.max())
     out = {}
     for c in frame.columns:
-        if kind_of(frame[c].dropna().to_numpy()) == "levels":
+        if basis_of(c) in ("cum", "cumpnl") or kind_of(frame[c].dropna().to_numpy()) in ("levels", "total"):
             out[c] = frame[c].groupby(day).last().reindex(every).ffill()
         else:
             out[c] = frame[c].groupby(day).sum().reindex(every, fill_value=0.0)
     return pd.DataFrame(out)
 
 
+def basis_of(name: object) -> str | None:
+    """Does a heading say the column is a running total? 'cum' since the start, 'cumpnl' the same in money, 'ytd', 'qtd'
+    or 'mtd' for the year, quarter or month so far. Only a month-end 'mtd' figure is a period's own return."""
+    s = re.sub(r"[_-]", " ", str(name).lower())
+    if re.search(r"cumul|\bcum\b|inception|\bitd\b|\brunning\b", s):
+        money = re.search(r"pnl|p ?& ?l|p/l|profit", s) and not re.search(r"%|percent|pct|return", s)
+        return "cumpnl" if money else "cum"
+    for basis, words in (("ytd", "year"), ("qtd", "quarter"), ("mtd", "month")):
+        if re.search(rf"\b{basis}\b|{words} to date", s):
+            return basis
+    return None
+
+
 def _column_rank(name: str) -> float:
     """Lower is better. Periodic returns beat profit amounts, which beat balances and prices."""
+    if not name:
+        return 9.0
+    other, basis = _NOT_THE_STRATEGY.search(name), basis_of(name)
+    if basis == "mtd":
+        return 3.7
+    if not other and basis:
+        return 22.0
+    if not other and re.search(r"total return", name):
+        return 3.5                         # often the total since the start, so a daily or monthly column wins
     ret = re.search(r"return|\brets?\b|performance", name)
     pct = re.search(r"%|percent|pct|\bchange\b|\bchg\b|\bgain", name)
     rank = (2 if ret else 3 if pct else 4 if re.search(r"pnl|p ?& ?l|p/l|profit", name)
             else 5 if re.search(r"adj.*close", name)
             else 6 if re.search(r"equity|balance|\bnav\b|net liq|account value|total value", name)
             else 7 if re.search(r"\bclose\b|\bprice\b", name) else 9.0)
-    avoid = 20 if _NOT_THE_STRATEGY.search(name) else 0
     if rank == 9:
-        return avoid or 9
-    return rank + avoid - (0.5 if re.search(r"\bnet|after fee", name) else 0) - (0.2 if ret and pct else 0)
+        return 20.0 if other else 9.0
+    net = re.search(r"\bnet|after fee", name)
+    return rank + (20 if other else 0) - (0.5 if net else 0) - (0.2 if ret and pct else 0)
 
 
 def read_table(path: str) -> Table:
     """Read a CSV: numeric columns only, dates taken out, oldest row first."""
     try:
-        with open(path, encoding="utf-8-sig", errors="replace") as fh:
-            top = fh.readline()
-        sep = next((d for d in ("\t", ";") if d in top), ",")
-        cells = [c.strip().strip('"') for c in top.strip().split(sep)]
-        headed = not all(re.match(r"^[-+(]?[$]?\d[\d.,/:%() -]*$", c) for c in cells if c)
-        raw = pd.read_csv(path, sep=sep, dtype=str, header=0 if headed else None, keep_default_na=False,
-                          encoding="utf-8-sig", encoding_errors="replace", skipinitialspace=True)
+        with open(path, "rb") as fh:
+            blob = fh.read()
     except FileNotFoundError:
         raise SystemExit(f"File not found: {path}") from None
-    except (pd.errors.ParserError, pd.errors.EmptyDataError):
-        raise SystemExit(f"Could not read {path} as a table. Save it as a CSV with one header row, or one number "
-                         "per line.") from None
-    if not headed:
-        raw.columns = [f"column {i + 1}" for i in range(raw.shape[1])]
-    if raw.empty:
+    if blob[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = blob.decode("utf-16", errors="replace")
+    else:
+        try:
+            text = blob.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = blob.decode("cp1252", errors="replace")
+    rows, split = _rows(text)
+    if not rows:
         raise SystemExit(f"No rows found in {path}.")
+    fund = _fund_table(rows, split)
+    if fund:
+        return fund
+    names, data = _head_and_data(rows, split)
+    if not data:
+        raise SystemExit(f"No rows found in {path}.")
+    width = max(len(r) for r in data)
+    usual = _mode([len(r) for r in data])
+    if split and sum(len(r) == usual for r in data) < 0.8 * len(data):
+        raise SystemExit(f"Could not read {path} as a table. Save it as a CSV with one header row, or one number "
+                         "per line.")
+    header = [n.lower().replace("_", " ") for n in names] if names else None
+    data, trades = _result_rows([r + [""] * (width - len(r)) for r in data], header)
+    if not data:
+        raise SystemExit(f"No rows found in {path}.")
+    cols = [list(c) for c in zip(*data)]
+    names = [(names[i] if names and i < len(names) else "") or (f"column {i + 1}" if not names else f"cfg_{i}")
+             for i in range(width)]
+    filled = [[v for v in c if not _BLANK.match(v)] for c in cols]
 
-    raw, trades = _result_rows(raw)
-    raw = raw.reset_index(drop=True)
-    dates, used = None, []
-    if raw.shape[1] > 1:
-        # a trade's result belongs to the day it closed
-        closing_first = sorted(raw.columns, key=lambda c: not re.search(r"exit|clos", str(c).lower()))
-        for c in closing_first:
-            d = _days(raw[c])
-            if d is not None:
-                dates, used = d, [c]
-                break
+    def share(i, ok):
+        return sum(map(ok, filled[i])) / len(filled[i]) if filled[i] else 0.0
+
+    raw, used = None, []
+    if width > 1:
+        dated = [i for i in range(width) if share(i, _is_date) > 0.8]
+        closes = [i for i in dated if header and i < len(header) and re.search(r"exit|clos", header[i])]
+        if dated:                                       # a trade's result belongs to the day it closed
+            pick = (closes or dated)[0]
+            used, raw = dated, cols[pick]
         else:
-            hidden = _hidden_days(raw)
+            hidden = _hidden_days(cols, header)
             if hidden:
-                used, dates = hidden
-    frame = raw.drop(columns=used).apply(_to_number)
-    text = raw.drop(columns=used).apply(lambda s: s.str.strip().ne(""))
-    keep = [c for c in frame if frame[c].notna().any() and frame[c].notna().sum() > 0.8 * text[c].sum()]
-    # Whole numbers in the first column that only ever climb (or fall) are a row number, never returns.
-    if len(keep) > 1 and keep[0] == raw.columns[0] and len(frame) > 2:
-        n = frame[keep[0]]
-        step = np.diff(n.to_numpy(float))
-        if n.notna().all() and (n % 1 == 0).all() and ((step > 0).all() or (step < 0).all()):
-            keep = keep[1:]
-    if not keep:
-        raise SystemExit(f"No numeric return column found in {path}.")
-    frame = frame[keep]
-    if dates is None:
-        return Table(frame)
+                used, raw = hidden
 
-    notes = []
-    step = np.diff(dates.dropna().asi8)
-    if dates.isna().any():
-        return Table(frame, None, 0, [f"some dates in {path} could not be read, so check that the "
-                                      "oldest row is first."])
-    if len(step) and (trades or (step == 0).mean() > 0.1):
-        if (step < 0).any() and not (step > 0).any():
+    out, signed = {}, set()
+    for i in range(width):
+        if i in used or not filled[i]:
+            continue
+        n = _to_number(cols[i])
+        if n.notna().sum() <= 0.8 * len(filled[i]):
+            continue
+        # Whole numbers in the first column that only ever climb (or fall) are a row number, never returns.
+        if i == 0 and width > 1 and len(n) > 2 and n.notna().all() and (n % 1 == 0).all():
+            step = np.diff(n.to_numpy())
+            if (step > 0).all() or (step < 0).all():
+                continue
+        name, k = names[i], 2
+        while name in out:
+            name, k = f"{names[i]} ({k})", k + 1
+        out[name] = n
+        if _has_pct(cols[i]):
+            signed.add(name)
+    if not out:
+        raise SystemExit(f"No numeric return column found in {path}.")
+    frame, signed = pd.DataFrame(out), frozenset(signed)
+
+    if raw is None:
+        for i, h in enumerate(header or []):            # a date column we can't read must not pass for no dates at all
+            if re.search(r"\b(date|month|period|week|datum)\b", h) and names[i] not in out \
+                    and len(filled[i]) > 0.5 * len(data) and share(i, _is_number) < 0.2:
+                return Table(frame, None, 0, [], signed, "unread",
+                             f"The dates in the column {names[i]!r} could not be read (the first is {filled[i][0]!r}).")
+        return Table(frame, None, 0, [], signed)
+
+    days, up, down, bad = _read_days(raw)
+    if bad:
+        eg = raw[days.index(None)]
+        return Table(frame, None, 0, [], signed, "unread",
+                     f"{bad} of the dates in {path} could not be read" + (f" (the first is {eg!r})." if eg else
+                                                                          " (a row has no date)."))
+    dates, notes = _index(days), []
+    if len(days) > 1 and (trades or (len(days) - 1 - up - down) > 0.1 * (len(days) - 1)):
+        if down and not up:
             frame, dates = frame.iloc[::-1].reset_index(drop=True), dates[::-1]
+        elif down:
+            by_day = np.argsort(dates.asi8, kind="stable")
+            frame, dates = frame.iloc[by_day].reset_index(drop=True), dates[by_day]
         frame.index = range(len(frame))
         daily = _by_weekday(frame, dates)
         note = f"{path} {'is a list of trades' if trades else 'has several rows per day'}; added up by day."
         if trades:
             note += (" Days when no trade closed count as 0. A trade list hides losses on trades still open, so your "
                      "account's own daily returns are a fairer test.")
-        return Table(daily, pd.DatetimeIndex(daily.index), len(frame), [note])
-    if (step < 0).any() and (step > 0).any():
+        return Table(daily, pd.DatetimeIndex(daily.index), len(frame), [note], signed, "asc")
+    if up and down:
         return Table(frame, None, 0, [f"the dates in {path} are not in order. Sort the file by date and run it again: "
-                                   "the test depends on the most recent data being last."])
-    if (step < 0).any():
-        frame, dates = frame.iloc[::-1], dates[::-1]
+                                      "the test depends on the most recent data being last."], signed, "unsorted")
+    order = "asc"
+    if down:
+        frame, dates, order = frame.iloc[::-1], dates[::-1], "reversed"
         notes.append(f"{path} lists the newest date first; reading it oldest first.")
-    frame = frame.set_axis(dates, axis=0)
-    return Table(frame, dates, 0, notes)
+    return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order)
 
 
 def check_dates(dates: pd.DatetimeIndex) -> tuple[int | None, list[str]]:
@@ -263,33 +571,118 @@ def pick_column(frame: pd.DataFrame, column: str | None = None) -> str:
     return best[0] if rank[best[0]] < 9 else best[-1]     # names that say nothing: the last column, as on the website
 
 
-def candidates_as_returns(frame: pd.DataFrame) -> tuple[pd.DataFrame, str]:
+# --- what the numbers are ------------------------------------------------------------------------------------------
+
+
+def kind_of(values: np.ndarray) -> str:
+    """Are these returns, or 'levels' (balances, prices, growth of $1), a running 'total', 'money' or whole
+    'percent's? Same rules as the website."""
+    v = np.asarray(values, dtype=float)
+    n = len(v)
+    if n < 3:
+        return "returns"
+    size = np.sort(np.abs(v[v != 0]))
+    positive, mid = float((v > 0).mean()), float(size[len(size) // 2]) if len(size) else 0.0
+    # A balance or a running total starts each period where the last one ended, so its steps are small beside its
+    # range. `loose` counts how far a series is from that: a few units for any such curve, about n for real returns.
+    dev, step = float(((v - v.mean()) ** 2).sum()), np.abs(np.diff(v))
+    loose = n * float((step ** 2).sum()) / dev / 2 if dev > 0 else float(n)
+    free = n >= 30 and loose > 25                          # a fund that gains every month, not a curve
+    if not free and (positive >= 0.98 and mid > 1.5 or positive >= 0.99 and 0.5 <= mid <= 1.8 and v.min() > 0.2):
+        return "levels"
+    if n >= 30 and loose < (25 if n >= 200 else 14) and np.abs(v).mean() >= 0.02 \
+            and (n >= 200 or abs(v[0]) <= 5 * np.sort(step)[len(step) // 2]):
+        return "total"
+    return "money" if mid > 5 else "percent" if mid > 0.2 else "returns"
+
+
+def total_units(values: np.ndarray, signed: bool, always: bool = False) -> list[str]:
+    """What a running total may mean: 'level' (1.05 times the start), 'decimal' (0.05 is up 5%), 'percent' (5 is up
+    5%). More than one: the numbers alone can't settle it. `signed`: the cells carry percent signs."""
+    v = np.asarray(values, dtype=float)
+    first, lo, hi = float(v[0]), float(v.min()), float(np.abs(v).max())
+    if (first == 1 and lo > 0) or (first == 100 and lo > 20):
+        return ["level"]
+    near = first > 0 and any(abs(first / b - 1) <= 0.2 for b in (1, 100)) and lo > first / 5
+    out = ["level"] if near or lo > 5 or (always and lo > 0) else []
+    if signed or hi <= 1:
+        return out + ["decimal"] if lo > -1 else out
+    if lo > -1 and hi <= 50:
+        out.append("decimal")
+    return out + ["percent"] if lo > -100 else out
+
+
+def total_to_returns(values: pd.Series, unit: str) -> pd.Series:
+    """The change each period, from a running total in the given unit. The first row has nothing before it."""
+    w = {"level": values, "decimal": 1 + values, "percent": 1 + values / 100}[unit]
+    return (w / w.shift(1).where(lambda x: x > 0) - 1).iloc[1:]
+
+
+@dataclass
+class Prepared:
+    kind: str                        # as kind_of, or 'cumpnl', 'ytd', 'qtd', 'mtd' from the heading
+    values: pd.Series
+    scaled: bool                     # "Return %" with plain numbers: divided by 100
+    units: list[str]
+
+
+def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
+    """What must happen before this column can be audited. Values under a heading with a percent sign ("Return %")
+    become decimals, unless that would leave less than 1% of movement a year."""
+    name = str(values.name)
+    basis = basis_of(name)
+    if basis == "mtd" and ppy == 12:
+        basis = None                                       # the month so far, read at month end, is the month's return
+    mid = float(np.sort(values.abs().to_numpy())[len(values) // 2]) if len(values) else 0.0
+    scaled = bool(_PERCENT_NAME.search(name.lower().replace("_", " "))) and not signed \
+        and (basis == "cum" or mid * (ppy or 252) >= 1)
+    if scaled:
+        values = values / 100
+    kind = "total" if basis == "cum" else basis or kind_of(values.to_numpy())
+    curve = kind == "levels" and not _NAMED_BALANCE.search(name) and values.max() < 1000  # nothing says it is a balance
+    units = total_units(values.to_numpy(), signed or scaled, curve) if kind == "total" or curve else []
+    return Prepared("total" if curve else kind, values, scaled, units)
+
+
+def candidates_as_returns(frame: pd.DataFrame, table: Table | None = None) -> tuple[pd.DataFrame, str]:
     """(returns, note). A balance or price column would win every search, so convert those; refuse money."""
-    kinds = {c: kind_of(frame[c].dropna().to_numpy()) for c in frame.columns}
+    signed = table.signed if table else frozenset()
+    monthly = table is not None and table.dates is not None and check_dates(table.dates)[0] == 12
+    out, done, totals, kinds = frame.copy(), [], 0, {}
+    for c in frame.columns:
+        nums, basis = frame[c].dropna(), basis_of(c)
+        basis = None if basis == "mtd" and monthly else basis
+        kinds[c] = kind = "total" if basis == "cum" else basis or kind_of(nums.to_numpy())
+        if kind in ("ytd", "qtd", "mtd", "cumpnl"):
+            raise SystemExit(f"Column {str(c)!r} is a running total. Leave it out, or replace it with each period's "
+                             "own return.")
+        if kind == "total":
+            named = bool(re.search(r"%|percent", str(c), re.IGNORECASE))
+            units = total_units(nums.to_numpy(), c in signed or named)
+            if len(units) != 1:
+                raise SystemExit(f"Column {str(c)!r} looks like a return added up since the start. Replace it with "
+                                 "each period's own return.")
+            out[c] = total_to_returns(frame[c] / 100 if named and c not in signed else frame[c], units[0])
+            totals += 1
+        elif kind == "levels":
+            out[c] = total_to_returns(frame[c], "level")
+        else:
+            continue
+        done.append(c)
     if "money" in kinds.values():
         name = next(c for c in frame.columns if kinds[c] == "money")
         raise SystemExit(f"Column {str(name)!r} looks like profit and loss in money, not returns. Divide each "
                          "amount by the account value at the time.")
-    levels = [c for c in frame.columns if kinds[c] == "levels"]
-    if not levels:
-        if sum(k == "percent" for k in kinds.values()) > len(kinds) / 2:
-            return frame / 100, "read your numbers as percents (0.4 means 0.4%)."
-        return frame, ""
-    out = frame.copy()
-    for c in levels:
-        out[c] = frame[c] / frame[c].shift(1).replace(0, np.nan) - 1
-    return out.iloc[1:], (f"{len(levels)} of {frame.shape[1]} columns hold balances or prices; converted to the change "
-                          "each period.")
-
-
-def kind_of(values: np.ndarray) -> str:
-    """Are these returns, or balances / a growth curve / money amounts / whole percents? Same rules as the website."""
-    if len(values) < 3:
-        return "returns"
-    size = np.sort(np.abs(values[values != 0]))
-    positive, mid = float((values > 0).mean()), float(size[len(size) // 2]) if len(size) else 0.0
-    if positive >= 0.98 and mid > 1.5:
-        return "levels"
-    if positive >= 0.99 and 0.5 <= mid <= 1.8 and values.min() > 0.2:
-        return "levels"
-    return "money" if mid > 5 else "percent" if mid > 0.2 else "returns"
+    if done and table is not None and table.order in ("unsorted", "unread"):
+        raise SystemExit("The dates are not in order or could not be read, and your columns hold balances or running "
+                         "totals. Turning those into returns depends on the order of the rows. Sort the file by date "
+                         "and run it again.")
+    percent = sum(k == "percent" for k in kinds.values()) > len(kinds) / 2
+    if percent:
+        rest = [c for c in frame.columns if c not in done]
+        out[rest] = out[rest] / 100
+    if not done:
+        return out, "read your numbers as percents (0.4 means 0.4%)." if percent else ""
+    what = ("balances or running totals" if totals < len(done) else "returns added up since the start") if totals \
+        else "balances or prices"
+    return out.iloc[1:], f"{len(done)} of {frame.shape[1]} columns hold {what}; converted to the change each period."

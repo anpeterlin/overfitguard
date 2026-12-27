@@ -9,7 +9,10 @@ Run:
     python capstone.py                       # audit the sample strategy
     python capstone.py path/to/your.csv 300  # audit YOUR returns, honest about trials
 
-Your CSV needs a column of periodic (daily) net-of-cost returns. A `date` column is optional.
+Your CSV needs a column of periodic (daily) net-of-cost returns, oldest first. A `date` column is optional. For weekly
+or monthly returns, prices, or your own benchmark file, use the command line, which matches files by date:
+
+    overfitguard validate your.csv --trials 300 --benchmark spy.csv
 """
 from __future__ import annotations
 
@@ -36,9 +39,11 @@ def main() -> None:
     n_trials = int(sys.argv[2]) if len(sys.argv) > 2 else 200
 
     returns = _returns(path, "returns")
-    # Benchmark: the bundled index (buy-and-hold). Beating cash is not the bar — beating this is.
-    prices = pd.read_csv(HERE / "data" / "prices.csv")["close"]
-    benchmark = prices.pct_change().dropna()
+    # Benchmark: the bundled index (buy-and-hold). Beating cash is not the bar — beating this is. It is made-up data
+    # for the sample's own dates, so your returns are never compared with it.
+    benchmark = None
+    if path == HERE / "data" / "your_strategy.csv":
+        benchmark = pd.read_csv(HERE / "data" / "prices.csv")["close"].pct_change().fillna(0.0)
 
     print(f"Auditing: {path.name}   ({returns.size} periods, honest trial count = {n_trials})\n")
     result = validate(returns, n_trials=n_trials, benchmark=benchmark)
@@ -50,7 +55,9 @@ def main() -> None:
 
     print("\n" + "-" * 70)
     if result.verdict == "LIKELY_REAL":
-        print("Rare. It cleared deflation AND the holdout AND the benchmark. Now stress it further:\n"
+        beat = " AND the benchmark" if result.beats_benchmark_oos else ""
+        missed = "" if beat else "\nIt has not beaten a benchmark yet: compare it with buy-and-hold before anything else."
+        print(f"Rare. It cleared deflation AND the holdout{beat}.{missed} Now stress it further:\n"
               "different holdout splits, live paper-trading, and be brutally honest that your true\n"
               "trial count wasn't higher than you told it.")
     elif result.verdict in {"INCONCLUSIVE", "SURVIVES_DEFLATION_BUT_DECAYS_OOS"}:
