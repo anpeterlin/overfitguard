@@ -58,7 +58,7 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
 
-  <form id="f" novalidate autocomplete="off">
+  <form id="f" method="post" novalidate autocomplete="off">
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg" role="status">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
       <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg" role="status">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
