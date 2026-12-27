@@ -29,23 +29,25 @@ export class IssueError extends Error {}
 
 const PERIOD_DAYS = { 252: 4, 52: 7, 12: 31 };      // one period, weekends included
 
-/** Do the dates the issuer states fit the number of returns at this frequency, and the date of each return if the file had them? Throws IssueError if not. */
-export function checkPeriod({ start, end, n, ppy, dates, returns }) {
+/** Do the dates the issuer states fit the number of returns at this frequency, and the date of each return if the file had them? Throws IssueError if not.
+ * `said`: the issuer's answers about days without trading, { closed, open }. -> those answers as sentences, for the signed record. */
+export function checkPeriod({ start, end, n, ppy, dates, returns, said }) {
+  let stated = [];
   if (!start || !end) throw new IssueError('Enter the first and last date of the returns. They are printed on the report, so a reader can see whether it covers the whole track record.');
   if (!(Date.parse(start) >= Date.UTC(1900, 0, 1))) throw new IssueError('The first date is before 1900. Check the dates.');
   if (Date.parse(end) > Date.now() + 31 * 86400000) throw new IssueError('The track record end date is in the future. Check the dates.');
   if (dates != null) {
     const days = Array.isArray(dates) ? dates.map((d) => (typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) ? Date.parse(d) : NaN)) : [];
     if (days.length !== n || days.some((d, i) => !(d >= (i ? days[i - 1] : -Infinity)))) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
-    const { ppy: found, problem } = OGIngest.checkDays(days, returns), day = (d) => new Date(d).toISOString().slice(0, 10);
+    const answers = { closed: said?.closed === true, open: said?.open === true }, { ppy: found, problem, stated: told } = OGIngest.checkDays(days, returns, answers), day = (d) => new Date(d).toISOString().slice(0, 10);
     if (found && found !== ppy) throw new IssueError('Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.');
     if (problem) throw new IssueError(problem);
     if ([[start, days[0]], [end, days[n - 1]]].some(([typed, d]) => Math.abs(Date.parse(typed) - d) > PERIOD_DAYS[ppy] * 86400000)) throw new IssueError(`Your file runs from ${day(days[0])} to ${day(days[n - 1])}. Enter those dates, or add the file the report should cover.`);
-    if (ppy === 252) return;      // day by day says more than the count below
+    stated = told; if (ppy === 252) return stated;      // day by day says more than the count below
   }
   if (ppy === 12) {      // months can be counted exactly, so a record with months left out is refused
     const [a, b] = [new Date(start), new Date(end)], months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
-    if (Math.abs(n - months) <= 1) return;                     // the first or last month may be partial
+    if (Math.abs(n - months) <= 1) return stated;                     // the first or last month may be partial
     throw new IssueError(`Those dates cover ${months} months, but there are ${n} monthly returns. `
       + 'Include every month (enter 0 for a month with no trading), or correct the return frequency or the dates.');
   }
@@ -55,7 +57,7 @@ export function checkPeriod({ start, end, n, ppy, dates, returns }) {
     + 'Check the return frequency and the dates, and that no periods are left out.');
   if (ppy === 52) {
     const weeks = Math.floor((b - a) / (7 * DAY)) + 1;
-    if (Math.abs(n - weeks) <= 2) return;
+    if (Math.abs(n - weeks) <= 2) return stated;
     throw new IssueError(`Those dates cover ${many(weeks)} weeks, but there are ${many(n)} weekly returns. `
       + 'Include every week (enter 0 for a week with no trading), or correct the return frequency or the dates.');
   }
@@ -68,7 +70,7 @@ export function checkPeriod({ start, end, n, ppy, dates, returns }) {
     if (w % 6) { weekdays++; if (traded) ny++; if (traded && !/columbus|veterans/.test(OGIngest.shuts('bond', new Date(d).getUTCFullYear())[d])) bond++; }
   }
   const few = 3 + Math.round(years / 2) + 4 * Math.max(0, Math.round((Date.UTC(1986, 0, 1) - a) / (365.25 * DAY)));      // a few closures; New York's older holidays aren't known
-  if ((n >= ny - few && n <= weekdays + 1) || (n >= sixNy - few && n <= six + 1) || Math.abs(n - bond) <= 2 + years / 5 || (n >= all - few && n <= all + 1)) return;
+  if ((n >= ny - few && n <= weekdays + 1) || (n >= sixNy - few && n <= six + 1) || Math.abs(n - bond) <= 2 + years / 5 || (n >= all - few && n <= all + 1)) return stated;
   if (n < ny) throw new IssueError(`Those dates cover ${many(ny)} trading days in New York, but there are ${many(n)} daily returns, so ${many(ny - n)} are missing. `
     + 'Add the missing returns, or enter 0 for a day with no trading. If your market was closed on days when New York was open, add a file with the date of each return, or enter 0 for those days too. Leaving days out can make a record look better than it was.');
   throw new IssueError(`Those dates cover ${many(weekdays)} weekdays, but there are ${many(n)} daily returns. `

@@ -113,8 +113,8 @@ def _shuts(market: str, y: int) -> dict[int, str]:
             x = _date(t)
             put("good friday" if t == good_friday else f"ny{x.month}{'b' if x.month == 12 or x.day > 24 else ''}", t)
         for t in _ONCE:
-            if _date(t).year == y:
-                put("?" if market == "bond" else "once", t)
+            if _date(t).year == y:                            # a futures or bond record may have a row then
+                put("?", t)
         if market == "bond":
             v = day(y, 11, 11)
             put("columbus", _nth(y, 10, 0, 2))
@@ -128,6 +128,10 @@ def _shuts(market: str, y: int) -> dict[int, str]:
             if weekday(t) > 4:
                 put("?", t + (2 if weekday(t) == 5 else 1))
                 put("?", t - (1 if weekday(t) == 5 else 2))
+        if weekday(day(y + 1, 1, 1)) == 5:
+            put("?", day(y, 12, 31))
+        put("?", good_friday)                                 # futures markets rest on some of these
+        maybe(_ONCE)
     elif market == "london":
         put("new year", after(day(y, 1, 1)))
         put("good friday", good_friday)
@@ -148,6 +152,7 @@ def _shuts(market: str, y: int) -> dict[int, str]:
         put("labour", _nth(y, 9, 0, 1))
         put("thanks", _nth(y, 10, 0, 2))
         boxing()
+        maybe((day(2001, 9, 11), day(2001, 9, 12)))
     elif market == "frankfurt":
         for m, d in ((1, 1), (5, 1), (12, 24), (12, 25), (12, 26), (12, 31)):
             put(f"{m},{d}", day(y, m, d))
@@ -155,6 +160,7 @@ def _shuts(market: str, y: int) -> dict[int, str]:
         put("easter", easter_monday)
         put("?", _easter(y) + 50)
         put("?", day(y, 10, 3))
+        maybe((day(2017, 10, 31),))
     elif market == "tokyo":
         drift = 0.242194 * (y - 1980) - (y - 1980) // 4
         spring, autumn = math.floor(20.8431 + drift), math.floor(23.2488 + drift)
@@ -198,8 +204,8 @@ def _shuts(market: str, y: int) -> dict[int, str]:
 @dataclass
 class DayCheck:
     missing: list[int]               # days the record should have a row for
-    extra: list[int]                 # days with a return although its market was closed
-    sure: bool                       # False when another country's holidays could explain them, so ask
+    extra: list[int]                 # days whose return needs a word, because the market looks closed
+    sure: bool                       # False when another country's holidays could explain the missing ones, so ask
 
 
 @dataclass
@@ -224,7 +230,8 @@ def _week(t: _Tally) -> list[bool]:
 
 
 def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
-    """The days a daily record leaves out, and those with a return although its market was closed. The calendar is the
+    """The days a daily record leaves out, and those with a return although its market looks closed: at weekends in a
+    record without weekend rows, or on holidays if they are far better than ordinary days. The calendar is the
     one its own rows fit best: New York, US bonds, London, Toronto, Frankfurt, Tokyo, another country, every weekday,
     every day, or a week of its own such as Sunday to Friday. `returns`: a row of 0 on a closed day means nothing."""
     has, a, b = set(days), days[0], days[-1]
@@ -249,7 +256,7 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
 
     # Which days of the week trade is learned year by year, because markets change them.
     usual = _week(whole)
-    weeks = {y: _week(t) if t.of[0] > 7 else usual for y, t in tally.items()}
+    weeks = {y: _week(t) if t.of[0] > 3 else usual for y, t in tally.items()}
     every = all(usual)
 
     def week_of(d):
@@ -258,11 +265,6 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
     def trades(d):
         return week_of(d)[weekday(d)]
 
-    def asleep(d):                                            # weekend rows that are nearly all 0: shown, not traded
-        t, w = tally.get(_date(d).year, whole), weekday(d)
-        return (w > 4 and t.live[w] < 0.5 * t.on[w] and quiet(t.live[w], t.on[w])
-                and whole.live[w] < 0.5 * whole.on[w] and quiet(whole.live[w], whole.on[w]))
-
     # Which market's closed days fit best? New York, unless a few days say otherwise. Every weekday without a row that
     # it calls open counts against it, and every return on a day it calls closed.
     start, sleepy = max(a, _1986), max(0.0, 1 - 5 * (1 - busy))
@@ -270,7 +272,8 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
     best, best_fit, best_open = "", None, set()
     for m in _MARKETS:
         f = _Fit({}, {"ny": 0.0, "none": 2.5, "xmas": 2.5}.get(m, 0.5))
-        shut = {} if m == "none" else {d: r for y in range(first, last + 1) for d, r in _shuts(m, y).items()}
+        shut = {} if m == "none" else {d: r for y in range(first, last + 1) for d, r in _shuts(m, y).items()
+                                       if _date(d).year == y}
         for d in weekdays:
             r = shut.get(d)
             if r and r != "?":
@@ -308,9 +311,15 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
     def closed(d):
         return bool(rule(d)) and rule(d) not in best_open
 
+    # Only the United States closes for these. A record without a return on any of them is from there, so a day it
+    # leaves out is missing, not a holiday.
+    own = [t for y in range(first, last + 1) for t in _holidays(y) if start <= t <= b and trades(t)
+           and (_date(t).month in (6, 7, 11) or _date(t).month == 1 and _date(t).day > 10)]
+    us = named and best in ("ny", "bond") and len(own) > 1 and not any(t in live for t in own)
+
     @functools.cache
     def never(d):
-        """Elsewhere, a day that never has a row on the same date, the same Monday of the month or the same day after
+        """A day that never has a row on the same date, the same Monday of the month or the same day after
         Easter in other years is a holiday there."""
         x, w = _date(d), weekday(d)
         tail = x.day + 7 > calendar.monthrange(x.year, x.month)[1]
@@ -331,12 +340,12 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
                     t += -1 if t - 1 not in has else 2
                 elif weekday(t) == 6:
                     t += 1
-                if a <= t <= b:
+                if a <= t <= b and not (named and closed(t)):
                     if t in has:
                         seen = 0
                         break
                     seen += 1
-            if seen:
+            if seen > (1 if us else 0):
                 return True
         return False
 
@@ -348,54 +357,38 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
         x, end = _date(d), weekday(d) > 4
         if (x.month, x.day) in ((12, 25), (1, 1)) or end and (x.month, x.day) in ((12, 24), (12, 31)):
             return False                                      # no market needs a row then
-        return end or not closed(d) and (named or d in has or not never(d))
+        return end or not closed(d) and (d in has or not never(d))
 
-    # Days that are open here although markets were not: month ends that fall on one, and holidays with a return every
-    # time. Honest ones are ordinary days. If they are far better than the rest, they are listed after all.
-    def off(d):
-        return _date(d + 1).day == 1 and (not trades(d) or closed(d))
+    # Far better than the record's other returns, beyond chance: copies of good days, not an account that moves a little
+    # while its market rests.
+    moves, mean, var = [d for d in days if d in live], 0.0, 0.0
+    for d in moves:
+        mean += live[d] / len(moves)
+    for d in moves:
+        var += (live[d] - mean) * (live[d] - mean) / len(moves)
 
-    mean = var = 0.0
-    if returns is not None:
-        for x in returns:
-            mean += x / len(returns)
-        for x in returns:
-            var += (x - mean) * (x - mean) / len(returns)
-
-    def normal(chosen):
-        if returns is None or len(chosen) < 2:
-            return True
+    def better(chosen):
         total = 0.0
         for d in chosen:
-            total += live.get(d, 0.0) - mean
-        return total <= 3.5 * math.sqrt(var * len(chosen))
+            total += live[d] - mean
+        return returns is not None and len(chosen) > 0 and total > 3.5 * math.sqrt(var * len(chosen))
 
-    def in_ny(d):
-        return d >= start and weekday(d) < 5 and not trading_day(d)
+    rows = [d for d in moves if not all(week_of(d))]
+    groups = [[d for d in rows if d >= start and weekday(d) < 5 and not trading_day(d)],
+              [d for d in rows if weekday(d) < 5 and closed(d)],
+              *([d for d in moves if weekday(d) == w and trades(d)] for w in (5, 6))]
+    odd = {d for g in groups if better(g) for d in g}
+
+    # Rows on days of the week this record doesn't trade. A record kept to the last day of each month has those at month
+    # ends.
+    def off(d):
+        return _date(d + 1).day == 1 and not trades(d)
 
     ends = [d for d in days if off(d)]
-    monthly = len(ends) >= 0.9 * sum(off(d) for d in range(a, b + 1)) and len(ends) > 1 and normal(ends)
-    holiday = normal([d for d in days if rule(d) in best_open])
-    # Copies of good days hide best where every such day has a row.
-    holy = not normal([d for d in days if in_ny(d)])
-    sunny = [w for w in (5, 6) if not normal([d for d in days if weekday(d) == w])]
-
-    def over(d):
-        w = weekday(d)
-        if d not in live or monthly and off(d):
-            return False
-        if w > 4:
-            return not trades(d) or asleep(d) or w in sunny
-        if holy and in_ny(d):
-            return True
-        if d < start or all(week_of(d)) and not asleep(d + 5 - w):
-            return False
-        if not trades(d):
-            return True
-        return named and rule(d) not in ("", "?") and (rule(d) not in best_open or not holiday)
-
-    return DayCheck([d for d in range(max(a + 1, start), b + 1) if d not in has and expected(d)],
-                    [d for d in days if over(d)], every or named)
+    monthly = len(ends) >= 0.9 * sum(off(d) for d in range(a, b + 1)) and not better([d for d in ends if d in live])
+    odd.update(d for d in rows if not trades(d) and not (monthly and off(d)))
+    missing = [d for d in range(max(a + 1, start), b + 1) if d not in has and expected(d)]
+    return DayCheck(missing, [d for d in days if d in odd], every or us or named and not missing)
 
 
 def _same_day(t: date, y: int) -> int:

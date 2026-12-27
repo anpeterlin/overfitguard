@@ -86,7 +86,7 @@ test("the page states what it read, in words", () => {
   const s = I.describe(r, 252);
   for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first", "1 row had no number"]) assert.ok(s.includes(part), s);
   const html = readFileSync(join(repo, "web", "index.html"), "utf8");
-  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, false, info.scaled)") && html.includes('src="ingest.js"'));
+  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, false, info.scaled, known.said)") && html.includes('src="ingest.js"'));
 });
 
 test("screener: dates and row numbers are not candidates; repeated names still count", () => {
@@ -141,7 +141,7 @@ test("dates: a complete record is clean; missing, repeated and future periods ar
 test("dates: weekends and holidays are not gaps in daily data; a missing quarter is", () => {
   const days = []; for (let t = Date.UTC(2023, 0, 2); days.length < 300; t += 864e5) { const w = new Date(t).getUTCDay(); if (w && w < 6) days.push(new Date(t).toISOString().slice(0, 10)); }
   assert.equal(I.dateProblem(I.parseInput(table(days))), ""); assert.equal(I.dateProblem(I.parseInput(table(days.filter((d) => I.tradingDay(Date.parse(d)))))), "");
-  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 104)))), /^Your file has no row for 5 weekdays, the first after 2023-05-19\. Was your market closed on those days\? If so, enter 0 for them/);
+  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 104)))), /^Your file has no row for 5 weekdays, the first after 2023-05-19\. Was your market closed on those days\? If not, add the missing returns/);
   assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 163)))), /no row for 6\d weekdays/);
 });
 
@@ -168,9 +168,9 @@ test("good days copied onto days when the market was closed are counted and name
   const D = SHAPES["New York"], best = D.map((_, i) => wave(i)).sort((a, b) => b - a), all = SHAPES["every day"].filter((d) => !D.includes(d)), at = (f) => all.filter((d, i) => f(new Date(d), i));
   const add = (l) => { const m = D.map((d, i) => [d, wave(i)]).concat(l.map((d, i) => [d, best[i]])).sort((a, b) => a[0] - b[0]); return I.parseInput(text(m.map((x) => x[0]), m.map((x) => x[1]))); };
   const sat = at((x, i) => x.getUTCDay() === 6 && i % 9 === 0), r = add(sat); assert.deepEqual([r.missing, r.extra], [0, sat.length]);
-  assert.match(I.dateProblem(r), new RegExp(`^Your file has a return on ${sat.length} days when its market was closed, such as Saturday, `));
-  const one = add([Date.UTC(2023, 6, 4)]); assert.match(I.dateProblem(one), /a return on a day when its market was closed: Tuesday, July 4, 2023\. Correct the date, or remove that row if it was copied/);
-  assert.equal(add(at(wk)).extra, at(wk).length, "every holiday"); const ends = at((x) => new Date(+x + DY).getUTCDate() === 1); assert.equal(add(ends).extra, ends.length, "every month end");
+  assert.match(I.dateProblem(r), new RegExp(`^Your file has a return on ${sat.length} days when its market looks closed, such as Saturday, `));
+  const one = add([Date.UTC(2023, 6, 8)]); assert.match(I.dateProblem(one), /a return on a day when its market looks closed: Saturday, July 8, 2023\. Was your account open that day\? If not, correct the date/); assert.equal(I.dateProblem(one, { open: true }), ""); assert.deepEqual(I.dayStatements(one, { open: true }), ["The account was open on 1 day when its market looks closed, Saturday, July 8, 2023."]);
+  assert.equal(add(at(wk)).extra, at(wk).length, "every holiday"); const ends = at((x) => new Date(+x + DY).getUTCDate() === 1); assert.equal(add(ends).extra, ends.filter((d) => !wk(new Date(d))).length, "every month end at a weekend");
   const c = I.dayCheck(D, D.map((_, i) => wave(i))); assert.deepEqual(c, { missing: [], extra: [], sure: true });
 });
 
@@ -378,16 +378,19 @@ test("what was read from a file stays with its numbers until the person changes 
   // a warning about the dates survives "Divide by 100"
   const cut = nyDays.filter((_, i) => ![200, 300, 301].includes(i)).map((d, i) => d + "," + (small(i) * 100).toFixed(2)).join("\n"); const c = m.read("Date,Return\n" + cut); m.replace("Date,Return\n" + cut, "x", c); assert.match(I.dateProblem(m.read("x")), /^3 trading days are missing/);
   // a frequency the person chose holds for these numbers only; chosen before there were any, it waits for them
-  m.at(bare).freq = 52; assert.equal(m.frequency(bare, m.read(bare)), 52); assert.equal(m.frequency(bal, m.read(bal)), 12);
-  const n = I.memory(); n.at("").freq = 52; assert.equal(n.frequency("0.01\n0.02", n.read("0.01\n0.02")), 52); assert.equal(n.frequency("0.03\n0.02", n.read("0.03\n0.02")), null); n.forget("0.03\n0.02"); assert.equal(n.frequency("0.03\n0.02", n.read("0.03\n0.02")), 252);
+  m.choose(bare, 52); assert.equal(m.frequency(bare, m.read(bare)), 52); assert.equal(m.frequency(bal, m.read(bal)), 12); assert.equal(m.at(bal).instead, 52, "the dates overrule an earlier choice, and it is said");
+  const f = (n, t) => n.frequency(t, n.read(t)), n = I.memory(); assert.equal(f(n, "0.01\n0.02"), 252, "nobody chose"); n.choose("0.01\n0.02", 12); for (const t of ["0.01\n0.02", "0.03\n0.02", "0.03\n0.02\n0.01", "", "0.05\n0.02"]) assert.equal(f(n, t), 12, "a choice stays"); n.choose("0.05\n0.02", 52); assert.equal(f(n, "0.07\n0.02"), 52);
+  n.sample("0.09\n0.02"); assert.equal(f(n, "0.09\n0.02"), 252); assert.equal(f(n, "0.08\n0.02"), null, "never daily again once a choice was made");
 });
 
-test("columns: our own net return is the best guess, and any file with several candidates is asked about", () => {
-  const at = (h) => { const n = h.split("|").length - 1, r = I.parseInput(h.replace(/\|/g, ",") + "\n" + months4.map((d, i) => [d, ...Array.from({ length: n }, (_, k) => small(i + 11 * k))].join(",")).join("\n")); return [r.column, r.ask, r.plain, r.choices.map((c) => c.name).join("|")]; }, months4 = [...Array(70)].map((_, i) => eom(i - 40));
-  for (const [h, col, plain] of [["Date|Gross|Net|60/40 Blend", "Net", 1], ["Month|Composite Gross|Composite Net|Bloomberg US Agg", "Composite Net", 1], ["Date|Net|Gross", "Net", 1], ["Date|Gross|Net|Accounts|Assets", "Net", 1], ["Date|Net of fees|Gross of fees|Russell 2000", "Net of fees", 1], ["Date|Before fees|After fees", "After fees", 1], ["Date|Equity|Return", "Return", 1], ["Date|Momentum v3|SPX", "Momentum v3", 0], ["Date|A|B", "B", 0], ["Date|Return|Excess return", "Return", 0], ["Date|S&P 500 covered call|Cash", "Cash", 0], ["Date|Price|Open|High|Low|Vol.|Change %", "Change %", 0]])
-    assert.deepEqual(at(h), [col, true, !!plain, h.split("|").slice(1).join("|")], h);
-  for (const [h, col] of [["Date|Return", "Return"], ["Date|Momentum v3", "Momentum v3"], ["Date|Return|S&P 500", "Return"], ["Date|Strategy|SPY", "Strategy"], ["Date|Net Return|ACWI", "Net Return"], ["Date|Fund|Benchmark", "Fund"], ["Date|Cumulative return|Daily return", "Daily return"], ["Date|MTD|YTD", "MTD"], ["Date|Return|Accounts|Assets", "Return"], ["Date|Open|High|Low|Close|Adj Close|Volume", "Adj Close"], ["Date|Net Asset Value|Net Flows", "Net Asset Value"], ["Date|Total Assets", "Total Assets"], ["Date|High Yield Fund", "High Yield Fund"]]) assert.deepEqual(at(h).slice(0, 3), [col, false, true], h);
-  const t = "Date,Gross,Net\n" + months4.map((d, i) => d + "," + small(i) + "," + small(i + 9)).join("\n"), r = I.parseInput(t, 1); assert.deepEqual([r.column, r.choices[1]], ["Gross", { col: 2, name: "Net", eg: small(9) }]); near(r.values, months4.map((_, i) => +small(i))); assert.equal(I.parseInput(t, 7).column, "Net");
+test("columns: with more than one column of numbers the person always chooses, every column is listed, and a benchmark is never suggested", () => {
+  const at = (h) => { const n = h.split("|").length - 1, r = I.parseInput(h.replace(/\|/g, ",") + "\n" + months4.map((d, i) => [d, ...Array.from({ length: n }, (_, k) => small(i + 11 * k))].join(",")).join("\n")); return { r, col: r.clear ? r.column : null, all: r.choices.map((c) => c.name) }; }, months4 = [...Array(70)].map((_, i) => eom(i - 40));
+  for (const [h, col] of [["Gross|Net|60/40 Blend", "Net"], ["Composite Gross|Composite Net|Bloomberg US Agg", "Composite Net"], ["Gross|Net|Accounts|Assets", "Net"], ["Net of fees|Gross of fees|Russell 2000", "Net of fees"], ["Before fees|After fees", "After fees"], ["Equity|Return", "Return"], ["Return|Excess return", "Return"], ["Return|S&P 500", "Return"], ["Cumulative return|Daily return", "Daily return"],
+    ["Time Weighted Return|Portfolio Value", "Time Weighted Return"], ["Time-Weighted Return|MSCI ACWI", "Time-Weighted Return"], ["TWR|P&L", "TWR"], ["Dividend Growth Net|S&P 500", "Dividend Growth Net"], ["Low Volatility Return|Balance", "Low Volatility Return"], ["Tax-Managed Equity Net|Portfolio Value", "Tax-Managed Equity Net"], ["Treasury Ladder Net|Account Value", "Treasury Ladder Net"], ["Total Return incl. Dividends|Price Return", "Total Return incl. Dividends"], ["NAV per Share|Benchmark", "NAV per Share"], ["Net Return|Net Exposure", "Net Return"],
+    ["Momentum v3|SPX", null], ["A|B", null], ["Dividend Growth|S&P 500 TR", null], ["Low Volatility|Market Return", null], ["Fund|Benchmark return", null], ["Class A Net|Class I Net", null], ["Real Return|Nominal Return", null], ["Open|High|Low|Close|Adj Close|Volume", null], ["Balance|Deposits", null], ["Weight|Balance", null], ["Something nobody thought of|Balance", null]]) {
+    const g = at("Date|" + h); assert.equal(g.r.ask, true, h); assert.equal(g.col, col, h); assert.deepEqual(g.all.slice().sort(), h.split("|").sort(), h); if (col) assert.equal(g.all[0], col, h); }
+  for (const h of ["Return", "Momentum v3", "Total Assets", "High Yield Fund", "Time Weighted Return"]) assert.deepEqual([at("Date|" + h).r.column, at("Date|" + h).r.ask], [h, false], h);
+  const t = "Date,Gross,Net\n" + months4.map((d, i) => d + "," + small(i) + "," + small(i + 9)).join("\n"), r = I.parseInput(t, 1); assert.deepEqual([r.column, r.choices[0]], ["Gross", { col: 2, name: "Net", eg: small(9) }]); near(r.values, months4.map((_, i) => +small(i))); assert.equal(I.parseInput(t, 7).column, "Net");
 });
 
 test("a month or a quarter without a day runs to its last day", () => {
@@ -402,4 +405,40 @@ test("screener: a column with only a benchmark's name is left out, and said; a t
   assert.deepEqual(left(["A", "B", "S&P 500"]), ["S&P 500"]); assert.match(go(["A", "B", "S&P 500"]).note, /^We left out “S&P 500”, because it is a benchmark/);
   assert.deepEqual(left(["cfg_1", "SPY", "Benchmark return"]), ["SPY", "Benchmark return"]); assert.deepEqual(left(["Russell 2000 TR (%)", "x"]), ["Russell 2000 TR (%)"]);
   for (const l of [["SPY", "GLD", "TLT"], ["Benchmark"], ["S&P 500", "SPY"], ["Market neutral", "S&P 500 momentum", "SPY trend 50/200", "index arb"]]) assert.deepEqual(left(l), [], l);
+});
+
+test("an account that moves a little on some holidays is not accused, and an unknown country's holidays are a question with an answer", () => {
+  let q = 5; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647), ny = new Set(SHAPES["New York"]), week = SHAPES["every weekday"];
+  for (const share of [0.15, 0.3, 0.5, 0.9]) for (let k = 0; k < 8; k++) { const r = I.parseInput(text(week, week.map((d) => (ny.has(d) ? wave(Math.floor(rnd() * 1e4)) : rnd() < share ? wave(Math.floor(rnd() * 1e4)) / 3 : 0)))); assert.equal(I.dateProblem(r), "", share); }
+  // Zurich, 2021 to 2024: like Frankfurt, but closed on January 2, Ascension, Whit Monday and August 1
+  const shut = "2021-01-01 2021-04-02 2021-04-05 2021-05-13 2021-05-24 2021-12-24 2021-12-31 2022-04-15 2022-04-18 2022-05-26 2022-06-06 2022-08-01 2022-12-26 2023-01-02 2023-04-07 2023-04-10 2023-05-01 2023-05-18 2023-05-29 2023-08-01 2023-12-25 2023-12-26 2024-01-01 2024-01-02 2024-03-29 2024-04-01 2024-05-01 2024-05-09 2024-05-20 2024-08-01 2024-12-24 2024-12-25 2024-12-26";
+  for (const from of ["2021-01-04", "2024-01-03"]) { const D = SHAPES["every weekday"].filter((d) => !shut.includes(ymd(d)) && ymd(d) >= from), r = I.parseInput(text(D)), p = I.dateProblem(r); assert.doesNotMatch(p, /missing,|is missing|are missing/); if (r.missing) { assert.match(p, /Was your market closed/); assert.equal(I.dateProblem(r, { closed: true }), ""); assert.match(I.dayStatements(r, { closed: true })[0], /^The market was closed on \d+ weekdays? without a return, (the first )?after 20/); } }
+  // a day New York was open is missing, whatever anyone says
+  const cut = I.parseInput(text(SHAPES["New York"].filter((_, i) => i % 90 !== 40))); assert.match(I.dateProblem(cut, { closed: true, open: true }), /^\d+ trading days are missing/); assert.deepEqual(I.dayStatements(cut, { closed: true }), []);
+});
+
+// ---- MetaTrader statements, in the layout of MetaTrader's own templates/statement.htm (4) and trade history report (5) ----
+const MTD = [...Array(70)].map((_, i) => ({ t: Date.UTC(2024, 0, 2 + Math.floor(i * 1.4), 9, 30), k: 8812001 + i, p: +(30 * Math.sin(i * 7.3) + 4).toFixed(2), w: i % 3 ? 0 : -1.2 })), when = (t) => new Date(t).toISOString().slice(0, 19).replace(/-/g, ".").replace("T", " "), sp = (x) => x.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, " ");
+const tr = (l, h = "td") => "<tr align=right>" + l.map((c) => (Array.isArray(c) ? `<${h} ${c[1]}>${c[0]}</${h}>` : `<${h} nowrap>${c}</${h}>`)).join("\n") + "</tr>", net = MTD.map((x) => +(x.p + x.w - 3.5).toFixed(2));
+const H4 = "Ticket|Open Time|Type|Size|Item|Price|S / L|T / P|Close Time|Price|Commission|Taxes|Swap|Profit".split("|"), mt4 = (h = H4, more = "") => '<html><head><title>Statement: 1 - Sample</title><meta name="generator" content="MetaQuotes Software Corp."></head><body><table>' + tr([["<b>Account: 1</b>", "colspan=2"], ["<b>Name: Sample</b>", "colspan=5"]]) + tr([["<b>Closed Transactions:</b>", "colspan=13"]]) + tr(h) + tr(["8812000", "2024.01.01 12:00:00", "balance", ["Deposit", "colspan=10 align=left"], "10 000.00"])
+  + MTD.map((x) => tr([x.k, when(x.t), "buy", "0.50", "eurusd", "1.08512", "0.00000", "0.00000", when(x.t + 36e5), "1.08632", "-3.50", "0.00", x.w.toFixed(2), sp(x.p)])).join("") + more + tr(["9000001", "2024.02.01 10:00:00", "buy limit", "0.50", "eurusd", "1.0", "0", "0", "2024.02.02 10:00:00", "1.08", ["cancelled", "colspan=4"]])
+  + tr([["&nbsp;", "colspan=10"], "-245.00", "0.00", "-28.80", "99 999.00"]) + tr([["<b>Closed P/L:</b>", "colspan=12"], ["<b>99 999.00</b>", "colspan=2"]]) + tr([["<b>Open Trades:</b>", "colspan=14"]]) + tr(h) + tr(["8899999", "2024.05.01 10:00:00", "buy", "0.50", "eurusd", "1.08", "0", "0", "&nbsp;", "1.02", "0.00", "0.00", "-12.00", "-3 256.00"]) + "</table></body></html>";
+const b5 = (l) => tr(l.map((x) => (Array.isArray(x) ? [`<b>${x[0]}</b>`, x[1]] : `<b>${x}</b>`))), H5 = ["Time", "Position", "Symbol", "Type", "Volume", "Price", "S / L", "T / P", "Time", "Price", "Commission", "Swap", ["Profit", 'colspan="2"']], big = (t) => tr([[`<div><b>${t}</b></div>`, 'colspan="14"']], "th");
+const deals = (fee) => big("Deals") + b5(["Time", "Deal", "Symbol", "Type", "Direction", "Volume", "Price", "Order", "Commission", ...(fee ? ["Fee"] : []), "Swap", "Profit", "Balance", "Comment"]) + tr(["2024.01.01 12:00:00", "7001", "", "balance", "", "", "", "", "0.00", ...(fee ? ["0.00"] : []), "0.00", "10 000.00", "10 000.00", "Deposit"])
+  + MTD.map((x) => tr([when(x.t), x.k, "EURUSD", "buy", "in", "0.5", "1.08", x.k, "-1.50", ...(fee ? ["0.00"] : []), "0.00", "0.00", "1", ""]) + tr([when(x.t + 36e5), x.k + 500, "EURUSD", "sell", "out", "0.5", "1.08", x.k, "-1.50", ...(fee ? ["-0.50"] : []), (x.w - (fee ? 0 : 0.5)).toFixed(2), sp(x.p), "1", ""])).join("") + tr([["", "colspan=8"], "-1", "0.00", "-28.80", "9 949.55", "9 949.16", ""]);
+const mt5 = (withPositions, fee = true, h = H5) => '<html><head><title>1: Sample - Trade History Report</title><meta name="generator" content="client terminal"></head><body><table>' + tr([["<div><b>Trade History Report</b><br></div>", 'colspan="14"']]) + (withPositions ? big("Positions") + b5(h) + MTD.map((x) => tr([when(x.t), x.k, "EURUSD", "buy", ["200011", 'class="hidden" colspan="8"'], "0.5", "1.08", "", "", when(x.t + 36e5), "1.09", "-3.50", x.w.toFixed(2), [sp(x.p), 'colspan="2"']])).join("") : "")
+  + big("Orders") + b5(["Open Time", "Order", "Symbol", "Type", "Volume", "Price", "S / L", "T / P", "Time", "State", "Comment"]) + deals(fee) + big("Open Positions") + b5(["Time", "Position", "Symbol", "Type", "Volume", "Price", "S / L", "T / P", "Market Price", "Swap", "Profit", "Comment"]) + tr(["2024.05.01 10:00:00", "99", "EURUSD", "buy", "1", "1", "", "", "1", "0.00", "-3 256.00", ""]) + "</table></body></html>";
+
+test("MetaTrader statements: only the closed trades, after commission, swap and fees; never totals, orders, deposits or open trades", () => {
+  const total = net.reduce((t, x) => t + x, 0), copied = (s) => s.replace(/<td class="hidden"[^>]*>[^<]*<\/td>/g, "").replace(/<\/t[dh]>\s*(?=<t[dh])/g, "\t").replace(/<\/tr>/g, "\n").replace(/<title>.*?<\/title>|<[^>]*>/g, "").replace(/&nbsp;/g, " ");
+  for (const [name, src] of Object.entries({ mt4: mt4(), "mt4 copied": copied(mt4()), positions: mt5(true), "positions copied": copied(mt5(true)), "deals only": mt5(false), "deals without a fee column": mt5(false, false) })) {
+    const m = I.metaTrader(src); assert.equal(m.error, undefined, name + ": " + m.error); assert.deepEqual([m.n, m.start, m.later], [70, 10000, 0], name); const r = I.parseInput(m.csv); assert.ok(Math.abs(r.values.reduce((t, x) => t + x, 0) - total) < 1e-6, name);
+    assert.deepEqual([r.ask, r.from, r.ppy, I.prepare(r, 252).kind], [false, "2024-01-02", 252, "dollar"], name); assert.match(I.metaTraderNote(m), /^ We read the 70 closed trades of your MetaTrader statement, and added commission \(-\d+\.\d\d\)/); assert.match(I.describe(r, 252), /^We read \d+ weekdays.*hides losses on trades still open/);
+  }
+  assert.equal(I.metaTrader("Date,Return\n2024-01-02,0.01"), null); assert.equal(I.metaTrader("<table><tr><td>Date</td><td>Return</td></tr></table>"), null);
+});
+
+test("MetaTrader statements that aren't exactly recognised are refused, with what works instead", () => {
+  const refused = { "another column": mt4([...H4.slice(0, 13), "Result"]), "a row we don't know": mt4(H4, tr(["8899", "2024.04.01 10:00:00", "gift", "1", "2"])), "a price where the profit is": mt4(H4, tr(["8899", "2024.04.01 10:00:00", "buy", "0.5", "eurusd", "1", "0", "0", "2024.04.02 10:00:00", "1", "0.00", "0.00", "0.00", "n/a"])), Spanish: mt5(true).replace("<b>Positions</b>", "<b>Posiciones</b>").replace("<b>Deals</b>", "<b>Transacciones</b>"), "positions we don't know": mt5(true, true, [...H5.slice(0, 11), "Rollover", H5[12]]), "nothing closed": mt5(false).replace(/<tr[^>]*>(?:(?!<\/tr>)[^])*?\b(in|out)\b[^]*?<\/tr>/g, "") };
+  for (const [name, src] of Object.entries(refused)) { const m = I.metaTrader(src); assert.ok(m && m.error, name); assert.match(m.error, /^This is a MetaTrader statement, but .*Save as Report.*daily balance or equity works too\.$/, name); }
 });

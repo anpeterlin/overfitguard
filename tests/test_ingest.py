@@ -156,7 +156,7 @@ def test_a_tradingview_list_counts_each_trade_once(tmp_path, capsys):
         web = subprocess.run(["node", "-e", js, str(READER)], input=p.read_text(),
                              capture_output=True, text=True, check=True)
         np.testing.assert_allclose(table.frame["Return %"], json.loads(web.stdout), atol=1e-9)
-    with pytest.raises(SystemExit, match="Several columns could be the strategy"):
+    with pytest.raises(SystemExit, match="several columns of numbers"):
         main(["validate", str(p), "--trials", "5"])
     main(["validate", str(p), "--trials", "5", "--column", "Return %"])
     assert "list of trades" in capsys.readouterr().err
@@ -235,7 +235,7 @@ def test_a_return_since_the_start_is_converted_or_refused(tmp_path, capsys):
     for name in ("year to date", "running profit"):
         with pytest.raises(SystemExit, match="not each period's own result"):
             main(write(name))
-    with pytest.raises(SystemExit, match="Several columns could be .*\n.*'Total Return'.*\n.*'Daily Change %'"):
+    with pytest.raises(SystemExit, match="several columns of numbers.*\n.*'Total Return'.*\n.*'Daily Change %'"):
         main(write("total first"))
     for name, more in (("total first", ["--column", "Daily Change %"]), ("month to date first", [])):
         main([*write(name), *more])
@@ -439,7 +439,7 @@ def test_good_days_copied_onto_closed_days_are_named_and_a_foreign_calendar_is_a
     pd.concat([frame, more]).sort_values("Date").to_csv(p, index=False)
     main(["validate", str(p), "--trials", "1"])
     err = " ".join(capsys.readouterr().err.split())
-    assert f"return on {len(sat)} days when its market was closed, such as Saturday, January 4, 2020" in err
+    assert f"return on {len(sat)} days when its market looks closed, such as Saturday, January 4, 2020" in err
     zeros = frame.set_index("Date").reindex(pd.bdate_range(NY[0], NY[-1]), fill_value=0.0).rename_axis("Date")
     zeros.to_csv(p)                                                  # holidays shown as 0
     main(["validate", str(p), "--trials", "1"])
@@ -515,13 +515,23 @@ HEADINGS = ["Gross|Net|60/40 Blend", "Composite Gross|Composite Net|Bloomberg US
             "Price|Open|High|Low|Vol.|Change %", "Open|High|Low|Close|Adj Close|Volume", "MTD|YTD", "Fund|Benchmark",
             "Net Asset Value|Net Flows", "Net P&L|Return %", "Total Return|Net Return %|Accounts", "Assets",
             "Alpha|Beta", "Cumulative return|Daily return", "Account value|Deposits", "Return|Monthly gain",
-            "Net|Net (USD)", "Net|ACWI ex"]
+            "Net|Net (USD)", "Net|ACWI ex", "Time Weighted Return|Portfolio Value", "TWR|Benchmark",
+            "Low Volatility|Market", "Dividend Growth Net|S&P 500", "Tax-Managed Equity Net|Account Value",
+            "NAV per Share|Units", "Total Return incl. Dividends|Price Return", "Net Return|Account Value|S&P 500 TR",
+            "Return|Balance", "Class A Net|Class I Net", "Net Return|Performance Fee", "Return|Win Rate",
+            "Return|Core Equity"]
+PLAIN = {"Gross|Net|60/40 Blend": False, "Net|Gross": True, "Return": True, "Assets": True, "Return|SPY": True,
+         "Equity|Return": True, "Net Return|Account Value|S&P 500 TR": True, "Return|Balance": True,
+         "Before fees|After fees": True, "Gross|Net|Accounts|Assets": True, "Account value|Deposits": False,
+         "Time Weighted Return|Portfolio Value": True, "Dividend Growth Net|S&P 500": False,
+         "Return|Core Equity": False,
+         "Return|Win Rate": False, "Cumulative return|Daily return": True, "Net P&L|Return %": False}
 
 
 @pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
 def test_python_and_the_website_see_the_same_strategy_column(tmp_path):
     js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));"
-          "console.log(JSON.stringify(f.map(t=>{const r=I.parseInput(t);return [r.column,r.ask,r.plain]})))")
+          "console.log(JSON.stringify(f.map(t=>{const r=I.parseInput(t);return [r.column,r.ask,r.clear]})))")
     rows = ["\n".join(",".join([f"{d:%Y-%m-%d}"] + [f"{0.01 * np.sin(i * 7 + k):.4f}" for k in range(h.count("|") + 1)])
                       for i, d in enumerate(MONTHS)) for h in HEADINGS]
     texts = [f"Date,{h.replace('|', ',')}\n{r}" for h, r in zip(HEADINGS, rows)]
@@ -532,19 +542,30 @@ def test_python_and_the_website_see_the_same_strategy_column(tmp_path):
         p.write_text(text)
         frame = read_table(str(p)).frame
         mine = strategy_column(frame.columns)
-        assert [mine.column, mine.ask, mine.plain] == web, h
+        assert [mine.column, mine.ask, mine.clear] == web, h
+        assert mine.plain == PLAIN.get(h, mine.plain), h
         if mine.plain:
             assert pick_column(frame) == mine.column
         else:
-            with pytest.raises(SystemExit, match="Say which one with --column"):
+            with pytest.raises(SystemExit, match="Say which one to read with --column"):
                 pick_column(frame)
+
+
+def test_a_trading_statement_is_refused_with_what_works_instead(tmp_path):
+    p = tmp_path / "Statement.htm"
+    for text in ("<html><table><tr><td>Closed Transactions:</td></tr></table></html>",
+                 "Trade History Report\t\nTime\tX\n1\t2",
+                 "<!DOCTYPE HTML PUBLIC>\n<html><body>1,2</body></html>"):
+        p.write_text(text)
+        with pytest.raises(SystemExit, match="not a CSV. For a MetaTrader statement"):
+            main(["validate", str(p), "--trials", "1"])
 
 
 def test_the_benchmark_file_can_name_its_column(tmp_path, capsys):
     s, b = tmp_path / "s.csv", tmp_path / "b.csv"
     pd.DataFrame({"Date": MONTHS, "Return": X}).to_csv(s, index=False)
     pd.DataFrame({"Date": MONTHS, "World": X - 0.001, "Europe": X + 0.001}).to_csv(b, index=False)
-    with pytest.raises(SystemExit, match="--benchmark-column 'Europe'"):
+    with pytest.raises(SystemExit, match="'Europe'.*\n.*--benchmark-column"):
         main(["validate", str(s), "--trials", "1", "--benchmark", str(b)])
     main(["validate", str(s), "--trials", "1", "--benchmark", str(b), "--benchmark-column", "World"])
     assert "beats it out-of-sample: yes" in capsys.readouterr().out

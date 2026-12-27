@@ -199,6 +199,16 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   assert.equal(stored.v, 4);
 });
 
+test('handler POST: what the issuer says about days without trading is signed as their statement; what a client writes there is not', async () => {
+  const { privateKeyPem, publicKeyPem } = generateSigningKeyPair(), signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' }, store = new MemoryAttestationStore(), dates = [];
+  for (let d = Date.UTC(2023, 0, 2); d <= Date.UTC(2023, 11, 29); d += 864e5) if (new Date(d).getUTCDay() % 6 || new Date(d).getUTCDate() === 8) dates.push(new Date(d).toISOString().slice(0, 10));
+  const returns = dates.map((_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137)), recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: returns.length, n_trials: 1, periods_per_year: 252 }, commitment: HEX64 });
+  const post = async (more) => { const res = mockRes(); await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns, dates, n_trials: 1, ppy: 252, period_start: dates[0], period_end: dates.at(-1), days: ['We are the best.'], ...more } }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null }); return res; };
+  const no = await post({}); assert.equal(no.statusCode, 400); assert.match(no.body.error, /when its market looks closed/);
+  const yes = await post({ said: { open: true } }); assert.equal(yes.statusCode, 200); assert.equal(yes.body.attestation.asserted.days.length, 1); assert.match(yes.body.attestation.asserted.days[0], /^The account was open on \d+ days when its market looks closed, such as Sunday, January 8, 2023\.$/);
+  assert.ok(verifyRecord(yes.body.attestation, yes.body.signature, crypto.createPublicKey(publicKeyPem))); const again = recordFromRow(await store.getById(yes.body.id)); assert.deepEqual(again, yes.body.attestation); assert.ok(verifyRecord(again, yes.body.signature, crypto.createPublicKey(publicKeyPem)));
+});
+
 test('handler POST: attaches an RFC 3161 timestamp when available, and is best-effort when not', async () => {
   const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
   const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, n_periods: 252, periods_per_year: 252 }, commitment: HEX64 });

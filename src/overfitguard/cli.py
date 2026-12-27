@@ -62,6 +62,7 @@ def _one_series(df: pd.DataFrame, column: str | None, trades: bool = False, opti
 _UNIT_MEANS = {"level": ("growth", "an account value or growth of $1"),
                "decimal": ("decimal", "up {0:.6g}% since the start"),
                "percent": ("percent", "up {1:.6g}% since the start")}
+_FLOWS = " Deposits and withdrawals count as gains and losses."
 _TO_DATE = {"cumpnl": "a running total of profit", "ytd": "the year so far", "qtd": "the quarter so far",
             "mtd": "the month so far"}
 
@@ -83,6 +84,7 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
         raise SystemExit(f"Column {name} is {_TO_DATE[kind]}, not each period's own result. Add --column to read "
                          "another column, or use a file with one return per period.")
     if not benchmark and args.balances and "level" in (units or ["level"]):
+        _note(f"converted {name} from balances or prices, so deposits and withdrawals count as gains and losses.")
         return total_to_returns(values, "level")
     if kind == "total" or units:
         given = None if benchmark else {"growth": "level"}.get(args.cumulative, args.cumulative)
@@ -92,7 +94,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
             out = total_to_returns(values, unit, whole=True)
             if out.isna().any():
                 raise SystemExit(f"Column {name} falls to -100% or below, so it can't be converted to returns.")
-            _note(f"converted {name} from a running total to the return of each period.")
+            _note(f"converted {name} from a running total to the return of each period."
+                  + (_FLOWS if unit == "level" and not benchmark else ""))
             return out
         last = float(values.iloc[-1])
         ways = [f"--cumulative {_UNIT_MEANS[u][0]} if {last:.6g} means "
@@ -108,8 +111,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
             return total_to_returns(values, "level")
         raise SystemExit(f"Column {name} looks like account balances, prices or a growth curve, "
                          "not returns.\n"
-                         "Add --balances to convert it to returns, --column to read another column, or --as-is to "
-                         "use it unchanged.")
+                         "Add --balances to convert it to returns (deposits and withdrawals would count as gains and "
+                         "losses), --column to read another column, or --as-is to use it unchanged.")
     if kind == "money":
         raise SystemExit(f"Column {name} looks like profit and loss in money, not returns.\n"
                          + ("Use a benchmark file of returns or prices." if benchmark else
@@ -297,6 +300,12 @@ def main(argv: list[str] | None = None) -> int:
         table = _load(args.csv)
         skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]
         frame = table.frame if args.as_is or len(skip) == table.frame.shape[1] else table.frame.drop(columns=skip)
+        if len(frame.columns) < len(table.frame.columns):
+            _note(f"left out {' and '.join(repr(str(c)) for c in skip)}: not a return. Add --as-is to keep it.")
+        few = [c for c in table.sparse if c in frame.columns]
+        if few and len(few) < len(frame.columns):
+            frame = frame.drop(columns=few)
+            _note(f"left out {' and '.join(repr(str(c)) for c in few)}: too many of its cells are not numbers.")
         if not args.as_is:
             frame, note = candidates_as_returns(frame, table)
             if note:
