@@ -16,6 +16,7 @@ export function world({ sessions = [], subscriptions = [], customers = null, dis
       if (u.pathname.endsWith('/expire')) { const s = sessions.find((x) => x.id === u.pathname.split('/')[4]); if (s) s.status = 'expired'; return reply(200, s || {}); }
       if (u.pathname === '/v1/checkout/sessions' && u.searchParams.get('payment_intent')) return reply(200, { data: sessions.filter((s) => (s.payment_intent?.id || s.payment_intent) === u.searchParams.get('payment_intent')) });
       if (u.pathname === '/v1/checkout/sessions') { const e = u.searchParams.get('customer_details[email]'), want = u.searchParams.get('status'); return reply(200, { data: sessions.filter((s) => (s.status || 'complete') === want && (!e || (s.customer_details?.email || s.customer_email) === e)), has_more: false }); }
+      if (u.pathname === '/v1/subscriptions' && u.searchParams.get('customer')) return reply(200, { data: customers?.find((c) => c.id === u.searchParams.get('customer'))?.past || [] });
       if (u.pathname === '/v1/subscriptions') return reply(200, { data: subscriptions, has_more: false });
       if (customers && u.pathname === '/v1/customers') return reply(200, { data: customers.filter((c) => c.email === u.searchParams.get('email')) });
       if (customers && u.pathname.startsWith('/v1/customers/')) return reply(200, customers.find((c) => c.id === u.pathname.split('/').pop()) || { deleted: true });
@@ -33,6 +34,14 @@ export function world({ sessions = [], subscriptions = [], customers = null, dis
     if (u.pathname === '/auth/v1/admin/users') return reply(200, { users: w.users });
     if (u.pathname.startsWith('/auth/v1/admin/users/')) { const id = u.pathname.split('/').pop(), at = w.users.find((x) => x.id === id) || (w.gone.has(id) ? null : { id }); if (method === 'GET') return at ? reply(200, at) : reply(404, {}); w.gone.add(id); w.users = w.users.filter((x) => x.id !== id); return reply(200, {}); }
     if (u.pathname === '/rest/v1/rpc/count_view') { w.tables.page_views.push({ day: new Date(now).toISOString().slice(0, 10), page: form.p_page, source: form.p_source, views: 1, visits: form.p_first ? 1 : 0 }); return reply(204, null); }
+    if (u.pathname === '/rest/v1/rpc/close_account') {        // the same steps as close_account() in db/schema.sql
+      const e = form.p_email, T = w.tables, mine = (t, c) => (T[t] || []).filter((r) => r[c] === e);
+      form.p_purchases.forEach((purchase_id) => { const r = T.purchase_rules.find((x) => x.purchase_id === purchase_id); if (r) Object.assign(r, { closed: true, strategy_key: null }); else T.purchase_rules.push({ purchase_id, closed: true, created_at: new Date(now).toISOString() }); });
+      mine('proof_files', 'email').forEach((r) => Object.assign(r, { email: 'deleted', strategy_key: 'deleted' })); mine('attestations', 'email').forEach((r) => { r.email = 'deleted'; });
+      mine('toolkit_grants', 'email').forEach((r) => Object.assign(r, { email: 'deleted', until: new Date(now).toISOString(), note: null }));
+      [['firm_people', 'owner_email'], ['firm_people', 'person_email'], ['audit_history', 'email'], ['client_errors', 'email'], ['leads', 'email'], ['entitlements', 'email'], ['email_log', 'to_email'], ['buyers', 'email'], ['accounts', 'email']].forEach(([t, c]) => { if (T[t]) T[t] = T[t].filter((r) => r[c] !== e); });
+      return reply(204, null);
+    }
     const t = u.pathname.split('/').pop(), rows = w.tables[t]; if (!rows) return reply(404, {});
     if (method === 'GET') { let l = filter(rows, u.searchParams); const o = u.searchParams.get('order'); if (o) { const [k, d] = o.split(',')[0].split('.'); l = [...l].sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * (d === 'desc' ? -1 : 1)); } const at = +u.searchParams.get('offset') || 0, n = Math.min(+u.searchParams.get('limit') || 1000, 1000); return reply(200, l.slice(at, at + n), { 'content-range': `*/${l.length}` }); }     // like the real one, never more than 1,000 rows
     if (method === 'HEAD') return reply(200, null, { 'content-range': `*/${filter(rows, u.searchParams).length}` });

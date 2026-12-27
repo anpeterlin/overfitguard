@@ -37,7 +37,7 @@
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
-  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#7f520f;
+  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --field:#788490; --accent:#8f5609; --accent-bright:#7f520f;
   --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
   /* AA-safe verdict-pill fills: white text passes contrast in BOTH themes, so these are NOT overridden in dark mode */
   --pill-green:#157f3c; --pill-red:#c3362a; --pill-amber:#946511; --pill-gray:#5b6773;
@@ -46,12 +46,12 @@
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --field:#667382; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }}
 :root[data-theme="dark"]{
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --field:#667382; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
@@ -94,12 +94,13 @@ h1{font-size:clamp(26px,4vw,38px)}
 .card-b{padding:20px}
 
 label{display:block; font-family:var(--mono); font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0 0 7px}
-textarea{width:100%; min-height:150px; resize:vertical; font-family:var(--mono); font-size:13px; line-height:1.5; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:9px; padding:12px}
+textarea{width:100%; min-height:150px; resize:vertical; font-family:var(--mono); font-size:13px; line-height:1.5; color:var(--ink); background:var(--surface-2); border:1px solid var(--field); border-radius:9px; padding:12px}
 textarea:focus{outline:2px solid var(--accent); outline-offset:1px}
 .row{display:flex; gap:14px; flex-wrap:wrap; margin-top:16px}
 .field{flex:1; min-width:130px}
-input[type=number], select{width:100%; font-family:var(--mono); font-size:14px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:9px 10px}
+input[type=number], select{width:100%; font-family:var(--mono); font-size:14px; color:var(--ink); background:var(--surface-2); border:1px solid var(--field); border-radius:8px; padding:9px 10px}
 input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-offset:1px}
+::placeholder{color:var(--faint); opacity:1}
 .hint{font-family:var(--mono); font-size:11px; color:var(--faint); margin-top:5px; line-height:1.4}
 .actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px; align-items:center}
 .btn{font-family:var(--mono); font-size:14px; font-weight:600; padding:11px 18px; border-radius:9px; border:1px solid transparent; cursor:pointer; transition:background .15s, border-color .15s; display:inline-block; line-height:1.35; text-align:center; max-width:100%}
@@ -118,10 +119,10 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .gh-body{padding:11px}
 .gh-lead{font-size:12px; color:var(--muted); line-height:1.5; margin:0 0 11px}
 .gh-row{display:flex; gap:7px; align-items:center; margin-bottom:7px}
-.gh-row input.gh-name{flex:1; width:0; min-width:0; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 9px}
+.gh-row input.gh-name{flex:1; width:0; min-width:0; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--field); border-radius:7px; padding:7px 9px}
 .gh-row input.gh-name:focus, .gh-row input.gh-val:focus{outline:2px solid var(--accent); outline-offset:1px}
 .gh-row .gh-mult{font-family:var(--mono); font-size:13px; color:var(--faint)}
-.gh-row input.gh-val{width:66px; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line-strong); border-radius:7px; padding:7px 8px; text-align:center}
+.gh-row input.gh-val{width:66px; font-family:var(--mono); font-size:12.5px; color:var(--ink); background:var(--surface); border:1px solid var(--field); border-radius:7px; padding:7px 8px; text-align:center}
 .gh-row .gh-x{font-family:var(--mono); font-size:13px; color:var(--faint); background:none; border:0; cursor:pointer; padding:4px 6px; line-height:1}
 .gh-row .gh-x:hover{color:var(--pill-red)}
 .gh-add{display:inline-block; padding:4px 0; font-size:12px}
@@ -131,7 +132,7 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .gh-apply:disabled{opacity:.45; cursor:default}
 /* issue-time identity/date inputs */
 #issueMeta label{display:block; font-family:var(--mono); font-size:11px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); margin:0 0 5px}
-#issueMeta input{width:100%; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:9px 10px}
+#issueMeta input{width:100%; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--field); border-radius:8px; padding:9px 10px}
 #issueMeta input:focus{outline:2px solid var(--accent); outline-offset:1px}
 .filewrap{margin-top:14px; font-family:var(--mono); font-size:12.5px; color:var(--muted)}
 .price{margin:18px 0 0; font-family:var(--mono); font-size:13.5px; color:var(--muted)}
@@ -142,11 +143,13 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 .faq summary::after{content:'+'; font-family:var(--mono); color:var(--accent); font-size:20px; line-height:1}
 .faq details[open] summary::after{content:'\2013'}
 .faq .fa-a{padding:0 0 16px; color:var(--muted); font-size:14.5px; line-height:1.6; max-width:72ch}
-.faq .fa-a a{color:var(--accent)}
+.faq .fa-a a{color:var(--accent); text-decoration:underline; text-underline-offset:2px}
 .err{margin-top:14px; color:var(--mirage); font-family:var(--mono); font-size:13px; display:none}
 
 /* result */
 #result{display:none}
+.stale-note{display:none} .stale .stale-note{display:block; margin-top:0}
+#result.stale .card-b > :not(.stale-note):not(#attestOut), #screenResult.stale > :not(.stale-note){display:none!important}   /* a report just issued stays: its returns file can't be fetched again */
 .verdict{display:inline-block; font-family:var(--mono); font-weight:700; font-size:14px; letter-spacing:.02em; color:#fff; padding:8px 15px; border-radius:999px}
 .blurb{margin:16px 0 4px; color:var(--ink); font-size:15.5px; line-height:1.5}
 .metrics{list-style:none; padding:0; margin:20px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
@@ -186,7 +189,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 .pro-feats{margin:0 0 14px; padding:0; list-style:none; display:grid; gap:10px}
 .pro-feats li{font-size:14.5px; color:var(--ink); display:flex; gap:10px} .pro-feats li span{color:var(--accent); font-family:var(--mono)}
 .keybox{margin-top:14px; display:flex; gap:10px; flex-wrap:wrap}
-.keybox input{flex:1; min-width:200px; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--line-strong); border-radius:8px; padding:9px 11px}
+.keybox input{flex:1; min-width:200px; font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--surface-2); border:1px solid var(--field); border-radius:8px; padding:9px 11px}
 .pro-head{display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; font-size:14px; color:var(--muted); margin-bottom:14px}
 .pro-head b{color:var(--ink)} .pro-head .ph-t{flex:1 1 300px} .pro-head .mono{overflow-wrap:anywhere}
 .screen-result{margin-top:20px}
@@ -212,7 +215,7 @@ a:focus-visible, button:focus-visible{outline:2px solid var(--accent); outline-o
 /* Paper is always light, whatever the screen theme, and badges keep their color when "background graphics" is off. */
 @media print{
   :root:root:root{color-scheme:light;
-    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5;
+    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5; --field:#788490;
     --accent:#8f5609; --accent-bright:#7f520f; --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:none}
   *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
   header{position:static} header nav{display:none}
@@ -301,6 +304,7 @@ nav a{white-space:nowrap}
     <p class="eyebrow">Strategy reality check</p>
     <h1>Is your backtest a real edge, or a mirage?</h1>
     <div class="quick" id="quickStart"><button class="btn btn-primary" id="quickSample" type="button">See it work on a sample &rarr;</button><a class="btn btn-ghost" id="quickPaste" href="#data">Paste my returns &darr;</a></div>
+  <noscript><p class="inote">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Paste the list of gains and losses your strategy made — one number per row, or a spreadsheet column — and tell it how many versions of the strategy you tried. Click Run audit, and in about a minute you get a plain verdict (roughly: 'looks real,' 'not enough proof yet,' or 'probably luck') with the reasons. It all runs on your own computer — your numbers are never uploaded. New here? Click Load a sample to watch it work first.</p></aside>
     <p>Paste your strategy's periodic returns and get an honest verdict — the Deflated Sharpe Ratio (penalized for how many configurations you tried) plus a sealed out-of-sample holdout. No install, no account.</p>
     <div class="privacy">🔒 <span><b>The audit runs entirely in your browser.</b>&nbsp;Your returns stay on your computer.</span></div>
@@ -336,8 +340,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="row">
           <div class="field">
             <label for="trials">Configurations you tried</label>
-            <input type="number" id="trials" min="1" step="1" value="1">
-            <div class="hint">Every parameter set you tested counts — including the ones you discarded. This is what the Deflated Sharpe penalizes for.</div>
+            <input type="number" id="trials" min="1" step="1" value="1" aria-describedby="trialsHint">
+            <div class="hint" id="trialsHint">Every parameter set you tested counts — including the ones you discarded. This is what the Deflated Sharpe penalizes for.</div>
           </div>
           <div class="field">
             <label for="freq">Return frequency</label>
@@ -374,6 +378,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <section class="card" id="result">
       <div class="card-h" role="heading" aria-level="2">② The verdict</div>
       <div class="card-b" aria-live="polite">
+        <p class="inote stale-note">You changed the inputs, so the last verdict no longer applies. Press “Run audit” for a new one.</p>
         <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted)">New to this? <a href="/how-to-use#verdicts">What do these results mean? →</a></p>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
@@ -393,7 +398,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <div class="field"><label for="attStart">First date of these returns</label><input type="date" id="attStart" required></div>
             <div class="field"><label for="attEnd">Last date</label><input type="date" id="attEnd" required></div>
           </div>
-          <div class="hint">Optional. Bound into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period; leave blank for an anonymous report. <b>Reports are public and permanent.</b> The report, with any name and dates you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
+          <div class="hint">The dates are required. The name is optional. Both go into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period. Leave the name blank if you don’t want one shown. <b>Reports are public and permanent.</b> The report, with the dates and any name you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
         </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">✓ This passed — now turn it into proof you can show</div>
@@ -437,7 +442,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <li><span>▸</span><div><b>Verified Reports</b> — turn a passing audit into a cryptographically <b>signed attestation</b> that your strategy cleared a sealed out-of-sample test. Share a public verify link or a one-page signed report that an allocator, LP, or auditor can confirm independently — no account needed on their end.</div></li>
           <li><span>▸</span><div><b>Search screener</b> — run White's Reality Check across a whole grid of candidates and see whether the best one beats what luck alone would produce.</div></li>
           <li><span>▸</span><div><b>Cloud-synced history</b> — every audit you run, kept, comparable, and available on any device you sign in from.</div></li>
-          <li><span>▸</span><div><b>Priority support</b> and early access to new Pro features as they ship.</div></li>
+          <li><span>▸</span><div>New Pro features as they ship.</div></li>
         </ul>
         <p class="sub">The free audit above is fully functional and always will be. Pro adds what a fund actually needs when it's raising or reporting: <b>third-party-verifiable proof</b> you tested honestly — not just another number you computed yourself.</p>
         <div class="planpick" role="radiogroup" aria-label="Choose a Pro plan">
@@ -454,7 +459,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <input id="payEmail" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email for your receipt and Pro access">
             <button class="btn btn-primary" id="payGo">Continue to payment →</button>
           </div>
-          <p class="sub" style="margin-top:8px">Straight to secure payment (Stripe) — <b>no account needed first</b>. After you pay, we’ll email a link to sign in with this address and unlock Pro.</p>
+          <p class="sub" style="margin-top:8px">We’ll email you a code to sign in, so that Pro goes to this address. After that you go straight to secure payment (Stripe).</p>
         </div>
         <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
         <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
@@ -493,6 +498,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="actions"><button class="btn btn-primary" id="runScreen">Run screener</button><button class="linklike" id="sampleScreen">Load sample</button></div>
         <div class="err" id="screenErr" role="alert"></div>
         <div id="screenResult" class="screen-result" style="display:none">
+          <p class="inote stale-note" role="status">You changed the inputs, so the last result no longer applies. Press “Run screener” for a new one.</p>
           <span class="verdict" id="sVerdict">—</span>
           <p class="blurb" id="sBlurb"></p>
           <ul class="metrics" id="sMetrics"></ul>
@@ -639,6 +645,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Too few returns to score: show blanks, not zeros that read like a failing grade.
   function unscored(res){ var r=Object.assign({}, res); ['deflatedSharpe','inSampleSharpe','outOfSampleSharpe','fullSharpe','oosRetention'].forEach(function(k){ r[k]=NaN; }); return r; }
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
+  // A verdict stays on screen only while the inputs are the ones it was worked out from.
+  var FROM = { result:['data','trials','freq'], screenResult:['screenData','boot','block','sfreq'] }, ranOn = {};
+  function inputsOf(id){ return JSON.stringify(FROM[id].map(function(i){ return $(i).value; })); }
+  function drawn(id){ ranOn[id] = inputsOf(id); $(id).classList.remove('stale'); $(id).style.display = 'block'; }
+  function checkStale(){ Object.keys(FROM).forEach(function(id){ $(id).classList.toggle('stale', inputsOf(id) !== ranOn[id]); }); }
+  Object.keys(FROM).forEach(function(id){ FROM[id].forEach(function(i){ ['input','change'].forEach(function(ev){ $(i).addEventListener(ev, checkStale); }); }); });
   var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
 
   function kfoldHtml(kf){
@@ -675,7 +687,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }).join('');
     $('notes').innerHTML = (res.notes||[]).map(function(n){ return '<li>'+n.replace(/</g,'&lt;')+'</li>'; }).join('');
     $('kfold').innerHTML = kfoldHtml(lastKfold);
-    $('result').style.display = 'block';
+    drawn('result');
     saveHistory(scored);
     lastAttestation = null;
     var ao = $('attestOut'); if(ao){ ao.style.display='none'; ao.innerHTML=''; }
@@ -720,6 +732,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +(one ? 'Convert it?' : 'Your last value is '+num(last)+'. What does it mean?')
         +'<div class="inote-act">'+ready.units.map(function(u){ return '<button type="button" class="btn btn-primary noticeUnit" data-unit="'+u+'">'+(one ? 'Convert to returns &amp; run' : means[u])+'</button>'; }).join('')
         +(lastRead.basis ? '' : '<button type="button" class="linklike" id="noticeAsis">They already are the return of each period</button>')+'</div>';
+    } else if(kind==='factor'){
+      var near1=OGIngest.analyzeInput(raw).base===1;
+      html='<b>These look like growth factors, not returns.</b> '+(near1 ? 'Does 1.004 mean up 0.4%, or up 1.004%?' : 'Does 100.4 mean up 0.4%?')
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeFactor">'+(near1 ? '1.004 means up 0.4%' : 'Yes, convert &amp; run')+'</button><button type="button" class="linklike" id="noticePct">'+(near1 ? '1.004 means up 1.004%' : 'No, 100.4 means up 100.4%')+'</button></div>';
+    } else if(kind==='huge'){
+      html='<b>These don\u2019t look like the returns of a strategy.</b> Their Sharpe ratio would be '+Math.round(ready).toLocaleString('en-US')+', far above almost any real record. Check that you added the column of returns, not a win rate, a price or a score.'
+        +'<div class="inote-act"><button type="button" class="linklike" id="noticeAsis">They are returns. Show the result</button></div>';
     } else if(kind==='levels'){
       html='<b>These look like account balances or prices \u2014 not returns.</b> OverfitGuard needs <em>returns</em> (the percent change each period). Want me to convert them?'+twoBtn;
     } else if(kind==='cumulative'){
@@ -739,6 +758,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       carryRead=lastRead; $('data').value=fmtBack(out); run();
     }; });
     if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } carryRead=lastRead; $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
+    if($('noticeFactor')) $('noticeFactor').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(OGIngest.factorToReturns(raw)); hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ _ogRanAsIs=true; hideNotice(); run(); };
     if($('noticePct')) $('noticePct').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(raw.map(function(x){ return x/100; })); hideNotice(); run(); };
     if($('noticeDismiss')) $('noticeDismiss').onclick=function(){ hideNotice(); };
@@ -749,8 +769,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('freq').addEventListener('change', function(){ freqTouched=true; });
   $('trials').addEventListener('input', function(){ sampleTrials=false; });
   // The demo fills in its own trial count. Once the visitor brings their own data it must not penalize them.
-  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; } }
+  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; checkStale(); } }
   $('data').addEventListener('input', dropSampleTrials);
+  $('data').addEventListener('input', hideNotice);   // a question about the old numbers must not convert them over the new ones
   function run(){
     $('err').style.display = 'none'; hideNotice();
     var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
@@ -761,14 +782,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var soFar = { ytd:'the year so far', qtd:'the quarter so far', mtd:'the month so far', cumpnl:'a running total of profit' }[info.kind];
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
     if(!_ogRanAsIs && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', info.scaled ? read.values.map(function(x){ return x/100; }) : read.values, info); return; }
-    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
-    _ogRanAsIs=false;
+    if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
+    var sure = _ogRanAsIs; _ogRanAsIs=false;
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     if(!freqTouched) $('freq').value = String(read.ppy || 252);   // what the dates say, never what the last file was
     var ppy = Number($('freq').value) || 252;
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
+      if(!sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       addTrialsNote(res, returns, trials, ppy);
@@ -831,7 +853,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     for(var i=0;i<n;i++){ var mu = i<cut ? 0.0012 : -0.0003; out.push((mu + 0.009*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
     $('trials').value = 500; sampleTrials=true;
-    $('freq').value = '252'; freqTouched=false;
+    $('freq').value = '252'; freqTouched=false; hideNotice(); checkStale();
   }
   // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
   // it scores LIKELY_REAL. Lets a visitor see a passing verdict (and the Verified Report path) in-app,
@@ -841,7 +863,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
     $('trials').value = 6; sampleTrials=true;
-    $('freq').value = '252'; freqTouched=false;
+    $('freq').value = '252'; freqTouched=false; hideNotice(); checkStale();
   }
 
   // ---- downloadable self-contained report ----
@@ -1029,7 +1051,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('gridAdd').addEventListener('click', function(){ addRow(); });
     $('gridApply').addEventListener('click', function(){ sampleTrials=false;
       var t = $('gridHelp')._total || 1;
-      $('trials').value = t;
+      $('trials').value = t; checkStale();
       var tr = $('trials'); tr.style.transition = 'box-shadow .15s'; tr.style.boxShadow = '0 0 0 2px var(--accent)';
       setTimeout(function(){ tr.style.boxShadow = ''; }, 550);
     });
@@ -1062,7 +1084,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       }
       el.innerHTML = rows.map(function(r){
         var a = r || {}; var vu = a.verify_url || '';
-        var when = a.issued_at ? new Date(a.issued_at).toISOString().slice(0,10) : '';
+        var when = a.issued_at ? new Date(a.issued_at).toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }) : '';
         return '<div class="a-row"><span class="a-v">'+esc(a.verdict||'—')+'</span>'
           + '<span class="a-meta">'+(a.asserted&&a.asserted.subject?'<b>'+esc(a.asserted.subject)+'</b> · ':'')+esc(when)+' · '+esc((a.id||'').slice(0,14))+'…</span>'
           + '<button type="button" class="linklike a-dl" data-id="'+esc(a.id||'')+'" aria-label="Download report '+esc((a.id||'').slice(0,14))+'">download</button>'
@@ -1124,36 +1146,36 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
+  var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
+  // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    var busy = (targetId === 'data') ? $('inputNotice') : null;
-    function clear(){ if(targetId === 'data'){ hideNotice(); $('err').style.display = 'none'; } }
-    var htmlDoc = isHtmlDoc(file.name);
-    if(isSpreadsheet(file.name) || htmlDoc){
-      if(busy){ busy.className = 'inote'; busy.textContent = htmlDoc ? 'Reading your statement\u2026' : 'Reading your spreadsheet\u2026'; busy.style.display = 'block'; }
-      var fr = new FileReader();
-      fr.onload = function(ev){
-        loadXLSX(function(){
-          try{
-            var csv = htmlDoc ? htmlToCsv(String(ev.target.result || '')) : workbookToCsv(new Uint8Array(ev.target.result), targetId);
-            clear();
-            if(!csv.trim()){ showErr('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-            $(targetId).value = csv;
-          }catch(err){ clear(); showErr("Couldn't read that file. Save the sheet with your returns as CSV, or paste the column directly."); }
-        }, function(){ clear(); showErr("Couldn't load the spreadsheet reader (check your connection). You can save the file as CSV and upload that, or paste the column."); });
-      };
-      if(htmlDoc) fr.readAsText(file); else fr.readAsArrayBuffer(file);
-      return;
+    var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
+    function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
+    function fill(csv){
+      clear();
+      if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
+      $(targetId).value = csv; checkStale();
     }
-    var r = new FileReader();
-    r.onload = function(ev){
-      var txt = ev.target.result || '';
-      if(txt.indexOf('\u0000') >= 0 || txt.slice(0, 4) === 'PK\u0003\u0004'){
-        showErr("That file doesn't look like plain text. If it's a spreadsheet, give it a .xlsx or .csv name and re-upload, or paste the column.");
-        return;
+    var fr = new FileReader();
+    fr.onload = function(ev){
+      var buf = ev.target.result, kind = OGIngest.sniff(buf), htmlDoc = isHtmlDoc(file.name) || (kind === 'html' && !isSpreadsheet(file.name));
+      clear();
+      if(WRONG[kind]){ bad(file.name + ' ' + WRONG[kind] + ', not a list of returns. Export the returns as Excel or CSV and add that, or paste the column.'); return; }
+      if(!htmlDoc && kind !== 'book' && !isSpreadsheet(file.name)){
+        var txt = OGIngest.decode(buf);
+        if(txt.indexOf('\u0000') >= 0){ bad("That file doesn't look like plain text. Export the returns as Excel or CSV and add that, or paste the column."); return; }
+        fill(txt); return;
       }
-      $(targetId).value = txt; clear();
+      if(busy){ busy.className = 'inote'; busy.textContent = htmlDoc ? 'Reading your statement\u2026' : 'Reading your spreadsheet\u2026'; busy.style.display = 'block'; }
+      loadXLSX(function(){
+        var csv;
+        try{ csv = htmlDoc ? htmlToCsv(OGIngest.decode(buf)) : workbookToCsv(new Uint8Array(buf), targetId); }
+        catch(err){ clear(); bad("Couldn't read that file. Save the sheet with your returns as CSV, or paste the column directly."); return; }
+        fill(csv);
+      }, function(){ clear(); bad("Couldn't load the spreadsheet reader (check your connection). You can save the file as CSV and upload that, or paste the column."); });
     };
-    r.readAsText(file);
+    fr.onerror = function(){ clear(); bad('We couldn\u2019t read that file. If it is open in another program, close it there and add it again.'); };
+    fr.readAsArrayBuffer(file);
   }
   $('file').addEventListener('change', function(e){
     var f = e.target.files[0]; if(!f) return;
@@ -1403,10 +1425,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         return;
       }
       if(err && err.message==='sign_in_first'){
-        // We know this address. Signing in first keeps anyone from paying twice; checkout then goes on by itself (afterSignIn).
+        // Checkout goes on by itself after the sign-in (afterSignIn).
         setCheckoutIntent(plan);
         var sf=$('signinBox'); if(sf) sf.style.display='block';
-        showBanner('We already know this email address, so please sign in first. After that we go straight on.', 'info');
+        showBanner('Please sign in first, so that Pro goes to your account. After that we go straight on to payment.', 'info');
         $('email').value=email; $('sendLink').click(); toEmail();
         return;
       }
@@ -1549,7 +1571,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('sMetrics').innerHTML = m.map(function(row){
       return '<li><span class="k">'+row[0]+'</span><span class="v '+row[2]+'" style="font-size:'+(row[0]==='Best candidate'?'15px':'20px')+'">'+String(row[1]).replace(/</g,'&lt;')+'</span></li>';
     }).join('');
-    $('screenResult').style.display='block';
+    drawn('screenResult');
   }
 
   var sfreqTouched = false;
@@ -1558,7 +1580,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('screenErr').style.display='none';
     var found = {}, cols = parseCandidates($('screenData').value, found);
     var names = Object.keys(cols);
-    if(names.length < 1){ showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
+    if(names.length < 1){ $('screenResult').style.display='none'; showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
     var ready = OGIngest.candidatesAsReturns(cols, found);
     if(ready.error){ $('screenResult').style.display='none'; showScreenErr(ready.error); return; }
     cols = ready.cols;
@@ -1599,7 +1621,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       row.push((0.0015 + 0.009*gauss(rnd)).toFixed(6));   // the planted real edge
       out.push(row.join(','));
     }
-    $('screenData').value = out.join('\n');
+    $('screenData').value = out.join('\n'); checkStale();
   }
 
   $('runScreen').addEventListener('click', runScreen);

@@ -106,10 +106,7 @@ export default async function handler(req, res, deps = {}) {
       // purchases are closed: they give no more access and get no more reminders. Their payments and customer numbers are marked too, so
       // that news from Stripe about them later doesn't write the address down again (leftUs).
       const own = [...bought.flatMap((s) => [s.id, s.payment_intent?.id]), ...customers.map((c) => c.id), ...known.customers, ...(await db.select('toolkit_grants', { email: mine, select: 'id' })).map((g) => g.id)].filter((i, n, all) => /^[A-Za-z0-9_]+$/.test(i || '') && all.indexOf(i) === n);
-      for (const purchase_id of own) if (!(await db.insertNew('purchase_rules', { purchase_id, closed: true }))) await db.update('purchase_rules', { purchase_id: `eq.${purchase_id}` }, { closed: true, strategy_key: null });
-      await db.update('proof_files', { email: mine }, { email: 'deleted', strategy_key: 'deleted' }); await db.update('attestations', { email: mine }, { email: 'deleted' });
-      await db.update('toolkit_grants', { email: mine }, { email: 'deleted', until: new Date(now).toISOString(), note: null });
-      for (const [t, c] of [['firm_people', 'owner_email'], ['firm_people', 'person_email'], ['audit_history', 'email'], ['client_errors', 'email'], ['leads', 'email'], ['entitlements', 'email'], ['email_log', 'to_email'], ['buyers', 'email'], ['accounts', 'email']]) await db.remove(t, { [c]: mine });
+      await db.rpc('close_account', { p_email: email, p_purchases: own });            // all of it or nothing: half a deletion would close what they paid for and leave the account
       if (who.sub) await db.removeUser(who.sub);
       if (env.RESEND_API_KEY) await deliver({ RESEND_API_KEY: env.RESEND_API_KEY }, { kind: 'account deleted', fetchImpl, to: email, ...accountDeleted() }).catch(() => {});
       return res.status(200).json({ ok: true });

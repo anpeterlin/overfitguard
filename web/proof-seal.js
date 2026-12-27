@@ -65,13 +65,16 @@
   // ---- requests ----
   function base() { return (root.OG_CONFIG && root.OG_CONFIG.API_BASE) || ''; }
   function json(r) { return r.json().catch(function () { return {}; }).then(function (b) { b._status = r.status; return b; }); }
+  /** A request that never arrived, in our words: the browser's own are "Failed to fetch". */
+  function reach(u, o) { return fetch(u, o).catch(function () { throw new Error('We couldn\u2019t reach our server. Check your connection and try again.'); }); }
   function publicSeal(id) {
-    return fetch(base() + '/api/seal?id=' + encodeURIComponent(id)).then(json).then(function (b) { if (b._status === 404) return null; if (b._status !== 200) throw new Error('We couldn\u2019t reach our records just now. Please try again in a minute.'); return b; });
+    return reach(base() + '/api/seal?id=' + encodeURIComponent(id)).then(json).then(function (b) { if (b._status === 404) return null; if (b._status !== 200) throw new Error('We couldn\u2019t reach our records just now. Please try again in a minute.'); return b; });
   }
-  function offer() { return fetch(base() + '/api/seal?offer=1').then(json).then(function (b) { return b._status === 200 && b.on_sale === true; }, function () { return false; }); }
+  /** Is the finished file on sale? Rejects when we couldn't ask, which is not a "no". */
+  function offer() { return fetch(base() + '/api/seal?offer=1').then(json).then(function (b) { if (b._status !== 200 || typeof b.on_sale !== 'boolean') throw new Error('offer'); return b.on_sale; }); }
   function signed(path, body) {                                                 // like OGAuth's own calls: refresh first, retry once
     var A = root.OGAuth, s = A.getSession(); if (!s || !s.access_token) return Promise.resolve({ _status: 401 });
-    var go = function (x) { if (!x || !x.access_token) return { _status: 401 }; return fetch(base() + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ Authorization: 'Bearer ' + x.access_token }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined }).then(json); };
+    var go = function (x) { if (!x || !x.access_token) return { _status: 401 }; return reach(base() + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ Authorization: 'Bearer ' + x.access_token }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined }).then(json); };
     return Promise.resolve(A._pure.isSessionExpired(s) ? A.refresh() : s).then(go).then(function (b) { return b._status === 401 ? Promise.resolve(A.refresh()).then(go) : b; });
   }
   function mine() { return signed('/api/seal'); }

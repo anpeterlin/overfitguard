@@ -40,7 +40,7 @@ test("4. the smallest fee counts relatives in another billing group, and waits w
 // the file box, with a page made of plain objects
 function box(files, join) {
   let on, panel; const make = (rows) => rows, wb = X.utils.book_new(); files.forEach(([name, rows, hidden]) => { X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(make(rows)), name); if (hidden) { wb.Workbook = wb.Workbook || { Sheets: [] }; } }); wb.Workbook = { Sheets: files.map(([name, , hidden]) => ({ name, Hidden: hidden ? 1 : 0 })) };
-  const buf = X.write(wb, { type: "array", bookType: "xlsx" }), root = { XLSX: X }, det = { open: false }, el = { innerHTML: "", hidden: true, querySelector: () => det }, msg = {}; new Function("window", "OGIngest", "OGProof", "OGGrid", "OGSeal", "XLSX", "document", read("fileslot.js"))(root, I, P, { panel: (e, g, c, extra, onExtra) => { panel = { g, extra, onExtra }; } }, { sha256: async () => "f".repeat(64) }, X, {});
+  const buf = X.write(wb, { type: "array", bookType: "xlsx" }), root = { XLSX: X }, det = { open: false }, el = { innerHTML: "", hidden: true, querySelector: () => det }, msg = {}; new Function("window", "OGIngest", "OGProof", "OGGrid", "OGSeal", "XLSX", "document", "OGForm", read("fileslot.js"))(root, I, P, { panel: (e, g, c, extra, onExtra) => { panel = { g, extra, onExtra }; } }, { sha256: async () => "f".repeat(64) }, X, {}, { remover: () => () => {}, plain: (e) => e.message });
   const s = root.OGFile.slot({ input: { addEventListener: (_, f) => (on = f) }, msg, panel: el, hint: "", use: (csv, o) => { const g = F.values(csv, o.map, "end"); return { g, n: g.rows.length }; }, size: (i) => i.n, told: (i) => `Read ${i.n} accounts.`, grid: (i) => i.g, changed: () => {}, join: join ? (l) => F.join("values", l, "end") : null });
   return { s, msg, go: async () => { on.call({ files: [{ name: "values.xlsx", arrayBuffer: async () => buf }] }); for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 1)); return panel; } };
 }
@@ -48,7 +48,7 @@ test("5. hidden sheets are ignored, and with several sheets that fit nothing is 
   const H = ["Account", "Value"], a = box([["Q3 2026", [H, ["A1", 5], ["A2", 6]]], ["Q2 2026 old", [H, ["A1", 1], ["A2", 2], ["A3", 3]], true]], true); await a.go(); assert.ok(a.s.ready()); assert.match(a.s.csv, /A2,6/); assert.match(a.msg.textContent, /From the sheet \u201cQ3 2026\u201d\. We ignored the hidden sheet \u201cQ2 2026 old\u201d/);
   const b = box([["Schwab", [H, ["S1", 5], ["S2", 6]]], ["Fidelity", [H, ["F1", 7]]], ["Notes", [["Call Pat"]]]], true), p = await b.go(); assert.ok(!b.s.ready() && b.s.pending); assert.match(b.msg.textContent, /2 sheets that fit: \u201cSchwab\u201d and \u201cFidelity\u201d/); assert.deepEqual(p.extra[0].options.map((o) => o[0]), ["?", "Schwab", "Fidelity", "*"]);
   p.onExtra("sheet", "*"); assert.ok(b.s.ready() && !b.s.pending); assert.equal(F.accounts(F.values(b.s.csv, b.s.opts.map, "end")).list.length, 3); p.onExtra("sheet", "Fidelity"); assert.match(b.s.csv, /F1,7/); assert.ok(!/S1/.test(b.s.csv));
-  assert.match(read("feepage.js"), /if\(S\[k\[0\]\]\.pending\) throw/); for (const f of ["fact-sheet.html", "track-record-check.html"]) assert.match(read(f), /if\(ret\.pending\) throw/);
+  assert.match(read("feepage.js"), /if\(S\[k\[0\]\]\.pending\) bad\(/); for (const f of ["fact-sheet.html", "track-record-check.html"]) assert.match(read(f), /if\(ret\.pending\) bad\(/);
 });
 
 test("6. of two columns that differ in their date, the one for this period is used, or the file is refused", () => {
@@ -184,7 +184,7 @@ test("records saved before this version still open, for billing, the check and t
 });
 
 test("35. rows hidden in Excel are read, and the person is told", async () => {
-  const H = ["Account", "Value"], root = { XLSX: X }; new Function("window", "OGIngest", "OGProof", "OGGrid", "OGSeal", "XLSX", "document", read("fileslot.js"))(root, I, P, { panel() {} }, { sha256: async () => "h" }, X, {});
+  const H = ["Account", "Value"], root = { XLSX: X }; new Function("window", "OGIngest", "OGProof", "OGGrid", "OGSeal", "XLSX", "document", "OGForm", read("fileslot.js"))(root, I, P, { panel() {} }, { sha256: async () => "h" }, X, {}, { remover: () => () => {}, plain: (e) => e.message });
   const file = (hide) => { const ws = X.utils.aoa_to_sheet([H, ["A1", 5], ["A2", 6], ["A3", 7], [null, null]]); ws["!rows"] = []; hide.forEach((i) => { ws["!rows"][i] = { hidden: true }; }); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Q3"); return { name: "v.xlsx", arrayBuffer: async () => X.write(wb, { type: "array", bookType: "xlsx" }) }; };
   const r = async (h) => { const l = await root.OGFile.sheets(file(h), () => true); assert.match(l[0].csv, /A2,6/); return root.OGFile.tucked(l); };
   assert.equal(await r([]), ""); assert.equal(await r([4]), "", "an empty hidden row is nothing"); assert.equal(await r([2]), " We also read 1 row that is hidden in Excel. Delete it from the file if it doesn\u2019t belong."); assert.match(await r([2, 3]), /2 rows that are hidden in Excel\. Delete them/);

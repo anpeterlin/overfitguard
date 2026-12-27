@@ -14,16 +14,16 @@ export function cleanEmail(v) {
 // Asking again from the same place soon after waits. Strangers can ask for someone's address, so what they do must neither fill that
 // inbox nor keep its owner out: the more often one address was asked for today, the longer we leave between emails, and in between the
 // owner can use the newest code, which is in their inbox. A browser that has signed in to the address before has turns of its own.
-export const SIGNIN_LIMITS = { perMinute: 1, perHour: 6, perVisitorPerHour: 30, newPerVisitorPerHour: 10, newPerHour: 0.4 /* of a day's emails */ };
+export const SIGNIN_LIMITS = { perMinute: 1, perHour: 6, perVisitorPerHour: 25, perVisitorPerDay: 40, newPerHour: 0.4 /* of a day's emails */ };
 const gapMinutes = (today) => (today < 3 ? 0 : today < 12 ? 10 : 50);
 /** Pure. before: requests accepted in the last hour, from anyone. today: those of the last 24 hours for this inbox. sent: emails of the
- *  last 24 hours, or null. known: we have this address. device: this browser has signed in to it before.
- *  -> {do: 'send' | 'wait' (this visitor asked too often) | 'recent' (use the newest code; `minutes` until we send another) | 'full' (today's emails for such addresses are used up)} */
-export function signinDecision({ before = [], today = [], sent = null, limit = 100, known = false, device = false, email_hash, ip_hash, now = Date.now() }) {
+ *  last 24 hours, or null. here: how many this visitor asked for in the last 24 hours. known: we have this address. device: this browser has signed in to it before.
+ *  -> {do: 'send' | 'wait' (they asked again too soon) | 'visitor' (too many from this internet address, whoever they are for: the same for addresses we know and don't) | 'recent' (use the newest code; `minutes` until we send another) | 'full' (today's emails for such addresses are used up)} */
+export function signinDecision({ before = [], today = [], sent = null, limit = 100, here = 0, known = false, device = false, email_hash, ip_hash, now = Date.now() }) {
   const L = SIGNIN_LIMITS, own = (r) => r.kind === 'device', at = (r) => Date.parse(r.created_at), often = (l) => l.filter((r) => at(r) > now - 60e3).length >= L.perMinute || l.length >= L.perHour, mine = before.filter((r) => r.email_hash === email_hash);
-  if (device) return { do: often(mine.filter(own)) ? 'wait' : 'send' };
-  if (often(mine.filter((r) => !own(r) && (r.ip_hash || null) === (ip_hash || null)))) return { do: 'wait' };
-  if (ip_hash && before.filter((r) => r.ip_hash === ip_hash && !own(r)).length >= (known ? L.perVisitorPerHour : L.newPerVisitorPerHour)) return { do: 'wait' };
+  if (often(mine.filter((r) => (device ? own(r) : !own(r) && (r.ip_hash || null) === (ip_hash || null))))) return { do: 'wait' };
+  if (ip_hash && (here >= L.perVisitorPerDay || before.filter((r) => r.ip_hash === ip_hash).length >= L.perVisitorPerHour)) return { do: 'visitor' };
+  if (device) return { do: sent != null && sent >= limit * SHARE.device ? 'full' : 'send' };
   const asked = today.filter((r) => !own(r)), left = gapMinutes(asked.length) - (now - Math.max(0, ...asked.map(at))) / 60e3; if (left > 0) return { do: 'recent', minutes: Math.ceil(left) };
   if (sent != null && sent >= limit * (known ? SHARE.known : SHARE.stranger) || !known && before.filter((r) => !own(r)).length >= limit * L.newPerHour) return { do: 'full' };
   return { do: 'send' };

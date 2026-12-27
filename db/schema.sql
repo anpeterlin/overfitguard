@@ -40,6 +40,22 @@ create index signin_requests_ip on signin_requests (ip_hash, created_at desc);
 
 -- who may do what
 do $$ declare t text; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('alter table public.%I enable row level security', t); end loop; end $$;
+-- Deleting an account, in one step. See api/account.mjs for what each part is for.
+create function close_account(p_email text, p_purchases text[]) returns void language sql security invoker set search_path = '' as $$
+  insert into public.purchase_rules (purchase_id, closed) select distinct x, true from unnest(p_purchases) x on conflict (purchase_id) do update set closed = true, strategy_key = null;
+  update public.proof_files set email = 'deleted', strategy_key = 'deleted' where email = p_email;
+  update public.attestations set email = 'deleted' where email = p_email;
+  update public.toolkit_grants set email = 'deleted', until = now(), note = null where email = p_email;
+  delete from public.firm_people where owner_email = p_email or person_email = p_email;
+  delete from public.audit_history where email = p_email;
+  delete from public.client_errors where email = p_email;
+  delete from public.leads where email = p_email;
+  delete from public.entitlements where email = p_email;
+  delete from public.email_log where to_email = p_email;
+  delete from public.buyers where email = p_email;
+  delete from public.accounts where email = p_email;
+$$;
+
 revoke all on all tables in schema public from anon, authenticated, service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 grant select, insert, update, delete on accounts, firm_people, toolkit_grants, buyers, purchase_rules, entitlements, leads, email_log, client_errors to service_role;
@@ -74,6 +90,8 @@ begin
   end if;
   return new;
 end $$;
+revoke all on function close_account(text, text[]) from public, anon, authenticated;
+grant execute on function close_account(text, text[]) to service_role;
 revoke all on function firm_people_limit() from public, anon, authenticated;
 create trigger firm_people_limit before insert or update on firm_people for each row execute function firm_people_limit();
 

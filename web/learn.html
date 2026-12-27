@@ -115,13 +115,13 @@
     <p>Search, tune, and choose using only the earlier data. Then, once, at the very end, check the later part you sealed away. A real edge survives unseen data; a fitted mirage falls apart. The one thing multiplicity can't fake — you never touched the holdout. The catch: a single holdout is noisy, and if you peek even once, it stops being sealed. Discipline is the whole game.</p>
     <h3>2 · The Deflated Sharpe Ratio — pay for every key you tried</h3>
     <p>You tried 300 configurations. The Deflated Sharpe (Bailey &amp; López de Prado) asks how good the <em>best of 300 worthless</em> strategies would look by luck, and makes your winner clear <em>that</em> bar, not zero. A grid of 20 parameters × 15 thresholds is <strong>300 trials, not one</strong> — under-report it and you've disabled your own smoke detector.</p>
-    <pre class="code"><span class="c"># honest trial count matters</span>
+    <pre class="code" tabindex="0" role="group" aria-label="Example: an honest trial count"><span class="c"># honest trial count matters</span>
 validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># 0.95 or more: luck alone gives this about 1 time in 20</span></pre>
     <h3>3 · White's Reality Check — judge the whole search at once</h3>
     <p>When you have 500 candidate strategies rather than one, the Reality Check bootstraps the whole family under the null that none has an edge, and asks whether your champion beats what that many random tries throw up. It counts the trials <em>for</em> you, so it can't be fooled by an optimistic count.</p>
     <h3>4 · Costs — subtract the friction</h3>
     <p>None of the above matters if your returns are gross. Feed <strong>net-of-cost</strong> returns — spread, commission, slippage, borrow. Many "edges" are real gross and dead net.</p>
-    <pre class="code">result = validate(net_returns, n_trials=300, benchmark=buy_and_hold_returns)
+    <pre class="code" tabindex="0" role="group" aria-label="Example: a test against a benchmark">result = validate(net_returns, n_trials=300, benchmark=buy_and_hold_returns)
 print(result.report())
 <span class="c"># for the best of 300 made-up strategies with no edge, that prints:</span>
 <span class="c">#  VERDICT: LIKELY_OVERFIT</span>
@@ -133,7 +133,7 @@ print(result.report())
   <section class="ch">
     <h2 id="ch3" class="chh"><span class="num">03</span> The graveyard</h2>
     <p>Theory is cheap. Here is our own research program, which applied the four defenses after costs, with sealed holdouts, to roughly a dozen strategy families and one exhaustive search. This is what disciplined research actually looks like: mostly graves. Every headstone is a strategy someone, somewhere, is selling as a system.</p>
-    <div class="tscroll"><table class="grave">
+    <div class="tscroll" tabindex="0" role="group" aria-label="Table of strategies, promises and verdicts"><table class="grave">
       <tr><th>Strategy</th><th>What it promised</th><th>Honest verdict</th></tr>
       <tr><td>Single-name technical signals</td><td>chart patterns predict returns</td><td><span class="v null">NULL</span> no cost-surviving edge</td></tr>
       <tr><td>Cross-sectional relative value</td><td>cheap-vs-dear ranking</td><td><span class="v null">NULL</span></td></tr>
@@ -187,7 +187,7 @@ print(result.report())
       <li><b>State a claim boundary.</b> Write down, explicitly, what you did <em>not</em> demonstrate. Naming what you didn't prove keeps a result honest.</li>
       <li><b>Let <span class="mono">INCONCLUSIVE</span> be a valid answer.</b> Most honest research ends here. A well-earned "I don't know yet" beats a confident lie.</li>
     </ol>
-    <pre class="code">from overfitguard import validate
+    <pre class="code" tabindex="0" role="group" aria-label="Example: running the audit">from overfitguard import validate
 print(validate(net_returns, n_trials=my_honest_trial_count,
                benchmark=buy_and_hold, holdout_frac=0.35).report())</pre>
     <p>OverfitGuard will not tell you that you found alpha. Almost always it will tell you that you didn't — and <em>that</em> is the service. The rare time it comes back <span class="mono">LIKELY_REAL</span>, you'll have earned the right to believe it.</p>

@@ -234,9 +234,9 @@ def validate(
         benchmark = _same_dates(returns, benchmark)
     r = _clean(returns)
     notes: list[str] = []
-    if kind_of(r) in ("levels", "total"):
-        notes.append("These numbers look like balances, prices or a running total, not returns. If they are, the "
-                     "result below means nothing: convert them to the change each period first.")
+    if kind_of(r) in ("factor", "levels", "total"):
+        notes.append("These numbers look like balances, prices, growth factors or a running total, not returns. If "
+                     "they are, the result below means nothing: convert them to the change each period first.")
     if r.size < 60:
         return ValidationResult("INSUFFICIENT_DATA", 0.0, 0.0, 0.0, 0.0, math.nan, int(n_trials),
                                 int(r.size), holdout_frac, None, None,

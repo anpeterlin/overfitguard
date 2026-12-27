@@ -460,8 +460,12 @@
       consistent: mn > 0, nPeriods: n };
   }
 
+  // No strategy we could sign for has a yearly Sharpe ratio above 25. A win rate, a score or a column of prices does.
+  function tooGood(res) { return Math.max(res.fullSharpe || 0, res.outOfSampleSharpe || 0) > 25; }
+
   var API = {
     validate: validate,
+    tooGood: tooGood,
     screen: screen,
     kfoldOosSharpe: kfoldOosSharpe,
     deflatedSharpeRatio: deflatedSharpeRatio,

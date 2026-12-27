@@ -59,8 +59,8 @@ export function decideEntitlement({ subscriptions = [], purchases = [], nowSec }
 
 /**
  * Look the person up in Stripe. Throws if Stripe can't answer. `emails` and `customers`: every spelling and customer number we know for them.
- * `renewing`: the subscriptions that will charge them again (more than one is a mistake). `seen`: Stripe knows this person at all.
- * @returns {Promise<{email:(string|null), pro:boolean, plan:string, status:string, until:(number|null), renewing?:string[], seen?:boolean}>}
+ * `renewing`: the subscriptions that will charge them again (more than one is a mistake). `customers`: their numbers. `lost`: a payment for Pro was refunded or lost in a dispute.
+ * @returns {Promise<{email:(string|null), pro:boolean, plan:string, status:string, until:(number|null), renewing?:string[], customers?:string[], lost?:boolean}>}
  */
 export async function lookupEntitlement({ secretKey, db, email, rawEmail, customerId, emails = [], customers = [], nowSec, fetchImpl }) {
   if (!secretKey) throw new Error('lookupEntitlement requires secretKey');
@@ -74,5 +74,5 @@ export async function lookupEntitlement({ secretKey, db, email, rawEmail, custom
   const [people, purchases] = await Promise.all([customersOf({ secretKey, emails: spellings, customers: customers.filter((c) => c !== customerId), fetchImpl }), completedSessions({ secretKey, db, emails: spellings, fetchImpl })]);
   people.forEach((c) => found.set(c.id, c));
   const subscriptions = subscriptionsOf([...found.values()]);
-  return { email, renewing: subscriptions.filter(chargesAgain).map((s) => s.id), seen: found.size + purchases.length > 0, ...decideEntitlement({ subscriptions, purchases, nowSec: nowSec ?? Math.floor(Date.now() / 1000) }) };
+  return { email, renewing: subscriptions.filter(chargesAgain).map((s) => s.id), customers: [...found.keys()], lost: purchases.some((p) => ['pro', 'team'].includes(p.metadata?.plan) && p.mode === 'payment' && (p.payment_intent?.latest_charge?.refunded || p.payment_intent?.latest_charge?.disputed && p.dispute_over === false)), ...decideEntitlement({ subscriptions, purchases, nowSec: nowSec ?? Math.floor(Date.now() / 1000) }) };
 }

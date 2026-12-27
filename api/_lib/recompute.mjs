@@ -30,6 +30,7 @@ export class IssueError extends Error {}
 /** Do the dates the issuer states fit the number of returns at this frequency? Throws IssueError if not. */
 export function checkPeriod({ start, end, n, ppy }) {
   if (!start || !end) throw new IssueError('Enter the first and last date of the returns. They are printed on the report, so a reader can see whether it covers the whole track record.');
+  if (!(Date.parse(start) >= Date.UTC(1900, 0, 1))) throw new IssueError('The first date is before 1900. Check the dates.');
   if (Date.parse(end) > Date.now() + 31 * 86400000) throw new IssueError('The track record end date is in the future. Check the dates.');
   if (ppy === 12) {      // months can be counted exactly, so a record with months left out is refused
     const [a, b] = [new Date(start), new Date(end)], months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
@@ -60,6 +61,8 @@ export function recomputeForAttestation(returns, opts = {}) {
   // The page asks before it audits these. Never sign them, whoever sends them: a balance scores like a perfect strategy.
   if (['levels', 'cumulative', 'total'].includes(OGIngest.analyzeInput(nums).kind)) throw new IssueError('These numbers look like account balances, prices or a running total, not the return of each period. Convert them to returns and run the audit again before issuing.');
 
+  if (OGIngest.analyzeInput(nums).kind === 'factor') throw new IssueError('These numbers look like growth factors, such as 1.004 for a gain of 0.4%. Subtract 1 from each (if they are near 100, divide by 100 first), and run the audit again. If 1.004 means 1.004%, divide each number by 100.');
+
   // The count is signed into the report. Never fill in 1 for a missing one: it is the most flattering value.
   const nTrials = Number(opts.nTrials);
   if (!(Number.isSafeInteger(nTrials) && nTrials >= 1)) throw new IssueError('Enter how many configurations you tried, as a whole number of 1 or more.');
@@ -67,6 +70,8 @@ export function recomputeForAttestation(returns, opts = {}) {
   if (!FREQUENCIES[ppy]) throw new IssueError('Choose daily, weekly or monthly as the return frequency.');
 
   const res = OG.validate(nums, { nTrials, periodsPerYear: ppy });
+
+  if (OG.tooGood(res)) throw new IssueError('These numbers give a Sharpe ratio far above almost any real record, so we can’t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.');
 
   // A fingerprint of everything the verdict depends on, so whoever is shown this file can work the verdict out again.
   const n = nums.length;

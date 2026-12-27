@@ -18,6 +18,7 @@ import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
 from overfitguard.ingest import (
+    FACTOR,
     FREQUENCY,
     Table,
     candidates_as_returns,
@@ -99,6 +100,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
                          + ("Add --cumulative to convert it" if len(units) == 1 else "Add " + ",\nor ".join(ways))
                          + ("" if benchmark else ", --column to read another column, or --as-is to use it unchanged")
                          + ".")
+    if kind == "factor":
+        raise SystemExit(f"Column {name} {FACTOR}" + ("" if benchmark else "\nAdd --as-is to use it unchanged."))
     if kind == "levels":
         if benchmark:
             return total_to_returns(values, "level")

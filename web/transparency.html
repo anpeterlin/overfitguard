@@ -66,8 +66,9 @@
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Every Verified Report we have signed is listed here, in order. If you save today’s head (the long code below), you can prove later whether anything before it was changed. Without a saved head, you are taking our word for it.</p></aside>
   <p class="updated">The complete list, published as a tamper-evident hash chain you can recompute yourself.</p>
 
-  <p class="lead">A trust product shouldn't get to issue reports in private. This is the full, public record of <strong>every</strong> <span class="pill real">Verified Report</span> OverfitGuard has ever signed The list is published as a <strong>SHA-256 hash chain</strong>: each entry is hashed together with the one before it, so you (or your own engineers) can recompute the running <em>head</em> from the entries below and confirm that the list agrees with it. The head is also <strong>signed</strong> with our Ed25519 key, so you know the list is ours — and keeping a copy of a signed head lets you detect any later rewrite. It carries no personal data: only what's already public on each report's <a href="/for-allocators">verify page</a>.</p>
+  <p class="lead">A trust product shouldn't get to issue reports in private. This is the full, public record of <strong>every</strong> <span class="pill real">Verified Report</span> OverfitGuard has ever signed. The list is published as a <strong>SHA-256 hash chain</strong>: each entry is hashed together with the one before it, so you (or your own engineers) can recompute the running <em>head</em> from the entries below and confirm that the list agrees with it. The head is also <strong>signed</strong> with our Ed25519 key, so you know the list is ours — and keeping a copy of a signed head lets you detect any later rewrite. It carries no personal data: only what's already public on each report's <a href="/for-allocators">verify page</a>.</p>
 
+  <noscript><style>#status{display:none}</style><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <div id="status" class="status wait"><div class="ic">…</div><div><div class="t">Loading the log…</div><div class="d">Fetching <code>/api/transparency</code> and recomputing the chain in your browser.</div></div></div>
 
   <div class="kv">
@@ -92,7 +93,7 @@
     <li><strong>Check the signed checkpoint.</strong> The checkpoint — <code>{count, generated_at, head, key_id, log_version}</code> in canonical (sorted-key) JSON — is signed with our Ed25519 key. Verify it against the <a href="/api/transparency">public key from the API</a>, whose fingerprint you cross-checked above.</li>
     <li><strong>Spot-check a leaf.</strong> Each leaf is the SHA-256 of a report's exact signed bytes. Open any report's <code>/api/verify?id=…</code>, hash its <code>canonical</code> field, and confirm it equals the <code>leaf</code> listed here.</li>
   </ol>
-  <pre class="recipe"># recompute the head from the live API (Node)
+  <pre class="recipe" tabindex="0" role="group" aria-label="Commands to recompute the head"># recompute the head from the live API (Node)
 curl -s https://www.overfitguard.com/api/transparency | node -e '
   const d=JSON.parse(require("fs").readFileSync(0));
   const H=s=>require("crypto").createHash("sha256").update(s).digest("hex");
@@ -134,7 +135,7 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
   }
   function esc(x){ return String(x==null?'':x).replace(/[&<>"]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
   function shortHex(h){ return h ? (h.slice(0,10) + '…' + h.slice(-6)) : '—'; }
-  function fmtDate(s){ if(!s) return '—'; var d=new Date(s); return isNaN(d) ? esc(s) : d.toISOString().slice(0,10); }
+  function fmtDate(s){ if(!s) return '—'; var d=new Date(s); return isNaN(d) ? esc(s) : d.toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }); }
 
   async function sha256hex(str){
     var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));

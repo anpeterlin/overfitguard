@@ -44,7 +44,7 @@
   .vbox{margin:18px 0 22px; padding:14px 16px; border:1px solid var(--line-strong); border-radius:12px; background:var(--surface)}
   .vbox label{display:block; font-size:14.5px; margin-bottom:8px}
   .vrow{display:flex; gap:8px; flex-wrap:wrap}
-  .vrow input{flex:1 1 220px; min-width:0; font-family:var(--mono); font-size:14px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:9px; background:var(--surface-2); color:var(--ink)}
+  .vrow input{flex:1 1 220px; min-width:0; font-family:var(--mono); font-size:14px; padding:10px 12px; border:1px solid var(--field); border-radius:9px; background:var(--surface-2); color:var(--ink)}
   .vrow .btn{border:none; cursor:pointer}
   .vmsg{margin:8px 0 0; font-size:13.5px; color:var(--mirage); min-height:0}
   .vmsg:empty{display:none}
@@ -73,7 +73,8 @@
 <main id="main" class="wrap legal">
   <div class="eyebrow">For allocators &amp; LPs</div>
   <h1>A manager handed you a Verified Report. Here's how to trust it.</h1>
-  <form id="allocVerify" class="vbox" novalidate>
+  <noscript><style>#allocVerify{display:none}</style><p class="note">Checking a report needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
+  <form id="allocVerify" class="vbox" method="post" novalidate>
     <label for="allocId"><strong>Have a report?</strong> Paste its link or report id to check it now.</label>
     <div class="vrow"><input id="allocId" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="overfitguard.com/verify/og_… or og_…"><button class="btn btn-primary" type="submit">Verify &rarr;</button></div>
     <p class="vmsg" id="allocMsg" role="alert"></p>

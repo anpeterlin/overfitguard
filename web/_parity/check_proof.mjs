@@ -139,7 +139,7 @@ test("the page is wired and promises only what it does", () => {
   for (const w of ["not legal advice", "Nothing is uploaded", "reads your file wrongly"]) assert.ok(h.includes(w), w);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
   const seal = read("web/proof-seal.js"), bodies = [...seal.matchAll(/signed\('[^']+', (\{[^}]*\})/g)].map((x) => x[1]);       // everything we ever send
-  assert.deepEqual(bodies, ["{ plan: 'support_file', page: page }", "{ sha256: k[0], strategy: k[1], tool: tool || null }"]); assert.equal((seal.match(/fetch\(base/g) || []).length, 4);
+  assert.deepEqual(bodies, ["{ plan: 'support_file', page: page }", "{ sha256: k[0], strategy: k[1], tool: tool || null }"]); assert.equal((seal.match(/(?:fetch|reach)\(base/g) || []).length, 4);
   assert.match(read("web/paid.js"), /\$495 for 12 months\..*one strategy in the/); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(read("web/paid.js") + read("web/trackrecord.js")));
   assert.ok(!/guarantee|SEC[- ]approved|compliant\b/i.test(h));
 });

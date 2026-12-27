@@ -44,6 +44,7 @@
 </div></header>
 
 <main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <div class="eyebrow">For investment advisers</div>
   <h1>Are the returns in your ad right, and up to date?</h1>
   <p class="lead">Add your returns and the figures in the ad. This page works out the one-, five- and ten-year returns before and after fees, shows what needs fixing, and gives you the figures to use.</p>
@@ -54,11 +55,11 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up returns.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" method="post" novalidate autocomplete="off">
     <fieldset><legend>1. Your returns</legend><div class="grid">
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization"></div>
       <div class="fld"><label for="strategy">Strategy name</label><input id="strategy"></div>
-      <div class="fld wide"><label for="ret">Returns file</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV, one row for each month, quarter or day. A date, then columns named Gross and Net. If you only have returns before fees, that works too. A benchmark column is optional.</p><div class="map" id="retMap" hidden></div></div>
+      <div class="fld wide"><label for="ret">Returns file</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg" role="status">Excel or CSV, one row for each month, quarter or day. A date, then columns named Gross and Net. If you only have returns before fees, that works too. A benchmark column is optional.</p><div class="map" id="retMap" hidden></div></div>
       <div class="fld"><label for="fee">Yearly fee (%)</label><input id="fee" inputmode="decimal" placeholder="1.00"><p class="hint">The highest fee charged to the people who will see the ad.</p></div>
       <div class="fld"><label for="kind">What is it?</label><select id="kind"><option value="accounts">Client accounts or a composite</option><option value="fund">A private fund</option></select></div>
     </div></fieldset>
@@ -70,7 +71,7 @@
     <div class="row"><button class="btn btn-primary" type="submit">Check the ad</button></div>
   </form>
 
-  <section id="res" hidden aria-live="polite">
+  <section id="res" hidden>
     <div class="row"><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the file</button></span><button class="btn" type="button" id="remind">Add a yearly reminder to my calendar</button></div>
     <div id="out" class="pf" tabindex="-1"></div>
     <div id="paidBox"></div>
@@ -105,30 +106,34 @@
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
 <script src="/web/zip.js"></script>
+<script src="/web/form.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script>
 (function(){
-  var $=function(id){ return document.getElementById(id); }, ex=[], sampled=false, last=null, K=['1','5','10','life'];
+  var $=function(id){ return document.getElementById(id); }, ex=[], sampled=false, last=null, K=['1','5','10','life'], W=OGForm.watch($('f'));
   var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
   function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
-  function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
+  function clear(){ last=null; $('res').hidden=true; W.fail(); }
   function unitsQ(raw,o){ return raw&&(!raw.sure||o.units)?[{id:'units',label:'The numbers are',value:raw.units,options:[['percent','Percents (1.2 means 1.2%)'],['fraction','Fractions (0.012 means 1.2%)'],['value','Account values or an index']],ask:!o.units&&(raw.close||raw.units==='value'),hint:'The file doesn\u2019t show a % sign, so please check this.'}]:[]; }
   function told(r){ return 'Read '+r.D.length.toLocaleString('en-US')+' '+({252:'daily',12:'monthly',4:'quarterly'})[r.ppy]+' returns ('+['gross','net','bench'].filter(function(k){ return r[k]; }).map(function(k){ return {gross:'before fees',net:'after fees',bench:'benchmark'}[k]; }).join(', ')+') to '+new Date(r.D[r.D.length-1]).toISOString().slice(0,10)+'.'; }
-  var ret=OGFile.slot({ input:$('ret'), msg:$('retMsg'), panel:$('retMap'), hint:$('retMsg').textContent, use:function(csv,o){ return OGTrack.read(csv,o); }, size:function(r){ return r.D.length; }, told:told, grid:function(r){ return r.grid; }, extra:unitsQ, changed:function(f){ clear(); if(sampled&&f){ sampled=false; ['firm','strategy','fee','asof'].concat(K.map(function(k){ return 'g'+k; }),K.map(function(k){ return 'n'+k; })).forEach(function(k){ $(k).value=''; }); } } });
-  function num(id,name){ var s=$(id).value.trim().replace(/%$/,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) throw new OGProof.ProofError(name+' needs a number.'); return v/100; }
+  var ret=OGFile.slot({ input:$('ret'), msg:$('retMsg'), panel:$('retMap'), hint:$('retMsg').textContent, use:function(csv,o){ return OGTrack.read(csv,o); }, size:function(r){ return r.D.length; }, told:told, grid:function(r){ return r.grid; }, extra:unitsQ, changed:function(f){ clear(); if(sampled&&f){ sampled=false; W.blank(['firm','strategy','fee','asof'].concat(K.map(function(k){ return 'g'+k; }),K.map(function(k){ return 'n'+k; })).reduce(function(o,k){ o[k]=''; return o; },{kind:'accounts'})); W.tell('ret'); } } });
+  function bad(text,x){ var e=new OGProof.ProofError(text); e.field=x; throw e; }
+  var ABOUT=[[/date the ad/,'asof'],[/yearly fee/,'fee'],[/at least one return/,'g1']];
+  function num(id,name){ var s=$(id).value.trim().replace(/%$/,'').trim(); if(!s) return null; var v=OGIngest.cleanNum(s); if(!isFinite(v)) bad(name+' needs a number.',$(id)); return v/100; }
   function ad(p,name){ var o={}; K.forEach(function(k){ o[k]=num(p+k,name); }); return o; }
   function run(){
-    $('err').hidden=true;
+    W.fail();
     try{
-      if(!ret.csv) throw new OGProof.ProofError('Add your returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.');
+      if(ret.reading) bad('We are still reading your file. Try again in a moment.',$('ret')); if(!ret.csv&&!ret.failed) bad('Add your returns file.',$('ret')); if(ret.pending) bad('Answer the question under your file first.',W.ask('ret')); if(!ret.ready()) bad('We couldn\u2019t read your file yet. See the note under it.',W.ask('ret'));
       var a={returns:ret.csv, map:ret.opts.map, units:ret.opts.units, fee:num('fee','The yearly fee'), today:today(), asOf:$('asof').value, kind:$('kind').value, ad:{gross:ad('g','A return before fees'), net:ad('n','A return after fees')}}, c=OGTrack.check(a);
       last={c:c, m:{firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:a.today, fee:a.fee, sample:sampled, files:[{role:'Returns',name:ret.name,sha256:ret.sha256}]}};
-      $('out').innerHTML=OGTrack.body(c,last.m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'track_example':'track_run'); paid.show();
-    }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); $('err').textContent=e instanceof OGProof.ProofError?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }
+      $('out').innerHTML=OGTrack.body(c,last.m); W.tell(null); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'track_example':'track_run'); paid.show();
+    }catch(e){ $('res').hidden=true; if(!(e instanceof OGProof.ProofError)) console.error(e); var ours=e instanceof OGProof.ProofError, k=ours&&(ABOUT.filter(function(q){ return q[0].test(e.message); })[0]||[])[1]; W.fail(ours?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.',e.field||k&&$(k)); }
   }
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
   $('demo').addEventListener('click', function(){
+    if(!W.example()) return;
     var s=OGTrack.sample(today()), pc=function(x){ return x==null?'':(x*100).toFixed(2); };  $('firm').value=s.firm; $('strategy').value=s.strategy; $('fee').value=pc(s.fee); $('asof').value=s.asOf; $('kind').value=s.kind; K.forEach(function(k){ $('g'+k).value=pc(s.ad.gross[k]); $('n'+k).value=pc(s.ad.net[k]); });
     OGSeal.sha256(s.returns).then(function(h){ ret.clear(); ret.set({name:'example-returns.csv',sha256:h,csv:s.returns,example:true}); sampled=true; run(); });
   });

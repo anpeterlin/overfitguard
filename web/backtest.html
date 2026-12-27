@@ -659,7 +659,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
           <a class="btn btn-ghost" href="https://github.com/anpeterlin/overfitguard/tree/main/course/labs">The labs</a>
         </div>
       </div>
-      <div class="graveyard" aria-label="A sample of strategies that were tested and died">
+      <div class="graveyard" role="group" aria-label="A sample of strategies that were tested and died">
         <div class="g-h">The graveyard · tested, and dead</div>
         <div class="row"><span>Overnight drift</span><span>costs eat it</span></div>
         <div class="row"><span>FOMC-day trade</span><span>gone since 2011</span></div>
@@ -688,7 +688,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
           <span class="nx-k">Shape 1 &middot; one number per line</span>
           <h3>A plain list of returns</h3>
           <p>Each line is one period. <span class="mono">0.0011</span> means +0.11%, <span class="mono">-0.0043</span> means &minus;0.43%. Paste it straight into the box.</p>
-          <div class="samp" aria-label="Example: five returns, one per line"><span class="pos">0.0011</span>
+          <div class="samp" role="group" aria-label="Example: five returns, one per line"><span class="pos">0.0011</span>
 <span class="neg">-0.0043</span>
 <span class="pos">0.0021</span>
 <span class="pos">0.0008</span>
@@ -698,7 +698,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
           <span class="nx-k">Shape 2 &middot; a spreadsheet or CSV</span>
           <h3>A column of returns (a date column is fine)</h3>
           <p>Upload an Excel, Google&nbsp;Sheets, Smartsheet, Numbers or CSV file &mdash; or an MT4/MT5 <span class="mono">.htm</span> statement. The tool finds the returns column on its own; a date column is optional. If there is one, it sets the order and the frequency.</p>
-          <div class="samp" aria-label="Example: a CSV with a date column and a return column"><span class="hd">date,return</span>
+          <div class="samp" role="group" aria-label="Example: a CSV with a date column and a return column"><span class="hd">date,return</span>
 2024-01-02,<span class="pos">0.0011</span>
 2024-01-03,<span class="neg">-0.0043</span>
 2024-01-04,<span class="pos">0.0021</span>
@@ -721,9 +721,9 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
         <h2>Sixty seconds to an honest verdict.</h2>
       </div>
       <div class="start-grid">
-        <div class="terminal" aria-label="example terminal session">
+        <div class="terminal" role="group" aria-label="example terminal session">
           <div class="t-h"><i></i><i></i><i></i></div>
-<pre tabindex="0" aria-label="Python install and usage example"><span class="c"># judge one strategy — be honest about how many you tried</span>
+<pre tabindex="0" role="group" aria-label="Python install and usage example"><span class="c"># judge one strategy — be honest about how many you tried</span>
 $ overfitguard validate returns.csv <span class="a">--trials 500</span>
 
 VERDICT: <span class="r">FAILS_OUT_OF_SAMPLE</span>

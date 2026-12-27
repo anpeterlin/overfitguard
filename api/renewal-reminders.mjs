@@ -39,13 +39,13 @@ export default async function handler(req, res, deps = {}) {
 
   const table = `${String(env.SUPABASE_URL || '').replace(/\/+$/, '')}/rest/v1/renewal_notices`;
   const db = { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json' };
-  const failures = [], began = Date.now(); let sent = 0, due = [], unread = false;
+  const failures = [], began = Date.now(); let sent = 0, due = [], unread = false, active = [];
   const nowSec = deps.nowSec ?? Math.floor(Date.now() / 1000), store = dbFrom(env, fetchImpl);
   try {
     if (!env.STRIPE_SECRET_KEY || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY || !env.RESEND_API_KEY) throw new Error('not configured');
     // One list that can't be read must not stop the others from going out.
     const lists = await Promise.allSettled([
-      listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl).then((l) => dueReminders(l, nowSec).map((d) => ({ key: d.key, kind: 'subscription: renews soon', to: d.to, ...reminderEmail(d) }))),
+      listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl).then((l) => dueReminders(active = l, nowSec).map((d) => ({ key: d.key, kind: 'subscription: renews soon', to: d.to, ...reminderEmail(d) }))),
       Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db: store, fetchImpl }), store.select('toolkit_grants', { select: '*' }), store.select('purchase_rules', { closed: 'is.true', select: 'purchase_id' })]).then(([sessions, grants, rules]) => dueToolkit({ sessions, grants, closed: new Set(rules.map((r) => r.purchase_id)), nowSec })),
       store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec, secret: env.SUPABASE_SERVICE_KEY }))]);
     for (const l of lists) if (l.status === 'fulfilled') due.push(...l.value); else { unread = true; failures.push(l.reason && l.reason.message ? l.reason.message : 'a list could not be read'); }
@@ -72,7 +72,7 @@ export default async function handler(req, res, deps = {}) {
   // Reminders first. Then make sure nobody kept Pro because we missed the news that it ended.
   if (!deps.skipOwner && !unread) try {
     const once = async (key, mail) => { if (!(await alreadySent(env, key, fetchImpl))) await deliver(env, { to: ownerOf(env), fetchImpl, ...mail, idempotencyKey: key }); };
-    const notes = await checkPro({ env, db: store, store: new SupabaseStore({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY, fetchImpl }), nowSec, fetchImpl, until: began + STOP_AFTER });
+    const notes = await checkPro({ env, db: store, store: new SupabaseStore({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY, fetchImpl }), nowSec, active, fetchImpl, until: began + STOP_AFTER });
     for (const n of notes) {
       if (n.failed) failures.push(n.failed);
       else if (n.two) { const m = twoSubscriptions(n.email, n.two); await once(m.idempotencyKey, m); }

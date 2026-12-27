@@ -1,11 +1,14 @@
 /* Shared by /proof, /track-record-check and /fact-sheet and /fee-check. */
+/* The edge of a field has to stand out from the page (WCAG 1.4.11: 3 to 1). */
+:root{--field:#76818d} @media (prefers-color-scheme:dark){ :root:not([data-theme="light"]){--field:#647182} } :root[data-theme="dark"]{--field:#647182}
+::placeholder{color:var(--muted); opacity:1}
 fieldset{border:1px solid var(--line); border-radius:14px; background:var(--surface); padding:6px 22px 20px; margin:18px 0; min-width:0}
 legend{font-size:17px; font-weight:700; padding:0 6px; margin-left:-6px}
 .grid{display:grid; grid-template-columns:1fr 1fr; gap:16px 18px} .wide{grid-column:1/-1}
 @media (max-width:560px){ .grid{grid-template-columns:1fr} fieldset{padding:4px 16px 16px} }
 .fld{min-width:0}
 .fld label{display:block; font-size:14px; font-weight:600; margin-bottom:5px}
-.fld input, .fld select, .fld textarea{width:100%; font:inherit; font-size:16px; padding:10px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+.fld input, .fld select, .fld textarea{width:100%; font:inherit; font-size:16px; padding:10px 11px; border:1px solid var(--field); border-radius:8px; background:var(--ground); color:var(--ink)}
 .fld input[type=file]{padding:9px; font-size:14px}
 .hint{font-size:13.5px; color:var(--muted); margin:5px 0 0; line-height:1.45} .hint.ok{color:var(--real)} .hint.no, #err{color:var(--mirage)}
 .row{display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:18px 0}
@@ -22,8 +25,18 @@ legend{font-size:17px; font-weight:700; padding:0 6px; margin-left:-6px}
 .fld textarea{min-height:104px; resize:vertical; line-height:1.5} .fld input[type=color]{height:46px; padding:5px}
 .pages{display:grid; gap:16px; margin:18px 0} .pages svg{display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:6px; box-shadow:var(--shadow)}
 .map details{margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--ground)} .map summary{cursor:pointer; font-size:14px; font-weight:600} .map .grid{margin-top:12px} .map .ask select{border-color:var(--accent); border-width:2px}
-.plan + .plan{border-top:1px solid var(--line); margin-top:16px; padding-top:14px} .plan .tw{margin-top:10px; overflow-x:auto} .plan .adt td{width:50%} .plan .adt input{width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:16px; padding:9px 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+.plan + .plan{border-top:1px solid var(--line); margin-top:16px; padding-top:14px} .plan .tw{margin-top:10px; overflow-x:auto} .plan .adt td{width:50%} .plan .adt input{width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:16px; padding:9px 10px; border:1px solid var(--field); border-radius:8px; background:var(--ground); color:var(--ink)}
 /* the year's files, and the corrections list */
-.files td,.fixes td{vertical-align:top; padding:10px 12px 10px 0; border-top:1px solid var(--line); overflow-wrap:anywhere} .files td:last-child,.fixes td:last-child{width:38%; padding-right:0} .files select,.fixes select,.fixes input{width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:15px; padding:8px 9px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)} .files select.ask{border-color:var(--accent); border-width:2px} .files td select + select{margin-top:6px} .fixes .more input{margin-top:6px} .fixes tr.done td:first-child{opacity:.7} .files .linkish{font-size:13.5px} #billList{margin-top:12px}
+.files td,.fixes td{vertical-align:top; padding:10px 12px 10px 0; border-top:1px solid var(--line); overflow-wrap:anywhere} .files td:last-child,.fixes td:last-child{width:38%; padding-right:0} .files select,.fixes select,.fixes input{width:100%; min-width:0; box-sizing:border-box; font:inherit; font-size:15px; padding:8px 9px; border:1px solid var(--field); border-radius:8px; background:var(--ground); color:var(--ink)} .files select.ask{border-color:var(--accent); border-width:2px} .files td select + select{margin-top:6px} .fixes .more input{margin-top:6px} .fixes tr.done td:first-child{opacity:.7} .files .linkish{font-size:13.5px} #billList{margin-top:12px}
 .pf .note{border:1px solid var(--line-strong,#c2ccd5); border-radius:10px; padding:10px 14px}
 @media (max-width:560px){ .files td:last-child,.fixes td:last-child{width:46%} }
+[aria-invalid=true]{border-color:var(--mirage)!important; border-width:2px!important} #fieldErr{font-weight:600}
+.btn:disabled,.linkish:disabled{opacity:.6; cursor:progress} .btn:disabled:hover{filter:none} .fld .linkish{font-size:13.5px; margin-top:4px}
+/* keeps the footer from jumping when the account appears */
+#loading{min-height:75vh}
+/* A result prints on its own: no form, no menu, no buttons. */
+@media print{
+  body:has(#res:not([hidden])) > :not(main), body:has(#res:not([hidden])) main > :not(#res), #res .row, #res #paidBox, #res #letterBox, #res button, #res #pages .hint{display:none!important}
+  main:has(> #res:not([hidden])){max-width:none; padding:0} #res #out{border:0; box-shadow:none; padding:0; margin:0} .pages{display:block; margin:0} .pages svg{border:0; box-shadow:none; break-inside:avoid; break-before:page} .pf .tw{overflow:visible}
+  body:has(#results > *) > :not(main), body:has(#results > *) main > :not(#results):not(h1){display:none!important}
+}

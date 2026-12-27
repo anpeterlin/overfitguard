@@ -32,12 +32,12 @@ export default async function handler(req, res, deps = {}) {
     // Write first, then look at who was before us: many requests at the same moment can't all think they are the first.
     row = await db.add(table, { email_hash, ip_hash, kind: device ? 'device' : 'signin' });
     const past = (hours, x = {}) => db.select(table, { kind: 'in.(signin,device)', created_at: `gte.${new Date(now - hours * 3600e3).toISOString()}`, id: `lt.${row.id}`, ...x, select: 'email_hash,ip_hash,created_at,kind' });
-    const [before, today, sent, known] = await Promise.all([past(1), past(24, { email_hash: `eq.${email_hash}` }), emailsToday({ env, now, fetchImpl }), isKnown({ db, env, email })]);
-    const decision = signinDecision({ before, today, sent, limit: emailLimit(env), known, device, email_hash, ip_hash, now });
+    const [before, today, hereList, sent, known] = await Promise.all([past(1), past(24, { email_hash: `eq.${email_hash}` }), ip_hash ? past(24, { ip_hash: `eq.${ip_hash}` }) : [], emailsToday({ env, now, fetchImpl }), isKnown({ db, env, email })]);
+    const decision = signinDecision({ before, today, sent, limit: emailLimit(env), here: hereList.length, known, device, email_hash, ip_hash, now });
     if (decision.do !== 'send') {
       await db.update(table, { id: `eq.${row.id}` }, { kind: 'refused' });          // a refused request uses up nobody's turn
       if (decision.do === 'recent') return res.status(200).json({ sent: false, code: true, recent: true, minutes: decision.minutes });
-      return res.status(429).json({ error: decision.do === 'wait' ? 'rate limit' : 'busy' });           // never a 5xx: the browser would fall back to a mailer that uses the same daily limit
+      return res.status(429).json({ error: { wait: 'rate limit', visitor: 'visitor' }[decision.do] || 'busy' });           // never a 5xx: the browser would fall back to a mailer that uses the same daily limit
     }
     const { tokenHash, code } = await createSigninToken({ url, serviceKey, email, fetchImpl });
     await sendSigninEmail({ env, to: email, link: signinUrl(SITE, tokenHash, body.page), code, fetchImpl });

@@ -49,17 +49,13 @@ test('signed-in path: uses the JWT email verbatim and returns the checkout url',
   assert.equal(calls[0].plan, 'pro');
 });
 
-test('pay-first path: no auth, body email is accepted (lowercased) and drives checkout', async () => {
-  const { calls, createSession } = captureSession();
-  const res = mockRes();
-  await handler(
-    { method: 'POST', headers: { origin: 'https://www.overfitguard.com' }, body: { plan: 'pro_monthly', email: 'Buyer@Fund.com' } },
-    res,
-    { env: ENV, createSession },
-  );
-  assert.equal(res.statusCode, 200);
-  assert.equal(calls[0].email, 'buyer@fund.com');        // body email lowercased for consistent keying
-  assert.equal(calls[0].priceId, 'price_monthly');       // plan mapping honored
+test('signed out: nothing is sold and nothing is said about the address', async () => {
+  for (const [body, want] of [[{ plan: 'pro_monthly', email: 'Buyer@Fund.com' }, [409, 'sign_in_first']], [{ email: 'not-an-email' }, [409, 'sign_in_first']], [{ plan: 'pro_annual' }, [401, 'unauthenticated']], [{}, [401, 'unauthenticated']]]) {
+    const { calls, createSession } = captureSession(), res = mockRes(), store = { get: async () => assert.fail('no lookup for a stranger') };
+    await handler({ method: 'POST', headers: { authorization: 'Bearer old' }, body }, res, { env: ENV, verify: async () => null, createSession, store });
+    assert.deepEqual([res.statusCode, res.body.error], want); assert.equal(calls.length, 0);
+  }
+  const res = mockRes(); await handler({ method: 'POST', headers: { authorization: 'Bearer t' }, body: {} }, res, { env: ENV, verify: async () => { throw new Error('sign-in service away'); } }); assert.equal(res.statusCode, 503);
 });
 
 test('signed-in email wins over any body email (no account can buy for a different address)', async () => {
@@ -74,35 +70,13 @@ test('signed-in email wins over any body email (no account can buy for a differe
   assert.equal(calls[0].email, 'real@fund.com');
 });
 
-test('pay-first: a malformed or missing email is rejected with 401 (no checkout created)', async () => {
-  for (const body of [{ plan: 'pro_annual' }, { email: 'not-an-email' }, { email: '  ' }, {}]) {
-    const { calls, createSession } = captureSession();
-    const res = mockRes();
-    await handler({ method: 'POST', headers: {}, body }, res, { env: ENV, createSession });
-    assert.equal(res.statusCode, 401, `expected 401 for body ${JSON.stringify(body)}`);
-    assert.equal(calls.length, 0, 'no checkout session should be created');
-  }
-});
-
-test('an expired/invalid token with no body email falls through to 401, not a crash', async () => {
-  const { calls, createSession } = captureSession();
-  const res = mockRes();
-  await handler(
-    { method: 'POST', headers: { authorization: 'Bearer bad' }, body: {} },
-    res,
-    { env: ENV, verify: async () => { throw new Error('jwt expired'); }, createSession },
-  );
-  assert.equal(res.statusCode, 401);
-  assert.equal(calls.length, 0);
-});
-
 test('a valid email but unconfigured Stripe returns 503, not 200', async () => {
   const { calls, createSession } = captureSession();
   const res = mockRes();
   await handler(
-    { method: 'POST', headers: {}, body: { email: 'buyer@fund.com' } },
+    { method: 'POST', headers: { authorization: 'Bearer t' }, body: {} },
     res,
-    { env: { /* no STRIPE_SECRET_KEY / price */ }, createSession },
+    { verify: async () => ({ email: 'buyer@fund.com' }), env: { /* no STRIPE_SECRET_KEY / price */ }, createSession },
   );
   assert.equal(res.statusCode, 503);
   assert.equal(calls.length, 0);
@@ -136,13 +110,13 @@ test('baseurl: only our own hosts are honored as the Stripe return origin', () =
   assert.equal(baseUrlFrom({ headers: { origin: 'https://overfitguard.com' } }, {}), 'https://overfitguard.com');
 });
 
-test('pay-first checkout with a forged Origin still returns the buyer to overfitguard.com', async () => {
+test('checkout with a forged Origin still returns the buyer to overfitguard.com', async () => {
   const { calls, createSession } = captureSession();
   const res = mockRes();
   await handler(
-    { method: 'POST', headers: { origin: 'https://evil.example' }, body: { email: 'buyer@fund.com' } },
+    { method: 'POST', headers: { origin: 'https://evil.example', authorization: 'Bearer t' }, body: { plan: 'pro_monthly' } },
     res,
-    { env: ENV, createSession },
+    { env: ENV, verify: async () => ({ email: 'buyer@fund.com' }), createSession },
   );
   assert.equal(res.statusCode, 200);
   assert.match(calls[0].successUrl, /^https:\/\/www\.overfitguard\.com\/web\/\?checkout=success/);
@@ -152,10 +126,10 @@ test('pay-first checkout with a forged Origin still returns the buyer to overfit
 test('someone who already has Pro is not sold a second subscription', async () => {
   const buy = async (store) => {
     const { calls, createSession } = captureSession(); const res = mockRes();
-    await handler({ method: 'POST', headers: {}, body: { email: 'Member@Fund.com' } }, res, { env: ENV, createSession, store });
+    await handler({ method: 'POST', headers: { authorization: 'Bearer t' }, body: {} }, res, { env: ENV, verify: async () => ({ email: 'member@fund.com' }), createSession, store });
     return [res.statusCode, res.body.error, calls.length];
   };
-  assert.deepEqual(await buy({ get: async (e) => ({ pro: e === 'member@fund.com' }) }), [409, 'sign_in_first', 0]);
+  assert.deepEqual(await buy({ get: async (e) => ({ pro: e === 'member@fund.com' }) }), [409, 'already_pro', 0]);
   assert.deepEqual(await buy({ get: async () => ({ pro: false }) }), [200, undefined, 1]);
   assert.deepEqual(await buy({ get: async () => { throw new Error('db down'); } }), [200, undefined, 1]);   // never block a sale on our outage
 });

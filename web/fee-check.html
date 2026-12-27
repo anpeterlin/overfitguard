@@ -44,6 +44,7 @@
 </div></header>
 
 <main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <div class="eyebrow">For investment advisers</div>
   <h1>Were your clients billed correctly?</h1>
   <p class="lead">Add the fees you charged and the rates your clients agreed to. This page works out every fee again and shows which accounts paid too much, which paid too little, and the likely reason.</p>
@@ -57,12 +58,12 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" method="post" novalidate autocomplete="off">
     <fieldset><legend>1. Your files</legend><div class="grid">
-      <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
-      <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
-      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg">Optional, but it makes this a real test. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, smallest or largest yearly fee for that client, billable yes or no, billing group (such as monthly or quarterly). Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
-      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg" role="status">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
+      <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg" role="status">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg" role="status">Optional, but it makes this a real test. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, smallest or largest yearly fee for that client, billable yes or no, billing group (such as monthly or quarterly). Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg" role="status">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved.</p><div class="map" id="flowsMap" hidden></div></div>
       <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><span class="hint" style="margin:0">The samples go together. To try them, enter 1% as the schedule.</span></div>
     </div></fieldset>
     <fieldset><legend>2. How you bill</legend><div class="grid">
@@ -84,14 +85,14 @@
       <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select><p class="hint">Each day is charged at the rate for that day’s balance, so money that crosses a rate step is priced correctly.</p></div>
       <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
     <p id="err" role="alert" hidden></p>
     <div class="row"><button class="btn btn-primary" type="submit">Check the fees</button></div>
   </form>
 
-  <section id="res" hidden aria-live="polite">
+  <section id="res" hidden>
     <div id="out" class="pf" tabindex="-1"></div>
-    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of the period to today.</p></div>
+    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" autocomplete="off" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of the period to today.</p><p class="hint no" id="interestMsg" role="alert"></p></div>
     <div class="row"><button class="btn" type="button" id="exLetters" hidden>Save the example letters</button><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the record</button></span></div>
     <div id="paidBox"></div>
   </section>
@@ -130,6 +131,7 @@
 <script src="/web/auth.js"></script>
 <script src="/web/proof-seal.js"></script>
 <script src="/web/zip.js"></script>
+<script src="/web/form.js"></script>
 <script src="/web/paid.js"></script>
 <script src="/web/fileslot.js"></script>
 <script src="/web/feepage.js"></script>

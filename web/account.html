@@ -34,28 +34,28 @@
   <p id="loading">Loading your account&hellip;</p>
   <noscript><p>This page needs JavaScript.</p></noscript>
 
-  <section id="fail" class="box" hidden><h2>We couldn’t load your account</h2><p id="failMsg"></p><p>Your purchases are safe. If this keeps happening, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p><button class="btn" type="button" id="retry">Try again</button></section>
+  <section id="fail" class="box" hidden><h2>We couldn’t load your account</h2><p id="failMsg" role="status" tabindex="-1"></p><p>Your purchases are safe. If this keeps happening, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p><button class="btn" type="button" id="retry">Try again</button></section>
 
   <section id="confirmLink" class="box" hidden><h2>Sign in</h2><p>Press the button to finish signing in.</p><button class="btn btn-primary" type="button" id="useLink">Sign in</button><p id="linkMsg" class="hint" role="alert"></p></section>
 
   <section id="out" class="box" hidden>
-    <p id="gone" class="note" hidden>Your account is deleted. We emailed you to confirm.</p>
+    <p id="gone" class="note" tabindex="-1" hidden>Your account is deleted. We emailed you to confirm.</p>
     <h2 id="outTitle">Sign in or create an account</h2>
     <p id="outText">Enter your work email and we send you a code. There is no password. If you are new, this creates your account. It’s free.</p>
-    <form id="signin" novalidate><div class="inline"><div class="fld"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" required></div><button class="btn btn-primary" type="submit" id="sendBtn">Email me a code</button></div><p id="inMsg" class="hint" role="alert"></p></form>
-    <form id="codeForm" hidden novalidate><div class="inline"><div class="fld"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code"></div><button class="btn btn-primary" type="submit" id="codeBtn">Sign in</button></div><p class="hint" id="codeHint"></p><p id="codeErr" class="hint" role="alert"></p><button class="linkish" type="button" id="again">Use another email or send a new code</button></form>
+    <form id="signin" novalidate><div class="inline"><div class="fld"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" required aria-describedby="inMsg"></div><button class="btn btn-primary" type="submit" id="sendBtn">Email me a code</button></div><p id="inMsg" class="hint" role="alert"></p></form>
+    <form id="codeForm" hidden novalidate><div class="inline"><div class="fld"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="codeHint codeErr"></div><button class="btn btn-primary" type="submit" id="codeBtn">Sign in</button></div><p class="hint" id="codeHint" role="status"></p><p id="codeErr" class="hint" role="alert"></p><button class="linkish" type="button" id="again">Use another email or send a new code</button></form>
     <p class="hint">By creating an account you agree to our <a href="/terms">terms</a>. See our <a href="/privacy">privacy policy</a>.</p>
   </section>
 
   <div id="inn" hidden>
-    <p>Signed in as <b id="mail"></b>. <span id="since" class="hint"></span> <button class="linkish" type="button" id="leave">Sign out</button> <a id="adminLink" href="/admin" hidden>Owner’s page</a></p>
+    <p id="whoAmI" tabindex="-1">Signed in as <b id="mail"></b>. <span id="since" class="hint"></span> <button class="linkish" type="button" id="leave">Sign out</button> <a id="adminLink" href="/admin" hidden>Owner’s page</a></p>
 
     <section class="box" id="buy"><h2>Adviser toolkit</h2><div id="kit"></div><p id="pending" hidden>Your bank payment is on its way. It usually takes up to 4 business days. We email you when it arrives, and your access turns on then.</p>
       <div id="buyBox" hidden><div class="row" style="margin-bottom:0"><button class="btn btn-primary" type="button" id="buyBtn">Buy for $495</button><a href="/pricing">What it includes</a></div><p class="hint" id="buyNote"></p><p id="buyMsg" class="hint" role="alert"></p></div>
       <p>Go to: <a href="/fee-billing">bill clients</a>, <a href="/fee-check">check fees</a>, <a href="/fee-year">yearly fee test</a>, <a href="/fact-sheet">fact sheet</a>, <a href="/track-record-check">track record check</a>, <a href="/proof">backtest check</a>.</p></section>
 
-    <section class="box" id="peopleBox" hidden><h2>People at your firm</h2><p>Up to 4 colleagues can use your toolkit, each with their own sign-in. They don’t see your payments.</p><ul id="people"></ul>
-      <form id="addForm" novalidate><div class="inline"><div class="fld"><label for="person">Their work email</label><input id="person" type="email" autocomplete="off"></div><button class="btn" type="submit" id="addBtn">Add</button></div></form><p id="personMsg" class="hint" role="status"></p></section>
+    <section class="box" id="peopleBox" hidden><h2>People at your firm</h2><p>Up to 4 colleagues can use your toolkit, each with their own sign-in. They don’t see your payments.</p><ul id="people" tabindex="-1"></ul>
+      <form id="addForm" novalidate><div class="inline"><div class="fld"><label for="person">Their work email</label><input id="person" type="email" autocomplete="off" aria-describedby="personMsg"></div><button class="btn" type="submit" id="addBtn">Add</button></div></form><p id="personMsg" class="hint" role="status"></p></section>
 
     <section class="box"><h2>Payments and receipts</h2><p id="noPays">No payments yet.</p>
       <div class="tw"><table class="lst" id="payTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Invoice</th></tr></thead><tbody id="pays"></tbody></table></div>
@@ -67,11 +67,11 @@
       <div class="tw"><table class="lst" id="fileTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">Made with</th><th scope="col">Who</th><th scope="col">Seal</th></tr></thead><tbody id="files"></tbody></table></div><p class="hint" id="moreFiles" hidden>These are the last 50.</p>
       <p class="hint">If you bought the toolkit, this includes files your colleagues sealed. We only have the seal: the date (UTC) and a fingerprint. The files themselves are on your computers, and we have no copy. The seal number is printed at the end of each file. <a href="/check-seal">Check a sealed file</a>.</p></section>
 
-    <section class="box"><h2>Details</h2><div class="inline"><div class="fld"><label for="firm">Firm name</label><input id="firm" autocomplete="organization" maxlength="120"></div><button class="btn" type="button" id="saveFirm">Save</button></div><p id="firmMsg" class="hint" role="status"></p>
+    <section class="box"><h2>Details</h2><div class="inline"><div class="fld"><label for="firm">Firm name</label><input id="firm" autocomplete="organization" maxlength="120" aria-describedby="firmMsg"></div><button class="btn" type="button" id="saveFirm">Save</button></div><p id="firmMsg" class="hint" role="status"></p>
       <label class="tick" for="remind"><input type="checkbox" id="remind"><span>Email me each quarter when it’s time to bill and check fees</span></label><p id="remindMsg" class="hint" role="status"></p></section>
 
     <details class="box"><summary><b>Delete my account</b></summary><p>This deletes your account, your firm name and your list of people, and takes your email address off the seals on your files. Your colleagues lose access too, and you lose what is left of your toolkit. You can’t undo it. If you have a subscription that renews, cancel it first.</p><p>Some records stay: Stripe’s payment records, emails between us, and each seal with its purchase number, so it can still be checked. Copies in backups and email logs go when our providers clear them.</p>
-      <form id="delForm" novalidate><div class="inline"><div class="fld"><label for="delMail">Type your email address to confirm</label><input id="delMail" autocomplete="off"></div><button class="btn" type="submit" id="delBtn">Delete my account</button></div><p id="delMsg" class="hint" role="alert"></p></form></details>
+      <form id="delForm" novalidate><div class="inline"><div class="fld"><label for="delMail">Type your email address to confirm</label><input id="delMail" autocomplete="off" aria-describedby="delMsg"></div><button class="btn" type="submit" id="delBtn">Delete my account</button></div><p id="delMsg" class="hint" role="alert"></p></form></details>
   </div>
 </main>
 
