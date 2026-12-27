@@ -51,3 +51,27 @@ test("the calculator page and its routing are wired", () => {
   assert.ok(vercel.rewrites.some((r) => r.source === "/tools/deflated-sharpe-ratio-calculator" && /dsr-calculator\.html$/.test(r.destination)), "rewrite missing");
   assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/tools\/deflated-sharpe-ratio-calculator<\/loc>/, "sitemap entry missing");
 });
+
+test("the authors' own example comes out at 0.900 with their inputs; carry-over matches the audit", () => {
+  const paper = { sharpe: 2.5, periods: 1250, trials: 100, skew: -3, kurtosis: 10, ppy: 250 };
+  assert.ok(Math.abs(OG.deflatedSharpeFromStats({ ...paper, trialVariance: 0.5 }).dsr - 0.9004) < 1e-4);
+  assert.equal(OG.showPct(OG.deflatedSharpeFromStats({ ...paper, ppy: 252, trialVariance: 0.5 }).dsr), "90.0%");      // the calculator counts 252 days
+  assert.ok(OG.deflatedSharpeFromStats(paper).dsr > 0.95);                                                             // without the variance it clears the bar: the page says so
+  const v = read("web/_parity/fixtures/returns/ac.csv").trim().split("\n").map(Number), a = OG.validate(v, { nTrials: 3, periodsPerYear: 12 });
+  const same = OG.deflatedSharpeFromStats({ sharpe: a.fullSharpe, periods: v.length, trials: 3, skew: OG.pandasSkew(v), kurtosis: OG.pandasKurtExcess(v) + 3, ppy: 12, autocorrelation: OG.autocorrelationInflation(v).rho });
+  assert.ok(Math.abs(same.dsr - a.deflatedSharpe) < 1e-12);
+  for (const bad of [{ trials: 0 }, { trials: -50 }, { trialVariance: 0 }, { trialVariance: -1 }, { autocorrelation: 1 }]) assert.equal(OG.deflatedSharpeFromStats({ ...paper, ...bad }).ok, false, JSON.stringify(bad));
+});
+
+test("a score is never shown as the bar it misses, and a missing edge has no retention", () => {
+  assert.deepEqual([0.9497, 0.95, 0.4999, 0.99999, NaN].map((x) => OG.showPct(x)), ["94.9%", "95.0%", "49.9%", "99.9%", "\u2014"]);
+  assert.equal(OG.showPct(0.4983, 0, 0.5), "49%");
+  const r = [...Array(400)].map((_, i) => 0.01 * Math.sin(i * 7.3) + (i < 260 ? -0.0005 : 0.004)), v = OG.validate(r, {});
+  assert.ok(v.inSampleSharpe < 0 && v.outOfSampleSharpe > 0 && Number.isNaN(v.oosRetention)); assert.ok(v.notes.some((n) => /earlier part of the record shows no edge/.test(n)));
+  assert.equal(OG.validate([null, "", false, [], ...r.slice(0, 80)], {}).nPeriods, 80);                                 // a blank is not a 0% return
+});
+
+test("screener: a steady edge is not hidden by volatile noise", () => {
+  const cols = {}; for (let j = 0; j < 20; j++) cols["c" + j] = gen(j + 1, 1000, j === 3 ? 0.0008 : 0, j === 3 ? 0.003 : 0.03);
+  const r = OG.screen(cols, { nBootstrap: 300 }); assert.deepEqual([r.verdict, r.bestName], ["BEST_IS_SIGNIFICANT", "c3"]);
+});

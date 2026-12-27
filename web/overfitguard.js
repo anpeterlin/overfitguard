@@ -69,7 +69,7 @@
   function clean(arr) {
     var out = [];
     for (var i = 0; i < arr.length; i++) {
-      var v = Number(arr[i]);
+      var v = arr[i] === null || arr[i] === '' || typeof arr[i] === 'object' || typeof arr[i] === 'boolean' ? NaN : Number(arr[i]);   // a blank is not a 0% return
       if (isFinite(v)) out.push(v);
     }
     return out;
@@ -138,9 +138,12 @@
     var m = mean(r), num = 0, den = 0;
     for (var i = 0; i < n; i++) { var d = r[i] - m; den += d * d; if (i) num += d * (r[i - 1] - m); }
     var rho = den > 0 ? num / den : 0;
-    if (!(rho > 1.645 / Math.sqrt(n))) return { rho: rho, factor: 1 };
+    return { rho: rho, factor: carryOverFactor(rho, n) };
+  }
+  function carryOverFactor(rho, n) {
+    if (!(rho > 1.645 / Math.sqrt(n))) return 1;
     var c = Math.min(rho, 0.95);
-    return { rho: rho, factor: (1 + c) / (1 - c) };
+    return (1 + c) / (1 - c);
   }
 
   function expectedMaxSharpe(nTrials, srSd) {
@@ -169,20 +172,24 @@
   // skew/kurtosis instead of a raw series. `sharpe` may be annualized (pass ppy) or per-period (ppy=1);
   // `kurtosis` is NON-excess (a normal distribution = 3). Returns the DSR and the deflated threshold
   // (SR*) both per-period and annualized, so a UI can show "your Sharpe vs the bar it had to clear".
+  // Two optional inputs replace what one series can't tell us. `trialVariance`: the variance of the trials' Sharpes, in
+  // the same units as `sharpe` squared (the paper's V); without it, sampling noise stands in for it. `autocorrelation`:
+  // lag-1, handled exactly as validate() does.
   function deflatedSharpeFromStats(opts) {
     opts = opts || {};
     var ppy = opts.ppy || 1;
     var n = Math.trunc(opts.periods);
-    var nTrials = Math.max(Math.trunc(opts.trials || 1), 1);
+    var nTrials = opts.trials == null ? 1 : Math.trunc(opts.trials);
     var skew = (opts.skew == null) ? 0 : Number(opts.skew);
     var kurt = (opts.kurtosis == null) ? 3 : Number(opts.kurtosis);
     var srPp = Number(opts.sharpe) / Math.sqrt(ppy);
     var bad = { dsr: NaN, srStarAnnual: NaN, srStarPerPeriod: NaN, srPerPeriod: srPp, variance: NaN, ok: false };
-    if (!isFinite(srPp) || !(n >= 3)) return bad;
-    var vr = srEstimatorVariance(srPp, n, skew, kurt);
+    var spread = opts.trialVariance == null ? null : Number(opts.trialVariance) / ppy, rho = Number(opts.autocorrelation || 0);
+    if (!isFinite(srPp) || !(n >= 3) || !(nTrials >= 1) || (spread !== null && !(spread > 0)) || !(rho > -1 && rho < 1)) return bad;
+    var vr = srEstimatorVariance(srPp, n, skew, kurt) * carryOverFactor(rho, n);
     if (!isFinite(vr) || vr <= 0) return bad;   // non-normal inputs can make the estimator variance degenerate
     var sd = Math.sqrt(vr);
-    var srStarPp = expectedMaxSharpe(nTrials, sd);
+    var srStarPp = expectedMaxSharpe(nTrials, spread === null ? sd : Math.sqrt(spread));
     return {
       dsr: normCdf((srPp - srStarPp) / sd),
       srStarPerPeriod: srStarPp,
@@ -240,6 +247,14 @@
     return (f % 2 === 0) ? f : f + 1;
   }
 
+  // A share as "94.9%": rounded, but never up to a bar it is below (0.9497 must not read 95.0%). 99.9% is the most we show.
+  function showPct(x, digits, bar) {
+    if (typeof x !== "number" || !isFinite(x)) return "\u2014";
+    var d = digits == null ? 1 : digits, step = Math.pow(10, -d), v = Number((x * 100).toFixed(d));
+    (bar == null ? [50, 95] : [bar * 100]).forEach(function (b) { if (x * 100 < b && v >= b) v = b - step; });
+    return (bar == null ? Math.min(99.9, v) : v).toFixed(d) + "%";
+  }
+
   function validate(returns, opts) {
     opts = opts || {};
     if (!Array.isArray(returns)) returns = [];  // tolerate null/undefined/non-array (treated as no data)
@@ -252,7 +267,7 @@
     if (r.length < 60) {
       return {
         verdict: "INSUFFICIENT_DATA", deflatedSharpe: 0, fullSharpe: 0, inSampleSharpe: 0,
-        outOfSampleSharpe: 0, oosRetention: 0, nTrials: Math.trunc(nTrials), nPeriods: r.length,
+        outOfSampleSharpe: 0, oosRetention: NaN, nTrials: Math.trunc(nTrials), nPeriods: r.length,
         holdoutFrac: holdoutFrac, benchmarkSharpe: null, beatsBenchmarkOos: null,
         notes: ["Need >= 60 periods to say anything honest."]
       };
@@ -271,28 +286,23 @@
     var fullSr = annualizedSharpe(r, ppy);
     var isSr = annualizedSharpe(isR, ppy);
     var oosSr = annualizedSharpe(oosR, ppy);
-    var retention = isSr > 0 ? oosSr / isSr : (oosSr <= 0 ? 0 : 1);
+    var retention = isSr > 0 ? oosSr / isSr : NaN;      // nothing to keep when the earlier part had no edge
 
     var benchSr = null, beatsOos = null;
     if (benchmark != null) {
       var b = clean(benchmark);
-      // Never silently drop a benchmark: align it to the strategy period-for-period (mirrors core.py).
-      if (b.length < r.length) {
+      // Never silently drop a benchmark, and never guess which periods line up (mirrors core.py).
+      if (b.length !== r.length) {
         notes.push("Benchmark ignored: it has " + b.length + " periods but the strategy has " + r.length +
-          " — pass a benchmark aligned to (and at least as long as) the returns.");
+          ". Pass a benchmark covering exactly the same periods as the returns.");
       } else {
-        if (b.length > r.length) {
-          notes.push("Benchmark truncated to the strategy's first " + r.length + " periods (it had " +
-            b.length + ") — ensure it is aligned to the returns.");
-        }
-        b = b.slice(0, r.length);
         benchSr = annualizedSharpe(b, ppy);
         beatsOos = annualizedSharpe(b.slice(split), ppy) < oosSr;
       }
     }
 
     var deflationOk = dsr >= 0.95;
-    var oosAlive = oosSr > 0;
+    var oosAlive = oosSr > 1e-9;               // a holdout that sums to zero is not alive, whatever the rounding
     var oosHolds = oosSr >= 0.5 * isSr;
 
     var verdict;
@@ -308,12 +318,15 @@
     } else if (dsr < 0.5) {
       verdict = "LIKELY_OVERFIT";
       notes.push("A search of " + Math.trunc(nTrials) + " trials would throw up a Sharpe this good by luck; "
-        + "deflated probability is only " + (dsr * 100).toFixed(1) + "%.");
+        + "deflated probability is only " + showPct(dsr) + ".");
     } else {
       verdict = "INCONCLUSIVE";
-      notes.push("Out-of-sample is positive, but at " + (dsr * 100).toFixed(1) + "% deflated confidence the "
+      notes.push("Out-of-sample is positive, but at " + showPct(dsr) + " deflated confidence the "
         + "record is too short / the Sharpe too modest to prove real for the trials tried — promising, not "
         + "proven. Collect more track record before trusting it.");
+    }
+    if (oosAlive && !(isSr > 0)) {
+      notes.push("The earlier part of the record shows no edge, so there was nothing for the final stretch to confirm.");
     }
     if (benchmark != null && beatsOos === false) {
       notes.push("Does NOT beat the benchmark out-of-sample — even if 'real', it isn't worth trading.");
@@ -359,7 +372,7 @@
     var seed = (opts.seed == null ? 0 : opts.seed) >>> 0;
 
     var names = Object.keys(candidates), k = names.length;
-    var cols = names.map(function (nm) { return candidates[nm].map(Number); });
+    var cols = names.map(function (nm) { return candidates[nm].map(function (v) { return v == null || v === "" ? NaN : Number(v); }); });
     var nRaw = k ? Math.min.apply(null, cols.map(function (c) { return c.length; })) : 0;
     var F = [];
     for (var t = 0; t < nRaw; t++) {
@@ -371,7 +384,7 @@
     if (block == null) block = Math.max(1, Math.round(Math.cbrt(n)));
     if (n < 60 || k < 1) {
       return { verdict: "INSUFFICIENT_DATA", bestName: "", realityCheckPValue: 1.0, bestMeanAnnual: 0,
-        bestSharpeAnnual: 0, nCandidates: k, nPeriods: n, nBootstrap: nBootstrap, block: block };
+        bestSharpeAnnual: 0, bestLossShare: 0, nCandidates: k, nPeriods: n, nBootstrap: nBootstrap, block: block };
     }
     var means = new Array(k).fill(0), i, j;
     for (t = 0; t < n; t++) for (j = 0; j < k; j++) means[j] += F[t][j];
@@ -379,15 +392,21 @@
     var stds = new Array(k).fill(0);
     for (t = 0; t < n; t++) for (j = 0; j < k; j++) { var d = F[t][j] - means[j]; stds[j] += d * d; }
     for (j = 0; j < k; j++) stds[j] = Math.sqrt(stds[j] / (n - 1));
-    var best = 0; for (j = 1; j < k; j++) if (means[j] > means[best]) best = j;
-    var vObs = Math.sqrt(n) * means[best];
+    // Each candidate is judged by its mean over its own volatility. Raw means would let the wildest candidate win and
+    // hide a steady one. Resamples are scaled by their own volatility too, which keeps skewed returns honest.
+    var score = means.map(function (m, j) {
+      var lo = F[0][j], hi = lo; for (var i = 1; i < n; i++) { var v = F[i][j]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      return hi > lo && stds[j] > 0 ? m / stds[j] : 0;                 // a flat column: float noise must not become a Sharpe
+    });
+    var best = 0; for (j = 1; j < k; j++) if (score[j] > score[best]) best = j;
 
-    var rnd = mulberry32(seed), ge = 0, boot = new Float64Array(nBootstrap * k);
+    var rnd = mulberry32(seed), ge = 0, boot = new Float64Array(nBootstrap * k), vol = new Float64Array(nBootstrap * k);
     for (var b = 0; b < nBootstrap; b++) {
-      var idx = blockBootstrapIndex(n, block, rnd);
+      var idx = blockBootstrapIndex(n, block, rnd), sum = new Float64Array(k), sq = new Float64Array(k);
+      for (i = 0; i < n; i++) { var from = F[idx[i]]; for (j = 0; j < k; j++) { var dv = from[j] - means[j]; sum[j] += dv; sq[j] += dv * dv; } }
       for (j = 0; j < k; j++) {
-        var s = 0; for (i = 0; i < n; i++) s += F[idx[i]][j];
-        boot[b * k + j] = s / n - means[j];
+        boot[b * k + j] = sum[j] / n;
+        vol[b * k + j] = Math.sqrt(Math.max(0, (sq[j] - sum[j] * sum[j] / n) / (n - 1)));
       }
     }
     // On short records a block bootstrap understates how much a mean can vary, which makes luck look
@@ -402,19 +421,15 @@
     }
     for (b = 0; b < nBootstrap; b++) {
       var vmax = -Infinity;
-      for (j = 0; j < k; j++) { var bm = boot[b * k + j] * widen[j]; if (bm > vmax) vmax = bm; }
-      if (Math.sqrt(n) * vmax >= vObs) ge++;
+      for (j = 0; j < k; j++) { var bm = stds[j] > 0 ? boot[b * k + j] * widen[j] / Math.max(vol[b * k + j], 1e-12 * stds[j]) : 0; if (bm > vmax) vmax = bm; }
+      if (vmax >= score[best]) ge++;
     }
     var pValue = (ge + 1) / (nBootstrap + 1);
-    // Gate bestSharpe on the best column's actual range too (constant column -> Sharpe 0), mirroring
-    // screen.py's np.ptp guard, so float noise in stds[best] can't leak a spurious ~1e17 Sharpe.
-    var bmn = F[0][best], bmx = F[0][best];
-    for (i = 1; i < n; i++) { var bv = F[i][best]; if (bv < bmn) bmn = bv; if (bv > bmx) bmx = bv; }
-    var bestSharpe = (bmx > bmn && stds[best] > 0) ? means[best] / stds[best] * Math.sqrt(ppy) : 0;
+    var losses = 0; for (i = 0; i < n; i++) if (F[i][best] < 0) losses++;
     return {
       verdict: pValue < 0.05 ? "BEST_IS_SIGNIFICANT" : "NO_STRATEGY_BEATS_LUCK",
       bestName: names[best], realityCheckPValue: pValue, bestMeanAnnual: means[best] * ppy,
-      bestSharpeAnnual: bestSharpe, nCandidates: k, nPeriods: n, nBootstrap: nBootstrap, block: block
+      bestSharpeAnnual: score[best] * Math.sqrt(ppy), bestLossShare: losses / n, nCandidates: k, nPeriods: n, nBootstrap: nBootstrap, block: block
     };
   }
 
@@ -455,6 +470,7 @@
     probabilisticSharpeRatio: probabilisticSharpeRatio,
     annualizedSharpe: annualizedSharpe,
     autocorrelationInflation: autocorrelationInflation,
+    showPct: showPct,
     normCdf: normCdf,
     normInvCdf: normInvCdf,
     pandasSkew: pandasSkew,

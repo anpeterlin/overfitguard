@@ -308,7 +308,7 @@ nav a{white-space:nowrap}
 
   <aside class="plain" aria-label="What you need to run an audit" style="margin-top:4px">
     <details class="need" id="needBox"><summary class="plain-h">What you'll need: just your returns. Details</summary>
-    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine; you can upload an <b>Excel, Google Sheets, Smartsheet or Numbers</b> file — or an <b>MT4/MT5 .htm statement</b> — directly (it's read in your browser, never uploaded to us); and if your numbers are account balances or prices, the tool offers to convert them to returns for you. A <b>year-by-month fund table</b> (Jan to Dec across the top) works as it is, and so does a file that lists the newest date first. Each result states what was read, so you can check it against your file.</p>
+    <p><b>Only one thing is required: your strategy's returns</b> — the percentage gain or loss for each period (each day, week, or month), as a list of numbers. For example, <span class="mono">0.004</span> means +0.4% and <span class="mono">-0.012</span> means &minus;1.2%. Paste them one per line, or upload a CSV / spreadsheet with a column of them. Most backtesting tools (QuantConnect, Backtrader, a spreadsheet, or your broker's export) can produce this; if all you have is an equity curve, the returns are simply its period-to-period percentage changes. Percent signs, dollar signs and commas are fine; you can upload an <b>Excel, Google Sheets, Smartsheet or Numbers</b> file — or an <b>MT4/MT5 .htm statement</b> — directly (it's read in your browser, never uploaded to us); and if your numbers are account balances, prices or a return added up since the start, the tool offers to convert them to returns for you. A <b>year-by-month fund table</b> (Jan to Dec across the top) works as it is, and so does a file that lists the newest date first. Each result states what was read, so you can check it against your file.</p>
     <p style="margin-top:9px"><b>Two optional inputs make the verdict more honest:</b></p>
     <ul style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.6">
       <li><b>How many versions you tried</b> (the configurations / trial count) — so the tool can discount for luck. Not sure of the number? Use the built-in estimator under the input.</li>
@@ -403,7 +403,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         </div>
         <div id="failUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
           <div class="ao-badge" style="color:var(--accent)">Didn't pass? That's the tool doing its job.</div>
-          <p class="ao-sub">Most backtests don't survive — the honest ones get caught here. If you're searching lots of ideas, the <b>Pro Screener</b> runs White's Reality Check across a whole grid at once and finds the one real edge (or proves there isn't one) — without fooling you with the best of N.</p>
+          <p class="ao-sub">Most backtests don't survive — the honest ones get caught here. If you're searching lots of ideas, the <b>Pro Screener</b> runs White's Reality Check across a whole grid at once and tells you whether the best one beats what luck alone would produce.</p>
           <div class="ao-actions"><a class="btn btn-primary" href="#pro" id="failGetPro">Get Pro — run the Screener →</a></div>
         </div>
         <div id="attestOut" class="attest-out" style="display:none"></div>
@@ -435,7 +435,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       <div id="proLocked">
         <ul class="pro-feats">
           <li><span>▸</span><div><b>Verified Reports</b> — turn a passing audit into a cryptographically <b>signed attestation</b> that your strategy cleared a sealed out-of-sample test. Share a public verify link or a one-page signed report that an allocator, LP, or auditor can confirm independently — no account needed on their end.</div></li>
-          <li><span>▸</span><div><b>Search screener</b> — run White's Reality Check across a whole grid of candidates and find the one real edge (or prove there isn't one).</div></li>
+          <li><span>▸</span><div><b>Search screener</b> — run White's Reality Check across a whole grid of candidates and see whether the best one beats what luck alone would produce.</div></li>
           <li><span>▸</span><div><b>Cloud-synced history</b> — every audit you run, kept, comparable, and available on any device you sign in from.</div></li>
           <li><span>▸</span><div><b>Priority support</b> and early access to new Pro features as they ship.</div></li>
         </ul>
@@ -627,14 +627,15 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     SURVIVES_DEFLATION_BUT_DECAYS_OOS:{ color:'var(--pill-amber)', label:'SURVIVES, BUT DECAYS', blurb:"Statistically significant after deflation, but the edge shrinks out-of-sample. Treat with caution — it may be partly fitted." },
     INCONCLUSIVE:           { color:'var(--pill-amber)', label:'INCONCLUSIVE',           blurb:"Out-of-sample is positive, but the record is too short or the Sharpe too modest to prove real for the number of trials you ran. Promising, not proven — collect more track record." },
     FAILS_OUT_OF_SAMPLE:    { color:'var(--pill-red)', label:'FAILS OUT-OF-SAMPLE',    blurb:"The edge vanishes or reverses on data the search never saw. This is the classic data-mined mirage — do not trade it." },
-    LIKELY_OVERFIT:         { color:'var(--pill-red)', label:'LIKELY OVERFIT',         blurb:"A search this wide would throw up a Sharpe this good by luck alone. The deflated probability that the edge is real is low." },
+    LIKELY_OVERFIT:         { color:'var(--pill-red)', label:'LIKELY OVERFIT',         blurb:"A search this wide would throw up a Sharpe this good by luck alone. After counting everything you tried, it does not stand out from luck." },
     INSUFFICIENT_DATA:      { color:'var(--pill-gray)',  label:'INSUFFICIENT DATA',      blurb:"The test needs at least 60 returns. Weekly or daily returns for the same period are usually enough to get there." }
   };
 
   // ---- input reading lives in ingest.js: number cleaning, column choice, date order, fund tables ----
   var parseReturns = OGIngest.parseReturns, parseInput = OGIngest.parseInput, parseCandidates = OGIngest.parseCandidates;
 
-  function pctOf(x){ return isFinite(x) ? fmt(Math.min(99.9, x*100), 1)+'%' : '\u2014'; }
+  function pctOf(x){ return OverfitGuard.showPct(x); }
+  function keptOf(res){ return res.nPeriods<60 ? '\u2014' : OverfitGuard.showPct(res.oosRetention, 0, 0.5); }      // a dash when the earlier part had no edge to keep
   // Too few returns to score: show blanks, not zeros that read like a failing grade.
   function unscored(res){ var r=Object.assign({}, res); ['deflatedSharpe','inSampleSharpe','outOfSampleSharpe','fullSharpe','oosRetention'].forEach(function(k){ r[k]=NaN; }); return r; }
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
@@ -646,7 +647,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var msg = kf.consistent ? 'CONSISTENT — the edge is positive in every sub-period.'
                             : 'NOT consistent — the edge is absent or negative in at least one sub-period.';
     return '<div class="kf-h">K-fold out-of-sample cross-validation ('+kf.k+' folds)</div>'
-      + '<div class="folds">'+chips+'</div>'
+      + '<p class="kf-sum">For information. This does not change the verdict.</p><div class="folds">'+chips+'</div>'
       + '<p class="kf-sum">mean '+fmt(kf.meanSharpe)+' · min '+fmt(kf.minSharpe)+' · positive in '
       + Math.round(kf.fracFoldsPositive*100)+'% of folds</p>'
       + '<p class="kf-verdict" style="color:'+(kf.consistent?'var(--real)':'var(--mirage)')+'">'+msg+'</p>';
@@ -667,7 +668,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       ['In-sample Sharpe', fmt(res.inSampleSharpe), ''],
       ['Out-of-sample Sharpe', fmt(res.outOfSampleSharpe), oosCls],
       ['Full-sample Sharpe', fmt(res.fullSharpe), ''],
-      ['OOS retention', res.nPeriods<60?'—':fmt(res.oosRetention*100,0)+'%', '']
+      ['OOS retention', keptOf(res), '']
     ];
     $('metrics').innerHTML = m.map(function(row){
       return '<li><span class="k">'+row[0]+'</span><span class="v '+row[2]+'">'+row[1]+'</span></li>';
@@ -709,13 +710,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function fmtBack(arr){ return arr.map(function(x){ return String(+x.toFixed(10)); }).join('\n'); }
   function analyzeInput(v){ return OGIngest.analyzeInput(v); }
   function hideNotice(){ var el=$('inputNotice'); if(el){ el.style.display='none'; el.innerHTML=''; } }
-  function showNotice(kind, raw){
+  function showNotice(kind, raw, ready){
     var el=$('inputNotice'); if(!el) return; var html;
     var twoBtn='<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeConvert">Convert to returns &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
-    if(kind==='levels'){
+    if(kind==='total'){
+      var last=raw[raw.length-1], num=function(x){ return x.toLocaleString('en-US', { maximumFractionDigits:2 }); }, up=function(x){ return x<0 ? 'Down '+num(-x)+'% since the start' : 'Up '+num(x)+'% since the start'; };
+      var means={ level:'An account value or index', decimal:up(last*100), percent:up(last) }, one=ready.units.length===1;
+      html='<b>'+(lastRead.column ? 'The column \u201c'+esc(lastRead.column)+'\u201d looks' : 'These numbers look')+' like a running total, not the return of each period.</b> OverfitGuard needs the percent change of each day, week or month. '
+        +(one ? 'Convert it?' : 'Your last value is '+num(last)+'. What does it mean?')
+        +'<div class="inote-act">'+ready.units.map(function(u){ return '<button type="button" class="btn btn-primary noticeUnit" data-unit="'+u+'">'+(one ? 'Convert to returns &amp; run' : means[u])+'</button>'; }).join('')
+        +(lastRead.basis ? '' : '<button type="button" class="linklike" id="noticeAsis">They already are the return of each period</button>')+'</div>';
+    } else if(kind==='levels'){
       html='<b>These look like account balances or prices \u2014 not returns.</b> OverfitGuard needs <em>returns</em> (the percent change each period). Want me to convert them?'+twoBtn;
     } else if(kind==='cumulative'){
-      html='<b>These look like a cumulative return or a \u201cgrowth of $1\u201d curve \u2014 not period returns.</b> Convert them to the percent change each period?'+twoBtn;
+      html='<b>These look like a \u201cgrowth of $1\u201d curve \u2014 not period returns.</b> Convert them to the percent change each period?'+twoBtn;
     } else if(kind==='dollar'){
       html='<b>These look like dollar profit/loss amounts \u2014 not returns.</b> To turn them into returns, enter the account value you started with:'
         +'<div class="inote-act"><input type="number" id="noticeCapital" placeholder="e.g. 10000" min="0" step="any" aria-label="Starting account value" style="width:140px;padding:7px 10px"><button type="button" class="btn btn-primary" id="noticeDollar">Convert &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
@@ -725,6 +733,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(levelsToReturns(raw)); hideNotice(); run(); };
+    el.querySelectorAll('.noticeUnit').forEach(function(b){ b.onclick=function(){
+      var out=OGIngest.totalToReturns(raw, b.getAttribute('data-unit')); hideNotice();
+      if(!out.every(isFinite)){ showErr('This running total falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; }
+      carryRead=lastRead; $('data').value=fmtBack(out); run();
+    }; });
     if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; } carryRead=lastRead; $('data').value=fmtBack(dollarToReturns(raw, cap)); hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ _ogRanAsIs=true; hideNotice(); run(); };
     if($('noticePct')) $('noticePct').onclick=function(){ carryRead=lastRead; $('data').value=fmtBack(raw.map(function(x){ return x/100; })); hideNotice(); run(); };
@@ -741,26 +754,29 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function run(){
     $('err').style.display = 'none'; hideNotice();
     var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
-    if(carryRead){ read = carryRead; read.values = returns; carryRead = null; }
+    if(carryRead){ read = Object.assign({}, carryRead, { values:returns, basis:null, percent:false, signed:false }); carryRead = null; }      // already the return of each period
     lastRead = read;
     if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
-    var info = analyzeInput(returns);
+    var info = OGIngest.prepare(read, freqTouched ? Number($('freq').value) || 252 : read.ppy || 252); returns = info.values;
+    var soFar = { ytd:'the year so far', qtd:'the quarter so far', mtd:'the month so far', cumpnl:'a running total of profit' }[info.kind];
+    if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
+    if(!_ogRanAsIs && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', info.scaled ? read.values.map(function(x){ return x/100; }) : read.values, info); return; }
     if(!_ogRanAsIs && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
     _ogRanAsIs=false;
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
-    if(read.ppy && !freqTouched) $('freq').value = String(read.ppy);   // the dates say monthly/weekly/daily
+    if(!freqTouched) $('freq').value = String(read.ppy || 252);   // what the dates say, never what the last file was
     var ppy = Number($('freq').value) || 252;
     try {
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       addTrialsNote(res, returns, trials, ppy);
-      if(info.kind!=='bigpct') addCashNote(res, returns, trials, ppy);
+      addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       fillDates(read);
-      showRead(OGIngest.describe(read, ppy, converted) + (fromSheet && fromSheet.csv.trim() === $('data').value.trim() ? ' Your file has several sheets; we used “' + fromSheet.sheet + '”.' : ''), read.order==='unsorted' || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
+      showRead(OGIngest.describe(read, ppy, converted, info.scaled) + (fromSheet && fromSheet.csv.trim() === $('data').value.trim() ? ' Your file has several sheets; we used “' + fromSheet.sheet + '”.' : ''), read.order==='unsorted' || !!OGIngest.dateProblem(read) || (read.ppy && read.ppy!==ppy));
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -854,11 +870,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       row('Full-sample Sharpe', fmt(res.fullSharpe))+
       row('In-sample Sharpe', fmt(res.inSampleSharpe))+
       row('Out-of-sample Sharpe', fmt(res.outOfSampleSharpe))+
-      row('Out-of-sample retention', res.nPeriods<60?'—':fmt(res.oosRetention*100,0)+'%')+
+      row('Out-of-sample retention', keptOf(res))+
       "</table>"+(function(){
         if(!kf || !kf.foldSharpes || !kf.foldSharpes.length) return '';
         var chips = kf.foldSharpes.map(function(s){ return "<span style='display:inline-block;padding:3px 8px;border-radius:6px;color:#fff;font-weight:600;margin:2px;font-variant-numeric:tabular-nums;background:"+(s>0?'#1a7f37':'#cf222e')+"'>"+fmt(s)+"</span>"; }).join('');
-        return "<h2 style='font-size:14px;color:#57606a;margin:22px 0 8px'>K-fold out-of-sample cross-validation ("+kf.k+" folds)</h2>"+chips+
+        return "<h2 style='font-size:14px;color:#57606a;margin:22px 0 8px'>K-fold out-of-sample cross-validation ("+kf.k+" folds)</h2><p style='color:#57606a;font-size:13px;margin:0 0 8px'>For information. This does not change the verdict.</p>"+chips+
           "<p style='color:#57606a;font-size:13px;margin:10px 0 0'>mean "+fmt(kf.meanSharpe)+" · min "+fmt(kf.minSharpe)+" · positive in "+Math.round(kf.fracFoldsPositive*100)+"% of folds — "+(kf.consistent?'CONSISTENT':'NOT consistent')+"</p>";
       })()+((res.notes||[]).length ? "<h2 style='font-size:14px;color:#57606a;margin:22px 0 6px'>Read this with the result</h2><ul style='margin:0;padding-left:18px;font-size:13.5px'>"+res.notes.map(function(n){ return "<li style='margin:5px 0'>"+esc(n)+"</li>"; }).join('')+"</ul>" : '')+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
       "<b>Not financial advice.</b> A statistical estimate computed from the return series provided &mdash; not a prediction, recommendation, or guarantee of future results. A LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the reader's own.</p>"+
@@ -1518,13 +1534,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var v = res.verdict==='BEST_IS_SIGNIFICANT'
       ? { color:'var(--pill-green)', label:'BEST IS SIGNIFICANT', blurb:'The best candidate beats what a search this wide throws up by luck. It is distinguishable from the luckiest of '+res.nCandidates+' random tries.' }
       : res.verdict==='NO_STRATEGY_BEATS_LUCK'
-      ? { color:'var(--pill-red)', label:'NO STRATEGY BEATS LUCK', blurb:'The best candidate is NOT distinguishable from the luckiest of '+res.nCandidates+' random tries. Nothing here survives the search you ran.' }
+      ? { color:'var(--pill-red)', label:'NO STRATEGY BEATS LUCK', blurb:'The best candidate is NOT distinguishable from the luckiest of '+res.nCandidates+' random tries. That does not prove that none of them works: a small edge can hide in a short record.' }
       : { color:'var(--pill-gray)', label:'INSUFFICIENT DATA', blurb:'Need at least 60 aligned periods and one candidate column.' };
     var vd = $('sVerdict'); vd.textContent = v.label; vd.style.background = v.color;
     $('sBlurb').textContent = v.blurb;
     var m = [
       ['Best candidate', res.bestName || '—', ''],
-      ['Reality-Check p', res.nCandidates?fmt(res.realityCheckPValue,3):'—', res.realityCheckPValue<0.05?'pos':'neg'],
+      ['Reality-Check p', res.nCandidates?fmt(res.realityCheckPValue<0.05 ? Math.min(res.realityCheckPValue,0.049) : res.realityCheckPValue,3):'—', res.realityCheckPValue<0.05?'pos':'neg'],
       ['Best annual return', res.nCandidates?fmt(res.bestMeanAnnual*100,1)+'%':'—', ''],
       ['Best Sharpe', res.nCandidates?fmt(res.bestSharpeAnnual):'—', ''],
       ['Candidates', String(res.nCandidates), ''],
@@ -1540,16 +1556,16 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('sfreq').addEventListener('change', function(){ sfreqTouched = true; });
   function runScreen(){
     $('screenErr').style.display='none';
-    var cols = parseCandidates($('screenData').value);
+    var found = {}, cols = parseCandidates($('screenData').value, found);
     var names = Object.keys(cols);
     if(names.length < 1){ showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
-    var ready = OGIngest.candidatesAsReturns(cols);
+    var ready = OGIngest.candidatesAsReturns(cols, found);
     if(ready.error){ $('screenResult').style.display='none'; showScreenErr(ready.error); return; }
     cols = ready.cols;
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
     var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
     var seen = parseInput($('screenData').value).ppy;
-    if(seen && !sfreqTouched) $('sfreq').value = String(seen);   // the dates say monthly/weekly/daily
+    if(!sfreqTouched) $('sfreq').value = String(seen || 252);   // what the dates say, never what the last file was
     var ppy = Number($('sfreq').value)||252, rows = cols[names[0]].length;
     var btn = $('runScreen'); btn.disabled=true; btn.textContent='Running…';
     setTimeout(function(){   // let the button repaint before the (synchronous) bootstrap
@@ -1558,6 +1574,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         renderScreen(res);
         // Every candidate is compared over the same periods, so one late starter shortens the test for all.
         if(ready.note) $('sBlurb').textContent += ' ' + ready.note;
+        if(res.verdict==='BEST_IS_SIGNIFICANT'){
+          if(res.bestLossShare < 0.1) $('sBlurb').textContent += ' It lost money in very few periods. Strategies that win small and rarely lose big look like this until the first large loss, and no test can see a loss that hasn\u2019t happened yet.';
+          var less = {}; names.forEach(function(n){ less[n] = cols[n].map(function(x){ return x - 0.04/ppy; }); });
+          if(OverfitGuard.screen(less, { nBootstrap:boot, block:block, periodsPerYear:ppy }).verdict!=='BEST_IS_SIGNIFICANT') $('sBlurb').textContent += ' Do these returns include interest on cash? Interest is not skill. With 4% a year taken off, the best candidate would no longer beat luck.';
+        }
         var left = rows - res.nPeriods;
         if(left > 0) $('sBlurb').textContent += ' ' + left.toLocaleString() + ' of ' + rows.toLocaleString() + ' rows were left out because at least one candidate had no number there.';
       }
@@ -1626,7 +1647,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           np=(r.n_periods!=null?r.n_periods:r.np), tr=(r.n_trials!=null?r.n_trials:r.tr), when;
       return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--pill-gray)')+'">'+esc(String(r.verdict).replace(/_/g,' '))+'</span>'
         + (isNaN(when=new Date(r.created_at||''))?'':'<span class="h-when">'+when.toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'</span>')
-        + '<span class="h-meta">DSR '+fmt(Math.min(99.9,(r.dsr||0)*100),1)+'% · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+esc(np)+'p · '+esc(tr)+' trials</span></div>';
+        + '<span class="h-meta">DSR '+pctOf(r.dsr||0)+' · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+esc(np)+'p · '+esc(tr)+' trials</span></div>';
     }).join('');
   }
   $('clearHist').addEventListener('click', function(){

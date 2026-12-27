@@ -13,6 +13,7 @@ import argparse
 import re
 import sys
 
+import numpy as np
 import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
@@ -21,9 +22,10 @@ from overfitguard.ingest import (
     Table,
     candidates_as_returns,
     check_dates,
-    kind_of,
     pick_column,
+    prepare,
     read_table,
+    total_to_returns,
 )
 from overfitguard.report import html_report
 from overfitguard.screen import screen
@@ -31,7 +33,11 @@ from overfitguard.screen import screen
 _ACTIVITY = re.compile(r"(volume|vol|qty|quantity|trades?|count|# ?trades)$", re.IGNORECASE)   # never a strategy
 
 
+_said: list[str] = []            # this run's notes, so an HTML report can carry them too
+
+
 def _note(text: str) -> None:
+    _said.append(text[0].upper() + text[1:])
     print(f"note: {text}", file=sys.stderr)
 
 
@@ -51,40 +57,120 @@ def _one_series(df: pd.DataFrame, column: str | None) -> pd.Series:
     return df[pick_column(df, column)].dropna()
 
 
-def _as_returns(values: pd.Series, args: argparse.Namespace) -> pd.Series:
-    """Refuse to audit account balances or money amounts as if they were returns."""
-    if args.capital is not None:
+_UNIT_MEANS = {"level": ("growth", "an account value or growth of $1"),
+               "decimal": ("decimal", "up {0:.6g}% since the start"),
+               "percent": ("percent", "up {1:.6g}% since the start")}
+_TO_DATE = {"cumpnl": "a running total of profit", "ytd": "the year so far", "qtd": "the quarter so far",
+            "mtd": "the month so far"}
+
+
+def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, benchmark: bool = False) -> pd.Series:
+    """Refuse to audit account balances, running totals or money amounts as if they were returns. A benchmark that is
+    plainly prices is converted without asking."""
+    name = repr(str(values.name))
+    if not benchmark and args.capital is not None:
         if not args.capital > 0:
             raise SystemExit("--capital must be more than 0: the account value you started with.")
         return values / (args.capital + values.cumsum().shift(1, fill_value=0.0))
-    if args.balances:
-        return values.pct_change().iloc[1:]
-    kind = "returns" if args.as_is else kind_of(values.to_numpy())
+    if not benchmark and args.as_is:
+        return values
+    ready = prepare(values, str(values.name) in table.signed,
+                    check_dates(table.dates)[0] if table.dates is not None else None)
+    values, kind, units = ready.values, ready.kind, ready.units
+    if kind in _TO_DATE:
+        raise SystemExit(f"Column {name} is {_TO_DATE[kind]}, not each period's own result. Add --column to read "
+                         "another column, or use a file with one return per period.")
+    if not benchmark and args.balances and "level" in (units or ["level"]):
+        return total_to_returns(values, "level")
+    if kind == "total" or units:
+        given = None if benchmark else {"growth": "level"}.get(args.cumulative, args.cumulative)
+        settled = len(units) == 1 and (benchmark or args.balances or given)
+        unit = given if given in units else units[0] if settled else None
+        if unit:
+            out = total_to_returns(values, unit)
+            if out.isna().any():
+                raise SystemExit(f"Column {name} falls to -100% or below, so it can't be converted to returns.")
+            _note(f"converted {name} from a running total to the return of each period.")
+            return out
+        last = float(values.iloc[-1])
+        ways = [f"--cumulative {_UNIT_MEANS[u][0]} if {last:.6g} means "
+                f"{_UNIT_MEANS[u][1].format(last * 100, last)}" for u in units]
+        raise SystemExit(f"Column {name} looks like a running total or growth curve, not each period's own return.\n"
+                         + ("Add --cumulative to convert it" if len(units) == 1 else "Add " + ",\nor ".join(ways))
+                         + ("" if benchmark else ", --column to read another column, or --as-is to use it unchanged")
+                         + ".")
     if kind == "levels":
-        raise SystemExit(f"Column {str(values.name)!r} looks like account balances, prices or a growth curve, "
+        if benchmark:
+            return total_to_returns(values, "level")
+        raise SystemExit(f"Column {name} looks like account balances, prices or a growth curve, "
                          "not returns.\n"
                          "Add --balances to convert it to returns, --column to read another column, or --as-is to "
                          "use it unchanged.")
     if kind == "money":
-        raise SystemExit(f"Column {str(values.name)!r} looks like profit and loss in money, not returns.\n"
-                         "Add --capital 100000 (the account value you started with) to convert it, --column to read "
-                         "another column, or --as-is to use it unchanged.")
+        raise SystemExit(f"Column {name} looks like profit and loss in money, not returns.\n"
+                         + ("Use a benchmark file of returns or prices." if benchmark else
+                            "Add --capital 100000 (the account value you started with) to convert it, --column to read "
+                            "another column, or --as-is to use it unchanged."))
+    if ready.scaled:
+        _note(f"read {name} as percents (0.4 means 0.4%).")
     if kind == "percent":
+        if benchmark:
+            return values / 100
         _note("these look large for returns. If 0.4 means 0.4%, the verdict is the same, but write returns as "
               "0.004 to be safe.")
     return values
 
 
+def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: bool, periods: int) -> pd.Series:
+    """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
+    table = _load(path)
+    raw = _one_series(table.frame, None)
+    bench = _as_returns(raw, args, table, benchmark=True)
+    if not (dated and table.dates is not None):
+        if len(bench) == len(returns) - 1 == len(raw) - 1:      # prices: nothing before the first one
+            bench = pd.Series([0.0, *bench])
+        if len(bench) != len(returns):
+            raise SystemExit(f"The benchmark has {len(bench)} periods and the strategy {len(returns)}, and without "
+                             "dates in both files there is no telling which belong together. Add a date column "
+                             "to both.")
+        _note("matched the benchmark to the strategy row by row, because the files don't both have dates.")
+        return pd.Series(bench.to_numpy(), index=returns.index)
+    every = {12: "M", 52: "W"}.get(periods, "D")
+    growth = (1 + bench).cumprod()
+    growth = growth.groupby(growth.index.to_period(every)).last()
+    mine = returns.index.to_period(every)
+    absent = int((~mine.isin(raw.index.to_period(every))).sum())
+    if mine.has_duplicates or absent > 0.1 * len(mine):
+        raise SystemExit(f"The benchmark has no figure for {absent} of the strategy's {len(mine)} periods, so they "
+                         "can't be compared. Use a benchmark file that covers the same dates.")
+    start = growth[growth.index < mine[0]]
+    before = start.iloc[-1] if len(start) else 1.0
+    filled = growth.reindex(growth.index.union(mine)).ffill().fillna(before)[mine]
+    if absent:
+        _note(f"the benchmark has no figure for {absent} of your periods; its return there was counted as 0.")
+    return pd.Series(np.diff(np.concatenate([[before], filled.to_numpy()])) / np.concatenate(
+        [[before], filled.to_numpy()[:-1]]), index=returns.index)
+
+
 def _frequency(table: Table, given: int | None) -> int:
     """Periods per year: what the user says, else what the dates say, else daily, and never silently."""
+    if table.order == "unread":
+        if given is None:
+            raise SystemExit(f"{table.unread} Correct them and run it again. Or, if the oldest row is first, add "
+                             "--periods 252 for daily, 52 for weekly or 12 for monthly returns.")
+        _note(f"{table.unread} Check that the oldest row is first.")
     found, problems = check_dates(table.dates) if table.dates is not None else (None, [])
     for problem in problems:
         _note(problem)
     if given is not None:
-        if found and given != found and not (found == 252 and given in (365, 260, 261, 250)):
+        if found and given != found and not (found == 252 and given in (365, 360, 260, 261, 250)):
             _note(f"your dates look {FREQUENCY[found]}, but --periods is {given}.")
         return given
     if found:
+        if found == 252 and not table.trades and (table.dates.day_of_week >= 5).mean() > 0.2:
+            _note("your file has returns at weekends too. The yearly figures count 252 days a year, so for a market "
+                  "that never closes the Sharpe shown is about 17% too low. Add --periods 365 for such a market. The "
+                  "verdict is the same.")
         return found
     _note("assuming daily returns (252 a year). For weekly add --periods 52, for monthly --periods 12.")
     return 252
@@ -96,7 +182,7 @@ def _emit(result, html_path: str | None, kfold=None) -> None:
         print("\n" + kfold.report())
     if html_path:
         with open(html_path, "w", encoding="utf-8") as fh:
-            fh.write(html_report(result, kfold=kfold))
+            fh.write(html_report(result, kfold=kfold, notes=_said))
         print(f"\nHTML report written to {html_path}")
     # CLI -> hosted-product bridge: point library users to the browser app (screener UI, saved
     # history, shareable reports). The free library stays fully functional without it.
@@ -116,15 +202,19 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--column", default=None,
                    help="name of the returns column (default: the one that looks like returns)")
     v.add_argument("--balances", action="store_true", help="the column holds balances or prices: convert to returns")
+    v.add_argument("--cumulative", nargs="?", const="auto", choices=["auto", "decimal", "percent", "growth"],
+                   help="the column holds the return since the start: convert to each period's own return. 0.44 is up "
+                        "44%% in decimal, 44 in percent, 1.44 in growth")
     v.add_argument("--capital", type=float, default=None,
                    help="the column holds profit and loss in money: convert to returns from this starting value")
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
-    v.add_argument("--benchmark", default=None, help="CSV of benchmark returns (e.g. buy-and-hold)")
+    v.add_argument("--benchmark", default=None,
+                   help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
     v.add_argument("--periods", type=int, default=None,
                    help="periods per year: 252 daily, 52 weekly, 12 monthly (default: read from the dates)")
     v.add_argument("--kfold", type=int, default=0,
-                   help="also run K-fold out-of-sample cross-validation with this many folds (0 = off)")
+                   help="also print the Sharpe of this many sub-periods, for information (0 = off)")
     v.add_argument("--embargo", type=int, default=0, help="periods trimmed from each fold end in --kfold")
     v.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 
@@ -142,6 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--trials", type=int, default=500, help="how many configurations the example 'tried'")
 
     args = parser.parse_args(argv)
+    _said.clear()
     if getattr(args, "trials", None) is not None and args.trials < 1:
         parser.error("--trials must be 1 or more: how many configurations you tried, counting this one")
     if getattr(args, "periods", None) is not None and args.periods < 1:
@@ -150,23 +241,31 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "validate":
         table = _load(args.csv)
         raw = _one_series(table.frame, args.column)
-        returns = _as_returns(raw, args)
         periods = _frequency(table, args.periods)
-        when = f", {table.dates[0]:%Y-%m-%d} to {table.dates[-1]:%Y-%m-%d}" if table.dates is not None else ""
-        print(f"Read {len(returns):,} {FREQUENCY.get(periods, 'periodic')} returns from {str(raw.name)!r}{when}.\n")
+        returns = _as_returns(raw, args, table)
+        when = f", {returns.index[0]:%Y-%m-%d} to {returns.index[-1]:%Y-%m-%d}" if table.dates is not None else ""
+        read = f"Read {len(returns):,} {FREQUENCY.get(periods, 'periodic')} returns from {str(raw.name)!r}{when}."
+        print(read + "\n")
+        _said.insert(0, read)
         if args.trials is None:
             _note("no --trials given, so this assumes you only ever tried 1 configuration, the most flattering "
                   "assumption. Add --trials with your honest count.")
-        bench = _one_series(_read_csv(args.benchmark), None) if args.benchmark else None
+        bench = (_benchmark(args.benchmark, args, returns, table.dates is not None, periods)
+                 if args.benchmark else None)
         result = validate(returns, n_trials=args.trials or 1, holdout_frac=args.holdout,
                           benchmark=bench, periods_per_year=periods)
+        if result.verdict == "LIKELY_REAL" and validate(returns - 0.04 / periods, n_trials=args.trials or 1,
+                                                        holdout_frac=args.holdout,
+                                                        periods_per_year=periods).verdict != "LIKELY_REAL":
+            _note("do these returns include interest on cash? Interest is not skill. With 4% a year taken off, this "
+                  "would no longer be LIKELY_REAL. Subtract what your cash actually earned and run it again.")
         kfold = (kfold_oos_sharpe(returns, k=args.kfold, embargo=args.embargo,
                                   periods_per_year=periods) if args.kfold else None)
         _emit(result, args.html, kfold=kfold)
     elif args.cmd == "demo":
         # A self-contained example: a backtest that looks great in-sample, then decays out-of-sample.
         import numpy as np
-        rng = np.random.default_rng(7)
+        rng = np.random.default_rng(4)
         n, cut = 800, 520
         mu = np.where(np.arange(n) < cut, 0.0012, -0.0003)
         returns = pd.Series(mu + 0.009 * rng.standard_normal(n))
@@ -178,11 +277,16 @@ def main(argv: list[str] | None = None) -> int:
         skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]
         frame = table.frame if args.as_is or len(skip) == table.frame.shape[1] else table.frame.drop(columns=skip)
         if not args.as_is:
-            frame, note = candidates_as_returns(frame)
+            frame, note = candidates_as_returns(frame, table)
             if note:
                 _note(note)
-        result = screen(frame, n_bootstrap=args.bootstrap, block=args.block,
-                        periods_per_year=_frequency(table, args.periods))
+        periods = _frequency(table, args.periods)
+        result = screen(frame, n_bootstrap=args.bootstrap, block=args.block, periods_per_year=periods)
+        if result.verdict == "BEST_IS_SIGNIFICANT" and screen(
+                frame - 0.04 / periods, n_bootstrap=args.bootstrap, block=args.block,
+                periods_per_year=periods).verdict != "BEST_IS_SIGNIFICANT":
+            _note("do these returns include interest on cash? Interest is not skill. With 4% a year taken off, the "
+                  "best candidate would no longer beat luck.")
         _emit(result, args.html)
     return 0
 

@@ -9,6 +9,7 @@
 // or persist the raw series.
 import crypto from 'node:crypto';
 import OG from '../../web/overfitguard.js';
+import OGIngest from '../../web/ingest.js';
 
 // Python-style round-half-to-even — matches the engine's internal holdout split exactly.
 function pyRound(x) {
@@ -54,8 +55,10 @@ export function checkPeriod({ start, end, n, ppy }) {
 export function recomputeForAttestation(returns, opts = {}) {
   if (!Array.isArray(returns) || returns.length < 2) throw new Error('returns required');
   if (returns.length > MAX_POINTS) throw new Error('too many return points');
-  const nums = returns.map(Number);
-  if (nums.some((x) => !isFinite(x))) throw new Error('returns must be finite numbers');
+  if (returns.some((x) => typeof x !== 'number' || !isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
+  const nums = returns.slice();
+  // The page asks before it audits these. Never sign them, whoever sends them: a balance scores like a perfect strategy.
+  if (['levels', 'cumulative', 'total'].includes(OGIngest.analyzeInput(nums).kind)) throw new IssueError('These numbers look like account balances, prices or a running total, not the return of each period. Convert them to returns and run the audit again before issuing.');
 
   // The count is signed into the report. Never fill in 1 for a missing one: it is the most flattering value.
   const nTrials = Number(opts.nTrials);

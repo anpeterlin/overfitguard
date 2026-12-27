@@ -62,3 +62,13 @@ test('checkPeriod: a monthly record must have every month; future end dates are 
   for (const n of [1210, 1257, 1826]) assert.doesNotThrow(at(n, '2020-01-02', '2024-12-31', 252));
   assert.throws(at(60, '2096-01-31', '2100-12-31'), /in the future/);
 });
+
+test('recompute: balances, running totals and blanks are refused, smoothed fund returns are not', () => {
+  const r = gen(42, 800, 0.0009, 0.006), curve = [], total = []; let e = 1;
+  for (const x of r) { e *= 1 + x; curve.push(100 * e); total.push(e - 1); }
+  for (const bad of [curve, curve.map((x) => x / 100), total, total.map((x) => x * 100)]) assert.throws(() => recomputeForAttestation(bad, { nTrials: 1, ppy: 252 }), /not the return of each period/);
+  for (const v of [null, '', false, [], '0.01', undefined]) assert.throws(() => recomputeForAttestation([...r.slice(0, 99), v], { nTrials: 1, ppy: 252 }), /A blank is not a 0% return/);
+  let s = 0; const credit = gen(3, 84, 0, 0.002).map((x) => 0.0085 + (s = 0.6 * s + x));
+  assert.equal(recomputeForAttestation(credit, { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
+  assert.equal(recomputeForAttestation(credit.map((x) => x * 100), { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
+});

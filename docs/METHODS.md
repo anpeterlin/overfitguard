@@ -29,8 +29,10 @@ The variance of the Sharpe estimator under non-normal returns (Mertens 2002; Lo 
 $$\widehat{\mathrm{Var}}(\hat{SR}) = \frac{1 - \hat\gamma_3\,\hat{SR} + \frac{\hat\gamma_4 - 1}{4}\,\hat{SR}^2}{n-1}.$$
 
 $\mathrm{PSR}(SR^\*) = \Phi\!\left(\dfrac{\hat{SR} - SR^\*}{\sqrt{\widehat{\mathrm{Var}}(\hat{SR})}}\right)$
-is the probability the true Sharpe exceeds a threshold $SR^\*$, accounting for track-record length,
-skew, and fat tails. At $SR^\*=0$ it is "probability the edge beats nothing." The usual bar is 0.95.
+measures how far the estimate stands above a threshold $SR^\*$, accounting for track-record length,
+skew, and fat tails. It is one minus a p-value: if the true Sharpe were $SR^\*$, a value of 0.95 or more would
+appear about 5% of the time. It is not the chance that the edge is real, which also depends on how common real
+edges are. The usual bar is 0.95.
 
 ## Deflated Sharpe Ratio (DSR)
 
@@ -46,10 +48,13 @@ the bar. `validate(..., n_trials=N)` returns $\mathrm{PSR}(SR^\*_N)$.
 variance of the $N$ trial Sharpes**. From a single return series that dispersion is unobservable, so
 OverfitGuard substitutes the chosen strategy's own estimator variance $\widehat{\mathrm{Var}}(\hat{SR})$
 as the proxy. Under the null of independent, equal-length trials this proxy $\approx 1/(n-1)$ matches
-the true dispersion, and Monte-Carlo confirms the intended calibration (below). It is **least accurate
-when the $N$ trials are highly correlated** (e.g. a fine parameter grid), where the effective number of
-independent trials is far below $N$ and the tool tends to *over*-penalize. When you have the actual
-candidate series, prefer `screen()`, which uses their real cross-correlation.
+the true dispersion, and Monte-Carlo confirms the intended calibration (below). It can be wrong in **either
+direction**. When the trials are near-copies of each other (a fine parameter grid) they spread less than the
+proxy assumes, and the tool *over*-penalizes. When they are very different strategies, their Sharpes spread more
+than sampling noise, and the tool *under*-penalizes: in the authors' own example (Sharpe 2.5, 1,250 days, 100
+trials, skew -3, kurtosis 10) their variance of 0.5 gives a DSR of 0.900 where the proxy gives 0.976. The
+website's calculator accepts that variance. When you have the actual candidate series, prefer `screen()`, which
+uses their real cross-correlation.
 
 ## Sealed out-of-sample holdout
 
@@ -62,9 +67,10 @@ the strategy on the training portion only.
 
 Because a single tail holdout is noisy, `kfold_oos_sharpe(returns, k=5, embargo=0)` splits the series
 into `k` **contiguous** folds and reports the annualised Sharpe of each, plus `mean` / `min` / `std`,
-the fraction of folds that are positive, and a strict `consistent` flag (**every** fold positive). A
-genuine edge is positive across *all* sub-periods; a front-loaded mirage shows the decay (a late fold
-near zero or negative) that a single holdout can miss. An optional `embargo` trims that many periods
+the fraction of folds that are positive, and a strict `consistent` flag (**every** fold positive). It
+is printed for information and does not change the verdict. A front-loaded mirage shows its decay here (a late
+fold near zero or negative). A genuine but modest edge often has a losing fold too: about half the passes of a
+true Sharpe of 1 did, over three years of simulated days. An optional `embargo` trims that many periods
 from each end of every fold to blunt autocorrelation bleed at the boundaries — the returns-series
 analogue of purging in López de Prado's purged K-fold. This is an **adaptation**, not model-CV: there
 is no model training here, so "purging" reduces to the boundary embargo. Available on the CLI as
@@ -84,18 +90,22 @@ Tested in this order (so a mirage that dies out-of-sample is caught first):
 ## White's Reality Check (`screen`)
 
 Given the return series of every candidate, `screen()` asks whether the *best* is genuinely good or the
-luckiest of many (Sullivan, Timmermann & White 1999; White 2000). The statistic is
-$\sqrt{n}\,\bar r_{\text{best}}$; the null distribution comes from a **circular moving-block bootstrap**
-(block length: the cube root of the number of periods; resampled spread floored at each candidate's own standard error, so short records don't understate luck) centered on the observed means. The reported p-value is $(\#\{v^\* \ge v_{\text{obs}}\}+1)/(B+1)$.
+luckiest of many (Sullivan, Timmermann & White 1999; White 2000). Each candidate is judged by its mean divided by
+its own standard deviation, and the statistic is the highest of these, $\max_j \bar r_j / s_j$. White's original
+uses raw means, which lets the most volatile candidate win and can hide a steady one. The null distribution comes
+from a **circular moving-block bootstrap** (block length: the cube root of the number of periods; resampled spread
+floored at each candidate's own standard error, so short records don't understate luck) centered on the observed
+means, each resample divided by its own standard deviation. The reported p-value is $(\#\{v^\* \ge v_{\text{obs}}\}+1)/(B+1)$.
 It counts the trials for you, so it cannot be fooled by an optimistic `n_trials`. Note it tests each
 candidate's mean return against **zero**, not against a benchmark — screen excess-over-benchmark returns
-if you want the latter. "Best" is the highest-mean candidate.
+if you want the latter. A p-value above 0.05 is not proof that none of the candidates works.
 
 ## Benchmark handling
 
-A benchmark must be aligned to the strategy period-for-period. A benchmark shorter than the strategy is
-**skipped with a note** (it cannot be aligned to the holdout window); a longer one is aligned to the
-strategy's first $n$ periods (also noted). A benchmark is never silently ignored.
+When both files (or both pandas Series) have dates, the benchmark is matched to the strategy by date, and a file of
+prices is converted to returns first. Without dates it must cover exactly the same number of periods. Otherwise the
+command line stops and `validate` **skips it with a note**: which rows belong together would be a guess. The
+benchmark never changes the verdict.
 
 ## Autocorrelated returns
 
@@ -112,8 +122,12 @@ Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
 - $P(\text{DSR} \ge 0.95 \mid \text{noise}, N{=}1) \approx 4.9\%$ — the intended ~5% false-positive bar.
 - Mined best-of-$N$ noise with an **honest** `n_trials=N`: `LIKELY_REAL` in ~0–0.3% of runs.
 - Smoothed zero-edge records (autocorrelation 0.4, 84 months): `LIKELY_REAL` in about 4% of runs.
-- The expected-maximum formula matches direct simulation to <2% relative error (tightening with $N$).
-- The Python library and the JavaScript engine agree to <10⁻⁷ on all non-degenerate inputs.
+- The expected-maximum formula is within 3% of the exact value from $N=3$ up and within 1% from $N=100$. At $N=2$
+  it is about 8% too low.
+- `screen` on noise with no edge (normal, correlated, autocorrelated, fat-tailed and skewed candidates, equal and
+  unequal volatility, 84 to 1,000 periods): called significant in 2 to 7% of searches.
+- `validate` in the Python library and in the JavaScript engine agree to <10⁻⁷. `screen` draws its random samples
+  differently in each, so p-values differ slightly and a borderline search can come out either way.
 
 ## Limitations (read before trusting a verdict)
 
@@ -125,13 +139,18 @@ Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
   it stopped about 80% of such mirages when the search never touched the final 35%, but only about a third
   when the winner was picked on the full record — the
   residual `LIKELY_REAL` rate is well above the nominal 5%. Be honest with `n_trials`.
-- **The multiplicity proxy** (above) can over-penalize correlated searches; use `screen()` there.
+- **The multiplicity proxy** (above) can be too strict for near-copies and too lenient for very different trials; use
+  `screen()` when you have the candidates' returns.
 - **Interest on cash counts as return.** The Sharpe is measured against zero: audit returns in excess of cash.
 - **A loss that hasn't happened yet can't be measured.** Strategies that win small and rarely lose big can
-  look genuine until the first large loss is in the record.
+  look genuine until the first large loss is in the record. `screen` shares this: with one such candidate among ten,
+  84 months and no edge anywhere, it was called significant about 20% of the time. Both reports warn when the winner
+  lost money in under 10% of periods.
 - **A single 35% holdout is noisy** — a genuine edge can miss it and a mirage can fluke it. Use
   `kfold_oos_sharpe(...)` (or `validate ... --kfold K`) to cross-validate across `K` contiguous
   sub-periods and see whether the edge is *consistent across time* (see below).
+- **Markets that never close.** Yearly figures count 252 days. For returns on all 365 days, use `--periods 365`; the
+  website shows a Sharpe about 17% too low. The verdict is the same.
 - **`screen()` tests mean-vs-zero**, not vs a benchmark.
 - OverfitGuard is **research/due-diligence tooling, not financial advice.** `LIKELY_REAL` means "you
   have earned the right to believe it," not "trade this."

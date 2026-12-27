@@ -31,7 +31,33 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.5.2] — not yet on PyPI (0.5.1 is the newest there)
+## [0.5.3] — not yet on PyPI (0.5.1 is the newest there)
+
+### Fixed
+- **Files are read the way the website reads them.** Losses written `(0.40%)` were read as -40%. Total rows and title
+  lines were counted as returns, and dates such as `Jan-17` were called "not in order", so monthly files were scored as
+  daily. Day-first dates on the 1st of each month (`01/02/2018`) are read as monthly. Year-by-month tables work, also
+  with years across the top. If you audited such a file with an earlier version, run it again.
+- **Returns since the start.** A cumulative, since-inception, year-to-date, quarter-to-date or month-to-date column could
+  be audited as if each value were one period's return, and passed easily. A periodic column is now preferred. A running
+  total is refused until you say how to convert it with `--cumulative`, also when the heading doesn't say so.
+  `validate()` adds a note when it is given balances or a running total.
+- **`--benchmark`** matches the two files by date instead of taking the longer file's first rows, and accepts prices.
+  Without dates, both files must have the same number of rows. `validate()` matches two dated Series the same way and
+  ignores a benchmark of another length.
+- Dates that can't be read stop the audit unless you give `--periods`. Daily was assumed before.
+- HTML reports carry the notes, and `overfitguard demo` shows the example it describes.
+- A score below 95% is never printed as 95.0%.
+
+### Changed
+- **`screen` compares candidates by return for the volatility they took.** Raw average returns let the most volatile
+  candidate win: a genuine Sharpe of 4 at 0.3% daily volatility was never found among noise at 3%. On searches with no
+  edge it still calls the best one significant in about 5% of cases. The report warns when the winner almost never lost
+  money. Results differ from earlier versions when candidates have different volatility.
+- `oos_retention` is `nan`, printed as a dash, when the earlier part of the record had no edge. It was 1.0.
+- K-fold results are marked as information that does not change the verdict.
+
+## [0.5.2] — never published on its own
 
 ### Fixed
 - **Trade lists.** TradingView writes an entry and an exit row for each trade and repeats the profit on both, so every

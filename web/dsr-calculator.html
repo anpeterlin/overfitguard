@@ -21,8 +21,8 @@
 <link rel="stylesheet" href="/web/legal.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator#app","name":"Deflated Sharpe Ratio Calculator","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator","description":"Compute the Deflated Sharpe Ratio from your observed Sharpe, number of trials, sample length and return shape — the probability an edge is real after correcting for selection bias.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
-{"@type":"HowTo","name":"How to compute the Deflated Sharpe Ratio","step":[{"@type":"HowToStep","name":"Enter your observed Sharpe ratio"},{"@type":"HowToStep","name":"Enter how many strategy configurations you tried"},{"@type":"HowToStep","name":"Enter the sample length (number of return periods)"},{"@type":"HowToStep","name":"Optionally enter skewness and kurtosis"},{"@type":"HowToStep","name":"Read the Deflated Sharpe Ratio and verdict"}]},
+{"@type":"SoftwareApplication","@id":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator#app","name":"Deflated Sharpe Ratio Calculator","applicationCategory":"FinanceApplication","operatingSystem":"Web","url":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator","description":"Compute the Deflated Sharpe Ratio from your observed Sharpe, number of trials, sample length and return shape: how far a result stands above luck once you count everything you tried.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/"}},
+{"@type":"HowTo","name":"How to compute the Deflated Sharpe Ratio","step":[{"@type":"HowToStep","name":"Enter your observed Sharpe ratio"},{"@type":"HowToStep","name":"Enter how many strategy configurations you tried"},{"@type":"HowToStep","name":"Enter the sample length (number of return periods)"},{"@type":"HowToStep","name":"Optionally enter skewness, kurtosis, how much the trial Sharpes varied, and the carry-over between periods"},{"@type":"HowToStep","name":"Read the Deflated Sharpe Ratio and verdict"}]},
 {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"Deflated Sharpe Ratio calculator","item":"https://www.overfitguard.com/tools/deflated-sharpe-ratio-calculator"}]}
 ]}
 </script>
@@ -71,7 +71,7 @@
 <main id="main" class="wrap legal">
   <div class="eyebrow">Free tool</div>
   <h1>Deflated Sharpe Ratio calculator</h1>
-  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The 'Sharpe ratio' is a popular score for how good a strategy looks. But if you tried many versions, the best score is inflated — the more you tried, the luckier your winner probably is. This calculator deflates that score for how many versions you tested and tells you the chance your strategy is genuinely good rather than lucky. Enter your Sharpe, how long your track record is, and how many versions you tried.</p></aside>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The 'Sharpe ratio' is a popular score for how good a strategy looks. But if you tried many versions, the best score is inflated — the more you tried, the luckier your winner probably is. This calculator deflates that score for how many versions you tested and tells you how far your result stands above luck. Enter your Sharpe, how long your track record is, and how many versions you tried.</p></aside>
   <p class="updated">How much of your Sharpe survives once you account for how many strategies you tried?</p>
 
   <p class="lead"><strong>The Deflated Sharpe Ratio (DSR)</strong> says how far a strategy's Sharpe ratio stands above what luck alone would give, <em>after</em> correcting for the number of strategy variations you tested to find it (Bailey &amp; López de Prado, 2014). Try enough configurations and the best one looks great by luck alone; the DSR raises the bar accordingly. A DSR at or above <strong>0.95</strong> is the usual bar: at that point luck alone is an unlikely explanation. Well below it, the result is probably a product of selection, not skill.</p>
@@ -84,12 +84,14 @@
       <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12">Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
       <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0"><div class="hint">0 = symmetric. Negative skew lowers the DSR.</div></div>
       <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3"><div class="hint">3 = normal. Fatter tails lower the DSR.</div></div>
+      <div class="fld"><label for="spread">Variance of the trial Sharpes (optional)</label><input id="spread" type="number" min="0" step="any" placeholder="not known"><div class="hint">How much the Sharpes of everything you tried differed. In Excel: =VAR.S over the Sharpes, in the same form as the one above.</div></div>
+      <div class="fld"><label for="rho">Carry-over between periods (optional)</label><input id="rho" type="number" min="-0.99" max="0.99" step="any" value="0"><div class="hint">Lag-1 autocorrelation, 0 = none. Smoothed or rarely priced returns carry over, which lowers the DSR.</div></div>
     </div>
 
     <div class="out" id="out">
       <div><span class="dsr-big" id="dsrVal">—</span><span class="pill" id="verdict">—</span></div>
       <div class="bar"><i id="barFill" style="width:0%"></i></div>
-      <div class="bar-l"><span>0% (noise)</span><span>0.95 bar</span><span>100% (certain)</span></div>
+      <div class="bar-l"><span>0% (noise)</span><span>0.95 bar</span><span>100%</span></div>
       <p class="explain" id="explain">Enter your numbers above — the Deflated Sharpe Ratio updates instantly.</p>
     </div>
   </div>
@@ -98,13 +100,15 @@
   <h2>What the inputs mean</h2>
   <p>The one input people get wrong is <strong>N, the number of strategies tried</strong> — and it's the one that matters most. It isn't just "the one strategy I'm testing." It's <em>every</em> parameter set, indicator threshold, lookback window, and idea you tried and discarded on the way to this result. Honest counting is the whole game: understate N and you're deflating against a search that didn't happen. If you ran a grid, N is roughly the grid size; our <a href="/learn">course</a> walks through estimating it.</p>
   <p>Skewness and kurtosis are optional because most people don't have them handy; leaving them at 0 and 3 (a normal distribution) is a reasonable default, but a left-skewed, fat-tailed "steady" return stream is genuinely less certain than a clean one, and the DSR reflects that when you supply them.</p>
+  <p><strong>The variance of the trial Sharpes</strong> matters more. Without it, the calculator assumes your trials differed only by luck, and that can be wrong in either direction. If you tried very different strategies, their Sharpes spread further apart than luck alone would spread them, so the true bar is higher and <strong>the DSR shown here is too high</strong>. If you tried many near-copies, such as neighboring settings of one rule, their Sharpes sit close together, so the true bar is lower and the DSR shown is too low. If you kept the Sharpe of every trial, enter their variance.</p>
+  <p>The authors' own example shows how much this can matter. A Sharpe of 2.5 over 1,250 days, 100 trials, skewness &minus;3 and kurtosis 10 gives about 97.6% when the variance is left empty, which clears the bar. With the variance they used, 0.5, it gives 90.0%, which does not.</p>
 
   <h2>The formula</h2>
   <p>The DSR is the Probabilistic Sharpe Ratio measured not against zero, but against the <strong>expected maximum Sharpe of N worthless strategies</strong>. With the per-period Sharpe <span class="mono">SR</span>, sample length <span class="mono">n</span>, skew <span class="mono">γ₃</span> and kurtosis <span class="mono">γ₄</span>:</p>
   <div class="math-wrap"><div class="eq">Var(SR) = <span class="frac"><span>1 − γ₃·SR + (γ₄−1)/4 · SR²</span><span>n − 1</span></span></div></div>
   <div class="math-wrap"><div class="eq">SR*<sub>N</sub> = &radic;Var(SR) · [ (1−γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e)) ]</div></div>
   <div class="math-wrap"><div class="eq">DSR = Φ( (SR − SR*<sub>N</sub>) / &radic;Var(SR) )</div></div>
-  <p>where <span class="mono">Φ</span> is the standard normal CDF and <span class="mono">γ ≈ 0.5772</span> is the Euler–Mascheroni constant. The full derivation, assumptions, and where this approximation is least accurate (highly correlated grid searches) are on the <a href="/methods#dsr">methods page</a> — and this calculator runs the exact same engine as the OverfitGuard audit, so the numbers match.</p>
+  <p>If you enter the variance of the trial Sharpes, its square root replaces &radic;Var(SR) in <span class="mono">SR*<sub>N</sub></span>. If you enter a carry-over <span class="mono">ρ</span> above 1.645/&radic;n, Var(SR) is multiplied by <span class="mono">(1+ρ)/(1−ρ)</span>. Here <span class="mono">Φ</span> is the standard normal CDF and <span class="mono">γ ≈ 0.5772</span> is the Euler–Mascheroni constant. The full derivation, assumptions, and where this approximation is least accurate are on the <a href="/methods#dsr">methods page</a>. This calculator uses the same engine as the OverfitGuard audit. The two agree when you enter the same Sharpe, skewness, kurtosis and carry-over. The audit measures those from your returns. The calculator only knows what you type, so if your returns are smoothed and the carry-over is left at 0, it shows a higher number than the audit.</p>
 
   <h2>A worked example</h2>
   <p>Say your daily strategy shows an annualized Sharpe of <strong>2.0</strong> over <strong>1,000 days</strong>, and you tried <strong>100</strong> configurations to find it. Plug those in above: the deflated bar <span class="mono">SR*</span> is about 1.28 rather than zero, and the DSR comes out near 92%, short of the 95% bar. A Sharpe of 2.0 is <em>not</em> conclusive as the best of 100 tries. Now set N to 1 (a single honest hypothesis) and watch the DSR jump. Same Sharpe, completely different meaning — that's the point.</p>
@@ -148,26 +152,28 @@
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   function track(name, props){ try{ if(window.va){ window.va('event', props ? Object.assign({name:name},props) : {name:name}); } }catch(_){} }
-  var ids = ['sharpe','trials','periods','freq','skew','kurt'];
+  var ids = ['sharpe','trials','periods','freq','skew','kurt','spread','rho'];
   var computedOnce = false;
   function num(v, d){ var x = parseFloat(v); return isFinite(x) ? x : d; }
   function calc(){
     if(!(window.OverfitGuard && OverfitGuard.deflatedSharpeFromStats)){ return; }
     var sr = num($('sharpe').value, NaN);
-    var N = Math.max(1, Math.trunc(num($('trials').value, 1)));
+    var N = Math.trunc(num($('trials').value, 0)), spread = num($('spread').value, null), rho = num($('rho').value, 0);
     var n = Math.trunc(num($('periods').value, 0));
     var ppy = num($('freq').value, 252);
     var sk = $('skew').value === '' ? 0 : num($('skew').value, 0);
     var ku = $('kurt').value === '' ? 3 : num($('kurt').value, 3);
-    var out = OverfitGuard.deflatedSharpeFromStats({ sharpe: sr, periods: n, trials: N, skew: sk, kurtosis: ku, ppy: ppy });
+    var out = OverfitGuard.deflatedSharpeFromStats({ sharpe: sr, periods: n, trials: N, skew: sk, kurtosis: ku, ppy: ppy, trialVariance: spread, autocorrelation: rho });
     if(!out.ok || !isFinite(out.dsr)){
       $('dsrVal').textContent = '—'; $('verdict').textContent = '—'; $('verdict').className = 'pill';
       $('barFill').style.width = '0%';
-      $('explain').textContent = (n < 3) ? 'Enter a sample length of at least 3 periods.' : 'Enter a valid Sharpe ratio and the numbers above.';
+      $('explain').textContent = N < 1 ? 'Enter how many strategies you tried, as a whole number. Use 1 only if this is the only version you ever tested.'
+        : spread !== null && !(spread > 0) ? 'The variance of the trial Sharpes must be more than 0. Leave it empty if you don\u2019t know it.'
+        : !(rho > -1 && rho < 1) ? 'Carry-over must be between \u22121 and 1.' : (n < 3) ? 'Enter a sample length of at least 3 periods.' : 'Enter a valid Sharpe ratio and the numbers above.';
       return;
     }
     var dsr = out.dsr, pct = (dsr * 100);
-    $('dsrVal').textContent = pct.toFixed(1) + '%';
+    $('dsrVal').textContent = OverfitGuard.showPct(dsr);
     $('barFill').style.width = Math.max(0, Math.min(100, pct)) + '%';
     var v = $('verdict');
     if(dsr >= 0.95){ v.textContent = 'CLEARS THE BAR'; v.className = 'pill real'; }
@@ -175,7 +181,7 @@
     else { v.textContent = 'LIKELY LUCK'; v.className = 'pill bad'; }
     var srStar = out.srStarAnnual;
     $('explain').innerHTML = 'After trying <b>' + N + '</b> ' + (N === 1 ? 'strategy' : 'strategies') +
-      ', a Sharpe of <b>' + (isFinite(sr)?sr:0) + '</b> had to clear a deflated bar of about <b>' + srStar.toFixed(2) + '</b> to be meaningful. '
+      ', a Sharpe of <b>' + (isFinite(sr)?sr:0) + '</b> had to clear a deflated bar of about <b>' + srStar.toFixed(2) + '</b> to be meaningful' + (spread === null ? '' : ', using the variance you entered') + '. '
       + (dsr >= 0.95 ? 'It clears it, so luck alone is an unlikely explanation. This checks one number, though: run your returns through the <a href="/web/">free audit</a> to see whether the edge also holds on data the search never saw.'
          : dsr >= 0.5 ? 'It is in the honest middle — promising, but not proven. More data or fewer trials would help.'
          : 'It falls short — this result is most likely a product of the search, not a durable edge.');

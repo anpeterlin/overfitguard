@@ -531,7 +531,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
           <span class="open">Open the report →</span>
         </a>
       </div>
-      <p class="repro">Reproduce them yourself: download the <a href="/examples/mirage_returns.csv" download>mirage</a> (<code>--trials 500</code>) or the <a href="/examples/sample_returns.csv" download>genuine edge</a> (<code>--trials 300</code>), then run <code>overfitguard validate mirage_returns.csv --trials 500 --html report.html</code><br>Two examples prove nothing on their own: the calibration is <a href="/methods#calibration">measured over 20,000 noise paths</a>.</p>
+      <p class="repro">Reproduce them yourself: download the <a href="/examples/mirage_returns.csv" download>mirage</a> (<code>--trials 500</code>) or the <a href="/examples/sample_returns.csv" download>genuine edge</a> (<code>--trials 300</code>), then run <code>overfitguard validate mirage_returns.csv --trials 500 --kfold 5 --html report.html</code><br>Two examples prove nothing on their own: the calibration is <a href="/methods#calibration">measured over 20,000 noise paths</a>.</p>
 
       <div class="calib" style="margin-top:26px; border:1px solid var(--line); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); padding:22px 24px">
         <p class="eyebrow" style="margin:0 0 6px">The calibration, in one number</p>
@@ -661,8 +661,8 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
       </div>
       <div class="graveyard" aria-label="A sample of strategies that were tested and died">
         <div class="g-h">The graveyard · tested, and dead</div>
-        <div class="row"><span>Overnight drift</span><span>decayed</span></div>
-        <div class="row"><span>FOMC-day trade</span><span>no edge</span></div>
+        <div class="row"><span>Overnight drift</span><span>costs eat it</span></div>
+        <div class="row"><span>FOMC-day trade</span><span>gone since 2011</span></div>
         <div class="row"><span>Trend / momentum</span><span>lost to buy-hold</span></div>
         <div class="row"><span>Put-writing (VRP)</span><span>underperforms</span></div>
         <div class="row"><span>9,308-signal search</span><span>0 survived</span></div>
@@ -733,7 +733,7 @@ in-sample 2.29 | out-of-sample <span class="r">-0.68</span>
 $ overfitguard screen candidates.csv
 
 VERDICT: <span class="g">BEST_IS_SIGNIFICANT</span>
-best: cfg_007 | reality-check p = <span class="g">0.002</span></pre>
+best: cfg_007 | reality-check p = <span class="g">0.001</span></pre>
         </div>
         <div class="privacy">
           <p class="kicker">Local by design</p>

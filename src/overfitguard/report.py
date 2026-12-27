@@ -2,7 +2,11 @@
 from __future__ import annotations
 
 import html
+from collections.abc import Iterable
 from typing import Any
+
+from overfitguard.core import show_pct
+from overfitguard.screen import RARE_LOSS, RARE_LOSS_NOTE
 
 _VERDICT_COLOR = {
     "LIKELY_REAL": "#1a7f37", "BEST_IS_SIGNIFICANT": "#1a7f37",
@@ -25,7 +29,8 @@ _VERDICT_PLAIN = {
     "BEST_IS_SIGNIFICANT": "The best strategy in your search beats what that many random tries would "
                            "throw up by luck. It has earned a closer look.",
     "NO_STRATEGY_BEATS_LUCK": "The best strategy is indistinguishable from the luckiest of this many "
-                              "random tries. The search found nothing real.",
+                              "random tries. That is not proof that none of them works: a small edge can "
+                              "hide in a short record.",
     "INSUFFICIENT_DATA": "Not enough data to reach an honest verdict.",
 }
 
@@ -45,6 +50,8 @@ th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .foot{margin-top:22px;color:#6e7781;font-size:12px}
 .disc{margin-top:22px;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;
  background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5}
+.notes h2{font-size:14px;color:#57606a;font-weight:600;margin:22px 0 6px}
+.notes ul{margin:0;padding-left:18px;font-size:13.5px}.notes li{margin:5px 0}
 .kfold{margin-top:22px;border-top:1px solid #eaeef2;padding-top:16px}
 .kfold h2{font-size:14px;color:#57606a;font-weight:600;margin:0 0 10px}
 .folds{display:flex;flex-wrap:wrap;gap:6px}
@@ -55,7 +62,7 @@ th{color:#57606a;font-weight:600}td.n{text-align:right;font-weight:600}
 .brand{display:flex;align-items:center;gap:9px;margin:0 0 2px}
 .brand svg{width:22px;height:22px;display:block;flex:none}.brand h1{margin:0}
 @media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}
- .card{background:#161b22;border-color:#30363d}.sub,th,.foot,.kfold h2,.kf-sum{color:#8b949e}
+ .card{background:#161b22;border-color:#30363d}.sub,th,.foot,.kfold h2,.notes h2,.kf-sum{color:#8b949e}
  td,th,.kfold{border-color:#21262d}.disc{background:#0d1117;border-color:#30363d;color:#8b949e}
  .kf-verdict.ok{color:#3fb950}.kf-verdict.bad{color:#ff7b72}}
 @media print{body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -108,6 +115,7 @@ def _kfold_block(kf: Any) -> str:
     cls = "ok" if consistent else "bad"
     return (
         f"<div class='kfold'><h2>K-fold out-of-sample cross-validation ({kf.k} folds)</h2>"
+        "<p class='kf-sum'>For information. This does not change the verdict.</p>"
         f"<div class='folds'>{chips}</div>"
         f"<p class='kf-sum'>mean {kf.mean_sharpe:.2f} · min {kf.min_sharpe:.2f} · "
         f"positive in {kf.frac_folds_positive * 100:.0f}% of folds</p>"
@@ -115,40 +123,52 @@ def _kfold_block(kf: Any) -> str:
     )
 
 
+def _notes_block(notes: Iterable[str]) -> str:
+    items = "".join(f"<li>{html.escape(n)}</li>" for n in notes)
+    return f"<div class='notes'><h2>Read this with the result</h2><ul>{items}</ul></div>" if items else ""
+
+
 def _pct(x: float) -> str:
     return f"{x * 100:.1f}%"
 
 
-def html_report(result: Any, kfold: Any = None) -> str:
+def html_report(result: Any, kfold: Any = None, notes: Iterable[str] = ()) -> str:
     """Render a ValidationResult or ScreenResult as a self-contained HTML page (a string you can save).
 
     Pass an optional ``kfold`` (a ``KFoldResult``) alongside a ValidationResult to append a K-fold
-    out-of-sample cross-validation section. Ignored for a ScreenResult.
+    out-of-sample cross-validation section. Ignored for a ScreenResult. ``notes`` are printed after the
+    result's own, for example what was read from the file.
     """
     v = result.verdict
     if hasattr(result, "deflated_sharpe"):  # ValidationResult
         rows = "".join([
-            _row("Deflated Sharpe — P(SR > deflated null)", f"{min(99.9, result.deflated_sharpe * 100):.1f}%"),
+            _row("Deflated Sharpe — P(SR > deflated null)",
+                 show_pct(result.deflated_sharpe) if v != "INSUFFICIENT_DATA" else "\u2014"),
             _row("Trials you tried", f"{result.n_trials:,}"),
             _row("Full-sample Sharpe", f"{result.full_sharpe:.2f}"),
             _row("In-sample Sharpe", f"{result.in_sample_sharpe:.2f}"),
             _row("Out-of-sample Sharpe", f"{result.out_of_sample_sharpe:.2f}"),
-            _row("Out-of-sample retention", _pct(result.oos_retention)),
+            _row("Out-of-sample retention", show_pct(result.oos_retention, 0, 0.5)),
         ] + ([_row("Benchmark Sharpe", f"{result.benchmark_sharpe:.2f}"),
               _row("Beats benchmark out-of-sample", "yes" if result.beats_benchmark_oos else "no")]
              if result.benchmark_sharpe is not None else []))
         foot = (f"{result.n_periods:,} periods · {int(result.holdout_frac * 100)}% sealed as holdout · "
                 "Deflated Sharpe (Bailey & López de Prado) + sealed out-of-sample holdout · overfitguard.com")
-        return _page("Single-strategy reality check", v, rows, foot, extra=_kfold_block(kfold))
+        return _page("Single-strategy reality check", v, rows, foot,
+                     extra=_kfold_block(kfold) + _notes_block([*result.notes, *notes]))
 
     # ScreenResult
+    ok = v == "BEST_IS_SIGNIFICANT"
+    p = min(result.reality_check_p_value, 0.049) if ok else result.reality_check_p_value  # never "0.050" for a pass
+    if ok and result.best_loss_share < RARE_LOSS:
+        notes = [RARE_LOSS_NOTE, *notes]
     rows = "".join([
         _row("Best candidate", result.best_name, n=False),
-        _row("Reality-Check p-value", f"{result.reality_check_p_value:.3f}"),
+        _row("Reality-Check p-value", f"{p:.3f}"),
         _row("Best annual return", _pct(result.best_mean_annual)),
         _row("Best Sharpe", f"{result.best_sharpe_annual:.2f}"),
         _row("Candidates searched", f"{result.n_candidates:,}"),
     ])
     foot = (f"{result.n_periods:,} periods · {result.n_bootstrap:,} bootstraps · block {result.block} · "
             "White's Reality Check (Sullivan, Timmermann & White) · overfitguard.com")
-    return _page("Search screen", v, rows, foot)
+    return _page("Search screen", v, rows, foot, extra=_notes_block(notes))
