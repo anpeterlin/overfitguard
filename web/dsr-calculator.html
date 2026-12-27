@@ -84,7 +84,7 @@
       <div class="fld"><label for="periods">Sample length (number of return periods)</label><input id="periods" type="number" min="3" step="1" value="1000" aria-describedby="periodsHint"><div class="hint" id="periodsHint">e.g. ~252 per year of daily returns.</div></div>
       <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12">Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
       <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0" aria-describedby="skewHint"><div class="hint" id="skewHint">0 = symmetric. Negative skew lowers the DSR.</div></div>
-      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lower the DSR.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lower the DSR. Excel's KURT gives excess kurtosis: add 3 to it.</div></div>
       <div class="fld"><label for="spread">Variance of the trial Sharpes (optional)</label><input id="spread" type="number" min="0" step="any" placeholder="not known" aria-describedby="spreadHint"><div class="hint" id="spreadHint">How much the Sharpes of everything you tried differed. In Excel: =VAR.S over the Sharpes, in the same form as the one above.</div></div>
       <div class="fld"><label for="rho">Carry-over between periods (optional)</label><input id="rho" type="number" min="-0.99" max="0.99" step="any" value="0" aria-describedby="rhoHint"><div class="hint" id="rhoHint">Lag-1 autocorrelation, 0 = none. Smoothed or rarely priced returns carry over, which lowers the DSR.</div></div>
     </div>
@@ -183,7 +183,7 @@
         : N < 1 ? ['trials', 'Enter how many strategies you tried, as a whole number. Use 1 only if this is the only version you ever tested.']
         : spread !== null && !(spread > 0) ? ['spread', 'The variance of the trial Sharpes must be more than 0. Leave it empty if you don\u2019t know it.']
         : !(rho > -1 && rho < 1) ? ['rho', 'Carry-over must be between \u22121 and 1.'] : (n < 3) ? ['periods', 'Enter a sample length of at least 3 periods.']
-        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. Check both numbers.'] : ['sharpe', 'Enter the Sharpe ratio your backtest reports.'];
+        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. The kurtosis must be at least the skewness squared plus 1. Excel\u2019s KURT leaves out 3, so add 3 to it.'] : ['sharpe', 'Enter the Sharpe ratio your backtest reports.'];
       $('explain').textContent = why[1]; told(why[0], '');
       return;
     }

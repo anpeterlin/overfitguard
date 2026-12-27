@@ -18,6 +18,7 @@ import pandas as pd
 
 from overfitguard.core import kfold_oos_sharpe, validate
 from overfitguard.ingest import (
+    _BPS,
     FACTOR,
     FREQUENCY,
     Table,
@@ -88,7 +89,7 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
         settled = len(units) == 1 and (benchmark or args.balances or given)
         unit = given if given in units else units[0] if settled else None
         if unit:
-            out = total_to_returns(values, unit)
+            out = total_to_returns(values, unit, whole=True)
             if out.isna().any():
                 raise SystemExit(f"Column {name} falls to -100% or below, so it can't be converted to returns.")
             _note(f"converted {name} from a running total to the return of each period.")
@@ -115,7 +116,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
                             "Add --capital 100000 (the account value you started with) to convert it, --column to read "
                             "another column, or --as-is to use it unchanged."))
     if ready.scaled:
-        _note(f"read {name} as percents (0.4 means 0.4%).")
+        points = _BPS.search(name.lower())
+        _note(f"read {name} as " + ("basis points (40 means 0.4%)." if points else "percents (0.4 means 0.4%)."))
     if kind == "percent":
         if benchmark:
             return values / 100
@@ -138,7 +140,7 @@ def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: b
                              "to both.")
         _note("matched the benchmark to the strategy row by row, because the files don't both have dates.")
         return pd.Series(bench.to_numpy(), index=returns.index)
-    every = {12: "M", 52: "W"}.get(periods, "D")
+    every = {4: "Q", 12: "M", 52: "W"}.get(periods, "D")
     growth = (1 + bench).cumprod()
     growth = growth.groupby(growth.index.to_period(every)).last()
     mine = returns.index.to_period(every)
@@ -160,7 +162,7 @@ def _frequency(table: Table, given: int | None) -> int:
     if table.order == "unread":
         if given is None:
             raise SystemExit(f"{table.unread} Correct them and run it again. Or, if the oldest row is first, add "
-                             "--periods 252 for daily, 52 for weekly or 12 for monthly returns.")
+                             "--periods 252 for daily, 52 for weekly, 12 for monthly or 4 for quarterly returns.")
         _note(f"{table.unread} Check that the oldest row is first.")
     found, problems = check_dates(table.dates) if table.dates is not None else (None, [])
     for problem in problems:
@@ -169,8 +171,14 @@ def _frequency(table: Table, given: int | None) -> int:
         if found and given != found and not (found == 252 and given in (365, 360, 260, 261, 250)):
             _note(f"your dates look {FREQUENCY[found]}, but --periods is {given}.")
         return given
+    if table.dates is not None or table.order == "unsorted":
+        found = found or table.freq
+        if not found and len(table.frame) > 5:
+            raise SystemExit("Your dates don't show how often your returns are measured. Correct them, or add "
+                             "--periods 252 for daily, 52 for weekly, 12 for monthly or 4 for quarterly returns.")
     if found:
-        if found == 252 and not table.trades and (table.dates.day_of_week >= 5).mean() > 0.2:
+        dates = table.dates if found == 252 and not table.trades else None
+        if dates is not None and (dates.day_of_week >= 5).mean() > 0.2:
             _note("your file has returns at weekends too. The yearly figures count 252 days a year, so for a market "
                   "that never closes the Sharpe shown is about 17% too low. Add --periods 365 for such a market. The "
                   "verdict is the same.")
@@ -215,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
     v.add_argument("--periods", type=int, default=None,
-                   help="periods per year: 252 daily, 52 weekly, 12 monthly (default: read from the dates)")
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates)")
     v.add_argument("--kfold", type=int, default=0,
                    help="also print the Sharpe of this many sub-periods, for information (0 = off)")
     v.add_argument("--embargo", type=int, default=0, help="periods trimmed from each fold end in --kfold")
@@ -228,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--block", type=int, default=None,
                    help="moving-block length in periods (default: from record length)")
     s.add_argument("--periods", type=int, default=None,
-                   help="periods per year: 252 daily, 52 weekly, 12 monthly (default: read from the dates)")
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates)")
     s.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 
     d = sub.add_parser("demo", help="run a built-in example on synthetic data — a real verdict, no files needed")
@@ -244,6 +252,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "validate":
         table = _load(args.csv)
         raw = _one_series(table.frame, args.column)
+        if table.dates is not None and not table.trades:
+            table.dates = pd.DatetimeIndex(raw.index)         # a row without a number is a missing period
         periods = _frequency(table, args.periods)
         returns = _as_returns(raw, args, table)
         when = f", {returns.index[0]:%Y-%m-%d} to {returns.index[-1]:%Y-%m-%d}" if table.dates is not None else ""

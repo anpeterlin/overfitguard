@@ -59,7 +59,11 @@ test('checkPeriod: a monthly record must have every month; future end dates are 
   for (const [n, s, e] of [[60, '2020-01-31', '2024-12-31'], [60, '2020-01-01', '2025-01-01'], [59, '2020-01-31', '2024-12-31']]) assert.doesNotThrow(at(n, s, e));
   assert.throws(at(54, '2020-01-31', '2024-12-31'), /cover 60 months, but there are 54 monthly returns/);
   assert.throws(at(1100, '2020-01-02', '2024-12-31', 252), /no periods are left out/);
-  for (const n of [1210, 1257, 1826]) assert.doesNotThrow(at(n, '2020-01-02', '2024-12-31', 252));
+  // 2020 to 2024: 1,258 New York days, 1,304 weekdays, 1,565 days but Saturdays, 1,826 days. London had 1,265.
+  for (const n of [1258, 1257, 1254, 1265, 1304, 1565, 1557, 1826]) assert.doesNotThrow(at(n, '2020-01-02', '2024-12-31', 252), String(n));
+  assert.throws(at(1218, '2020-01-02', '2024-12-31', 252), /cover 1,258 trading days in New York, but there are 1,218 daily returns, so 40 are missing/);
+  for (const n of [1238, 1400, 1700, 1790]) assert.throws(at(n, '2020-01-02', '2024-12-31', 252), /Those dates cover/, String(n));
+  assert.doesNotThrow(at(261, '2020-01-03', '2024-12-27', 52)); assert.throws(at(250, '2020-01-03', '2024-12-27', 52), /cover 261 weeks, but there are 250 weekly returns/);
   assert.throws(at(60, '2096-01-31', '2100-12-31'), /in the future/);
 });
 

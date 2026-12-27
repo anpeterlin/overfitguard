@@ -140,8 +140,9 @@ test("dates: a complete record is clean; missing, repeated and future periods ar
 
 test("dates: weekends and holidays are not gaps in daily data; a missing quarter is", () => {
   const days = []; for (let t = Date.UTC(2023, 0, 2); days.length < 300; t += 864e5) { const w = new Date(t).getUTCDay(); if (w && w < 6) days.push(new Date(t).toISOString().slice(0, 10)); }
-  assert.equal(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 104)))), "");
-  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 163)))), /^About 6\d trading days are missing/);
+  assert.equal(I.dateProblem(I.parseInput(table(days))), ""); assert.equal(I.dateProblem(I.parseInput(table(days.filter((d) => I.tradingDay(Date.parse(d)))))), "");
+  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 104)))), /^5 trading days are missing/);
+  assert.match(I.dateProblem(I.parseInput(table(days.filter((_, i) => i < 100 || i > 163)))), /^6\d trading days are missing/);
 });
 
 test("dates: quarterly returns are never called monthly", () => {
@@ -286,4 +287,54 @@ test("growth factors (1.004, 100.4) are asked about, converted right, and not co
   const x = steps.slice(0, 300), near1 = x.map((v) => 1 + v), near100 = x.map((v) => 100 + 100 * v), close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
   for (const v of [near1, near100]) { assert.equal(I.analyzeInput(v).kind, "factor"); assert.ok(close(I.factorToReturns(v), x)); assert.match(I.candidatesAsReturns({ A: x, B: v }).error, /growth factors/); }
   assert.equal(I.analyzeInput(x).kind, "ok"); let e = 100; assert.notEqual(I.analyzeInput(x.map((v) => (e *= 1 + v))).kind, "factor");
+});
+
+// ---- third audit: days left out, date styles, dates in parts, and a frequency nobody stated ----
+const nyDays = (() => { const o = []; for (let t = Date.UTC(2020, 0, 2); t <= Date.UTC(2023, 5, 30); t += 864e5) if (I.tradingDay(t)) o.push(new Date(t).toISOString().slice(0, 10)); return o; })();
+const M3 = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), yr = (d) => d.slice(0, 4), mo = (d) => +d.slice(5, 7), dy = (d) => +d.slice(8), qn = (d) => Math.ceil(mo(d) / 3);
+
+test("daily: leaving out the worst days is named, newest first too; complete records of any market are not questioned", () => {
+  const drop = (l, n) => { const worst = l.map((_, i) => i).filter((i) => i && i < l.length - 1).sort((a, b) => small(a) - small(b)).slice(0, n); return l.map((d, i) => [d, small(i)]).filter((_, i) => !worst.includes(i)); };
+  const csv = (r) => "Date,Return\n" + r.map((x) => x.join(",")).join("\n");
+  for (const n of [1, 40]) for (const r of [drop(nyDays, n), drop(nyDays, n).reverse()]) { const got = I.parseInput(csv(r)); assert.equal(got.missing, n); assert.match(I.dateProblem(got), n === 1 ? /^1 trading day is missing after / : /^40 trading days are missing, starting after /); }
+  const every = (f) => { const o = []; for (let t = Date.UTC(2019, 0, 2); t <= Date.UTC(2022, 11, 30); t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); if (f(new Date(t).getUTCDay(), d)) o.push(d); } return o; };
+  const london = "2019-01-01 2019-04-19 2019-04-22 2019-05-06 2019-05-27 2019-08-26 2019-12-25 2019-12-26 2020-01-01 2020-04-10 2020-04-13 2020-05-08 2020-05-25 2020-08-31 2020-12-25 2020-12-28 2021-01-01 2021-04-02 2021-04-05 2021-05-03 2021-05-31 2021-08-30 2021-12-27 2021-12-28 2022-01-03 2022-04-15 2022-04-18 2022-05-02 2022-06-02 2022-06-03 2022-08-29 2022-09-19 2022-12-26 2022-12-27";
+  for (const [name, f] of Object.entries({ weekdays: (w) => w % 6 > 0, all: () => true, futures: (w) => w !== 6, gulf: (w) => w < 5, london: (w, d) => w % 6 > 0 && !london.includes(d) })) assert.equal(I.dateProblem(I.parseInput(table(every(f)))), "", name);
+  assert.equal(I.parseInput(csv(drop(every((w) => w !== 6), 40))).missing, 40); assert.ok(I.parseInput(csv(drop(every((w, d) => w % 6 > 0 && !london.includes(d)), 60))).missing >= 60);
+  const old = []; for (let t = Date.UTC(1960, 0, 4); t < Date.UTC(1965, 0, 1); t += 864e5) if (new Date(t).getUTCDay() % 6 && !/-02-22|-11-0[2-8]|-12-25|-01-01|-05-30|-07-04/.test(new Date(t).toISOString())) old.push(new Date(t).toISOString().slice(0, 10));
+  assert.equal(I.dateProblem(I.parseInput(table(old))), "");                       // New York's older holidays aren't in our calendar
+});
+
+test("dates in every style are read whole, both ways round, by the audit and the screener", () => {
+  const months = [...Array(90)].map((_, i) => eom(i - 36)), full = { "31JAN2018": (d) => d.slice(8) + M3[mo(d) - 1].toUpperCase() + yr(d), "31st January 2018": (d) => dy(d) + ({ 1: "st", 21: "st", 31: "st", 2: "nd", 22: "nd", 3: "rd", 23: "rd" }[dy(d)] || "th") + " " + M3[mo(d) - 1] + " " + yr(d), "2018-Jan-31": (d) => yr(d) + "-" + M3[mo(d) - 1] + "-" + dy(d), "180131": (d) => d.replace(/-/g, "").slice(2), "01312018": (d) => d.slice(5, 7) + d.slice(8) + yr(d), "31012018": (d) => d.slice(8) + d.slice(5, 7) + yr(d) };
+  const monthly = { 201801: (d) => yr(d) + d.slice(5, 7), "2018 Jan": (d) => yr(d) + " " + M3[mo(d) - 1], "2018M01": (d) => yr(d) + "M" + d.slice(5, 7), "18-Jan": (d) => d.slice(2, 4) + "-" + M3[mo(d) - 1], "01/18": (d) => d.slice(5, 7) + "/" + d.slice(2, 4), "18/01": (d) => d.slice(2, 4) + "/" + d.slice(5, 7), "2018.1 for October": (d) => String(Number(yr(d) + "." + d.slice(5, 7))) };
+  const run = (name, days, f, ppy, head = "Date,Return") => { for (const rev of [0, 1]) { const lines = days.map((d, i) => f(d) + "," + small(i)); if (rev) lines.reverse(); const t = head + "\n" + lines.join("\n"), r = I.parseInput(t), s = {}, c = I.parseCandidates(t, s);
+    assert.deepEqual([r.ppy, r.tradeLog, r.missing, r.unread], [ppy, false, 0, null], name); near(r.values, days.map((_, i) => +small(i))); assert.deepEqual([Object.keys(c), s.order], [["Return"], rev ? "reversed" : "asc"], name); near(c.Return, r.values); } };
+  for (const [n, f] of Object.entries(full)) { run(n, months, f, 12); run(n, nyDays, f, 252); }
+  for (const [n, f] of Object.entries(monthly)) for (const h of ["Date", "Month"]) run(n, months, f, 12, h + ",Return");
+  // a year, month and day in columns of their own; quarters and weeks beside a year
+  run("Y,M,D", nyDays, (d) => [yr(d), mo(d), dy(d)], 252, "Year,Month,Day,Return"); run("D,M,Y", nyDays, (d) => [dy(d), M3[mo(d) - 1], yr(d)], 252, "Day,Month,Year,Return");
+  const q = [...Array(70)].map((_, i) => eom(i * 3 - 178)); run("Y,Q", q, (d) => [yr(d), qn(d)], 4, "Year,Quarter,Return"); run("Y,Period", q, (d) => [yr(d), qn(d)], 4, "Year,Period,Return"); run("1Q18", q, (d) => qn(d) + "Q" + d.slice(2, 4), 4, "Quarter,Return");
+  const w = [...Array(200)].map((_, i) => [2019 + (i / 52 | 0), i % 52 + 1]).filter(([y]) => y < 2021); run("Y,W", w, (x) => x, 52, "Year,Week,Return");
+});
+
+test("dates that say too little are reported, never added up as trades or taken for daily", () => {
+  const months = [...Array(90)].map((_, i) => eom(i));
+  for (const [head, days, f] of [["Year", nyDays, yr], ["Year,Month", nyDays, (d) => [yr(d), mo(d)]], ["Date", nyDays, (d) => d.slice(0, 7)], ["Month", nyDays, (d) => M3[mo(d) - 1] + "-" + d.slice(2, 4)], ["Month", months, (d, i) => i + 1], ["Date", months, (d, i) => "session " + i], ["Month", months, (d) => M3[mo(d) - 1]], ["Date", nyDays, (d) => dy(d) + "-" + M3[mo(d) - 1]], ["Date", nyDays, (d) => d.slice(5, 7) + "/" + d.slice(8)]]) {
+    const r = I.parseInput(head + ",Return\n" + days.map((d, i) => f(d, i) + "," + small(i)).join("\n")), at = head + " " + f(days[0], 0);
+    assert.deepEqual([r.values.length, r.tradeLog, r.ppy, r.dated], [days.length, false, null, true], at); assert.match(I.dateProblem(r), /could not read \d+ of your dates|Several rows have the same date/, at);
+  }
+  // headings that only sound like dates, and numbers that only look like them, raise nothing
+  for (const t of ["Return\n", "ID,Return\n", "Holding period,Return\n", "Fund,Monthly return\n"]) { const r = I.parseInput(t + months.map((_, i) => (t.includes(",") ? (t[0] === "F" ? "A," : i % 9 + 1 + ",") : "") + small(i)).join("\n")); assert.deepEqual([r.dated, I.dateProblem(r)], [false, ""], t); }
+  const bal = I.parseInput(table(months, "Date,Balance").replace(/,(-?[\d.]+)$/gm, (_, x) => "," + (200101 + Math.round(x * 100) % 12))); assert.equal(bal.column, "Balance"); assert.equal(bal.values.length, 90);
+  const h = readFileSync(join(repo, "web", "index.html"), "utf8");
+  assert.match(h, /if\(read\.dated && !read\.ppy && !freqTouched && !read\.tradeLog\)\{[^}]*askFrequency\('freq', read\)/); assert.match(h, /if\(when\.dated && \(!when\.ppy \|\| when\.tradeLog\) && !sfreqTouched\)\{[^}]*askFrequency\('sfreq', when\)/); assert.match(h, /if\(wrong\) showScreenErr\(wrong\)/);
+});
+
+test("a cumulative return keeps its first period, unless the record began earlier; basis points are not money", () => {
+  near(I.totalToReturns(sums, "decimal", true), steps, 1e-9); near(I.totalToReturns(sums.map((x) => x * 100), "percent", true), steps, 1e-9);
+  assert.equal(I.totalToReturns([0].concat(sums), "decimal", true).length, 300); assert.equal(I.totalToReturns(sums.slice(1).map((x) => x + 0.4), "decimal", true).length, 298); assert.equal(I.totalToReturns(sums.map((x) => 1 + x), "level", true).length, 299);
+  assert.equal(I.parseInput(grid("Date,Equity", sums.map((x) => 1000 * (1 + x)))).next, bday(1));
+  for (const h of ["Return (bps)", "Net return bp", "Return in basis points"]) { const r = I.parseInput(grid("Date," + h, steps.map((x) => x * 1e4))), q = I.prepare(r, 252); assert.equal(q.kind, "ok", h); near(q.values, steps, 1e-9); assert.match(I.describe(r, 252, false, q.scaled), /basis points \(40 means 0\.4%\)/); }
+  const c = I.candidatesAsReturns({ "A (bps)": steps.map((x) => x * 1e4), B: steps }); assert.equal(c.error, ""); near(c.cols["A (bps)"], steps, 1e-9);
 });

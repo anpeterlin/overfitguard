@@ -45,7 +45,15 @@ All notable changes to this project are documented here. The format is based on
 - **`--benchmark`** matches the two files by date instead of taking the longer file's first rows, and accepts prices.
   Without dates, both files must have the same number of rows. `validate()` matches two dated Series the same way and
   ignores a benchmark of another length.
-- Dates that can't be read stop the audit unless you give `--periods`. Daily was assumed before.
+- Dates that can't be read stop the audit unless you give `--periods`. Daily was assumed before. So do several rows with
+  the same month or year, which used to be added up as trades.
+- **Missing days are named.** A daily file is checked against the days New York was open since 1986, or every weekday or
+  every day if the file has those. Leaving out the 40 worst days of five years turned a fail into a pass in silence.
+  Files from other countries are questioned only when far more days are missing than their holidays can explain.
+- More date styles are read: `201801`, `31JAN2018`, `31st January 2018`, `2018 Jan`, `2018M01`, `18-Jan`, `01/18`,
+  `1Q18`, `01312018`, and a year with a month, day, week or quarter in columns of their own. Quarterly files are scored
+  as quarterly.
+- A cumulative return keeps its first period, and columns in basis points are read as such.
 - HTML reports carry the notes, and `overfitguard demo` shows the example it describes.
 - A score below 95% is never printed as 95.0%.
 

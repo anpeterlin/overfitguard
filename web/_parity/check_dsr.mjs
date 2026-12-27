@@ -75,3 +75,14 @@ test("screener: a steady edge is not hidden by volatile noise", () => {
   const cols = {}; for (let j = 0; j < 20; j++) cols["c" + j] = gen(j + 1, 1000, j === 3 ? 0.0008 : 0, j === 3 ? 0.003 : 0.03);
   const r = OG.screen(cols, { nBootstrap: 300 }); assert.deepEqual([r.verdict, r.bestName], ["BEST_IS_SIGNIFICANT", "c3"]);
 });
+
+test("a skewness and kurtosis no returns can have are refused, in both calculators", () => {
+  const base = { sharpe: 2, periods: 1000, trials: 10, ppy: 252 };
+  for (const [skew, kurtosis] of [[3, 1], [0, 0.5], [0, 0], [-2, 4]]) { assert.equal(OG.deflatedSharpeFromStats({ ...base, skew, kurtosis }).ok, false, `${skew}/${kurtosis}`); assert.equal(OG.minTrackRecordLength({ sharpe: 2, ppy: 12, skew, kurtosis }).ok, false); }
+  for (const [skew, kurtosis] of [[0, 3], [0, 1], [-3, 10], [2, 5.1]]) assert.ok(OG.deflatedSharpeFromStats({ ...base, skew, kurtosis }).ok, `${skew}/${kurtosis}`);
+  for (const p of ["web/dsr-calculator.html", "web/mintrl-calculator.html"]) assert.match(read(p), /KURT leaves out 3, so add 3 to it/, p);
+});
+
+test("every page describes the screener's test as it is: return over volatility, not the raw mean", () => {
+  for (const p of ["web/faq.html", "web/whites-reality-check.html", "web/methods.html"]) { const h = read(p); assert.match(h, /judge[sd] (each candidate )?by its mean return divided by its own volatility/, p); assert.ok(!/r̄_best|r&#772;<sub>best|scaled best mean/.test(h), p); }
+});
