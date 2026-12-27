@@ -20,7 +20,7 @@ import { dbFrom } from './db.mjs';
 import { decideEntitlement } from './entitlements.mjs';
 import { jobsFor } from './lifecycle.mjs';
 import { LIMIT_MS, timedFetch } from './net.mjs';
-import { customerRows } from './overview.mjs';
+import { alerts, customerRows } from './overview.mjs';
 import { allowVisitor, HOURLY } from './ratelimit.mjs';
 import { ENV, resp, world } from './testkit.mjs';
 
@@ -137,4 +137,8 @@ test('a bounced email is marked, only when Resend signed the news', async () => 
 test('saved history needs Pro on the server too; the pages we count are the pages we have', async () => {
   const r = resp(); await history({ method: 'POST', headers: signed, body: { verdict: 'x' } }, r, { env: {}, verify: as('a@b.co'), entitlements: { get: async () => null }, store: { add: async () => assert.fail('must not be saved') } }); assert.equal(r.code, 402);
   const v = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url))); for (const { source } of v.rewrites) if (!source.includes(':') && source !== '/admin') assert.ok(PAGES.has(source), source);
+});
+
+test('the owner hears before the daily email limit is reached', () => {
+  const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
 });
