@@ -1,5 +1,6 @@
 /* One file box: reads a CSV or a workbook, says what it read, and lets the person correct it. Shared by the adviser pages.
  * slot({input, msg, panel, hint, use(csv, opts), size(info), told(info), grid(info), extra(info, opts), changed(), loaded()})
+ * columns.plain(list), when it is there, says that the headings leave nothing to confirm.
  * join(files) makes one table from several; without it the box takes one file.
  * columns = the functions of feecheck.js: every column is then shown in a table (OGGrid.table), and the file counts only once the person has confirmed it.
  *   -> {ready(), csv, name, sha256, parts:[{name, sha256}], opts, info, set(file), clear()}. use() may throw; an error with .grid still shows the panel. */
@@ -36,7 +37,7 @@
         var g = null; try { g = f.read(f.given || null); } catch (e) { if (!e.grid) return; g = e.grid; } if (!g) return; var auto = C.columns(g), t = T.list.filter(function (x) { return heads(x.auto) === heads(auto); })[0];
         if (t) { t.files.push(i); t.names.push(f.name); auto.forEach(function (q, k) { if (q.need && !t.auto[k].need) { t.auto[k] = q; } }); } else T.list.push(t = { files: [i], names: [f.name], auto: auto, rest: g.rest, also: f.also || '' });
       });
-      T.list.forEach(function (t) { var hit = null; T.kept.forEach(function (k) { var r = C.recall(t.auto, k); if (r.same) hit = r; }); t.ok = T.sample || !!hit; t.l = hit ? hit.l : T.sample ? t.auto : C.recall(t.auto, [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok; }).map(answered)))).l; });
+      T.list.forEach(function (t) { var hit = null; T.kept.forEach(function (k) { var r = C.recall(t.auto, k); if (r.same) hit = r; }); t.plain = !hit && !!C.plain && C.plain(t.auto); t.ok = T.sample || !!hit || t.plain; t.l = hit ? hit.l : T.sample ? t.auto : C.recall(t.auto, [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok; }).map(answered)))).l; });
     };
     T.map = function (i) { var t = T.list.filter(function (x) { return x.files.indexOf(i) >= 0; })[0]; return t ? C.mapOf(t.l) : null; };
     /** The first table that isn't confirmed yet. */
@@ -47,13 +48,13 @@
     T.draw = function (id, look) {
       T.list.forEach(function (t, n) {
         var d = t.el = document.createElement('div'); d.className = 'map'; d.id = id + '-t' + n; el.appendChild(d); var g = look(t.files[0], C.mapOf(t.l)), l = t.l = g ? C.columns(g, t.l) : t.l, again = function (at, msg) { redo(); var x = at && document.getElementById(at); if (x) x.focus({ preventScroll: true }); void msg; };
-        OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, ok: t.ok, sample: T.sample, skipped: g ? g.skipped : [], rest: t.rest, msg: t.msg }, {
-          use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = false; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = false; t.msg = ''; T.touched = true; again(at); },
+        OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, ok: t.ok, sample: T.sample, plain: t.plain, skipped: g ? g.skipped : [], rest: t.rest, msg: t.msg }, {
+          use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = t.plain = false; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = t.plain = false; t.msg = ''; T.touched = true; again(at); },
           right: function () { t.msg = C.unsaid(t.l) || t.bad || ''; if (t.msg) { redo(); var x = t.el.querySelector('tr.ask select') || t.el.querySelector('.right .btn'); if (x) x.focus(); return; } t.ok = true; var k = C.confirmed(t.l, t.auto), h = k.map(function (q) { return q.h; }).join('\n'); T.kept = T.kept.filter(function (o) { return o.map(function (q) { return q.h; }).join('\n') !== h; }).concat([k]).slice(-12); T.touched = true; redo(); var y = T.at() || t.el.querySelector('summary'); if (y) y.focus({ preventScroll: true }); } });
       });
     };
     /** For the record: [{name, cols}]. */
-    T.said = function () { return T.sample ? [] : T.list.map(function (t) { return { name: t.names.join(', '), cols: C.confirmed(t.l, t.auto) }; }); };
+    T.said = function () { return T.sample ? [] : T.list.map(function (t) { return { plain: !!t.plain, name: t.names.join(', '), cols: C.confirmed(t.l, t.auto) }; }); };
     return T;
   }
 

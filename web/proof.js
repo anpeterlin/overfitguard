@@ -44,6 +44,7 @@
     var delim = ['\t', ';', ','].filter(function (d) { return I.splitLine(lines[0], d).length > 1; })[0];
     if (!delim) fail('The ' + what + ' file needs a date column and at least one more column.');
     var rows = lines.map(function (l, i) { var r = I.splitLine(l, delim).map(function (c) { return c.trim().replace(/^"|"$/g, ''); }); r.line = at[i]; return r; });
+    if (joinYear(rows[0], rows.slice(1))) rows[0] = rows[0].map(function (h) { return YEAR.test(h) || DAYS.test(h) ? '' : h; });      // a year is no symbol
     return { semi: delim === ';', head: rows[0], rows: rows.slice(1).filter(function (r) { return r.some(Boolean) && !/^(grand |sub ?)?totals?:?$/i.test(r[0]); }) };
   }
   /** 01/01/2018, 01/02/2018, 01/03/2018: the first of each month, or a few days of every January? True when reading `a` falls once a month or once
@@ -60,6 +61,20 @@
     var last = ds[n - 1], left = ds.slice(0, -1).map(rest), ends = left.filter(function (k) { return !k; }).length >= 0.8 * (n - 1); if (!ends) return false; if (mo(last) - mo(ds[n - 2]) < step) return true;
     // some markets close a day before New York at a year end: a gap the file has shown in that month before is not a part-month
     var before = Math.max.apply(null, [0].concat(left.filter(function (k, i) { return mo(ds[i]) % 12 === mo(last) % 12; }))); return rest(last) > Math.min(2, before);
+  }
+  // ---- the year and the month in two columns ----
+  var YEAR = /^\W*(calendar )?(year|yr)\W*$/i, JOINED = /^\d{4}(-\d\d(-\d\d)?|Q[1-4])$/, DAYS = /^\W*day( of (the )?month)?\W*$/i, MONTHS = /^(january|february|march|april|may|june|july|august|september|october|november|december)$/i;
+  /** Writes the whole date where the month (or quarter) stands, so that the rest of the code finds one date. head = the headings, rows = the cells of
+   *  each row. A year written once, or merged over its months, counts for the rows under it. -> true when it did */
+  function joinYear(head, rows) {
+    var at = function (re) { var l = head.map(function (_, j) { return j; }).filter(function (j) { return re.test(head[j] || ''); }); return l.length === 1 ? l[0] : -1; }, y = at(YEAR), m = at(/^\W*(month|mo|mth)( (name|number|no\.?))?\W*$/i), q = m < 0, d = q ? -1 : at(DAYS); if (q) m = at(/^\W*(quarter|qtr)\W*$/i); if (y < 0 || m < 0 || head.some(function (h) { return /\bdate\b|_date|\bperiod\b|as.?of/i.test(h || ''); })) return false;
+    var names = MONTHS.source.slice(2, -2).split('|'), two = function (n) { return (n < 10 ? '0' : '') + n; }, year = '', to = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i], s = String(r[y] || '').trim(), v = String(r[m] || '').trim().replace(/ \(one merged.*$/, ''), n; if (s) { n = /^((?:19|20)\d\d)(\.0+)?( \(one merged.*)?$/.exec(s); year = n ? n[1] : ''; } if (!v || !s && !year) { if (v) return false; to.push(null); continue; } if (!year) { if (JOINED.test(v) || /\d{4}/.test(v)) return false; to.push(null); continue; }
+      if (q) { n = /^(?:q(?:tr|uarter)?\.? ?)?([1-4])(?:st|nd|rd|th)?(?: ?q(?:tr|uarter)?)?$/i.exec(v); if (!n) return false; to.push(year + 'Q' + n[1]); continue; }
+      n = /^\d\d?$/.test(v) ? +v : v.length > 2 ? names.findIndex(function (x) { return x.indexOf(v.toLowerCase().replace(/\.$/, '').replace(/^sept$/, 'sep')) === 0; }) + 1 : 0; if (n < 1 || n > 12) return false; var day = d < 0 ? '' : String(r[d] || '').trim(); if (day && !(+day >= 1 && +day <= 31)) return false; to.push(year + '-' + two(n) + (day ? '-' + two(+day) : ''));
+    }
+    if (!to.some(Boolean)) return false; to.forEach(function (x, i) { if (x) rows[i][m] = x; }); return true;
   }
   // ---- running totals ----
   var TOTAL_SO_FAR = { cum: 'a running total since the start', cumpnl: 'a running total since the start', ytd: 'the total for the year so far', qtd: 'the total for the quarter so far', mtd: 'the total for the month so far', wtd: 'the total for the week so far' };
@@ -103,9 +118,10 @@
   function readHoldings(text, dayFirst) {
     var t = table(text, 'holdings', 1), low = t.head.map(function (h) { return h.toLowerCase(); });
     var find = function (re) { return low.findIndex(function (h) { return re.test(h); }); };
-    var sc = find(SYMBOL), wc = find(/weight|alloc|%|percent/), dc = Math.max(0, find(/date|day|month/)), money = wc < 0 && sc >= 0 ? find(/^(market|position|ending|current|mkt)?[\s_.]*(value|val|mv)([\s_(]*(usd|\$|base|local)\)?)?$/) : -1;
+    var sc = find(SYMBOL), used = null, wc = find(/weight|alloc|%|percent/), dc = Math.max(0, find(/date|day|month/)), money = wc < 0 && sc >= 0 ? find(/^(market|position|ending|current|mkt)?[\s_.]*(value|val|mv)([\s_(]*(usd|\$|base|local)\)?)?$/) : -1;
     if (sc >= 0 && wc < 0 && money < 0) fail('The holdings file lists symbols but has no column of weights or market values.');
     var ds = days(t.rows.map(function (r) { return r[dc]; }), 'holdings', dayFirst, t.rows), by = {}, max = 0, num = pointed(t, dc), dates = { order: ds.order, open: ds.open };
+    if (sc >= 0) used = [t.head[sc], t.head[money >= 0 ? money : wc]];                    // said on the page: with one row for each symbol we choose the column
     if (sc >= 0) t.rows.forEach(function (r, i) {
       var v = num(r[money >= 0 ? money : wc]); if (!r[sc]) return;
       if (!isFinite(v)) fail('Line ' + r.line + ' of the holdings file has no readable weight for ' + r[sc] + '.');
@@ -122,7 +138,7 @@
         var tot = Object.keys(o.w).reduce(function (s, k) { return s + o.w[k]; }, 0); if (!(tot > 0)) fail('The market values on ' + iso(o.day) + ' do not add up to a positive amount.');
         Object.keys(o.w).forEach(function (k) { o.w[k] /= tot; });
       });
-      return { list: out, asPercent: false, fromValues: true, dates: dates };
+      return { list: out, asPercent: false, fromValues: true, dates: dates, used: used };
     }
     out.forEach(function (o) { max = Math.max(max, Object.keys(o.w).reduce(function (s, k) { return s + Math.abs(o.w[k]); }, 0)); });
     if (max > 4) out.forEach(function (o) { Object.keys(o.w).forEach(function (k) { o.w[k] /= 100; }); });      // 60 means 60%
@@ -132,18 +148,18 @@
     if (max > 4 && (med > 1.5 || (out.length >= 20 && odd.length > out.length / 4 && Object.keys(distinct).length > odd.length / 2)))
       fail('These look like prices or money amounts, not weights: a typical date adds up to ' + pct(med, 0) + '. Each number should be the share of the portfolio in that symbol. If they are weights with borrowing, write them as decimals (1.5 for 150%).');
     if (out.length >= 20 && med < 0.05) fail('These look like returns, not weights. Each number should be the share of the portfolio in that symbol, such as 0.6 or 60%.');
-    return { list: out, asPercent: max > 4, dates: dates };
+    return { list: out, asPercent: max > 4, dates: dates, used: used };
   }
 
   /** Prices or periodic returns, one column per symbol. -> {days, r:{SYM:[return|NaN]}, kind} ascending */
   function readMarket(text, dayFirst) {
     var t = table(text, 'price', 2), dc = Math.max(0, t.head.findIndex(function (h) { return /date|day|month/i.test(h); }));
-    var low = t.head.map(function (h) { return h.toLowerCase(); }), sc = low.findIndex(function (h) { return SYMBOL.test(h); });
+    var low = t.head.map(function (h) { return h.toLowerCase(); }), sc = low.findIndex(function (h) { return SYMBOL.test(h); }), used = null;
     if (sc >= 0) {                                                           // one row per symbol per date: turn it into one column per symbol
       var when = days(t.rows.map(function (r) { return r[dc]; }), 'price', dayFirst, t.rows), tot = t.head.map(function (h, j) { return j !== dc && running(h, pace(when), t.rows.map(function (r) { return r[j] || ''; })); }), pc = [/adj/, /total return|^(monthly |daily |weekly )?(return|ret)s?$/, /close|price|nav|value/, /return|\bret\b/].reduce(function (f, re) { return f >= 0 ? f : low.findIndex(function (h, j) { return re.test(h) && !tot[j]; }); }, -1);
       if (pc < 0 && tot.some(Boolean)) { var tj = tot.findIndex(Boolean); fail('\u201c' + t.head[tj] + '\u201d in the price file is ' + tot[tj] + '. Use a column with prices, or with each period\u2019s own return.'); }
       if (pc < 0) fail('The price file lists symbols but has no column of prices or returns.');
-      var dd = when, dates = { order: dd.order, open: dd.open }, grid = {}, names = [];
+      used = [t.head[sc], t.head[pc]]; var dd = when, dates = { order: dd.order, open: dd.open }, grid = {}, names = [];
       t.rows.forEach(function (r, i) {
         var s = sym(r[sc]); if (!s) return; if (names.indexOf(s) < 0) names.push(s); var g = grid[dd[i]] = grid[dd[i]] || {};
         if (s in g) fail('The price file lists ' + s + ' on ' + iso(dd[i]) + ' more than once.'); g[s] = r[pc];
@@ -172,7 +188,7 @@
       still[s].forEach(function (x, i) { if (x && (!levels || i && cols[s][i - 1] > 0)) cols[s][i] = levels ? cols[s][i - 1] : 0; });        // one column blank on a closed day: it didn't move
       r[s] = levels ? cols[s].map(function (x, i) { return i && cols[s][i - 1] > 0 ? x / cols[s][i - 1] - 1 : NaN; }) : cols[s].map(function (x, i) { return signed[s] ? (signed[s][i] ? x : x / 100) : percent ? x / 100 : x; });
     });
-    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates, totals: totals };
+    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates, totals: totals, used: used };
   }
 
   var isCash = function (s) { return /^(CASH|USD|CASH (&|AND) .*|US DOLLARS?|\$CASH)$/.test(s); };       // earns nothing unless the price file says otherwise
@@ -447,5 +463,5 @@
   }
   var SAMPLE_CLAIM = 0.276;                                                  // the same-day figure, the mistake the example shows
 
-  return { cut: cut, unfinished: unfinished, evenly: evenly, running: running, LEVEL: LEVEL, missing: missing, closed: closed, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
+  return { YEAR: YEAR, DAYS: DAYS, joinYear: joinYear, JOINED: JOINED, cut: cut, unfinished: unfinished, evenly: evenly, running: running, LEVEL: LEVEL, missing: missing, closed: closed, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
 });

@@ -124,10 +124,11 @@
   function hex(buf){ return crypto.subtle.digest('SHA-256', buf).then(function(h){ return Array.prototype.map.call(new Uint8Array(h), function(b){ return (b<16?'0':'')+b.toString(16); }).join(''); }); }
   function xlsx(){ return window.XLSX ? Promise.resolve() : new Promise(function(ok, no){ var s=document.createElement('script'); s.src='/web/vendor/xlsx.full.min.js'; s.onload=ok; s.onerror=function(){ no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
   function say(id, text, cls){ var m=$(id+'Msg'); m.textContent=text; m.className='hint '+(cls||''); }
+  function from(l){ return l?' We used the columns \u201c'+l[0]+'\u201d and \u201c'+l[1]+'\u201d.':''; }
   function describe(what, csv){
     var way=$('order').value?$('order').value==='d':null;
-    if(what==='holdings'){ if(way==null&&files.mkt){ var d=OGProof.readMarket(files.mkt.csv).dates; way=d.open?null:d.order; } var h=OGProof.readHoldings(csv,way), sy={}; h.list.forEach(function(x){ Object.keys(x.w).forEach(function(k){ sy[k]=1; }); }); sy=Object.keys(sy); return 'Read '+count(h.list.length,'date')+(h.dates.open?'':span(h.list[0].day,h.list[h.list.length-1].day))+', holding '+some(sy)+'.'; }
-    var m=OGProof.readMarket(csv,way); return 'Read '+count(m.days.length,'row')+' of '+m.kind+(m.dates.open?'':span(m.days[0],m.days[m.days.length-1]))+', for '+some(Object.keys(m.r))+'.';
+    if(what==='holdings'){ if(way==null&&files.mkt){ var d=OGProof.readMarket(files.mkt.csv).dates; way=d.open?null:d.order; } var h=OGProof.readHoldings(csv,way), sy={}; h.list.forEach(function(x){ Object.keys(x.w).forEach(function(k){ sy[k]=1; }); }); sy=Object.keys(sy); return 'Read '+count(h.list.length,'date')+(h.dates.open?'':span(h.list[0].day,h.list[h.list.length-1].day))+', holding '+some(sy)+'.'+from(h.used); }
+    var m=OGProof.readMarket(csv,way); return 'Read '+count(m.days.length,'row')+' of '+m.kind+(m.dates.open?'':span(m.days[0],m.days[m.days.length-1]))+', for '+some(Object.keys(m.r))+'.'+from(m.used);
   }
   function span(a,b){ return day(a)===day(b)?', '+day(a):', '+day(a)+' to '+day(b); }
   function count(n,w){ return n.toLocaleString('en-US')+' '+w+(n===1?'':'s'); }
