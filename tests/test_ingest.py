@@ -10,7 +10,16 @@ import pytest
 
 from overfitguard import validate
 from overfitguard.cli import main
-from overfitguard.ingest import check_dates, kind_of, pick_column, prepare, read_table, trading_day
+from overfitguard.ingest import (
+    _weekday,
+    check_dates,
+    kind_of,
+    missed_days,
+    pick_column,
+    prepare,
+    read_table,
+    trading_day,
+)
 
 READER = Path(__file__).resolve().parents[1] / "web" / "ingest.js"
 N = 90
@@ -401,3 +410,27 @@ def test_basis_points_and_the_first_period_of_a_total(tmp_path, capsys):
     pd.DataFrame({"Date": LONG, "Cumulative return": 0.4 + SINCE}).to_csv(p, index=False)  # began earlier
     main(["validate", str(p), "--trials", "1", "--cumulative"])
     assert "Read 299 daily returns" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_market_calendar_is_the_same_as_the_website():
+    rng, cases = np.random.default_rng(11), []
+    weeks = [range(5), range(5), range(5), (6, 0, 1, 2, 3), (6, 0, 1, 2, 3, 4), range(7), (5, 6, 0, 1, 2)]
+    for i in range(140):
+        a = int(rng.integers(5500, 20000))
+        span, week = range(a, a + int(rng.integers(90, 2600))), weeks[i % len(weeks)]
+        later = span[len(span) // 2] if i % 9 == 0 else span[-1] + 1                # some start trading every day
+        days = [d for d in span if (_weekday(d) in week or d >= later)
+                and (i % 4 == 0 or trading_day(d) or _weekday(d) > 4)]
+        if i % 5 == 0:                                                             # bonds
+            days = [d for d in days if not (_weekday(d) == 0 and pd.Timestamp(d, unit="D").month == 10
+                                            and 8 <= pd.Timestamp(d, unit="D").day <= 14)]
+        gone = set(rng.choice(days, int(rng.integers(0, 30)), replace=False).tolist())
+        cases.append([d for d in days if d not in gone])
+    js = ("const I=require(process.argv[1]),c=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(c.map(l=>I.missedDays(l.map(d=>d*864e5)).map(d=>d/864e5))))")
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(cases), capture_output=True,
+                         text=True, check=True)
+    theirs = json.loads(out.stdout)
+    assert [missed_days(c) for c in cases] == theirs
+    assert sum(map(bool, theirs)) > 60

@@ -739,40 +739,66 @@ def trading_day(d: int) -> bool:
     return _weekday(d) < 5 and d not in _holidays(date.fromordinal(d + 719163).year) and d not in _ONCE
 
 
+def _open_weekdays(days: range, has: set[int]) -> list[bool]:
+    """Which days of the week this record trades, Monday first. A weekend day trades when half of them have rows. A
+    weekday is closed only where a weekend day trades and it never has one."""
+    of = Counter(map(_weekday, days))
+    on = Counter(_weekday(d) for d in days if d in has)
+    ends = [w for w in (5, 6) if on[w] > of[w] / 2]
+    return [w in ends if w > 4 else not (ends and of[w] > 3 and on[w] <= of[w] * 0.05) for w in range(7)]
+
+
 def missed_days(days: list[int]) -> list[int]:
-    """The days a daily file should have a row for and doesn't. New York's calendar is only known from 1986. Another
-    country's holidays are not, so a file from there is questioned only when far more weekdays are missing than its
-    holidays can explain."""
+    """The days a daily file should have a row for and doesn't: `calendar()` and `missedDays()` of the website. New
+    York's calendar is only known from 1986. Another country's holidays are not, so a file from there is questioned
+    only when far more weekdays are missing than its holidays can explain."""
     has, a, b = set(days), days[0], days[-1]
-    week = [d for d in range(a, b + 1) if _weekday(d) < 5]
-    every = sum(_weekday(d) > 4 for d in days) > len(days) / 7
-    shut = [d for d in week if not trading_day(d)]
-    ny = sum(d in has for d in shut) <= len(shut) / 4
+    first, last = date.fromordinal(a + 719163).year, date.fromordinal(b + 719163).year
+    # Which days of the week trade is learned year by year, because markets change them.
+    usual, weeks = _open_weekdays(range(a, b + 1), has), {}
+    for y in range(first, last + 1):
+        span = range(max(a, _day(y, 1, 1)), min(b, _day(y, 12, 31)) + 1)
+        weeks[y] = _open_weekdays(span, has) if sum(_weekday(d) == 0 for d in span) > 7 else usual
+
+    def trades(d):
+        return weeks[min(last, max(first, date.fromordinal(d + 719163).year))][_weekday(d)]
 
     def bond(d):                                               # Columbus Day and Veterans Day: bonds only
-        t = date.fromordinal(d + 719163)
-        return d == _nth(t.year, 10, 0, 2) or (t.month, t.day) == (11, 11)
+        y = date.fromordinal(d + 719163).year
+        v = _day(y, 11, 11)
+        return d == _nth(y, 10, 0, 2) or d == v + (_weekday(v) == 6)
 
-    bonds = [d for d in week if bond(d)] if ny else []
-    no_bonds = len(bonds) > 1 and not any(d in has for d in bonds)
-    years = range(date.fromordinal(a + 719163).year, date.fromordinal(b + 719163).year + 1)
+    every, weekdays = all(usual), [d for d in range(a, b + 1) if _weekday(d) < 5 and trades(d)]
+    shut, bonds = [d for d in weekdays if not trading_day(d)], [d for d in weekdays if bond(d)]
+    ny = sum(d in has for d in shut) <= len(shut) / 4
+    no_bonds = ny and len(bonds) > 1 and sum(d in has for d in bonds) <= len(bonds) / 4
 
     def never(d):                                              # a date with no row in any other year is a holiday there
         t, seen = date.fromordinal(d + 719163), 0
-        for y in years:
+        for y in range(first, last + 1):
             u = _same_day(y, t)
-            if u == d or u < a or u > b or _weekday(u) > 4:
+            if u == d or u < a or u > b or not trades(u):
                 continue
             if u in has:
                 return False
             seen += 1
         return seen > 0
 
+    def due(d):
+        if not trades(d):
+            return False
+        t = date.fromordinal(d + 719163)
+        if all(weeks[t.year]):
+            return True
+        if not trading_day(d) if _weekday(d) < 5 else (t.month, t.day) in ((12, 24), (12, 25), (12, 31), (1, 1)):
+            return False
+        return not (no_bonds and bond(d)) and (ny or not never(d))
+
     start = max(a, _1986)
     rows = Counter(map(_weekday, days))
     gone = [d for d in range(max(a + 1, start), b + 1) if d not in has and rows[_weekday(d)] > 0.01 * len(days)
-            and (every or trading_day(d) and not (no_bonds and bond(d)) and (ny or not never(d)))]
-    shut = [d for d in shut if d >= start]
+            and due(d)]
+    shut = [d for d in range(start, b + 1) if _weekday(d) < 5 and not trading_day(d)]
     ones = [d in has for d in shut if (date.fromordinal(d + 719163).month, date.fromordinal(d + 719163).day) == (1, 1)]
     # A file with a row every weekday has New Year's Day too, which no country's market does.
     own = sum(ones) > len(ones) / 2 and sum(d in has for d in shut) >= 0.9 * len(shut)
