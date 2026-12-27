@@ -75,7 +75,9 @@ test('checkPeriod: with the date of each return, days left out, copied days and 
   const ny = all.filter(open), bond = ny.filter((d) => !/columbus|veterans/.test(OGIngest.shuts('bond', new Date(d).getUTCFullYear())[d])), tokyo = all.filter((d) => new Date(d).getUTCDay() % 6 && !OGIngest.shuts('tokyo', new Date(d).getUTCFullYear())[d]);
   for (const l of [ny, bond, tokyo, all, all.filter((d) => !sat(d)), all.filter((d) => !sat(d) && (open(d) || new Date(d).getUTCDay() === 0))]) assert.doesNotThrow(at(l));
   assert.throws(at(ny.filter((_, i) => i % 200 !== 9)), /^Error: 7 trading days are missing, starting after 2020-01-14/);
-  assert.throws(at(all.filter((d, i) => open(d) || sat(d) && i % 5 === 0)), /has a return on 5\d days when its market was closed, such as Saturday, /);      // 1,310 rows: a believable count
+  assert.throws(at(all.filter((d, i) => open(d) || sat(d) && i % 5 === 0)), /has a return on 5\d days when its market looks closed, such as Saturday, /);
+  const extra = all.filter((d, i) => open(d) || sat(d) && i % 5 === 0); assert.match(checkPeriod({ start: '2020-01-02', end: '2024-12-31', n: extra.length, ppy: 252, dates: extra.map(day), returns: extra.map(r), said: { open: true } })[0], /^The account was open on 5\d days when its market looks closed, such as Saturday, /);
+  assert.throws(at(ny.filter((_, i) => i % 200 !== 9), { said: { closed: true, open: true } }), /7 trading days are missing/); assert.deepEqual(at(ny, { said: { closed: true, open: true } })(), []);      // 1,310 rows: a believable count
   assert.throws(at(ny, { start: '2017-01-03', end: '2021-12-31' }), /Your file runs from 2020-01-02 to 2024-12-31\. Enter those dates/);
   assert.throws(at(ny, { dates: ny.slice(1).map(day) }), /belong together/); assert.throws(at(ny, { dates: ny.map(day).reverse() }), /belong together/); assert.throws(at(ny, { dates: 'x' }), /belong together/);
   const months = Array.from({ length: 60 }, (_, i) => Date.UTC(2020, i + 1, 0)); assert.doesNotThrow(at(months, { ppy: 12 })); assert.throws(at(months), /frequency don\u2019t match/);

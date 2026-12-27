@@ -45,6 +45,7 @@
     var assertedRows = '';
     if (as.subject) assertedRows += row('Strategy / fund', esc(as.subject) + tag);
     if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
+    if (Array.isArray(as.days)) as.days.forEach(function (t) { assertedRows += row('Days without trading', esc(t) + tag); });
     var disc = a.scope
       ? esc(a.scope)
       : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';

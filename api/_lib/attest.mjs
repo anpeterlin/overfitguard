@@ -138,8 +138,9 @@ function assertedBlock(asserted) {
   const subject = asserted.subject ?? null;
   const period_start = asserted.period_start ?? null;
   const period_end = asserted.period_end ?? null;
+  const days = Array.isArray(asserted.days) && asserted.days.length ? { days: asserted.days } : {};      // what the issuer said about days without trading; absent in most records
   if (!subject && !period_start && !period_end) return null;
-  return { subject, period_start, period_end };
+  return { subject, period_start, period_end, ...days };
 }
 
 /** The canonical PUBLIC attestation record — what gets signed and what the verify page re-checks.

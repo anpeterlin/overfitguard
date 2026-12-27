@@ -47,14 +47,18 @@ All notable changes to this project are documented here. The format is based on
   ignores a benchmark of another length.
 - Dates that can't be read stop the audit unless you give `--periods`. Daily was assumed before. So do several rows with
   the same month or year, which used to be added up as trades.
-- **Which column is the strategy is no longer guessed.** If a file has several columns that could be, `validate` stops and
-  lists them; choose with `--column`. One plain net return is still read without asking, and net comes before gross.
-  A column named after a benchmark, accounts or assets is never read by itself. `--benchmark-column` does the same for
-  the benchmark file.
+- **Which column is the strategy is no longer guessed.** If a file has several columns of numbers, `validate` stops and
+  lists every one; choose with `--column`. It goes on without asking only when one heading is plainly the net return and
+  the others plainly aren't a strategy, such as `Net Return, Account Value`. `--benchmark-column` does the same for the
+  benchmark file. A conversion from balances says that deposits and withdrawals count as gains and losses.
 - **Missing days are named.** A daily file is checked against the days New York, the US bond market, London, Toronto,
   Frankfurt or Tokyo was open since 1986, whichever fits, or every weekday or every day if the file has those. Leaving
-  out the 40 worst days of five years turned a fail into a pass in silence. A file that fits none of them is asked about.
-- **Returns on closed days are named.** Good days copied onto Saturdays or holidays passed in silence.
+  out the 40 worst days of five years turned a fail into a pass in silence. Days are called missing only when the
+  calendar is certainly American, or has a row every day. Otherwise the note asks whether your market was closed.
+- **Returns on closed days are asked about**: at weekends in a file without weekend rows, or on holidays when they are far
+  better than ordinary days. Good days copied onto Saturdays or holidays passed in silence.
+- MetaTrader statements and other web pages are refused with what works instead. Totals and open trades could be read as
+  returns.
 - `screen` leaves out a column named only after a benchmark, such as `S&P 500`, and says so.
 - `Nov 2026` and `Q4 2026` run to the last day of the month in the printed dates.
 - More date styles are read: `201801`, `31JAN2018`, `31st January 2018`, `2018 Jan`, `2018M01`, `18-Jan`, `01/18`,

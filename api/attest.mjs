@@ -83,7 +83,8 @@ export default async function handler(req, res, deps = {}) {
     const asserted = sanitizeAsserted(body.subject == null ? body : { ...body, subject: cleanText(body.subject) });
 
     try {
-      checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year, dates: body.dates, returns: body.returns });
+      const stated = checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year, dates: body.dates, returns: body.returns, said: body.said });
+      if (stated.length) asserted.days = stated;      // the issuer's own statement, signed with the rest
     } catch (e) {
       return res.status(400).json({ error: e.message });
     }

@@ -21,10 +21,6 @@ from .market_days import day as _day
 
 FREQUENCY = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly"}
 _UNIT = {252: "trading day", 52: "week", 12: "month", 4: "quarter"}
-_NOT_THE_STRATEGY = re.compile(
-    r"bench|s ?& ?p|\bspx?\b|\bspy\b|nasdaq|\bqqq\b|msci|russell|\bindex\b|risk ?free|\brf\b|alpha|\bbeta\b|cumul|"
-    r"\bcum\b|\bytd\b|\bitd\b|draw ?down|\bdd\b|volume|factor|\btrades?\b|\bcount\b|quantity|\bqty\b|\bfees?\b|"
-    r"commission|\bswap\b")
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MON = "(" + "|".join(_MONTHS) + r")[a-z]*\.?"
 _BLANK = re.compile(r"(|-+|\u2013|\u2014|\.|n\.?/?a\.?|#n/a|nan|null|none)$", re.IGNORECASE)
@@ -46,6 +42,7 @@ class Table:
     unread: str = ""                 # what is wrong with dates that could not be used
     freq: int | None = None          # periods per year, as far as the dates show it
     no_day: bool = False             # the dates name a month or a quarter, not a day
+    sparse: list[str] = field(default_factory=list)      # columns with many cells that are not numbers
 
 
 # --- numbers -------------------------------------------------------------------------------------------------------
@@ -555,29 +552,48 @@ def basis_of(name: object) -> str | None:
     return None
 
 
-# Columns that stand beside a strategy: other benchmarks, accounts and assets, risk figures, the rest of a price or
-# trade list.
-_BESIDE = re.compile(
-    r"bloomberg|barclays|aggregate|\bagg\b|\bblend|\bacwi\b|\beafe\b|ftse|\bdow\b|\bdjia\b|\bvix\b|stoxx|"
-    r"nikkei|topix|\bdax\b|hang seng|wilshire|\bcrsp\b|t ?bills?\b|treasur|libor|\bsofr\b|"
-    r"\b(iwm|vti|voo|ivv|bnd|eem|efa|tlt)\b|\d\d ?/ ?\d\d\b|\baccounts\b|\bassets\b|\baum\b|\bflows?\b|"
+# These words only sort the columns and pick the one we suggest. They never leave a column out: no list of words is ever
+# complete. Benchmarks, rates, and returns measured against one are never suggested.
+_MARKET = re.compile(
+    r"bench|s ?& ?p|\bspx?\b|\bspy\b|nasdaq|\bqqq\b|msci|russell|\bindex\b|risk ?free|\brf\b|bloomberg|barclays|"
+    r"aggregate|\bagg\b|\bblend|\bacwi\b|\beafe\b|ftse|\bdow\b|\bdjia\b|\bvix\b|stoxx|nikkei|topix|\bdax\b|"
+    r"hang seng|wilshire|\bcrsp\b|t ?bills?\b|libor|\bsofr\b|\b(iwm|vti|voo|ivv|bnd|eem|efa|tlt)\b|\d\d ?/ ?\d\d\b|"
+    r"\bexcess\b|\b(active|relative) (return|performance)|\bvs\b|\bversus\b|buy ?(and|&|n) ?hold")
+# What else stands beside a strategy: accounts and assets, risk figures, the rest of a price or trade list. A heading
+# that says it is a return is one.
+_OTHER = re.compile(
+    r"\balpha\b|\bbeta\b|cumul|\bcum\b|\bytd\b|\bitd\b|draw ?down|\bdd\b|volume|factor|\btrades?\b|\bcount\b|"
+    r"quantity|\bqty\b|\bfees?\b|commission|\bswap\b|treasur|\baccounts\b|\bassets\b|\baum\b|\bflows?\b|"
     r"deposits?\b|withdraw|contribut|dispersion|std\b|deviation|volatil|sharpe|\bweight|exposure|turnover|"
     r"leverage|\bshares?\b|\bunits?\b|\blots?\b|\btax|dividend|^(open|high|low)( price)?$|\border\b|ticket|"
-    r"\bs ?/ ?l\b|\bt ?/ ?p\b|\bstop\b|\btarget\b|\bmae\b|\bmfe\b|run ?up|duration|\bbars\b")
+    r"\bs ?/ ?l\b|\bt ?/ ?p\b|\bstop\b|\btarget\b|\bmae\b|\bmfe\b|run ?up|duration|\bbars\b|\bwin ?rate|"
+    r"\brolling\b")
 _FEES = r"( all| advisory| management)* fees?"
+_END = r"( of" + _FEES + r")?( ?\(?%\)?)?$"
+_IS_RETURN = re.compile(r"returns?\b|\brets?\b|\btwrr?\b|time[ -]weighted|performance(?! fee)|\bnav\b|"
+                        r"\b(net|gross)" + _END)
 _NO_RETURN = re.compile(r"asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|"
                         r"dividend")
+_BENCHMARK = re.compile(
+    r"(the )?(bench(mark)?|index|market|risk ?free|rf|s ?& ?p( ?500)?|sp ?500|nasdaq([ -]?100| composite)?|"
+    r"(msci )?(acwi|eafe)|msci( all country)? (world|em|emerging markets|usa)|russell ?[123],?000|"
+    r"dow( jones)?( industrial average)?|djia|ftse ?(100|all[ -]share)|"
+    r"(bloomberg )?(barclays )?(us )?agg(regate)?( bond)?|t[ -]?bills?|vix|spx|spy|qqq)"
+    r"( index)?( (total|net|price))?( (return|ret)s?| tr| %| \(%\))*")
 
 
 def _beside(name: str) -> bool:
-    name = re.sub(r"\b(net|gross|after|before)( of)?" + _FEES + r"\b", r"\1", name)
-    return bool(_NOT_THE_STRATEGY.search(name) or _BESIDE.search(name))
+    plain = re.sub(r"\b(net|gross|after|before)( of)?" + _FEES + r"\b", r"\1", name)
+    return bool(_MARKET.search(name) or _BENCHMARK.fullmatch(name.strip())
+                or _OTHER.search(plain) and not _IS_RETURN.search(name))
 
 
 def _is_net(name: str) -> bool:
-    """"Net", "Composite Net", "Net of fees": what clients earned. Not net assets, net flows or net profit in money."""
-    return bool(re.search(r"\bnet\b|after" + _FEES, name)) and not _NO_RETURN.search(name) \
-        and not basis_of(name) and not _beside(name)
+    """"Net", "Composite Net", "Dividend Growth Net": what clients earned. Not net assets, net flows or net profit in
+    money."""
+    net = re.search(r"\bnet" + _END, name) or (re.search(r"\bnet\b|after" + _FEES, name)
+                                               and not _NO_RETURN.search(name))
+    return bool(net) and not basis_of(name) and not _beside(name)
 
 
 def _column_rank(name: str) -> float:
@@ -593,7 +609,9 @@ def _column_rank(name: str) -> float:
         return 22.0
     if not other and re.search(r"total return", name):
         return 3.5                         # often the total since the start, so a daily or monthly column wins
-    ret = re.search(r"return|\brets?\b|performance", name)
+    if not other and re.search(r"\b(price|income|principal|capital) returns?\b", name):
+        return 3.6                         # a part of the whole
+    ret = re.search(r"return|\brets?\b|performance|\btwrr?\b|time[ -]weighted", name)
     pct = re.search(r"%|percent|pct|\bchange\b|\bchg\b|\bgain", name)
     rank = (2 if ret else 3 if pct else 4 if re.search(r"pnl|p ?& ?l|p/l|profit", name)
             else 5 if re.search(r"adj.*close", name)
@@ -612,8 +630,34 @@ def _column_rank(name: str) -> float:
 @dataclass
 class Guess:
     column: str
-    ask: bool                        # more than one column could be the strategy
-    plain: bool                      # one is plainly the strategy's own return, so it can be used without asking
+    ask: bool                        # more than one column of numbers
+    clear: bool                      # the guess is good enough to suggest
+    plain: bool                      # it is plainly the strategy's net return and the others plainly aren't a strategy
+
+
+_OF_RETURN = set("my the daily weekly monthly quarterly strategy portfolio fund composite model account time weighted "
+                 "net of after all advisory management fee fees return returns ret rets performance twr twrr pct "
+                 "percent %".split())
+_OF_VALUE = set("account portfolio fund strategy composite model starting beginning ending end closing opening total "
+                "market of number net value balance equity nav assets aum cash volume vol qty quantity open high low "
+                "close adj adjusted price drawdown dd accounts deposits withdrawals flows contributions $ usd".split())
+_TO_DATE = set("cumulative cum ytd qtd mtd itd inception since to date year month quarter".split())
+
+
+def _says_net_return(name: str) -> bool:
+    words = re.findall(r"[a-z$%]+", name)
+    if not words or not set(words) <= _OF_RETURN or basis_of(name) or \
+            any(w.startswith("fee") for w in words) and not {"of", "after"} & set(words):
+        return False
+    return bool(re.search(r"return|\brets?\b|performance|\btwrr?\b|\bnet" + _END + "|after" + _FEES, name))
+
+
+def _no_strategy(name: str, net: bool) -> bool:
+    """Every word of this heading says that it isn't the strategy's net return. Any other word may be a strategy."""
+    words = set(re.findall(r"[a-z$%]+", name))
+    return bool(words) and bool(
+        words <= _OF_VALUE or _BENCHMARK.fullmatch(name.strip()) or basis_of(name) and words <= _OF_RETURN | _TO_DATE
+        or net and {"gross", "before"} & words and words <= _OF_RETURN | {"gross", "before"})
 
 
 def strategy_column(names: list[str], trades: bool = False) -> Guess:
@@ -623,12 +667,13 @@ def strategy_column(names: list[str], trades: bool = False) -> Guess:
     rank = [_column_rank(n) + (20 if adjusted and n == "close" else 0) for n in low]
     best = min(rank)
     at = rank.index(best) if best < 9 else max(i for i, r in enumerate(rank) if r == best)
-    # the month so far stands beside a return as the year so far does
-    own = [i for i, r in enumerate(rank) if r < 20 and not (trades and r > 4.5) and not (r == 3.7 and best < 3.7)]
-    unknown, returns = sum(rank[i] >= 9 for i in own), sum(rank[i] < 4 for i in own)
-    nets = sum(_is_net(low[i]) for i in own)
-    ask = len(names) > 1 and not (len(own) == 1 and not unknown)
-    return Guess(names[at], ask, not ask or nets == 1 or (not nets and returns == 1 and not unknown))
+    it, once = low[at], rank.count(best) == 1
+    clear = once and bool(best < 8 and _IS_RETURN.search(it) and not _beside(it) and basis_of(it) != "cum"
+                          or best < 4 and _is_net(it) or trades and best < 5)
+    own = [i for i, n in enumerate(low) if _says_net_return(n)]
+    net = len(own) == 1 and bool(re.search(r"\bnet\b|after", low[own[0]]))
+    plain = len(own) == 1 and own[0] == at and all(_no_strategy(n, net) for i, n in enumerate(low) if i != at)
+    return Guess(names[at], len(names) > 1, clear, len(names) == 1 or plain)
 
 
 def read_table(path: str) -> Table:
@@ -645,6 +690,11 @@ def read_table(path: str) -> Table:
             text = blob.decode("utf-8-sig")
         except UnicodeDecodeError:
             text = blob.decode("cp1252", errors="replace")
+    if re.match(r"\s*(<!--.*?-->\s*)*<(!doctype|html|head|body|table|div)", text, re.IGNORECASE | re.DOTALL) or \
+            re.search(r"^\W*(Closed Transactions:|Trade History Report|Strategy Tester Report)", text, re.MULTILINE):
+        raise SystemExit(f"{path} is a web page or a trading statement, not a CSV. For a MetaTrader statement, use "
+                         "https://www.overfitguard.com/web/, which reads its closed trades with commission and swap. "
+                         "Or save your account's daily balance or returns as a CSV.")
     rows, split = _rows(text)
     if not rows:
         raise SystemExit(f"No rows found in {path}.")
@@ -670,12 +720,17 @@ def read_table(path: str) -> Table:
 
     used, raw, unread = _find_dates(cols, filled, header)
 
-    out, signed = {}, set()
+    out, signed, sparse = {}, set(), []
+
+    def table(*args, **more):
+        return Table(*args, sparse=sparse, **more)
+
     for i in range(width):
         if i in used or not filled[i]:
             continue
         n = _to_number(cols[i])
-        if n.notna().sum() <= 0.8 * len(filled[i]):
+        share = n.notna().sum() / len(filled[i])
+        if share <= 0.5:
             continue
         # Whole numbers in the first column that only ever climb (or fall) are a row number, never returns.
         if i == 0 and width > 1 and len(n) > 2 and n.notna().all() and (n % 1 == 0).all():
@@ -686,6 +741,8 @@ def read_table(path: str) -> Table:
         while name in out:
             name, k = f"{names[i]} ({k})", k + 1
         out[name] = n
+        if share <= 0.8:
+            sparse.append(name)
         if _has_pct(cols[i]):
             signed.add(name)
     if not out:
@@ -693,7 +750,7 @@ def read_table(path: str) -> Table:
     frame, signed = pd.DataFrame(out), frozenset(signed)
 
     if raw is None:
-        return Table(frame, None, 0, [], signed, "unread" if unread else None, unread)
+        return table(frame, None, 0, [], signed, "unread" if unread else None, unread)
 
     days, up, down, bad = _read_days(raw)
     flat = len(days) - 1 - up - down - bad
@@ -708,7 +765,7 @@ def read_table(path: str) -> Table:
     if unread:
         if down and not up:
             frame = frame.iloc[::-1].reset_index(drop=True)
-        return Table(frame, None, 0, [], signed, "unread", unread, spacing_of(days)[0] if bad else None)
+        return table(frame, None, 0, [], signed, "unread", unread, spacing_of(days)[0] if bad else None)
     dates, notes = _index(days), []
     if len(days) > 1 and (trades or (len(days) - 1 - up - down) > 0.1 * (len(days) - 1)):
         if down and not up:
@@ -722,16 +779,16 @@ def read_table(path: str) -> Table:
         if trades:
             note += (" Days when no trade closed count as 0. A trade list hides losses on trades still open, so your "
                      "account's own daily returns are a fairer test.")
-        return Table(daily, pd.DatetimeIndex(daily.index), len(frame), [note], signed, "asc")
+        return table(daily, pd.DatetimeIndex(daily.index), len(frame), [note], signed, "asc")
     if up and down:
-        return Table(frame, None, 0, [f"the dates in {path} are not in order. Sort the file by date and run it again: "
+        return table(frame, None, 0, [f"the dates in {path} are not in order. Sort the file by date and run it again: "
                                       "the test depends on the most recent data being last."], signed, "unsorted",
                      freq=spacing_of(days)[0])
     order = "asc"
     if down:
         frame, dates, order = frame.iloc[::-1], dates[::-1], "reversed"
         notes.append(f"{path} lists the newest date first; reading it oldest first.")
-    return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
+    return table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
                  no_day=all(map(_NO_DAY.match, raw)))
 
 
@@ -776,8 +833,8 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
         if not sure:
             problems.append(f"your file has no row for {n:,} weekday{'s, the first' if n > 1 else ','} after "
                             f"{after:%Y-%m-%d}. Was your market closed {'on those days' if n > 1 else 'that day'}? If "
-                            f"so, enter 0 for {'them' if n > 1 else 'it'}. If not, add the missing returns: leaving "
-                            "days out can make a record look better than it was.")
+                            f"not, add the missing return{'s' if n > 1 else ''}: leaving days out can make a record "
+                            "look better than it was.")
         else:
             problems.append(f"{n:,} {unit}{'s are' if n > 1 else ' is'} missing"
                             f"{', starting' if n > 1 else ''} after {after:%Y-%m-%d}. Add the missing returns, or "
@@ -786,12 +843,11 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
     if extra:
         one = pd.Timestamp(extra[0], unit="D")
         eg = f"{one:%A, %B} {one.day}, {one.year}"
-        problems.append(f"your file has a return on {len(extra):,} days when its market was closed, such as {eg}. "
-                        "Correct the dates, or remove those rows if they were copied. If your market does trade on "
-                        "such days, add a row for every one of them, with 0 where nothing changed." if len(extra) > 1
-                        else f"your file has a return on a day when its market was closed: {eg}. Correct the date, or "
-                        "remove that row if it was copied. If your market does trade on such days, add a row for "
-                        "every one of them, with 0 where nothing changed.")
+        problems.append(f"your file has a return on {len(extra):,} days when its market looks closed, such as {eg}. "
+                        "Was your account open on those days? If not, correct the dates, or remove those rows if they "
+                        "were copied." if len(extra) > 1 else
+                        f"your file has a return on a day when its market looks closed: {eg}. Was your account open "
+                        "that day? If not, correct the date, or remove that row if it was copied.")
     twice = int((gaps < repeat).sum())
     if twice:
         problems.append(f"{twice} {unit}{'s appear' if twice > 1 else ' appears'} more than once. "
@@ -821,8 +877,8 @@ def pick_column(frame: pd.DataFrame, column: str | None = None, trades: bool = F
     guess = strategy_column(list(frame.columns), trades)
     if not guess.plain:
         seen = "\n".join(f"  {str(c)!r}, first entry {frame[c].dropna().iloc[0]:.6g}" for c in frame.columns)
-        raise SystemExit(f"Several columns could be the strategy:\n{seen}\nSay which one with {option}, for example "
-                         f"{option} {str(guess.column)!r}.")
+        raise SystemExit(f"This file has several columns of numbers:\n{seen}\nSay which one to read with {option}"
+                         + (f", for example {option} {str(guess.column)!r}." if guess.clear else "."))
     return guess.column
 
 
@@ -916,12 +972,6 @@ def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
     return Prepared("total" if curve else kind, values, scaled, units)
 
 
-_BENCHMARK = re.compile(
-    r"(the )?(bench(mark)?|index|market|risk ?free|rf|s ?& ?p( ?500)?|sp ?500|nasdaq([ -]?100| composite)?|"
-    r"(msci )?(acwi|eafe)|msci( all country)? (world|em|emerging markets|usa)|russell ?[123],?000|"
-    r"dow( jones)?( industrial average)?|djia|ftse ?(100|all[ -]share)|"
-    r"(bloomberg )?(barclays )?(us )?agg(regate)?( bond)?|t[ -]?bills?|vix|spx|spy|qqq)"
-    r"( index)?( (total|net|price))?( (return|ret)s?| tr| %| \(%\))*")
 _TICKER = re.compile(r"[A-Z]{2,5}")
 
 
@@ -989,4 +1039,5 @@ def candidates_as_returns(frame: pd.DataFrame, table: Table | None = None) -> tu
         return out, "read your numbers as percents (0.4 means 0.4%)." if percent else ""
     what = ("balances or running totals" if totals < len(done) else "returns added up since the start") if totals \
         else "balances or prices"
-    return out.iloc[1:], f"{len(done)} of {frame.shape[1]} columns hold {what}; converted to the change each period."
+    return out.iloc[1:], f"{len(done)} of {frame.shape[1]} columns hold {what}; converted to the change each period."\
+        + ("" if totals == len(done) else " Deposits and withdrawals count as gains and losses.")
