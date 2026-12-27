@@ -87,7 +87,7 @@
   <h2>What this does not do</h2>
   <p>It does not write your policies or your disclosures, or decide who may see the backtest. It does not confirm that the prices you supply are right. It is not legal advice.</p>
   <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
-  <p>This is a first version. If it reads your file wrongly or misses something, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>If it reads your file wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
 </main>
 
 <footer class="site"><div class="wrap">
@@ -129,8 +129,8 @@
       var f=this.files[0]; clear(); delete files[id]; if(!f) return; say(id,'Reading\u2026');
       var token=files[id+'T']=(files[id+'T']||0)+1;
       f.arrayBuffer().then(function(buf){
-        var sheet=/\.(xls[xmb]?|ods)$/i.test(f.name);
-        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ return OGProof.pickSheet(OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true}), true).all, what); }) : {csv:new TextDecoder().decode(buf)}]);
+        var kind=OGIngest.sniff(buf), sheet=kind==='book'||kind==='html'; if(kind==='pdf'||kind==='image'||kind==='word') throw new Error('That is '+({pdf:'a PDF',image:'a picture',word:'a document'})[kind]+', not a spreadsheet. Export the data as Excel or CSV and add that.');
+        return Promise.all([hex(buf), sheet ? xlsx().then(function(){ var all=OGIngest.readWorkbook(XLSX, XLSX.read(buf,{type:'array',cellNF:true,sheetStubs:true}), true).all, seen=all.filter(function(s){ return !s.hidden; }); if(!seen.length) throw new Error('Every sheet in that workbook is hidden. Unhide the one to use, save the file, and add it again.'); if(seen.some(function(s){ return s.stale; })) throw new Error('The formulas in that workbook have never been worked out, so those cells look empty to us. Open it in Excel, save it, and add it again.'); return OGProof.pickSheet(seen, what); }) : {csv:OGIngest.decode(buf)}]);
       }).then(function(r){
         if(files[id+'T']!==token) return;
         var note=describe(what, r[1].csv);

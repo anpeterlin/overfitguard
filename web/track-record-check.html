@@ -105,7 +105,7 @@
 <script src="/web/fileslot.js"></script>
 <script>
 (function(){
-  var $=function(id){ return document.getElementById(id); }, sampled=false, last=null, K=['1','5','10','life'];
+  var $=function(id){ return document.getElementById(id); }, ex=[], sampled=false, last=null, K=['1','5','10','life'];
   var st=document.createElement('style'); st.textContent=OGProof.CSS; document.head.appendChild(st);
   function today(){ var n=new Date(); return n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2)+'-'+('0'+n.getDate()).slice(-2); }
   function clear(){ last=null; $('res').hidden=true; $('err').hidden=true; }
@@ -126,7 +126,7 @@
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
   $('demo').addEventListener('click', function(){
     var s=OGTrack.sample(today()), pc=function(x){ return x==null?'':(x*100).toFixed(2); };  $('firm').value=s.firm; $('strategy').value=s.strategy; $('fee').value=pc(s.fee); $('asof').value=s.asOf; $('kind').value=s.kind; K.forEach(function(k){ $('g'+k).value=pc(s.ad.gross[k]); $('n'+k).value=pc(s.ad.net[k]); });
-    ret.clear(); ret.set({name:'example-returns.csv',sha256:'0'.repeat(64),csv:s.returns,example:true}); sampled=true; run();
+    OGSeal.sha256(s.returns).then(function(h){ ex=[{role:'Returns',name:'example-returns.csv',sha256:h}]; ret.clear(); ret.set({name:'example-returns.csv',sha256:h,csv:s.returns,example:true}); sampled=true; run(); });
   });
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   function csv(){ var f=last.c.use||last.c.at, r=function(x){ return x==null?'':(x*100).toFixed(4); }; return ['period,period_end,return_before_fees_pct,return_after_fees_pct,benchmark_pct'].concat(OGTrack.PERIODS.filter(function(p){ return f.rows[p[0]]; }).map(function(p){ var o=f.rows[p[0]]; return [p[1],new Date(f.end).toISOString().slice(0,10),r(o.gross),r(o.net),r(o.bench)].join(','); })).join('\n')+'\n'; }
@@ -134,7 +134,7 @@
     state:function(){ return last&&{ sample:!!last.m.sample, strategy:last.m.strategy, base:base(), csv:csv() }; }, readPrevious:OGTrack.readSnapshot,
     report:function(prev){ return OGTrack.reportHtml(last.c, Object.assign({}, last.m, {full:true, previous:prev})); },
     facts:'Your up-to-date figures, how they were worked out, and what was wrong with the ad, in one record.',
-    example:function(){ var s=OGTrack.sample(today()); return OGTrack.reportHtml(OGTrack.check(s), {firm:s.firm, strategy:s.strategy, prepared:today(), fee:s.fee, sample:true, full:true, files:[{role:'Returns',name:'example-returns.csv',sha256:'0'.repeat(64)}]}); } });
+    example:function(){ var s=OGTrack.sample(today()); return OGTrack.reportHtml(OGTrack.check(s), {firm:s.firm, strategy:s.strategy, prepared:today(), fee:s.fee, sample:true, full:true, files:ex}); } });
   $('save').onclick=function(){ OGPaid.save(base()+'-track-record.html', OGTrack.reportHtml(last.c,last.m), 'text/html'); };
   $('remind').onclick=function(){ OGPaid.save('year-end-returns-reminder.ics', OGTrack.reminder(last.m.strategy), 'text/calendar'); };
 })();
