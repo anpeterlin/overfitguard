@@ -3,7 +3,7 @@
 // Everything here is PUBLIC by design — it ships to every visitor's browser, so it is safe to
 // commit. The SECRET counterparts (Supabase service-role key, Stripe secret key, Stripe webhook
 // signing secret) live ONLY in Vercel environment variables and must never appear in this file.
-// See web/AUTH_SETUP.md for where each value comes from.
+// See BACKEND.md for where each value comes from.
 //
 // Until these are filled in, the app runs in "accounts launching soon" mode: the free audit is
 // fully functional and Pro stays locked (the owner can still preview Pro features with ?preview).

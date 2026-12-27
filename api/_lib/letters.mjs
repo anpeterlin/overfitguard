@@ -79,9 +79,9 @@ export const quarterReminder = ({ quarter, january }) => compose({
     'Add your last saved file on the page and your settings fill in by themselves.', { small: 'To stop these reminders, reply \u201cstop\u201d or turn them off on your account page.' }, { links: [[URLS.account, 'Open my account']] }] });
 
 export const messageReceived = () => compose({
-  subject: 'We got your message', title: 'We got your message', preview: 'A person reads it and answers within 1 business day.',
-  parts: ['Thank you for writing to OverfitGuard. A person reads every message, and we answer by email within 1 business day.', 'To add something, reply to this email.', { links: [[`${SITE}/help`, 'Questions and answers'], [URLS.account, 'My account']] }, { small: 'If you didn\u2019t write to us, you can ignore this.' }] });
+  subject: 'We got your message', title: 'We got your message', preview: 'We aim to answer within 1 business day.',
+  parts: ['Thank you for writing to OverfitGuard. We read every message, and we aim to answer by email within 1 business day.', 'To add something, reply to this email.', { links: [[`${SITE}/help`, 'Questions and answers'], [URLS.account, 'My account']] }, { small: 'If you didn\u2019t write to us, you can ignore this.' }] });
 
 export const accountDeleted = () => compose({
   subject: 'Your OverfitGuard account is deleted', title: 'Your account is deleted', preview: 'What we removed and what we must keep.',
-  parts: ['We deleted your account and removed your email address from our records of the files you saved. The seals on those files can still be checked.', 'We won\u2019t send you reminders any more.', 'Our payment processor keeps payment records, because tax rules require it.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });
+  parts: ['We deleted your account and removed your email address from our records of the files you saved. The seals on those files can still be checked.', 'We won\u2019t send you reminders any more.', 'Our payment processor keeps payment records, because tax rules require it. Emails between us stay in our mailbox, and copies in our database backups go after 7 days.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });

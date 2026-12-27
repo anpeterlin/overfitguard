@@ -16,10 +16,16 @@
   // The same name typed with other capitals or spacing is the same strategy.
   function strategyKey(name) { return sha256('overfitguard-strategy:' + String(name).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()); }
 
-  function block(r) {
-    var s = r.seal, data = { seal: s, signature: r.signature, timestamp: r.timestamp || null, timestamp_tsa: r.timestamp_tsa || null };
-    return MARK + '<div class="pf" style="margin-top:28px;border:1px solid #c2ccd5;border-radius:10px;padding:14px 16px;break-inside:avoid"><p style="margin:0"><b>Sealed ' + esc(s.issued_at.slice(0, 10)) + '</b></p><p class="m">' + esc(s.scope)
-      + '</p><p class="m">Seal ' + esc(s.id) + '<br>Fingerprint <code>' + esc(s.sha256) + '</code></p><p class="m">To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.</p></div>\n'
+  /** Who else vouches for the date, in words. */
+  function clock(tsa) { var h = String(tsa || '').toLowerCase(); return !h ? 'none (no timestamping service answered, so the date rests on our record alone)' : /digicert/.test(h) ? 'DigiCert' : /sectigo/.test(h) ? 'Sectigo' : h.replace(/^https?:\/\//, '').split('/')[0]; }
+  // The block is rebuilt when a file is checked, so a published wording never changes: add a new one, and old files still check.
+  var WORDS = [
+    function (s, d) { return { date: esc(s.issued_at.slice(0, 10)) + ' (UTC)', clock: '<p class="m">Outside timestamp: ' + esc(clock(d.timestamp ? d.timestamp_tsa : '')) + '</p>', how: 'To check it, open overfitguard.com/check-seal. The file stays on your computer. That page also explains how to check it without our website.' }; },
+    function (s) { return { date: esc(s.issued_at.slice(0, 10)), clock: '', how: 'To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.' }; }];
+  function block(r, n) {
+    var s = r.seal, data = { seal: s, signature: r.signature, timestamp: r.timestamp || null, timestamp_tsa: r.timestamp_tsa || null }, w = WORDS[n || 0](s, data);
+    return MARK + '<div class="pf" style="margin-top:28px;border:1px solid #c2ccd5;border-radius:10px;padding:14px 16px;break-inside:avoid"><p style="margin:0"><b>Sealed ' + w.date + '</b></p><p class="m">' + esc(s.scope)
+      + '</p><p class="m">Seal ' + esc(s.id) + '<br>Fingerprint <code>' + esc(s.sha256) + '</code></p>' + w.clock + '<p class="m">' + w.how + '</p></div>\n'
       + '<script type="application/json" id="seal">' + JSON.stringify(data).replace(/</g, '\\u003c') + '</script></body></html>\n';
   }
   /** Reads a sealed file. -> {body, claimed, intact} ; intact = the part after MARK is exactly what its own record produces */
@@ -27,7 +33,7 @@
     var i = String(text).indexOf(MARK), g = i < 0 ? null : /<script type="application\/json" id="seal">([^<]*)<\/script>/.exec(text.slice(i)), d = null;
     try { d = JSON.parse(g[1].replace(/\\u003c/g, '<')); } catch (e) { d = null; }
     if (!d || !d.seal || typeof d.seal.id !== 'string' || typeof d.seal.sha256 !== 'string' || typeof d.seal.issued_at !== 'string') return null;
-    return { body: text.slice(0, i), claimed: d, intact: block(d) === text.slice(i) };
+    return { body: text.slice(0, i), claimed: d, intact: WORDS.some(function (_, n) { return block(d, n) === text.slice(i); }) };
   }
   /** -> {ok, reason?: 'none'|'changed'|'unknown', seal?} ; rejects when the service can't answer, which is not a "no" */
   function check(text, fetchSeal) {
@@ -62,5 +68,5 @@
     });
   }
   function count() { return fetch(base() + '/api/proof-check', { method: 'POST' }).catch(function () {}); }
-  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, check: check, offer: offer, mine: mine, buy: buy, seal: seal, count: count, call: signed };
+  return { MARK: MARK, sha256: sha256, strategyKey: strategyKey, block: block, open: open, clock: clock, check: check, offer: offer, mine: mine, buy: buy, seal: seal, count: count, call: signed };
 });

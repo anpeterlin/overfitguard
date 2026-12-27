@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a sealed file | OverfitGuard</title>
+<meta name="description" content="See whether a file saved from OverfitGuard has changed since it was sealed. Free, no account, and the file stays on your computer.">
+<link rel="canonical" href="https://www.overfitguard.com/check-seal">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Check a sealed file">
+<meta property="og:description" content="See whether a file saved from OverfitGuard has changed since it was sealed. Free, no account, and the file stays on your computer.">
+<meta property="og:url" content="https://www.overfitguard.com/check-seal">
+<meta property="og:image" content="https://www.overfitguard.com/og-adviser.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Check a sealed file">
+<meta name="twitter:description" content="See whether a file saved from OverfitGuard has changed since it was sealed. Free, no account, and the file stays on your computer.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<script>try{var s=localStorage.getItem('og-theme');if(s)document.documentElement.setAttribute('data-theme',s);}catch(e){}</script>
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
+  <nav aria-label="Main">
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
+  </nav>
+</div></header>
+
+<main class="wrap legal">
+  <p class="eyebrow">Sealed files</p><h1>Check a sealed file</h1>
+  <p class="lead">See whether a file saved from OverfitGuard has changed since it was sealed. It is free, needs no account, and the files stay on your computer.</p>
+  <div class="box"><div class="fld"><label for="files">Files to check</label><input type="file" id="files" multiple><p class="hint">Add the sealed record (its name ends in <b>-sealed.html</b>). You can add the files saved with it, such as the bills, and the files it was made from: we check that they are the ones it describes. If you have a zip file, open it first.</p></div><p id="msg" class="hint" role="status"></p></div>
+  <div id="out" aria-live="polite"></div>
+  <h2>What a seal shows</h2>
+  <p>It shows that a file existed on the date of the seal and hasn’t changed since. It doesn’t show that the numbers in it are right, and it isn’t an audit. We never received the file, only its fingerprint: a code that changes if one character changes.</p>
+  <h2 id="without-us">Checking without our website</h2>
+  <p>A sealed file holds its own fingerprint, date and signature, so an IT person can check it even if OverfitGuard no longer exists:</p>
+  <ol><li>Take everything in the file before the line <code>&lt;!-- overfitguard-seal --&gt;</code>, leaving out the line break just before it. Its SHA-256 must equal the fingerprint in the file.</li>
+  <li>The signature is Ed25519, over the seal record written as JSON with its keys in alphabetical order. Our public key, k1, is <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">on GitHub</a>, outside our own servers.</li>
+  <li>If the file names an outside timestamp, its token (RFC 3161) can be checked with <code>openssl ts -verify</code> and that company’s own certificate, so the date doesn’t depend on us.</li></ol>
+  <p>A short script that does the first two steps is <a href="https://github.com/anpeterlin/overfitguard/blob/main/tools/check-seal.mjs">here</a>. For Verified Reports of a trading strategy, open the link in the report instead.</p>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
+  </div>
+  <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+<script src="/web/config.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/check-seal.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/web/visit.js"></script>
+</body>
+</html>

@@ -119,10 +119,10 @@ test("the /glossary URL is wired and discoverable on-site", () => {
   assert.ok(read("web/backtest.html").includes('href="/glossary"'), "homepage should link to /glossary");
 });
 
-test("about.html makes the trust-by-verification case without authority claims", () => {
-  assert.ok(existsSync(join(repo, "web/about.html")), "web/about.html missing");
-  const h = read("web/about.html");
-  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/about"/);
+test("trust.html makes the trust-by-verification case without authority claims", () => {
+  assert.ok(existsSync(join(repo, "web/trust.html")), "web/trust.html missing");
+  const h = read("web/trust.html");
+  assert.match(h, /rel="canonical"\s+href="https:\/\/www\.overfitguard\.com\/trust"/);
   assert.ok(h.includes('property="og:title"') && h.includes('name="twitter:card"'), "social card present");
   // the load-bearing arguments the research identified as decisive
   assert.ok(/survive|still verify|shut down tomorrow/i.test(h), "must make the survives-the-vendor argument");
@@ -502,7 +502,7 @@ test("vercel.json: security headers and trailing-slash redirects for every clean
 });
 
 test("app and legal pages declare canonical URLs", () => {
-  for (const [f, u] of [["web/index.html", "/web/"], ["web/terms.html", "/web/terms.html"], ["web/privacy.html", "/web/privacy.html"], ["web/refund.html", "/web/refund.html"]]) {
+  for (const [f, u] of [["web/index.html", "/web/"], ["web/terms.html", "/terms"], ["web/privacy.html", "/privacy"], ["web/refund.html", "/refund"]]) {
     assert.ok(read(f).includes(`<link rel="canonical" href="https://www.overfitguard.com${u}">`), `${f}: canonical`);
   }
 });

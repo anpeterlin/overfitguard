@@ -35,9 +35,9 @@ test("sitemap.xml is a well-formed urlset with the expected indexable pages", ()
   for (const want of [
     "https://www.overfitguard.com/",
     "https://www.overfitguard.com/web/",
-    "https://www.overfitguard.com/web/privacy.html",
-    "https://www.overfitguard.com/web/terms.html",
-    "https://www.overfitguard.com/web/refund.html",
+    "https://www.overfitguard.com/privacy", "https://www.overfitguard.com/check-seal",
+    "https://www.overfitguard.com/terms",
+    "https://www.overfitguard.com/refund",
   ]) {
     assert.ok(locs.includes(want), `sitemap missing ${want}`);
   }

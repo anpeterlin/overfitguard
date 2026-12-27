@@ -570,7 +570,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
       <div class="sec-head">
         <p class="eyebrow">New · Pro — Verified Reports</p>
         <h2>Prove it to an allocator — not just to yourself.</h2>
-        <aside class="plain plain-sm" aria-label="In plain English, note 5"><p class="plain-h">In plain English</p><p>Passing the audit convinces you. A "Verified Report" is a tamper-proof, digitally signed certificate that proves to someone else — an investor, an employer, a trading platform — that your strategy really passed, without them having to trust you or even make an account. Think of it as a notarized stamp on your result.</p></aside>
+        <aside class="plain plain-sm" aria-label="In plain English, note 5"><p class="plain-h">In plain English</p><p>Passing the audit convinces you. A "Verified Report" is a signed record that the test was run on the returns you supplied, and that shows any later change. Someone else can check it without an account. It doesn’t show that the returns came from real trading.</p></aside>
         <p>A passing audit convinces you. A <b>Verified Report</b> convinces the person writing the check: a cryptographically signed attestation that your strategy cleared a <b>sealed out-of-sample test</b>, which an LP, allocator, or auditor can confirm independently — with no OverfitGuard account.</p>
       </div>
       <div class="vr-steps">
@@ -705,7 +705,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
         <div class="nx">
           <span class="nx-k">Shape 2 &middot; a spreadsheet or CSV</span>
           <h3>A column of returns (a date column is fine)</h3>
-          <p>Upload an Excel, Google&nbsp;Sheets, Smartsheet, Numbers or CSV file &mdash; or an MT4/MT5 <span class="mono">.htm</span> statement. The tool finds the returns column on its own; a date column is optional and ignored.</p>
+          <p>Upload an Excel, Google&nbsp;Sheets, Smartsheet, Numbers or CSV file &mdash; or an MT4/MT5 <span class="mono">.htm</span> statement. The tool finds the returns column on its own; a date column is optional. If there is one, it sets the order and the frequency.</p>
           <div class="samp" aria-label="Example: a CSV with a date column and a return column"><span class="hd">date,return</span>
 2024-01-02,<span class="pos">0.0011</span>
 2024-01-03,<span class="neg">-0.0043</span>
@@ -748,7 +748,7 @@ best: cfg_007 | reality-check p = <span class="g">0.002</span></pre>
           <h2>Your edge never leaves your laptop.</h2>
           <p>No account needed to run the audit. No upload. No cloud watching what you test. OverfitGuard is a dependency-light Python library — just numpy and pandas — that runs entirely on your machine. <b>The audit is 100% local.</b> The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and sign what we checked — used only to generate that signed report, never stored.</p>
           <ul class="list">
-            <li><span class="tick">✓</span><span><b>Private.</b> Your returns stay on your computer, always.</span></li>
+            <li><span class="tick">✓</span><span><b>Private.</b> Your returns stay on your computer unless you choose to issue a Verified Report.</span></li>
             <li><span class="tick">✓</span><span><b>Framework-agnostic.</b> It never sees your data source, broker, or secret sauce — just a column of returns.</span></li>
             <li><span class="tick">✓</span><span><b>Open source, MIT.</b> Read every line of the judgment it passes.</span></li>
           </ul>
@@ -775,7 +775,7 @@ best: cfg_007 | reality-check p = <span class="g">0.002</span></pre>
       <a href="/learn">Course</a><span class="sep">/</span>
       <a href="/faq">FAQ</a><span class="sep">/</span>
       <a href="/glossary">Glossary</a><span class="sep">/</span>
-      <a href="/about">About</a><span class="sep">/</span>
+      <a href="/trust">Why trust it</a><span class="sep">/</span><a href="/about">About</a><span class="sep">/</span>
       <a href="/transparency">Transparency</a><span class="sep">/</span>
       <a href="/security">Security</a><span class="sep">/</span>
       <a href="/examples/mirage_report.html">Sample report</a><span class="sep">/</span>
