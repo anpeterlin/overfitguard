@@ -224,7 +224,11 @@
     }
   }
   function describe(s) { return s.a.strategy + ' fact sheet, figures to ' + long(s.end) + '. After fees: ' + PERIODS.filter(function (p) { return s.per[p[0]]; }).map(function (p) { return label(s, p).toLowerCase() + ' ' + pct(s.per[p[0]].net); }).join(', ') + '.'; }
-  function preview(s, mark) { return layout(s, mark).map(function (p, i) { return D.svg(p, i ? 'Page ' + (i + 1) + ' of the fact sheet: calendar years and notes.' : describe(s), s.a.logo); }); }
+  /** What is on the pages after the first, for someone who can't see the picture. */
+  function describe2(s) {
+    var kinds = [['gross', 'before fees'], ['net', 'after fees'], ['bench', s.a.benchName]].filter(function (k) { return s.R[k[0]]; });
+    return (s.years.length ? 'Calendar years. ' + s.years.slice(0, 10).map(function (y) { return y.year + ': ' + kinds.map(function (k) { return k[1] + ' ' + pct(y[k[0]]); }).join(', ') + (s.comp ? ', ' + y.n + (y.n === 1 ? ' account, ' : ' accounts, ') + usd(y.assets) : '') + '. '; }).join('') : '') + 'Notes. ' + notes(s).map(function (n) { return n[0] + ': ' + n[1]; }).join(' '); }
+  function preview(s, mark) { return layout(s, mark).map(function (p, i) { return D.svg(p, !i ? describe(s) : 'Page ' + (i + 1) + ' of the fact sheet. ' + (i === 1 ? describe2(s) : 'The rest of the notes, which are read out with page 2.'), s.a.logo); }); }
   function pdf(s, mark) { return D.pdf(layout(s, mark), { title: s.a.strategy + ' fact sheet, ' + iso(s.end), author: s.a.firm }, s.a.logo); }
 
   // ---- the record behind it ----

@@ -100,10 +100,13 @@
 
   // ----- browser runtime (uses fetch / localStorage / location; only invoked in a browser) -----
 
-  var SESSION_KEY = "og-session";
+  var SESSION_KEY = "og-session", held = null;      // held = the session, when the browser won't store it. It lasts as long as the page.
 
   function cfg() { return (typeof window !== "undefined" && window.OG_CONFIG) || {}; }
   function nowSec() { return Math.floor(Date.now() / 1000); }
+
+  // A request that never arrived, in our words: the browser's own are "Failed to fetch".
+  function reach(u, o) { return fetch(u, o).catch(function () { throw new Error("We couldn\u2019t reach our server. Check your connection and try again."); }); }
 
   function authHeaders() {
     return { apikey: cfg().SUPABASE_ANON_KEY || "", "Content-Type": "application/json", Accept: "application/json" };
@@ -115,12 +118,14 @@
     configured: function () { var c = cfg(); return !!(c.SUPABASE_URL && c.SUPABASE_ANON_KEY); },
 
     getSession: function () {
-      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; }
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null") || held; } catch (e) { return held; }
     },
     saveSession: function (s) {
-      try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      held = null; try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch (e) { held = s || null; }
       return s;
     },
+    /** What to tell someone whose browser won't let us keep them signed in. "" when it does. */
+    blocked: function () { return held ? "Your browser is blocking storage, so you will have to sign in again on every page. To stay signed in, allow storage for overfitguard.com." : ""; },
     // The next person to sign in on this computer must not see this one's audits, address or half-made order.
     clearSession: function () { this.saveSession(null); try { ["og-history", "og-pay-email", "og-intent-checkout"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} },
     // A code from our server that says "this browser has signed in to that address before". It holds no address and opens nothing. With it,
@@ -192,7 +197,7 @@
       var redirect = (typeof location !== "undefined") ? (location.origin + location.pathname) : "";
       try { localStorage.setItem("og-asked", String(Date.now())); } catch (e) {}
       var url = c.SUPABASE_URL + "/auth/v1/otp" + (redirect ? "?redirect_to=" + encodeURIComponent(redirect) : "");
-      return fetch(url, {
+      return reach(url, {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ email: email, create_user: true }),
@@ -230,7 +235,7 @@
       var s = this.getSession();
       if (!s || !s.refresh_token) { this.clearSession(); return Promise.resolve(null); }
       var c = cfg();
-      return fetch(c.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
+      return reach(c.SUPABASE_URL + "/auth/v1/token?grant_type=refresh_token", {
         method: "POST",
         headers: authHeaders(),
         body: JSON.stringify({ refresh_token: s.refresh_token }),
@@ -337,7 +342,7 @@
       // afterward. No account needed before paying.
       if ((!s || !s.access_token)) {
         if (!email) return Promise.reject(new Error('not-signed-in'));
-        return fetch(base + "/api/checkout", {
+        return reach(base + "/api/checkout", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ plan: plan || "pro_annual", email: email }),
@@ -352,7 +357,7 @@
       return pre.then(function (live) {
         var sess = live || self.getSession();
         if (!sess || !sess.access_token) throw new Error("not-signed-in");
-        return fetch(base + "/api/checkout", {
+        return reach(base + "/api/checkout", {
           method: "POST",
           headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ plan: plan || "pro_annual" }),
@@ -378,7 +383,7 @@
       return pre.then(function (live) {
         var sess = live || self.getSession();
         if (!sess || !sess.access_token) throw new Error("not-signed-in");
-        return fetch(base + "/api/portal", {
+        return reach(base + "/api/portal", {
           method: "POST",
           headers: { Authorization: "Bearer " + sess.access_token, "Content-Type": "application/json", Accept: "application/json" },
         }).then(function (r) {

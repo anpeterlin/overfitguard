@@ -374,6 +374,12 @@
     + '.pf .v{font-size:18px;font-weight:700;margin:18px 0}.pf .v.bad,.pf .c.bad b{color:var(--mirage,#a32a18)}.pf .v.good,.pf .c.good b{color:var(--real,#15692d)}.pf .c{border:1px solid var(--line,#d6dde4);border-radius:10px;padding:12px 16px;margin:10px 0;break-inside:avoid}.pf .c p{margin:4px 0}.pf li{margin:8px 0}'
     + '.pf .tw{overflow-x:auto}.pf table{border-collapse:collapse;width:100%;font-size:14.5px}.pf th,.pf td{padding:8px 10px;border-bottom:1px solid var(--line,#d6dde4);text-align:left;font-weight:400}.pf thead th{font-weight:700;font-size:13px}.pf .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.pf tr{break-inside:avoid}.pf thead .n{white-space:normal}'
     + '.pf code{font-size:12px;overflow-wrap:anywhere;background:none;border:0;padding:0}@media (max-width:560px){.pf table{font-size:13px}.pf th,.pf td{padding:7px 4px}}.pf .f{overflow-wrap:anywhere}.pf .w td,.pf .w th{vertical-align:top;overflow-wrap:anywhere}.pf .s{display:grid;grid-template-columns:2fr 2fr 1fr;gap:24px;margin-top:56px;break-inside:avoid}.pf .s p{border-top:1px solid currentColor;padding-top:6px;font-size:13px;margin:0}';
+  /** On screen a long list starts short, and says so. The button shows the rest: the page draws again with m.all[key]. A saved record always has every row, and no buttons.
+   *  -> {l: the rows to show, more: what to put under them} */
+  function cut(m, key, l, max, what) {
+    if (m.full || m.all && m.all[key] || l.length <= max) return { l: l, more: '' };
+    return { l: l.slice(0, max), more: '<p class="m">Showing ' + max + ' of ' + l.length.toLocaleString('en-US') + '. <button type="button" class="linkish" data-all="' + key + '">Show all ' + l.length.toLocaleString('en-US') + ' ' + what + '</button></p>' };
+  }
   /** The saved file. With `data` it is left open at the end, because the seal goes there. */
   function wrap(title, inner, data, link) {
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(title) + '</title><style>body{font-family:"Helvetica Neue",Arial,sans-serif;color:#141a21;background:#fff;max-width:760px;margin:0 auto;padding:32px 20px}@page{margin:18mm}@media print{body{padding:0}}' + CSS + '</style></head><body class="pf">' + inner
@@ -400,5 +406,5 @@
   }
   var SAMPLE_CLAIM = 0.276;                                                  // the same-day figure, the mistake the example shows
 
-  return { missing: missing, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
+  return { cut: cut, missing: missing, noRow: noRow, table: table, days: days, wrap: wrap, build: build, readHoldings: readHoldings, readMarket: readMarket, pickSheet: pickSheet, stats: stats, dailyCsv: dailyCsv, readSnapshot: readSnapshot, reportBody: reportBody, reportHtml: reportHtml, sample: sample, CSS: CSS, ProofError: ProofError, pct: pct };
 });

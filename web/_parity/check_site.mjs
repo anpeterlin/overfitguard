@@ -44,7 +44,7 @@ test("the example on the home page is what the tool really shows", () => {
 
 test("tested claims, data promises and private pages", () => {
   for (const [p, w] of [["web/help.html", "all 731 planted mistakes"], ["web/about.html", "all 731 mistakes planted in 200 firms"], ["web/about.html", "800 firms"]]) assert.ok(read(p).includes(w), w); assert.ok(read("web/fee-check.html").includes("all 731 planted") && read("web/fee-billing.html").includes("800 made-up firms"));
-  for (const f of ["feepage.js", "feecheck.js", "feebill.js", "feeyear.js", "feeyearpage.js", "fileslot.js", "grid.js", "factsheet.js", "composite.js", "trackrecord.js", "proof.js"]) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(read("web/" + f)), `${f} must not be able to send a customer's file`);
+  for (const f of ["form.js", "feepage.js", "feecheck.js", "feebill.js", "feeyear.js", "feeyearpage.js", "fileslot.js", "grid.js", "factsheet.js", "composite.js", "trackrecord.js", "proof.js"]) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(read("web/" + f)), `${f} must not be able to send a customer's file`);
   for (const p of ["web/account.html", "web/admin.html"]) assert.ok(read(p).includes('content="noindex"'), p); for (const u of ["/account<", "/admin<"]) assert.ok(!read("sitemap.xml").includes(u)); for (const u of ["/pricing<", "/help<", "/contact<", "/your-data<", "/backtest<"]) assert.ok(read("sitemap.xml").includes(u), u); assert.ok(!read("web/sitemap.html").includes('"/admin"'));
   for (const p of PAGES) assert.ok(!/SEC[- ]approved|guaranteed|fully compliant/i.test(read(p)), p);
 });
