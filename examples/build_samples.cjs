@@ -32,7 +32,7 @@ const issued = new Date(a.issued_at).toLocaleDateString('en-US', { year: 'numeri
 // ---------- 1. sample Verified Report (the real renderer, real signed data) ----------
 let vr = verifiedReportHtml({ ...data, verify_url: VERIFY_URL }, { generatedAt: GENERATED });
 const banner = '<div style="max-width:760px;margin:18px auto 0;padding:10px 14px;border:1px solid #e2a13c;border-radius:10px;background:#fff8ec;color:#5c4100;font:13px/1.5 -apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Helvetica,Arial,sans-serif">'
-  + '<strong>Sample.</strong> This is a real, signed demo attestation rendered exactly as a manager receives it. '
+  + '<strong>Sample.</strong> This is a real signed report on made-up returns, shown exactly as a manager receives it. '
   + 'Scan the code or open <a href="/verify/' + esc(a.id) + '">the verify link</a> to watch the signature check live. '
   + 'See also the <a href="/examples/sample_allocator_packet.html">sample allocator packet</a> and the <a href="/for-managers">manager page</a>.</div>';
 vr = vr.replace('<body>', '<body>' + banner)
@@ -45,7 +45,7 @@ const qr = OGQR.svg(VERIFY_URL, { px: 128, alt: 'Verify ' + a.id });
 const grid = [
   ['Signal lookback (trading days)', '20, 40, 60, 120, 250', 5],
   ['Entry threshold (z-score)', '0.5, 1.0, 1.5', 3],
-  ['Volatility target (annualized)', '10%, 15%', 2],
+  ['Volatility target (annualized)', '8%, 10%, 12%, 15%', 4],
   ['Universe', 'G10 rates, equity-index, FX, energy, metals futures', 5],
 ];
 const total = grid.reduce((p, r) => p * r[2], 1);
@@ -97,7 +97,7 @@ li{margin:3px 0}
 @media print{html,body{background:#fff;font-size:11.5px;line-height:1.45}h1{font-size:18px;margin-top:12px}h2{font-size:13px;margin:14px 0 6px}th,td{padding:4px 6px}.verdict{margin-top:10px;padding:10px 12px}.ident{margin-top:10px}.sample{display:none}.sheet{margin:0;border:none;border-radius:0;box-shadow:none;max-width:none;padding:0}@page{margin:16mm}}
 @media (max-width:560px){.sheet{padding:22px 18px}.ident{grid-template-columns:1fr}}
 </style></head><body>
-<div class="sample"><strong>Sample.</strong> This is the allocator packet a Manager Verification engagement delivers. The attestation, its numbers and its signature are <strong>real</strong> (a signed demo attestation you can <a href="/verify/${esc(a.id)}">verify live</a>). The fund name and the search grid are <strong>illustrative</strong>. Back to <a href="/for-managers">OverfitGuard for managers</a>.</div>
+<div class="sample"><strong>Sample.</strong> This is the allocator packet a Manager Verification engagement delivers. The attestation, its numbers and its signature are <strong>real</strong> (made-up returns, really audited and signed, which you can <a href="/verify/${esc(a.id)}">verify live</a>). The fund name and the search grid are <strong>illustrative</strong>. Back to <a href="/for-managers">OverfitGuard for managers</a>.</div>
 <div class="sheet">
   <div class="top"><div class="brand"><span class="dot"></span>OverfitGuard</div><div class="kick">Allocator packet · overfitting diligence</div></div>
 
