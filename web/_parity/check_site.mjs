@@ -52,7 +52,7 @@ test("tested claims, data promises and private pages", () => {
 test("the browser may send data only to us and our sign-in service, and the pages say so", () => {
   const H = Object.fromEntries(V.headers[0].headers.map((h) => [h.key, h.value])), csp = Object.fromEntries(H["Content-Security-Policy"].split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1).join(" ")]));
   assert.equal(csp["connect-src"], `'self' ${/SUPABASE_URL: "([^"]+)"/.exec(read("web/config.js"))[1]}`); for (const [k, v] of [["default-src", "'self'"], ["form-action", "'self'"], ["object-src", "'none'"], ["base-uri", "'self'"]]) assert.equal(csp[k], v, k); assert.ok(!/https?:|\*|unsafe-eval/.test(csp["script-src"]));
-  assert.match(read("web/your-data.html"), /send data only to us and our sign-in service/); assert.equal(H["Strict-Transport-Security"], "max-age=63072000; includeSubDomains");
+  assert.match(read("web/your-data.html"), /block background requests to anyone but us and our sign-in service/); assert.doesNotMatch(read("web/your-data.html") + read("BACKEND.md"), /nowhere else/); assert.equal(H["Strict-Transport-Security"], "max-age=63072000; includeSubDomains");
 });
 
 test("promises to customers are made in the terms, not only on a web page", () => {

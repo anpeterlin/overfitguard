@@ -5,9 +5,10 @@
 
 create table accounts (email text primary key, created_at timestamptz not null default now(), firm text, remind_quarterly boolean not null default false);
 create table firm_people (owner_email text not null, person_email text not null, added_at timestamptz not null default now(), removed_at timestamptz, primary key (owner_email, person_email));
-create table toolkit_grants (id text primary key default 'grant_' || replace(gen_random_uuid()::text, '-', ''), email text not null, created_at timestamptz not null default now(), until timestamptz not null, note text);
+create table toolkit_grants (id text primary key default 'grant_' || replace(gen_random_uuid()::text, '-', ''), email text not null, created_at timestamptz not null default now(), until timestamptz not null, note text);   -- until = the last second of the last day, in Chicago; the same for entitlements.pro_until
 create table buyers (email text not null, spelling text not null, customer_id text not null default '', created_at timestamptz not null default now(), primary key (email, spelling, customer_id));   -- how a buyer typed their address: Stripe finds payments only by that
-create table purchase_rules (purchase_id text primary key, strategy_key text, closed boolean not null default false, created_at timestamptz not null default now());   -- one strategy per purchase; closed = its buyer deleted the account
+create table purchase_rules (purchase_id text primary key, strategy_key text, closed boolean not null default false, created_at timestamptz not null default now());   -- one strategy per purchase; closed = its buyer deleted the account (then also that person's payments and Stripe customer numbers)
+create table bank_payments (purchase_id text primary key, paid_at timestamptz not null);   -- the day a bank payment arrived: the 12 months start then
 create table proof_files (id text primary key, created_at timestamptz not null default now(), email text not null, purchase_id text not null, strategy_key text not null, sha256 text not null, issued_at timestamptz not null, key_id text not null, canonical text not null, signature text not null, timestamp text, timestamp_tsa text, tool text);
 create table proof_checks (id bigint generated always as identity primary key, created_at timestamptz not null default now());
 create table entitlements (email text primary key, pro boolean not null default false, plan text not null default 'free', status text, updated_at timestamptz not null default now(), pro_until timestamptz);   -- pro_until null = while subscribed
@@ -15,9 +16,10 @@ create table attestations (id text primary key, email text not null, created_at 
   commitment text not null, signature text not null, key_id text not null, issued_at timestamptz not null, canonical text, v integer not null default 1, subject text, period_start date, period_end date, timestamp text, timestamp_tsa text, periods_per_year integer);
 create table audit_history (id bigint generated always as identity primary key, email text not null, created_at timestamptz not null default now(), verdict text not null, dsr double precision, in_sharpe double precision, oos_sharpe double precision, n_periods integer, n_trials integer);
 create table leads (id uuid primary key default gen_random_uuid(), created_at timestamptz not null default now(), name text, email text not null, firm text, strategy text, aum_stage text, timeline text, notes text, source text, page_url text, user_agent text);
-create table email_log (id bigint generated always as identity primary key, created_at timestamptz not null default now(), to_email text not null, kind text not null, ok boolean not null, error text, key text, resend_id text);
+create table email_log (   -- to_email 'deleted' = sent to someone who had deleted their account
+  id bigint generated always as identity primary key, created_at timestamptz not null default now(), to_email text not null, kind text not null, ok boolean not null, error text, key text, resend_id text);
 create table renewal_notices (key text primary key, created_at timestamptz not null default now(), sent_at timestamptz);   -- claimed before sending, sent_at after; ran:YYYY-MM-DD = the daily job finished
-create table signin_requests (id bigint generated always as identity primary key, created_at timestamptz not null default now(), email_hash text, ip_hash text, kind text not null default 'signin');   -- limits; one-way codes only
+create table signin_requests (id bigint generated always as identity primary key, created_at timestamptz not null default now(), email_hash text, ip_hash text, kind text not null default 'signin');   -- limits; one-way codes only. kind: signin, device (a browser that had signed in before), refused, lead, checkout, error
 create table client_errors (id bigint generated always as identity primary key, created_at timestamptz not null default now(), message text, stack text, context text, page_url text, user_agent text, email text, release text);
 create table page_views (day date not null, page text not null, source text not null default '', views integer not null default 0, visits integer not null default 0, primary key (day, page, source));
 
@@ -43,7 +45,7 @@ alter default privileges in schema public revoke all on tables from anon, authen
 grant select, insert, update, delete on accounts, firm_people, toolkit_grants, buyers, purchase_rules, entitlements, leads, email_log, client_errors to service_role;
 grant select, insert, delete on audit_history, renewal_notices to service_role;
 grant update (sent_at) on renewal_notices to service_role;
-grant select, insert on proof_files, attestations, proof_checks, signin_requests to service_role;
+grant select, insert on proof_files, attestations, proof_checks, signin_requests, bank_payments to service_role;
 grant update (email, strategy_key) on proof_files to service_role;      -- deleting an account unlinks its seals; nothing else in them may change
 grant update (email) on attestations to service_role;
 grant update (kind) on signin_requests to service_role;
@@ -80,3 +82,4 @@ select cron.schedule('purge-client-errors-90d', '23 9 * * *', $$delete from publ
 select cron.schedule('purge-signin-requests-2d', '41 9 * * *', $$delete from public.signin_requests where created_at < now() - interval '2 days'$$);
 select cron.schedule('purge-email-log-400d', '53 9 * * *', $$delete from public.email_log where created_at < now() - interval '400 days'$$);
 select cron.schedule('purge-removed-people-30d', '11 10 * * *', $$delete from public.firm_people where removed_at < now() - interval '30 days'$$);
+select cron.schedule('purge-renewal-notices', '29 10 * * *', $$delete from public.renewal_notices where created_at < now() - interval '400 days' or (key like 'quarter:%' and created_at < now() - interval '30 days')$$);

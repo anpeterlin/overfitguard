@@ -3,7 +3,7 @@
 //
 // Turns the old bypassable client-side "Pro" flag into a real, server-verified entitlement:
 //   1. The visitor signs in with Supabase via a one-click email magic-link — no password, no code.
-//   2. The browser holds a Supabase access token (a short-lived HS256 JWT).
+//   2. The browser holds a Supabase access token (a short-lived JWT, signed with ES256 or RS256).
 //   3. We call GET /api/entitlement with that token as `Authorization: Bearer <jwt>`; the server
 //      verifies the signature and returns the entitlement. Pro is granted ONLY if the server says so
 //      — a devtools/localStorage edit can no longer fake it.
@@ -121,7 +121,13 @@
       try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch (e) {}
       return s;
     },
-    clearSession: function () { this.saveSession(null); },
+    // The next person to sign in on this computer must not see this one's audits, address or half-made order.
+    clearSession: function () { this.saveSession(null); try { ["og-history", "og-pay-email", "og-intent-checkout"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} },
+    // A code from our server that says "this browser has signed in to that address before". It holds no address and opens nothing. With it,
+    // strangers who keep asking for sign-in emails to the address can't use up this browser's turns. It stays after signing out: that is when it helps.
+    devices: function () { try { var l = JSON.parse(localStorage.getItem("og-devices") || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } },
+    keepDevice: function (code) { if (typeof code !== "string" || !/^[0-9a-f]{64}$/.test(code)) return; try { localStorage.setItem("og-devices", JSON.stringify([code].concat(this.devices().filter(function (c) { return c !== code; })).slice(0, 5))); } catch (e) {} },
+    forgetDevice: function (code) { try { localStorage.setItem("og-devices", JSON.stringify(this.devices().filter(function (c) { return c !== code; }))); } catch (e) {} },
     currentEmail: function () { var s = this.getSession(); return s && s.email; },
 
     // If we arrived via a magic-link redirect, capture the tokens from the URL fragment, persist the
@@ -159,16 +165,21 @@
     },
     dropLink: function () { try { sessionStorage.removeItem("og-link"); } catch (e) {} },
 
-    // Email a sign-in link and code. Resolves to { code: true } when the email includes a code. If our own
+    // Email a sign-in link and code. Resolves to { code: true } when the email includes a code; with `note`, no new email went out
+    // because one is already in the inbox, and the note says what to do. If our own
     // sender is unavailable, falls back to the auth provider's plain email so nobody is locked out.
     sendLink: function (email, page) {      // page 'account' = the link in the email opens /account, not the backtest app
-      var self = this;
+      var self = this, devices = this.devices(), ask = { email: email };
+      if (page) ask.page = page; if (devices.length) ask.devices = devices;
       return fetch((cfg().API_BASE || "") + "/api/signin", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(page ? { email: email, page: page } : { email: email }),
-      }).then(function (r) { return r.status; }, function () { return 0; }).then(function (status) {
+        body: JSON.stringify(ask),
+      }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, b: b || {} }; }); }, function () { return { status: 0, b: {} }; }).then(function (a) {
+        var status = a.status, n = a.b.minutes;
+        if (status === 200 && a.b.recent) return { code: true, note: "We already emailed a code to " + email + " a short while ago. Use the newest one, and check your junk folder too. If you have used it, ask again in " + n + (n === 1 ? " minute." : " minutes.") };
         if (status === 200) return { code: true };
+        if (status === 429 && a.b.error === "busy") throw new Error("We can\u2019t send a sign-in email to this address right now. Please try again later today, or write to support@overfitguard.com.");
         if (status === 429) throw new Error("rate limit");
         if (status === 400) throw new Error("Enter a valid email address.");
         return self._sendProviderLink(email).then(function () { return { code: false }; });
@@ -208,7 +219,8 @@
 
     // Tell our server someone signed in. The first time, it sets up the account and sends one welcome email. Never holds anything up.
     _hello: function (token) {
-      try { fetch((cfg().API_BASE || "") + "/api/account", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: '{"action":"hello"}' }).catch(function () {}); } catch (e) {}
+      var self = this;
+      try { fetch((cfg().API_BASE || "") + "/api/account", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: '{"action":"hello"}' }).then(function (r) { return r.json(); }).then(function (b) { self.keepDevice(b && b.device); }).catch(function () {}); } catch (e) {}
     },
 
     // Exchange the refresh token for a fresh access token. Clears the session on failure.
@@ -269,8 +281,8 @@
       }).catch(function () { return unknownGate(); });
     },
 
-    // ---- Saved history (Pro, cloud-synced). Non-critical: resolves empty/false on any failure,
-    // so a hiccup never breaks the page; the app keeps a localStorage cache as a fallback.
+    // ---- Saved history (Pro, cloud-synced). List rejects when it can't be read, so that an outage doesn't look like an
+    // empty history; save and clear resolve to whether it was done.
     _historyFetch: function (method, body) {
       var self = this;
       var s = this.getSession();
@@ -282,10 +294,10 @@
         if (!sess || !sess.access_token) return null;
         var opts = { method: method, headers: { Authorization: "Bearer " + sess.access_token, Accept: "application/json" } };
         if (body) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-        return fetch(base + "/api/history", opts).then(function (r) { return r.json().catch(function () { return {}; }); });
+        return fetch(base + "/api/history", opts).then(function (r) { return r.ok ? r.json().catch(function () { return {}; }) : null; });
       }).catch(function () { return null; });
     },
-    historyList: function () { return this._historyFetch("GET").then(function (b) { return (b && b.history) || []; }); },
+    historyList: function () { return this._historyFetch("GET").then(function (b) { if (!b || !Array.isArray(b.history)) throw new Error("unavailable"); return b.history; }); },
     historySave: function (row) { return this._historyFetch("POST", row).then(function (b) { return !!(b && b.saved); }); },
     historyClear: function () { return this._historyFetch("DELETE").then(function (b) { return !!(b && b.cleared); }); },
 

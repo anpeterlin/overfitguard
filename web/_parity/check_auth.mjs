@@ -115,6 +115,32 @@ test("the issued-reports list fails loudly instead of looking empty", async () =
   assert.deepEqual(await OGAuth.attestList(), []);
 });
 
+test("signing out, anywhere, clears what the next person must not see; the code that names nobody stays", async () => {
+  const mem = browser({ session: live, respond: () => [200] }), code = "a".repeat(64); Object.assign(mem, { "og-history": "[1]", "og-pay-email": "ann@fund.com", "og-intent-checkout": "{}", "og-theme": "dark" }); OGAuth.keepDevice(code);
+  await OGAuth.signOut(); assert.deepEqual(Object.keys(mem).filter((k) => mem[k]).sort(), ["og-devices", "og-theme"]); assert.ok(!JSON.stringify(mem).includes("fund.com"));
+  for (const x of [null, "x", { a: 1 }, "<b>"]) OGAuth.keepDevice(x); assert.deepEqual(OGAuth.devices(), [code]); for (let i = 0; i < 9; i++) OGAuth.keepDevice(String(i).repeat(64)); assert.equal(OGAuth.devices().length, 5); OGAuth.forgetDevice("8".repeat(64)); assert.equal(OGAuth.devices().length, 4); mem["og-devices"] = "{bad"; assert.deepEqual(OGAuth.devices(), []);
+});
+
+test("saved history: a list that can't be read is an error, not an empty list; a failed save or erase says so", async () => {
+  for (const r of [[503, { error: "x" }], [502], "offline"]) { browser({ session: live, respond: () => r }); await assert.rejects(OGAuth.historyList(), String(r)); assert.equal(await OGAuth.historyClear(), false); assert.equal(await OGAuth.historySave({}), false); }
+  browser({ session: live, respond: () => [200, { history: [], cleared: true }] }); assert.deepEqual(await OGAuth.historyList(), []); assert.equal(await OGAuth.historyClear(), true);
+});
+
+test("asking for a sign-in email sends this browser's codes, and says what to do when one is already in the inbox", async () => {
+  let sent; const go = async (r, code) => { browser({ session: null, respond: () => r }); const f = globalThis.fetch; globalThis.fetch = (u, o) => { sent = JSON.parse(o.body); return f(u, o); }; if (code) OGAuth.keepDevice(code); return OGAuth.sendLink("m@fund.com", "account"); };
+  assert.deepEqual(await go([200, { sent: true, code: true }], "b".repeat(64)), { code: true }); assert.deepEqual(sent, { email: "m@fund.com", page: "account", devices: ["b".repeat(64)] }); await go([200]); assert.deepEqual(sent, { email: "m@fund.com", page: "account" });
+  const r = await go([200, { sent: false, code: true, recent: true, minutes: 7 }]); assert.equal(r.code, true); assert.match(r.note, /already emailed a code to m@fund\.com.*Use the newest one.*in 7 minutes\.$/); await assert.rejects(go([429, { error: "busy" }]), /write to support@/); await assert.rejects(go([429, { error: "rate limit" }]), /^Error: rate limit$/);
+});
+
+test("the app: history belongs to one address, and what it prints is escaped", async () => {
+  const { readFileSync } = await import("node:fs"), h = readFileSync(new URL("../index.html", import.meta.url), "utf8"), part = h.slice(h.indexOf("  // The copy says whose it is"), h.indexOf("  function saveHistory(res){")), draw = h.slice(h.indexOf("  function renderHistoryRows(h, unread){"), h.indexOf("  $('clearHist')"));
+  let who = "ann@firm.com"; const mem = { "og-history": '[{"verdict":"LIKELY_REAL"}]' }, el = {}, env = { localStorage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }, window: { OGAuth: 1 }, OGAuth: { currentEmail: () => who }, $: () => el };
+  const make = new Function("localStorage", "window", "OGAuth", "$", "fmt", "esc", `${part};${draw};return {cacheHist,readCache,renderHistoryRows}`), A = make(env.localStorage, env.window, env.OGAuth, env.$, String, (s) => String(s).replace(/</g, "&lt;"));
+  assert.deepEqual(A.readCache(), []);                                  // a copy from before we wrote down whose it is
+  A.cacheHist([{ verdict: "LIKELY_REAL" }]); assert.equal(A.readCache().length, 1); who = "Bob@other.com"; assert.deepEqual(A.readCache(), []);
+  A.renderHistoryRows([{ verdict: "<img src=x onerror=1>", n_periods: "<b>", n_trials: "<i>" }]); assert.doesNotMatch(el.innerHTML, /<img|<b>|<i>/); A.renderHistoryRows([], true); assert.doesNotMatch(el.innerHTML, /No audits yet/);
+});
+
 test("an expired sign-in link is remembered so the page can explain it", () => {
   browser({ session: null, respond: () => [200] });
   globalThis.history = { replaceState() {} };

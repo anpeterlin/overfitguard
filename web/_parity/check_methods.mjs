@@ -553,7 +553,7 @@ test("privacy policy and app say what the site really does with people's data", 
   assert.doesNotMatch(app, /only ever keep your email/);
   assert.match(app, /Reports are public and permanent/, "say so where the fund name is typed");
   const at = app.indexOf("function doSignOut()"), out = app.slice(at, app.indexOf("$('signOutFree').addEventListener", at));
-  assert.ok(out.includes("removeItem('og-history')"), "signing out must clear the previous account's audits");
+  assert.ok(out.includes("OGAuth.signOut()") && /clearSession: function \(\) \{[^\n]*"og-history"/.test(readFileSync(new URL("../auth.js", import.meta.url), "utf8")), "signing out must clear the previous account's audits");
 });
 
 test("the Sharpe calculator does not claim more than one statistic can show", () => {
