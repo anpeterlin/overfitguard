@@ -1,11 +1,11 @@
 // /api/seal: seals for the paid backtest support file (see _lib/supportfile.mjs).
-//   GET  ?id=sf_…   public: is this seal ours? Returns only the fingerprint, the date and the signature.
+//   GET  ?id=sf_…   public: is this seal ours? Returns the signed record, the signature and the outside timestamp.
 //   GET  ?offer=1   public: is the file on sale, and for how much?
 //   GET             signed in: my purchases and the files saved under them
 //   POST {sha256, strategy}   signed in: sign the fingerprint of a finished file
 import { AWAY, callerOf } from './_lib/auth.mjs';
 import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromEnv, signingKeyFromEnv, signRecord, verifyCanonical } from './_lib/attest.mjs';
-import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
+import { granted, requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 import { coverageFor } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { localDay } from './_lib/letters.mjs';
@@ -34,7 +34,8 @@ export default async function handler(req, res, deps = {}) {
     const key = publicKeyForKeyId(row.key_id, env); if (!key) return down();
     const pem = publicKeysFromEnv(env)[row.key_id];
     return res.status(200).json({ valid: verifyCanonical(row.canonical, row.signature, key), seal: JSON.parse(row.canonical), signature: row.signature,
-      public_key: pem, fingerprint: publicKeyFingerprint(pem), timestamp: row.timestamp || null, timestamp_tsa: row.timestamp_tsa || null });
+      public_key: pem, fingerprint: publicKeyFingerprint(pem), timestamp: row.timestamp || null, timestamp_tsa: row.timestamp_tsa || null,
+      ...(row.timestamp ? { timestamp_granted: granted(row.timestamp, sha256Hex(row.canonical)) } : {}) });       // before December 2026 a refusal could be saved as a timestamp
   }
 
   let who; try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
@@ -55,7 +56,8 @@ export default async function handler(req, res, deps = {}) {
   if (!HEX64.test(b.sha256) || !HEX64.test(b.strategy)) return res.status(400).json({ error: 'a file fingerprint and a strategy key are required' });
   const none = () => res.status(402).json({ error: purchases.length ? 'Your purchase covers a different strategy. Each strategy needs its own.' : 'no purchase', other: purchases.length > 0 });
   let p = choosePurchase(purchases, rules, b.strategy); if (!p) return none();
-  if (files.filter((f) => f.purchase_id === p.id).length >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
+  let saved; try { saved = await store.countFor(p.id); } catch { return down(); }
+  if (saved >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
   const signer = deps.signer || signingKeyFromEnv(env);
   if (!signer) return res.status(503).json({ error: 'signing is not configured' });
 

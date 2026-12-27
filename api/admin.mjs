@@ -6,7 +6,7 @@
 import { AWAY, callerOf } from './_lib/auth.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { overview } from './_lib/overview.mjs';
-import { addMonths } from './_lib/entitlements.mjs';
+import { lastDay } from './_lib/dates.mjs';
 import { cleanEmail } from './_lib/signin.mjs';
 
 const admins = (env) => String(env.ADMIN_EMAILS || 'support@overfitguard.com').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
@@ -32,7 +32,7 @@ export default async function handler(req, res, deps = {}) {
     if (b.action === 'grant') {
       const email = cleanEmail(b.email), months = Number(b.months); if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
       if (!Number.isInteger(months) || months < 1 || months > 24) return res.status(400).json({ error: 'Choose 1 to 24 months.' });
-      await db.insert('toolkit_grants', { email, until: new Date(addMonths(Math.floor(now / 1000), months) * 1000).toISOString(), note: String(b.note || '').slice(0, 200) || null });
+      await db.insert('toolkit_grants', { email, until: new Date(lastDay(Math.floor(now / 1000), months) * 1000).toISOString(), note: String(b.note || '').slice(0, 200) || null });
       return res.status(200).json({ ok: true });
     }
     if (b.action === 'revoke') { if (!/^grant_[0-9a-f]{32}$/.test(b.id)) return res.status(400).json({ error: 'unknown grant' }); await db.update('toolkit_grants', { id: `eq.${b.id}` }, { until: new Date(now).toISOString() }); return res.status(200).json({ ok: true }); }

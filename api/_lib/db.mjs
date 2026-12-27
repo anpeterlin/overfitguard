@@ -1,7 +1,7 @@
 // The few database calls the account, admin and email code needs (Supabase REST, service key). Throws on failure.
 import { timedFetch } from './net.mjs';
 const PAGE = 1000;                      // the database never returns more than this at once, whatever we ask for
-const KEY = { accounts: 'email', firm_people: 'owner_email,person_email', toolkit_grants: 'id', page_views: 'day,page,source', proof_files: 'id', proof_checks: 'id', email_log: 'id', client_errors: 'id', leads: 'id', renewal_notices: 'key', buyers: 'email,spelling,customer_id', purchase_rules: 'purchase_id', attestations: 'id', entitlements: 'email', audit_history: 'id' };
+const KEY = { accounts: 'email', firm_people: 'owner_email,person_email', toolkit_grants: 'id', page_views: 'day,page,source', proof_files: 'id', proof_checks: 'id', email_log: 'id', client_errors: 'id', leads: 'id', renewal_notices: 'key', buyers: 'email,spelling,customer_id', purchase_rules: 'purchase_id', bank_payments: 'purchase_id', attestations: 'id', entitlements: 'email', audit_history: 'id' };
 export function dbFrom(env, fetchImpl = timedFetch) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return null;
   const root = env.SUPABASE_URL.replace(/\/+$/, ''), key = env.SUPABASE_SERVICE_KEY;

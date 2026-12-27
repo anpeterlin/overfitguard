@@ -1,7 +1,7 @@
 // Stripe webhook verification + event → entitlement mapping.
 // No runtime dependencies (Node built-ins only). Unit-tested in _lib/stripe.test.mjs.
 import crypto from 'node:crypto';
-import { customersOf } from './coverage.mjs';
+import { chargesAgain, customersOf, isLive, stripeGet } from './coverage.mjs';
 import { ADDRESS } from './email.mjs';
 import { timedFetch } from './net.mjs';
 
@@ -135,7 +135,8 @@ export function renewalConsent(price) {
  * Create a Stripe Checkout Session (subscription mode) for the signed-in user.
  * The user's email is stamped onto the session AND the subscription metadata, so every downstream
  * lifecycle webhook carries it back to us — no customer-ID lookup needed to map entitlements.
- * @param {{secretKey:string, priceId:string, email:string, successUrl:string, cancelUrl:string,
+ * customerId: their existing Stripe customer. Only for someone signed in: Stripe's page shows that customer's name and address.
+ * @param {{secretKey:string, priceId:string, email:string, customerId?:string, successUrl:string, cancelUrl:string,
  *          automaticTax?:boolean, fetchImpl?:Function}} args
  * @returns {Promise<object>} the created session (includes `id` and `url`).
  */
@@ -162,7 +163,7 @@ export async function createCheckoutSession(args = {}) {
     cancel_url: cancelUrl,
     allow_promotion_codes: true,
     billing_address_collection: 'auto',
-    customer_email: email,
+    ...(args.customerId ? { customer: args.customerId, customer_update: { address: 'auto', name: 'auto' } } : { customer_email: email }),
     client_reference_id: email,
     metadata: { email, plan: tier },
     subscription_data: { metadata: { email, plan: tier } },
@@ -183,6 +184,18 @@ export async function createCheckoutSession(args = {}) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
   return body;
+}
+
+/** Two payment pages left open could each be paid, and so start two subscriptions. Keeps the newest open and closes the others. -> the one to use */
+export async function onlyOneOpen({ secretKey, email, session, nowSec = Math.floor(Date.now() / 1000), fetchImpl = timedFetch }) {
+  const mine = (s) => s.mode === 'subscription' && String(s.customer_email || s.customer_details?.email || s.metadata?.email || '').trim().toLowerCase() === String(email).trim().toLowerCase(), open = [session];
+  for (let after = null, page = 0; page < 10; page++) {
+    const q = new URLSearchParams({ status: 'open', limit: '100', 'created[gte]': String(nowSec - 86400) }); if (after) q.set('starting_after', after);
+    const b = await stripeGet(secretKey, '/checkout/sessions', q, fetchImpl), l = b.data || []; open.push(...l.filter((s) => mine(s) && s.id !== session.id)); if (!b.has_more || !l.length) break; after = l[l.length - 1].id;
+  }
+  open.sort((a, b) => (b.created || 0) - (a.created || 0) || (a.id < b.id ? 1 : -1));                      // two requests at the same moment agree on which one stays
+  await Promise.all(open.slice(1).map((s) => fetchImpl(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST', headers: { Authorization: `Bearer ${secretKey}` } })));
+  return open[0].url ? open[0] : session;
 }
 
 /** One payment for one support file (see supportfile.mjs). The consent wording is a legal text. */
@@ -222,8 +235,8 @@ export async function findStripeCustomerIdByEmail({ secretKey, email, emails, cu
   if (!secretKey) throw new Error('findStripeCustomerIdByEmail requires secretKey');
   if (!email) throw new Error('findStripeCustomerIdByEmail requires email');
   const all = await customersOf({ secretKey, emails: emails || [String(email).toLowerCase()], customers, fetchImpl });
-  // Each purchase can create its own customer. Open the one that holds a subscription, else the newest.
-  const pick = all.find((c) => c.subscriptions?.data?.length) || all[0];
+  // Each purchase can create its own customer. Open the one that would charge again, else one that still runs, else the newest.
+  const has = (f) => all.find((c) => (c.subscriptions?.data || []).some(f)), pick = has(chargesAgain) || has(isLive) || has(() => true) || all[0];
   return (pick && pick.id) || null;
 }
 

@@ -34,18 +34,22 @@ export async function countRecent(args = {}) {
   }
 }
 
-/** The visitor's address as a keyed code, never the address itself. Vercel sets these headers; a visitor can't. */
+/** The visitor's address as a keyed code, never the address itself. Vercel sets these headers; a visitor can't.
+ *  One home or office has a whole block of IPv6 addresses (the first four groups), so the block counts as one visitor. */
 export function visitorCode(req, secret) {
   const h = (req && req.headers) || {}, ip = String(h['x-vercel-forwarded-for'] || h['x-real-ip'] || h['x-forwarded-for'] || '').split(',')[0].trim();
-  return ip ? crypto.createHmac('sha256', String(secret)).update(`ip:${ip}`).digest('hex') : null;
+  const [head, tail] = ip.split('::'), block = !ip.includes(':') || ip.includes('.') ? ip : [...head.split(':'), ...(tail === undefined ? [] : Array(8).fill('0'))].slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '').toLowerCase() || '0').join(':');
+  return ip ? crypto.createHmac('sha256', String(secret)).update(`ip:${block}`).digest('hex') : null;
 }
-export const HOURLY = { lead: 10, checkout: 40 };        // per visitor. A whole office can share one address
-/** May this visitor do this once more within the hour? When we can't count, yes. */
-export async function allowVisitor({ db, env, req, kind, now = Date.now() }) {
+export const HOURLY = { lead: 10, checkout: 40, error: 30 };        // per visitor. A whole office can share one address
+/** May this visitor do this once more within the hour? When we can't count, yes. A refused request isn't written down: a script can't fill the table. */
+export async function allowVisitor({ db, env, req, kind, email_hash, now = Date.now() }) {
   const ip_hash = visitorCode(req, env.SUPABASE_SERVICE_KEY); if (!db || !ip_hash) return true;
   try {
-    const row = await db.add('signin_requests', { ip_hash, kind });
-    return (await db.select('signin_requests', { ip_hash: `eq.${ip_hash}`, kind: `eq.${kind}`, created_at: `gte.${new Date(now - 3600e3).toISOString()}`, id: `lt.${row.id}`, select: 'id', limit: String(HOURLY[kind]) })).length < HOURLY[kind];
+    const full = async (before = {}) => (await db.select('signin_requests', { ip_hash: `eq.${ip_hash}`, kind: `eq.${kind}`, created_at: `gte.${new Date(now - 3600e3).toISOString()}`, ...before, select: 'id', limit: String(HOURLY[kind]) })).length >= HOURLY[kind];
+    if (await full()) return false;
+    const row = await db.add('signin_requests', { ip_hash, kind, ...(email_hash ? { email_hash } : {}) });
+    return !(await full({ id: `lt.${row.id}` }));                       // many at the same moment can't all be the last one
   } catch { return true; }
 }
 

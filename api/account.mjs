@@ -5,22 +5,24 @@
 //   POST {action:'add'|'remove', person}    people at the firm who may use my purchases
 //   POST {action:'delete', confirm:<email>} delete the account
 import { AWAY, callerOf } from './_lib/auth.mjs';
-import { chargeOf, completedSessions, coverageFor, EARLY_DAYS, knownAs, PEOPLE_MAX, rulesFor, toolkitPurchases, willChargeAgain, withFirstCharges } from './_lib/coverage.mjs';
+import { chargeOf, chargesAgain, completedSessions, coverageFor, customersOf, EARLY_DAYS, knownAs, PEOPLE_MAX, rulesFor, subscriptionsOf, toolkitPurchases, withFirstCharges } from './_lib/coverage.mjs';
+import { daysUntil } from './_lib/dates.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { deliver } from './_lib/email.mjs';
 import { accountCreated, accountDeleted, localDay, money, personAdded } from './_lib/letters.mjs';
 import { orderOf } from './_lib/sale.mjs';
-import { cleanEmail } from './_lib/signin.mjs';
+import { cleanEmail, deviceCode } from './_lib/signin.mjs';
 import { asOfNow } from './_lib/store.mjs';
+import { cleanText } from './_lib/text.mjs';
 import { PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
 import { isAdmin } from './admin.mjs';
 
 const iso = localDay, INVITES = 12;                     // invitations a month, so nobody can use our address to write to strangers
-const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]+/g, ' ').trim().slice(0, n);
+const oneLine = (v, n) => cleanText(String(v == null ? '' : v).replace(/[<>]+/g, ' '), n);
 
 /** Every payment by this email, newest first. */
 async function purchasesOf({ env, db, email, nowSec, fetchImpl }) {
-  const { emails } = await knownAs(db, email), get = (expand) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails, expand, fetchImpl });
+  const { emails } = await knownAs(db, email), get = (expand) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db, emails, expand, fetchImpl });
   const all = await get(['data.payment_intent.latest_charge', 'data.invoice']).catch(() => get(['data.payment_intent.latest_charge']));
   await withFirstCharges({ secretKey: env.STRIPE_SECRET_KEY, sessions: all, fetchImpl }).catch((e) => console.error('[account] first charges', e && e.message));      // without it the row only lacks its refund
   const kit = Object.fromEntries(toolkitPurchases(all, nowSec).map((p) => [p.id, p])), seen = new Set(), closed = new Set((await rulesFor(db, Object.keys(kit))).filter((r) => r.closed).map((r) => r.purchase_id));
@@ -54,6 +56,7 @@ export default async function handler(req, res, deps = {}) {
   try {
     let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
     if (!(method === 'POST' && b.action === 'delete') && !(await hello())) return res.status(401).json({ error: 'unauthenticated' });     // deleting must not first make a new account
+    const device = env.SUPABASE_SERVICE_KEY ? deviceCode(email, env.SUPABASE_SERVICE_KEY) : null;        // the browser keeps it: strangers asking for this address can't use up its turns to sign in
     if (method === 'GET') {
       const [[acct], people, payments, covers, files, [ent]] = await Promise.all([db.select('accounts', { email: mine, select: '*' }), db.select('firm_people', { owner_email: mine, removed_at: 'is.null', select: 'person_email,added_at', order: 'added_at' }),
         purchasesOf({ env, db, email, nowSec, fetchImpl }), coverageFor({ env, db, email, nowSec, fetchImpl }), db.select('proof_files', { email: mine, select: 'id,issued_at,tool,purchase_id,strategy_key', order: 'issued_at.desc', limit: '500' }),
@@ -63,17 +66,17 @@ export default async function handler(req, res, deps = {}) {
       const own = [...payments.filter((p) => p.what.startsWith('Adviser toolkit')).map((p) => p.id), ...covers.filter((p) => p.mine).map((p) => p.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
       const [used, firms] = await Promise.all([rulesFor(db, covers.flatMap((p) => [p.id, ...(p.renews || [])])), own.length ? db.select('proof_files', { purchase_id: `in.(${own.join(',')})`, select: 'id,issued_at,tool,email', order: 'issued_at.desc', limit: '500' }) : []]);
       const seals = [...new Map([...files.map((f) => ({ ...f, email })), ...firms].map((f) => [f.id, f])).values()].sort((x, y) => (x.issued_at < y.issued_at ? 1 : -1)).slice(0, 500);
-      return res.status(200).json({ email, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS,
-        toolkit: covers.filter((p) => !p.renewed).map((p) => ({ until: iso(p.until), days: Math.ceil((p.until - nowSec) / 86400), strategy_set: strategyOf(p, used) !== null, from: p.mine ? null : p.owner, free: !!p.free })),
+      return res.status(200).json({ email, device, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS,
+        toolkit: covers.filter((p) => !p.renewed).map((p) => ({ until: iso(p.until), days: daysUntil(p.until, nowSec), strategy_set: strategyOf(p, used) !== null, from: p.mine ? null : p.owner, free: !!p.free })),
         // the purchase that "Add 12 months" would carry on from
-        renewable: (covers.filter((p) => p.mine && !p.free && !p.renewed && p.until - nowSec <= EARLY_DAYS * 86400).map((p) => iso(p.until))[0]) || null, covered: covers.some((p) => p.mine && !p.renewed && p.until - nowSec > EARLY_DAYS * 86400),
+        renewable: (covers.filter((p) => p.mine && !p.free && !p.renewed && daysUntil(p.until, nowSec) <= EARLY_DAYS).map((p) => iso(p.until))[0]) || null, covered: covers.some((p) => p.mine && !p.renewed && daysUntil(p.until, nowSec) > EARLY_DAYS),
         pending: payments.some((p) => p.what.startsWith('Adviser toolkit') && p.state === 'processing'),
         payments, files: seals.map((f) => ({ id: f.id, date: f.issued_at.slice(0, 10), tool: f.tool || null, by: f.email === email ? null : f.email === 'deleted' ? 'a former colleague' : f.email })),
         people: people.map((p) => ({ email: p.person_email, since: iso(Date.parse(p.added_at) / 1000) })), people_max: PEOPLE_MAX, can_add: covers.some((p) => p.mine),
         pro: pro && pro.pro ? { plan: pro.plan, status: pro.status, until: pro.pro_until ? iso(Date.parse(pro.pro_until) / 1000) : null } : null, billing: payments.some((p) => p.state === 'subscription') });
     }
 
-    if (b.action === 'hello') { return res.status(200).json({ ok: true }); }
+    if (b.action === 'hello') return res.status(200).json({ ok: true, device });
     if (b.action === 'save') {
       const patch = {}; if (typeof b.firm === 'string') patch.firm = oneLine(b.firm, 120) || null; if (typeof b.remind === 'boolean') patch.remind_quarterly = b.remind;
       if (Object.keys(patch).length) await db.update('accounts', { email: mine }, patch); return res.status(200).json({ ok: true });
@@ -95,11 +98,14 @@ export default async function handler(req, res, deps = {}) {
     }
     if (b.action === 'delete') {
       if (String(b.confirm || '').trim().toLowerCase() !== email) return res.status(400).json({ error: 'Type your email address exactly to confirm.' });
-      const known = await knownAs(db, email);
-      if (await willChargeAgain({ secretKey: env.STRIPE_SECRET_KEY, ...known, fetchImpl })) return res.status(409).json({ error: 'You have a subscription that renews. Cancel it first under \u201cManage my subscription\u201d, then delete your account.' });
+      const known = await knownAs(db, email), secretKey = env.STRIPE_SECRET_KEY, customers = await customersOf({ secretKey, ...known, fetchImpl });
+      if (subscriptionsOf(customers).some(chargesAgain)) return res.status(409).json({ error: 'You have a subscription that renews. Cancel it first under \u201cManage my subscription\u201d, then delete your account.' });
+      const bought = await completedSessions({ secretKey, db, emails: known.emails, fetchImpl });
+      if (bought.some((s) => s.mode === 'payment' && s.payment_status === 'unpaid' && !['requires_payment_method', 'canceled'].includes(s.payment_intent?.status))) return res.status(409).json({ error: 'A bank payment from you is on its way. If you delete your account now, you would pay and have nothing for it. Wait until it arrives, usually within 4 business days, then delete your account. To cancel the order instead, write to support@overfitguard.com.' });
       // Seals and issued reports must stay checkable, so their records stay and only the link to this person goes. Their own
-      // purchases are closed: they give no more access and get no more reminders.
-      const own = [...toolkitPurchases(await completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails: known.emails, fetchImpl }), nowSec).map((p) => p.id), ...(await db.select('toolkit_grants', { email: mine, select: 'id' })).map((g) => g.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
+      // purchases are closed: they give no more access and get no more reminders. Their payments and customer numbers are marked too, so
+      // that news from Stripe about them later doesn't write the address down again (leftUs).
+      const own = [...bought.flatMap((s) => [s.id, s.payment_intent?.id]), ...customers.map((c) => c.id), ...known.customers, ...(await db.select('toolkit_grants', { email: mine, select: 'id' })).map((g) => g.id)].filter((i, n, all) => /^[A-Za-z0-9_]+$/.test(i || '') && all.indexOf(i) === n);
       for (const purchase_id of own) if (!(await db.insertNew('purchase_rules', { purchase_id, closed: true }))) await db.update('purchase_rules', { purchase_id: `eq.${purchase_id}` }, { closed: true, strategy_key: null });
       await db.update('proof_files', { email: mine }, { email: 'deleted', strategy_key: 'deleted' }); await db.update('attestations', { email: mine }, { email: 'deleted' });
       await db.update('toolkit_grants', { email: mine }, { email: 'deleted', until: new Date(now).toISOString(), note: null });

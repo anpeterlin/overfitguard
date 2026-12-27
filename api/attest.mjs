@@ -12,6 +12,7 @@ import {
   makeAttestationId, publicKeysFromEnv, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv, tokenTime,
 } from './_lib/attest.mjs';
 import { checkPeriod, IssueError, recomputeForAttestation } from './_lib/recompute.mjs';
+import { cleanText } from './_lib/text.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 
 function baseUrl(env) {
@@ -78,7 +79,8 @@ export default async function handler(req, res, deps = {}) {
 
     // Issuer-asserted identity/dates: bound into the signature (so they can't be altered after the
     // fact) but NOT verified by us — the record's `asserted` block + `scope` statement say exactly that.
-    const asserted = sanitizeAsserted(body);
+    // Hidden characters come out here, not in sanitizeAsserted: that one also rebuilds old records, whose signatures must still match.
+    const asserted = sanitizeAsserted(body.subject == null ? body : { ...body, subject: cleanText(body.subject) });
 
     try {
       checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year });

@@ -176,6 +176,43 @@ test("a sealed file passes until one character changes, before or after the seal
   assert.equal(await ok(body), "none"); assert.equal(await ok(file, async () => null), "unknown"); await assert.rejects(ok(file, async () => { throw new Error("down"); }));
 });
 
+test("a rewritten seal is caught: the timestamp, the signature and every other line must be what our record says, whatever the wording's age", async () => {
+  const body = "<!doctype html><html><body><h1>Fee check</h1>", post = { v: 1, kind: "support_file", id: "sf_1", sha256: await S.sha256(body), issued_at: "2026-12-01T10:00:00.000Z", key_id: "k1", scope: "s" };
+  const rec = (x = {}) => ({ valid: true, seal: Object.fromEntries(Object.entries(post).sort(([a], [b]) => (a < b ? -1 : 1))), signature: "sig", timestamp: null, timestamp_tsa: null, ...x }), ask = (r) => async () => r;       // the record comes back with its lines sorted
+  for (const n of [0, 1]) for (const r of [rec(), rec({ timestamp: "dG9r", timestamp_tsa: "http://timestamp.digicert.com" })]) {
+    const mine = { ...r, seal: post }; assert.equal((await S.check(body + S.block(mine, n), ask(r))).ok, true);
+    for (const lie of [{ timestamp: "AAAA", timestamp_tsa: "digicert.com.evil" }, { timestamp: "AAAA", timestamp_tsa: "the sec, which approved this" }, { signature: "not a signature" }, { seal: { ...post, key_id: "k2" } }, { seal: { ...post, note: "Approved" } }, { seal: { v: 1, id: post.id, sha256: post.sha256, issued_at: post.issued_at, scope: "s" } }]) {
+      const t = body + S.block({ ...mine, ...lie }, n); assert.equal(S.open(t).intact, true); assert.equal((await S.check(t, ask(r))).reason, "changed", JSON.stringify(lie));
+    }
+  }
+  assert.equal(S.clock("the sec, which approved this"), "a service we can\u2019t name"); assert.equal(S.clock("http://tsa.example.com/x"), "tsa.example.com");
+  const r = rec({ timestamp: "dG9r", timestamp_tsa: "http://timestamp.digicert.com" }), file = body + S.block({ ...r, seal: post }); assert.equal((await S.check(file, ask(r))).timestamp_tsa, r.timestamp_tsa); assert.equal((await S.check(file, ask({ ...r, timestamp_granted: false }))).timestamp_tsa, null);     // a refusal saved as a timestamp
+  assert.equal((await S.check("\ufeff" + file, ask(r))).reason, "changed"); assert.match(readFileSync(new URL("../check-seal.js", import.meta.url), "utf8"), /ignoreBOM: true/);
+});
+
+test("a sealed file that holds code, pictures or outside addresses is not passed; the files our tools make are", async () => {
+  const seal = async (body) => { const r = { valid: true, seal: { id: "sf_1", sha256: await S.sha256(body), issued_at: "2026-12-01T10:00:00.000Z", scope: "s" }, signature: "x" }; return (await S.check(body + S.block(r), async () => r)).reason || "ok"; };
+  const page = (x) => `<!doctype html><html lang="en"><head><title>t</title><style>p{color:red}</style></head><body><p>a</p>${x}`;
+  assert.equal(await seal(page("")), "ok");
+  for (const x of ['<script src="https://x.example/later.js"></script>', "<script>document.title=1</script>", '<img src="https://x.example/a.png">', '<iframe src="https://x.example"></iframe>', '<p onclick="x()">a</p>', '<p title=">" onmouseover=x()>a</p>', "<p a='>' onclick=x>", '<link rel="stylesheet" href="https://x.example/a.css">', '<meta http-equiv="refresh" content="0;url=https://x.example">', "<style>p{background:url(//x.example)}</style>", "<style>p{background:u\\72l(//x.example)}</style>", '<style>@import "//x.example";</style>', '<p style="background:url&#40;//x.example)">a</p>', '<base href="https://x.example">', "<svg><script>1</script></svg>", '<script type="application/json" src="x">1</script>', "<p", "<!--><script>1</script>-->"]) assert.equal(await seal(page(x)), "foreign", x);
+  const m = { firm: 'A & "B" <c>', strategy: "</script><s>", prepared: "2026-12-20", cost: 0, fee: 0, trials: 1, allowed: "", full: true, files: [{ role: "R", name: "a<b", sha256: "1".repeat(64) }] };
+  for (const [f, go] of [["proof", "build"], ["trackrecord", "check"], ["factsheet", "build"], ["feecheck", "check"], ["feeyear", "test"], ["feebill", "run"]]) {
+    const M = require(`../${f}.js`), r = M[go](M.sample("2026-12-20")), h = await S.withFiles(M.reportHtml(r, { ...m, items: M.items && f === "feeyear" ? M.items(r) : undefined }), [{ name: "a<b>.csv", data: "x" }]); assert.equal(S.foreign(h), false, f);
+  }
+});
+
+test("the offline check says no when text after the seal mark was changed, and builds the same seal as the site", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path"), { spawnSync } = await import("node:child_process"), { fileURLToPath } = await import("node:url");
+  const at = await import("../../api/_lib/attest.mjs"), { sealRecord } = await import("../../api/_lib/supportfile.mjs"), kp = at.generateSigningKeyPair(), dir = mkdtempSync(join(tmpdir(), "seal-")), key = join(dir, "key.pem"), html = join(dir, "f.html"); writeFileSync(key, kp.publicKeyPem);
+  const body = '<!doctype html><html lang="en"><body><h1>Fee check, caf\u00e9</h1>', seal = sealRecord({ id: "sf_" + "a".repeat(32), sha256: await S.sha256(body), issued_at: "2026-12-01T10:00:00.000Z", key_id: "k1" }), signature = at.signRecord(seal, kp.privateKeyPem);
+  const run = (text) => { writeFileSync(html, text); const r = spawnSync(process.execPath, [fileURLToPath(new URL("../../tools/check-seal.mjs", import.meta.url)), html, key], { cwd: dir, encoding: "utf8" }); return [r.status, r.stdout]; };
+  for (const n of [0, 1]) for (const x of [{}, { timestamp: "AAAA", timestamp_tsa: "http://timestamp.digicert.com" }, { timestamp: "AAAA", timestamp_tsa: "http://tsa.example.com/a" }]) {
+    const good = body + S.block({ seal, signature, ...x }, n), [code, out] = run(good); assert.equal(code, 0, out); assert.match(out, /file unchanged: true\nsignature ours: true\ndate: 2026-12-01/); assert.match(out, x.timestamp ? /not about this seal/ : /outside timestamp: none/); assert.doesNotMatch(out, /warning/);
+    for (const bad of [good.replace("<b>Sealed 2026-12-01", "<b>Sealed 2019-01-02"), good.replace("</body>", "<h1>Audited and approved by the SEC.</h1></body>"), good + "x", "\ufeff" + good, good.replace("Fee check", "Fee chek")]) { const [c, o] = run(bad); assert.equal(c, 1); assert.match(o, /file unchanged: false/); assert.doesNotMatch(o, /^date/m); }
+  }
+  assert.match(run(body)[1], /no seal/); const odd = body + '<script src="https://x.example/a.js"></script>', s2 = { ...seal, sha256: await S.sha256(odd) }; assert.match(run(odd + S.block({ seal: s2, signature: at.signRecord(s2, kp.privateKeyPem) }))[1], /warning: this file holds code/);
+});
+
 test("a strategy name typed with other capitals or spaces is the same strategy", async () => {
   assert.equal(await S.strategyKey(" Trend  rotation "), await S.strategyKey("Trend Rotation")); assert.notEqual(await S.strategyKey("Trend Rotation 2"), await S.strategyKey("Trend Rotation"));
 });

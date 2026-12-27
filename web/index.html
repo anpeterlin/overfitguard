@@ -504,7 +504,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   <!-- HISTORY (pro) -->
   <section class="card pro" id="historyCard" style="display:none; margin-bottom:60px">
     <div class="card-h" role="heading" aria-level="2">Saved history <button class="linklike" id="clearHist" style="margin-left:auto">clear</button></div>
-    <div class="card-b"><div class="history" id="history"></div></div>
+    <div class="card-b"><p id="histNote" role="status" class="hint" style="display:none;margin:0 0 10px"></p><div class="history" id="history"></div></div>
   </section>
 
   <!-- VERIFIED REPORTS (pro) -->
@@ -1386,14 +1386,17 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         var pe=$('payEmail'); if(pe){ try{ pe.focus(); }catch(_){} }
         return;
       }
-      if(err && err.message==='already_pro'){
-        // Paying again would be a duplicate subscription. Nothing was charged; they only need to sign in.
-        if(OGAuth.getSession()){ showProNote('You already have Pro on this account, so there is nothing to pay.'); refreshEntitlement(); return; }
-        var sb=$('signinBox'); if(sb) sb.style.display='block';
-        if(email) $('email').value=email;
-        showProNote('This email already has Pro, so there is nothing to pay. Sign in with it and your Pro tools unlock here.');
-        try{ $('sendLink').focus(); }catch(_){}
+      if(err && err.message==='sign_in_first'){
+        // We know this address. Signing in first keeps anyone from paying twice; checkout then goes on by itself (afterSignIn).
+        setCheckoutIntent(plan);
+        var sf=$('signinBox'); if(sf) sf.style.display='block';
+        showBanner('We already know this email address, so please sign in first. After that we go straight on.', 'info');
+        $('email').value=email; $('sendLink').click(); toEmail();
         return;
+      }
+      if(err && err.message==='already_pro'){
+        // Paying again would be a duplicate subscription. Nothing was charged.
+        showProNote('You already have Pro on this account, so there is nothing to pay.'); refreshEntitlement(); return;
       }
       var m = (err && err.message) || 'Could not start checkout.';
       if(/not configured|unavailable|503|50\d/i.test(m)) m = 'Checkout is briefly unavailable — please try again in a moment.';
@@ -1459,6 +1462,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       track('signin_link_sent');
       btn.disabled=false; btn.textContent='Email me a sign-in link';
       $('codeBox').style.display = sent && sent.code ? '' : 'none';
+      if(sent && sent.note){ showProNote(sent.note); return; }
       showProNote((sent && sent.code ? 'Email sent. Press the link in it, or type its code above' : 'Sign-in link sent. Check your email for a message from OverfitGuard and click the link') + (wantsCheckout() ? ', and we’ll take you straight to checkout' : ' to finish') + '. It can take a minute, and check your spam folder too.');
     }).catch(function(err){
       btn.disabled=false; btn.textContent='Email me a sign-in link';
@@ -1502,8 +1506,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   function doSignOut(){
     if(!window.OGAuth){ ENT={pro:false,plan:'free',status:null,email:null}; paintPro(); return; }
-    // The next person to sign in on this computer must not see this account's audits.
-    try{ localStorage.removeItem('og-history'); }catch(e){}
+    // The next person to sign in on this computer must not see this account's audits: signing out also clears this browser's copy (auth.js).
     renderHistoryRows([]);
     OGAuth.signOut().then(function(){ ENT={pro:false,plan:'free',status:null,email:null}; showProNote(''); paintPro(); });
   }
@@ -1591,8 +1594,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     return { verdict:res.verdict, dsr:res.deflatedSharpe, in_sharpe:res.inSampleSharpe,
              oos_sharpe:res.outOfSampleSharpe, n_periods:res.nPeriods, n_trials:res.nTrials, created_at:new Date().toISOString() };
   }
-  function cacheHist(rows){ try{ localStorage.setItem('og-history', JSON.stringify((rows||[]).slice(0,25))); }catch(e){} }
-  function readCache(){ try{ return JSON.parse(localStorage.getItem('og-history')||'[]'); }catch(e){ return []; } }
+  // The copy says whose it is, and is nobody else's.
+  function histOwner(){ return String((window.OGAuth && OGAuth.currentEmail && OGAuth.currentEmail()) || '').toLowerCase(); }
+  function cacheHist(rows){ try{ localStorage.setItem('og-history', JSON.stringify({ who:histOwner(), rows:(rows||[]).slice(0,25) })); }catch(e){} }
+  function readCache(){ try{ var c=JSON.parse(localStorage.getItem('og-history')||'null'); return c && c.who===histOwner() && Array.isArray(c.rows) ? c.rows : []; }catch(e){ return []; } }
+  function histNote(t){ var n=$('histNote'); n.textContent=t||''; n.style.display=t?'block':'none'; }
   function histSignedIn(){ return !!(window.OGAuth && OGAuth.configured() && OGAuth.getSession()); }
 
   function saveHistory(res){
@@ -1601,32 +1607,33 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // Optimistic local cache so it appears instantly / works offline…
     var local = readCache(); local.unshift(row); cacheHist(local); renderHistoryRows(local);
     // …then persist to the cloud and re-read the authoritative list.
-    if(histSignedIn() && OGAuth.historySave){ OGAuth.historySave(row).then(function(){ renderHistory(); }); }
+    if(histSignedIn() && OGAuth.historySave){ OGAuth.historySave(row).then(function(ok){ if(ok) renderHistory(); else histNote('We couldn\u2019t save this audit to your account just now, so it shows only in this browser.'); }); }
   }
   function renderHistory(){
     if(histSignedIn() && OGAuth.historyList){
       OGAuth.historyList().then(function(rows){
-        if(rows && rows.length){ cacheHist(rows); renderHistoryRows(rows); }
-        else renderHistoryRows(readCache());
-      }).catch(function(){ renderHistoryRows(readCache()); });
+        histNote(''); cacheHist(rows); renderHistoryRows(rows);
+      }).catch(function(){ var r=readCache(); renderHistoryRows(r, !r.length); histNote('We couldn\u2019t reach your saved audits just now.' + (r.length ? ' These are the ones this browser remembers.' : ' Nothing has been lost. Please refresh in a minute.')); });
     } else { renderHistoryRows(readCache()); }
   }
-  function renderHistoryRows(h){
+  function renderHistoryRows(h, unread){
     var el = $('history'); if(!el) return;
+    if(unread){ el.innerHTML = ''; return; }
     if(!h || !h.length){ el.innerHTML = '<div class="empty">No audits yet — run one above and it will appear here.</div>'; return; }
     var col = { LIKELY_REAL:'var(--pill-green)', SURVIVES_DEFLATION_BUT_DECAYS_OOS:'var(--pill-amber)', INCONCLUSIVE:'var(--pill-amber)', FAILS_OUT_OF_SAMPLE:'var(--pill-red)', LIKELY_OVERFIT:'var(--pill-red)', INSUFFICIENT_DATA:'var(--pill-gray)' };
     el.innerHTML = h.map(function(r){
       var isv=(r.in_sharpe!=null?r.in_sharpe:r.is), oosv=(r.oos_sharpe!=null?r.oos_sharpe:r.oos),
           np=(r.n_periods!=null?r.n_periods:r.np), tr=(r.n_trials!=null?r.n_trials:r.tr), when;
-      return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--pill-gray)')+'">'+String(r.verdict).replace(/_/g,' ')+'</span>'
+      return '<div class="h-row"><span class="h-v" style="background:'+(col[r.verdict]||'var(--pill-gray)')+'">'+esc(String(r.verdict).replace(/_/g,' '))+'</span>'
         + (isNaN(when=new Date(r.created_at||''))?'':'<span class="h-when">'+when.toLocaleString([], {year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'</span>')
-        + '<span class="h-meta">DSR '+fmt(Math.min(99.9,(r.dsr||0)*100),1)+'% · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+np+'p · '+tr+' trials</span></div>';
+        + '<span class="h-meta">DSR '+fmt(Math.min(99.9,(r.dsr||0)*100),1)+'% · IS '+fmt(isv)+' · OOS '+fmt(oosv)+' · '+esc(np)+'p · '+esc(tr)+' trials</span></div>';
     }).join('');
   }
   $('clearHist').addEventListener('click', function(){
-    try{ localStorage.removeItem('og-history'); }catch(e){}
-    if(histSignedIn() && OGAuth.historyClear){ OGAuth.historyClear(); }
-    renderHistoryRows([]);
+    var b=this, gone=function(){ try{ localStorage.removeItem('og-history'); }catch(e){} histNote(''); renderHistoryRows([]); };
+    if(!(histSignedIn() && OGAuth.historyClear)){ gone(); return; }
+    b.disabled=true;
+    OGAuth.historyClear().then(function(ok){ b.disabled=false; if(ok) gone(); else histNote('We couldn\u2019t erase your saved audits just now. They are still there. Please try again in a minute.'); });
   });
 
   bootstrapPro();

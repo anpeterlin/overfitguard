@@ -2,7 +2,10 @@
 // Run: node --test api/_lib/checkout.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import handler from '../checkout.mjs';
+import checkout from '../checkout.mjs';
+
+// Stripe knows nobody here, and no other payment page is open. api/_lib/fixes.test.mjs covers the rest.
+const handler = (req, res, deps = {}) => checkout(req, res, { customers: async () => [], oneOpen: async ({ session }) => session, ...deps });
 
 const mockRes = () => ({
   statusCode: 0, body: null, headers: {},
@@ -152,7 +155,7 @@ test('someone who already has Pro is not sold a second subscription', async () =
     await handler({ method: 'POST', headers: {}, body: { email: 'Member@Fund.com' } }, res, { env: ENV, createSession, store });
     return [res.statusCode, res.body.error, calls.length];
   };
-  assert.deepEqual(await buy({ get: async (e) => ({ pro: e === 'member@fund.com' }) }), [409, 'already_pro', 0]);
+  assert.deepEqual(await buy({ get: async (e) => ({ pro: e === 'member@fund.com' }) }), [409, 'sign_in_first', 0]);
   assert.deepEqual(await buy({ get: async () => ({ pro: false }) }), [200, undefined, 1]);
   assert.deepEqual(await buy({ get: async () => { throw new Error('db down'); } }), [200, undefined, 1]);   // never block a sale on our outage
 });

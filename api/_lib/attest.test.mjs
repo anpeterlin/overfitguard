@@ -349,3 +349,8 @@ test('the time shown for a timestamp is the timestamping service\u2019s own', ()
   assert.equal(tokenTime(Buffer.concat([Buffer.from([0x30, 0x82, 2, 1, 7, 0x18, 0x0f]), Buffer.from('20261209123810Z'), Buffer.from([0x17, 0x0d]), Buffer.from('300101000000Z')]).toString('base64')), '2026-12-09T12:38:10Z');
   assert.equal(tokenTime('VFNU'), null); assert.equal(tokenTime(null), null);
 });
+
+test('a name for a report loses characters nobody can see, such as the ones that turn text around', async () => {
+  const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('../attest.mjs', import.meta.url), 'utf8')), { cleanText } = await import('./text.mjs');
+  assert.equal(cleanText('Vanguard\u202e dnuF\u200b'), 'Vanguard dnuF'); assert.ok(/subject: cleanText\(body\.subject\)/.test(src));
+});

@@ -41,7 +41,7 @@ test('a new subscriber is sent the terms; the owner is told', async () => {
 async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, stripe = 200 } = {}) {
   const mails = [], fetchImpl = async (u, o = {}) => {
     if (u.includes('api.stripe.com')) return { ok: stripe < 400, status: stripe, json: async () => ({ data: u.includes('/subscriptions') ? [sub('year', 30)] : [], has_more: false }) };
-    if (/rest\/v1\/(toolkit_grants|accounts|email_log|purchase_rules)/.test(u)) return { ok: true, status: 200, json: async () => [] };
+    if (/rest\/v1\/(toolkit_grants|accounts|email_log|purchase_rules|entitlements)/.test(u)) return { ok: true, status: 200, json: async () => [] };
     if (u.includes('renewal_notices')) {
       if (o.method === 'DELETE') { claimed.delete(decodeURIComponent(u.split('key=eq.')[1])); return { ok: true, status: 204 }; }
       if (!o.method) return { ok: true, status: 200, json: async () => [{ created_at: new Date(NOW * 1000).toISOString(), sent_at: new Date(NOW * 1000).toISOString() }] };

@@ -5,17 +5,21 @@
 import crypto from 'node:crypto';
 import { completedSessions } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
+import { twoSubscriptions } from './_lib/lifecycle.mjs';
+import { checkPro } from './_lib/procheck.mjs';
 import { alreadySent, deliver, ownerOf, sendEmail } from './_lib/email.mjs';
 import { overview, weekly } from './_lib/overview.mjs';
 import { dueQuarterly, dueToolkit } from './_lib/reminders.mjs';
 import { dueReminders, reminderEmail } from './_lib/renewals.mjs';
 import { timedFetch } from './_lib/net.mjs';
+import { SupabaseStore } from './_lib/store.mjs';
 
 async function listSubscriptions(secretKey, fetchImpl) {
-  const all = [];
+  const all = []; let expand = ['data.customer', 'data.discounts'];
   for (let after = null, page = 0; page < 50; page++) {
-    const q = new URLSearchParams({ status: 'active', limit: '100', 'expand[]': 'data.customer', ...(after ? { starting_after: after } : {}) });
+    const q = new URLSearchParams({ status: 'active', limit: '100', ...(after ? { starting_after: after } : {}) }); expand.forEach((x) => q.append('expand[]', x));
     const r = await fetchImpl(`https://api.stripe.com/v1/subscriptions?${q}`, { headers: { Authorization: `Bearer ${secretKey}` } });
+    if (r.status === 400 && expand.length > 1) { expand = ['data.customer']; page--; continue; }     // better a reminder without the discount than none
     if (!r.ok) throw new Error(`stripe list failed: ${r.status}`);
     const b = await r.json(); all.push(...(b.data || []));
     if (!b.has_more || !b.data?.length) break;
@@ -42,8 +46,8 @@ export default async function handler(req, res, deps = {}) {
     // One list that can't be read must not stop the others from going out.
     const lists = await Promise.allSettled([
       listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl).then((l) => dueReminders(l, nowSec).map((d) => ({ key: d.key, kind: 'subscription: renews soon', to: d.to, ...reminderEmail(d) }))),
-      Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, fetchImpl }), store.select('toolkit_grants', { select: '*' }), store.select('purchase_rules', { closed: 'is.true', select: 'purchase_id' })]).then(([sessions, grants, rules]) => dueToolkit({ sessions, grants, closed: new Set(rules.map((r) => r.purchase_id)), nowSec })),
-      store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec }))]);
+      Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db: store, fetchImpl }), store.select('toolkit_grants', { select: '*' }), store.select('purchase_rules', { closed: 'is.true', select: 'purchase_id' })]).then(([sessions, grants, rules]) => dueToolkit({ sessions, grants, closed: new Set(rules.map((r) => r.purchase_id)), nowSec })),
+      store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec, secret: env.SUPABASE_SERVICE_KEY }))]);
     for (const l of lists) if (l.status === 'fulfilled') due.push(...l.value); else { unread = true; failures.push(l.reason && l.reason.message ? l.reason.message : 'a list could not be read'); }
     for (const d of due) {
       if (Date.now() - began > STOP_AFTER) { failures.push('ran out of time; the rest go out tomorrow'); break; }
@@ -64,6 +68,17 @@ export default async function handler(req, res, deps = {}) {
       }
     }
   } catch (e) { unread = true; failures.push(e && e.message ? e.message : 'failed'); }
+
+  // Reminders first. Then make sure nobody kept Pro because we missed the news that it ended.
+  if (!deps.skipOwner && !unread) try {
+    const once = async (key, mail) => { if (!(await alreadySent(env, key, fetchImpl))) await deliver(env, { to: ownerOf(env), fetchImpl, ...mail, idempotencyKey: key }); };
+    const notes = await checkPro({ env, db: store, store: new SupabaseStore({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY, fetchImpl }), nowSec, fetchImpl, until: began + STOP_AFTER });
+    for (const n of notes) {
+      if (n.failed) failures.push(n.failed);
+      else if (n.two) { const m = twoSubscriptions(n.email, n.two); await once(m.idempotencyKey, m); }
+      else await once(`pro-check-${n.email || ''}-${n.key}`, { kind: 'owner: Pro check', subject: 'Pro and Stripe disagreed about a customer', text: `${n.text}\n\nAll customers: https://www.overfitguard.com/admin` });
+    }
+  } catch (e) { failures.push(`Pro check: ${e && e.message}`); }
 
   // Leave a trace of a full run: a job that silently stops looks the same as one with nothing to do. One address that
   // can't be reached doesn't make the run a bad one. 409 = already ran today.

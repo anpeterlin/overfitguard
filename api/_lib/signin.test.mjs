@@ -44,8 +44,9 @@ test('limits: repeats wait, many at the same moment send one, plus-addresses sha
   const burst = await Promise.all(Array.from({ length: 40 }, () => ask('pat@firm.com', '1.1.1.1'))); assert.equal(burst.filter((r) => r.res.statusCode === 200).length, 1); assert.equal(burst.reduce((n, r) => n + r.sent.length, 0), 2);     // one token, one email
   assert.equal((await ask('pat+9@firm.com', '1.1.1.1')).res.statusCode, 429); assert.equal((await ask('pat@firm.com', '2.2.2.2')).res.statusCode, 200);          // the owner, from their own place
   assert.ok(!JSON.stringify(w.tables.signin_requests).includes('1.1.1.1'));
-  const row = (x) => ({ email_hash: 'e', ip_hash: 'i', created_at: new Date(Date.now() - 600e3).toISOString(), ...x }), d = (before) => signinDecision({ before, email_hash: 'e', ip_hash: 'i' });
-  assert.equal(d([]), 'send'); assert.equal(d(Array(5).fill(row())), 'send'); assert.equal(d(Array(6).fill(row())), 'wait'); assert.equal(d(Array(15).fill(row({ ip_hash: 'z' }))), 'wait'); assert.equal(d(Array(30).fill(row({ email_hash: 'z' }))), 'wait'); assert.equal(d(Array(100).fill(row({ email_hash: 'z', ip_hash: 'z' }))), 'defer');
+  const row = (x) => ({ email_hash: 'e', ip_hash: 'i', kind: 'signin', created_at: new Date(Date.now() - 600e3).toISOString(), ...x }), d = (before, x = {}) => signinDecision({ before, email_hash: 'e', ip_hash: 'i', ...x }).do;
+  assert.equal(d([]), 'send'); assert.equal(d(Array(5).fill(row())), 'send'); assert.equal(d(Array(6).fill(row())), 'wait');
+  assert.equal(d(Array(9).fill(row({ email_hash: 'z' }))), 'send'); assert.equal(d(Array(10).fill(row({ email_hash: 'z' }))), 'wait'); assert.equal(d(Array(29).fill(row({ email_hash: 'z' })), { known: true }), 'send'); assert.equal(d(Array(30).fill(row({ email_hash: 'z' })), { known: true }), 'wait');
 });
 
 test('bad input and cross-site forms are refused; failures return 5xx so the browser can fall back', async () => {

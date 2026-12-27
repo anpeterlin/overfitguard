@@ -4,10 +4,11 @@
 // and a honeypot. Unlike the error logger, this returns a real success/failure to the client so
 // the form can confirm — a prospect needs to know their request went through.
 import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
-import { deliver } from './_lib/email.mjs';
+import { deliver, emailLimit, emailsToday, SHARE } from './_lib/email.mjs';
 import { messageReceived } from './_lib/letters.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { allowVisitor, countRecent, leadDecision } from './_lib/ratelimit.mjs';
+import { emailHash, inboxOf } from './_lib/signin.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
 
@@ -42,12 +43,15 @@ export default async function handler(req, res, deps = {}) {
     return res.status(503).json({ error: 'not_configured' });
   }
 
-  if (!(await allowVisitor({ db: deps.db || dbFrom(env, deps.fetchImpl), env, req, kind: 'lead' }))) return res.status(429).json({ error: 'rate_limited' });
+  const email_hash = emailHash(inboxOf(decision.row.email), serviceKey);
+  if (!(await allowVisitor({ db: deps.db || dbFrom(env, deps.fetchImpl), env, req, kind: 'lead', email_hash }))) return res.status(429).json({ error: 'rate_limited' });
   // Abuse ceiling (see _lib/ratelimit.mjs). Fails open: a lookup failure never blocks a prospect.
   const count = deps.count || countRecent;
-  const [sameEmail, total] = await Promise.all([
+  const [sameEmail, total, sameInbox, sent] = await Promise.all([
     count({ url, serviceKey, table: 'leads', minutes: 60, eq: { email: decision.row.email } }),
     count({ url, serviceKey, table: 'leads', minutes: 60 }),
+    count({ url, serviceKey, table: 'signin_requests', minutes: 60, eq: { kind: 'lead', email_hash }, fetchImpl: deps.fetchImpl }),       // this message is one of them
+    emailsToday({ env, count, fetchImpl: deps.fetchImpl }),
   ]);
   const limit = leadDecision({ sameEmail, total });
   if (!limit.allow) return res.status(429).json({ error: 'rate_limited' });
@@ -62,11 +66,13 @@ export default async function handler(req, res, deps = {}) {
     return res.status(502).json({ error: 'store_failed' });           // let the client retry
   }
 
-  // Best-effort notification — must never fail the request.
-  if (limit.notify) {
+  // Best-effort notification — must never fail the request. Messages are kept in `leads` in any case, and shown to the owner on /admin:
+  // a flood of them must not use up the day's emails, which customers need to sign in.
+  const share = (s) => sent == null || sent < emailLimit(env) * s;
+  if (limit.notify && share(SHARE.stranger)) {
     try { await (deps.notify || notifyLead)({ env, row: decision.row, fetchImpl: deps.fetchImpl }); } catch { /* ignore */ }
     // Tell the sender it arrived. Only once an hour per address, not at all when we can't count, and nothing they typed is repeated back.
-    if (env.RESEND_API_KEY && sameEmail === 0) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
+    if (env.RESEND_API_KEY && sameEmail === 0 && !(sameInbox > 1) && share(SHARE.confirm)) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
   }
 
   return res.status(200).json({ ok: true });

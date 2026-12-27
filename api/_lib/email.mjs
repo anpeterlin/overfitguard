@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { dbFrom } from './db.mjs';
 import { timedFetch } from './net.mjs';
+import { countRecent } from './ratelimit.mjs';
 
 const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 export const ADDRESS = 'Overfitguard, LLC, 1710 Keller Parkway #2501, Keller, TX 76248';
@@ -61,12 +62,20 @@ export async function alreadySent(env, idempotencyKey, fetchImpl) {
   return (await db.select('email_log', { key: `eq.${keyCode(idempotencyKey)}`, ok: 'is.true', select: 'id', limit: '1' })).length > 0;
 }
 /** Sends, and notes in email_log what kind of email went to whom and whether it was accepted. Never the contents. Resend tells
- *  /api/email-events later if it bounced. final: false = the caller will try again, so a failure isn't one yet. */
-export async function deliver(env, { kind, fetchImpl, final = true, ...mail }) {
+ *  /api/email-events later if it bounced. final: false = the caller will try again, so a failure isn't one yet.
+ *  gone: they deleted their account, and we said we would keep no record that holds their address. */
+export async function deliver(env, { kind, fetchImpl, final = true, gone = false, ...mail }) {
   let error = null, resend_id = null;
   try { resend_id = await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...mail }); } catch (e) { error = e; }
   const db = dbFrom(env, fetchImpl);
-  if (db && (!error || final)) await db.insert('email_log', { to_email: String(mail.to).toLowerCase(), kind, ok: !error, error: error ? String(error.message).slice(0, 200) : null, key: mail.idempotencyKey ? keyCode(mail.idempotencyKey) : null, resend_id }).catch(() => {});
+  if (db && (!error || final)) await db.insert('email_log', { to_email: gone ? 'deleted' : String(mail.to).toLowerCase(), kind, ok: !error, error: error ? String(error.message).slice(0, 200) : null, key: mail.idempotencyKey ? keyCode(mail.idempotencyKey) : null, resend_id }).catch(() => {});
   if (error) throw error;
 }
+/** How many emails a day our plan at Resend allows. One setting: raise EMAIL_DAILY_LIMIT when the plan is upgraded. */
+export const emailLimit = (env) => { const n = Number(env.EMAIL_DAILY_LIMIT); return Number.isFinite(n) && n >= 1 ? n : 100; };
+/** Who may use how much of a day's emails. Strangers can fill the first part only, so that customers can always sign in and get their receipts.
+ *  confirm: "we got your message"; stranger: sign-in for an address we don't know, and notices of messages; known: sign-in for one we do. alert: the owner hears. */
+export const SHARE = { confirm: 0.4, stranger: 0.6, alert: 0.6, known: 0.85 };
+/** Emails sent in the last 24 hours, or null when we can't count. */
+export const emailsToday = ({ env, now, fetchImpl, count = countRecent }) => count({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_KEY, table: 'email_log', minutes: 1440, now, fetchImpl });
 export const ownerOf = (env) => env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com';
