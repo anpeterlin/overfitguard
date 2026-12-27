@@ -15,11 +15,13 @@
     var $ = function (id) { return document.getElementById(id); };
     var LIST = o.list || ['This report as a file you keep, with a dated seal. Anyone can check that it hasn\u2019t changed since.', o.facts, 'New files for this strategy whenever your data or ad changes, showing what changed.'];
     o.box.innerHTML = '<div id="paid" class="box" hidden>' + BOX.replace('%TITLE%', o.title || 'Keep a sealed file').replace('%LIST%', LIST.map(function (t) { return '<li>' + t + '</li>'; }).join('')).replace('%CTA%', o.cta || 'Save a sealed file').replace('%PEEK%', o.peek || 'See an example file').replace('%CSV%', o.csvLabel || 'Save the daily figures') + '</div>'; o.check.innerHTML = CHECK; o.check.hidden = true;
-    var onSale=null, asking=false, prev=null, sealed=null, STEPS=['signin','codeForm','buyStep','sealStep','doneStep'];
+    var onSale=null, asking=false, turn=0, prev=null, sealed=null, STEPS=['signin','codeForm','buyStep','sealStep','doneStep'];
     function step(id){ $('steps').hidden=false; STEPS.forEach(function(s){ $(s).hidden=s!==id; }); $('paidErr').hidden=true; var m=OGAuth.currentEmail(); $('who').hidden=!m||id==='signin'||id==='codeForm'; $('whoMail').textContent=m?'Signed in as '+m+'.':''; }
     function oops(t){ $('paidErr').textContent=t||'Something went wrong. Please try again in a minute.'; $('paidErr').hidden=false; }
     function busy(b, f){ if(b.disabled) return; b.disabled=true; $('paidErr').hidden=true; return Promise.resolve().then(f).catch(function(e){ oops(e&&e.message); }).then(function(){ b.disabled=false; }); }
-    function show(){ sealed=null; var s=o.state(); $('steps').hidden=true; offers(); $('getFile').hidden=!!s.sample; if(!s.sample) countOnce(); }
+    /** Something outside the form changed, such as the interest: files already saved no longer say it. */
+    function changed(){ turn++; if(!$('doneStep').hidden) show(); }
+    function show(){ sealed=null; turn++; var s=o.state(); $('steps').hidden=true; offers(); $('getFile').hidden=!!s.sample; if(!s.sample) countOnce(); }
     /** The free files are for when nothing is on sale, not for when we couldn't ask (onSale is null). */
     function offers(){ o.free.hidden=onSale!==false; $('paid').hidden=onSale===false; o.check.hidden=onSale===false; if(onSale!==null) $('noAnswer').hidden=true; }
     function ask(){ asking=true; return OGSeal.offer().then(function(v){ asking=false; onSale=v; offers(); return true; }, function(){ asking=false; offers(); $('noAnswer').hidden=false; return false; }); }
@@ -47,8 +49,8 @@
     $('paidBtn').onclick=function(){ busy(this, function(){ return route().then(function(){ if(!$('buyStep').hidden) throw new Error('We can\u2019t see the payment yet. A card takes a minute. A bank transfer takes up to 4 business days, and we email you when it arrives.'); }); }); };
     $('out2').onclick=function(){ OGAuth.signOut().then(function(){ step('signin'); }); };
     $('prev').onchange=function(){ var f=this.files[0], m=$('prevMsg'); prev=null; m.className='hint'; if(!f){ m.textContent='Optional. The new file will list what changed.'; return; } f.text().then(function(t){ prev=o.readPrevious(t); m.textContent='Read the file prepared '+prev.prepared+'.'; m.className='hint ok'; }).catch(function(e){ m.textContent=e.message; m.className='hint no'; }); };
-    $('sealBtn').onclick=function(){ busy(this, function(){ var s=o.state(), name=s.base, daily=s.csv; return Promise.resolve(o.report(prev)).then(function(html){ return OGSeal.withFiles(html, [{name:name+'-figures.csv',data:daily}].concat(o.files?o.files():[])); }).then(function(html){ return OGSeal.seal(html, o.firmWide?null:s.strategy, o.page||'proof'); }).then(function(r){
-      if(r._status===401) return signIn(); if(r._status===402) return route(); if(r._status!==200) throw new Error(r.error);
+    $('sealBtn').onclick=function(){ busy(this, function(){ var at=turn, s=o.state(), name=s.base, daily=s.csv; return Promise.resolve(o.report(prev)).then(function(html){ return OGSeal.withFiles(html, [{name:name+'-figures.csv',data:daily}].concat(o.files?o.files():[])); }).then(function(html){ return OGSeal.seal(html, o.firmWide?null:s.strategy, o.page||'proof'); }).then(function(r){
+      if(r._status===401) return signIn(); if(r._status===402) return route(); if(r._status!==200) throw new Error(r.error); if(at!==turn||!o.state()) throw new Error('Something changed while we were saving, so nothing was saved. Choose Seal and save again.');
       var more=o.files?o.files():[], when=r.seal.issued_at.slice(0,10); sealed={html:r.html, name:name+'-sealed.html', daily:daily, csv:name+'-figures.csv', all:null};
       // One file with everything in it: nobody should leave without the sealed record because they only pressed one button.
       if(more.length&&root.OGZip){ sealed.all={name:name+'.zip', data:OGZip.make([{name:sealed.name,data:sealed.html},{name:sealed.csv,data:daily}].concat(more.map(function(f){ return {name:f.name,data:f.data}; })))}; save(sealed.all.name, sealed.all.data, 'application/zip'); }
@@ -61,6 +63,6 @@
     $('peek').onclick=function(){ save('example-support-file.html', o.example()+'<p class="m">Example only. A paid file ends with its dated seal here.</p></body></html>', 'text/html'); };
     ask().then(function(){
       var q=/[?&]paid=([01])/.exec(location.search); if(q&&onSale!==false){ o.note.textContent=q[1]==='1'?'Payment received, thank you. If your results are open in another tab, go back to it and choose \u201cI\u2019ve paid\u201d. Otherwise, run the check here and choose \u201c'+(o.cta||'Save a sealed file')+'\u201d.':'No payment was taken. Your results are still open in the other tab.'; o.note.hidden=false; } });
-    return { show: show };
+    return { show: show, changed: changed };
   } };
 })(window);

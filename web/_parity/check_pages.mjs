@@ -36,3 +36,13 @@ test("5: when we can't ask whether the files are on sale, nothing paid is given 
   const off = await bill({ offer: () => [200, { on_sale: false }] }); assert.ok(off.shown("save") && !off.shown("paid"));
   for (const path of TOOLS) { const w = await go(path, { offer: () => "offline" }); await w.press("demo"); await w.settle(40); assert.ok(w.shown("res") && w.shown("paid") && !w.shown("freeSave"), path); }
 });
+
+test("6: interest typed after saving goes into the letters: the old set is no longer offered as finished", async () => {
+  for (const path of ["/fee-check", "/fee-year"]) {
+    const w = path === "/fee-check" ? await bill({ path, session: PAT }) : await go(path, { session: PAT }); if (path === "/fee-year") { w.type("first", "2025-01-01"); w.type(rate(w), "1"); await w.add("bill", ["fees Q1 2025.csv", FEES]); await w.submit(); assert.ok(w.shown("res"), w.$("err").textContent + w.$("billMsg").textContent); }
+    await w.press("getFile"); await w.press("sealBtn"); assert.ok(w.shown("doneStep")); w.type("interest", "6"); assert.ok(!w.shown("doneStep"), path); await w.press("getFile"); await w.press("sealBtn"); assert.ok(w.shown("doneStep")); await w.press(w.document.querySelectorAll("#saves .more").find((b) => /refund letters/.test(b.textContent)));
+    assert.match(await w.saved.pop().blob.text(), /[Ii]nterest at 6\.00% a year/);
+    w.type("interest", "6 percent"); await w.press("getFile"); await w.press("sealBtn"); assert.match(w.$("paidErr").textContent, /Interest needs a number/);
+  }
+  const w = await go("/fee-check"); await w.press("demo"); await w.settle(40); w.type("interest", "6 percent"); await w.press("exLetters"); assert.match(w.$("interestMsg").textContent, /needs a number/); assert.equal(w.saved.length, 0); w.type("interest", "6"); assert.equal(w.$("interestMsg").textContent, ""); await w.press("exLetters"); assert.equal(w.saved.length, 1);
+});
