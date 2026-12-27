@@ -168,12 +168,13 @@
   });
   ['hold','mkt'].forEach(function(id){ $(id).addEventListener('change', function(){ if(!files.sample) return; files.sample=false; ['hold','mkt'].forEach(function(o){ if(o!==id){ delete files[o]; say(o,'Add your own file to replace the example.'); } }); ['firm','strategy','claim','bench','won','of','allowed','trials'].forEach(function(k){ $(k).value=''; }); }); });
   function save(name, text, type){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:type})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 5000); }
+  var ex=[]; (function(){ var s=OGProof.sample(), enc=new TextEncoder(); Promise.all([hex(enc.encode(s.holdings)), hex(enc.encode(s.market))]).then(function(h){ ex=h; }); })();
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), focusName:function(){ $('strategy').focus(); },
     state:function(){ return last&&{ sample:!!files.sample, strategy:last.m.strategy, base:base(), csv:last.daily }; }, readPrevious:OGProof.readSnapshot,
     report:function(prev){ return OGProof.reportHtml(last.p, Object.assign({}, last.m, {full:true, previous:prev})); },
     facts:'A list of facts your ad should tell the reader, filled in from your results.',
-    example:function(){ var s=OGProof.sample(), p=OGProof.build(s), z='0'.repeat(64); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:z},{role:'Prices or returns',name:'example-prices.csv',sha256:z}]}); } });
+    example:function(){ var s=OGProof.sample(), p=OGProof.build(s); return OGProof.reportHtml(p, {firm:s.firm, strategy:s.strategy, prepared:last.m.prepared, cost:s.cost, fee:s.fee, trials:s.trials, allowed:s.allowed, sample:true, full:true, files:[{role:'Holdings',name:'example-holdings.csv',sha256:ex[0]},{role:'Prices or returns',name:'example-prices.csv',sha256:ex[1]}]}); } });
 
   $('save').onclick=function(){ save(base()+'-support-file.html', OGProof.reportHtml(last.p,last.m), 'text/html'); track('proof_saved'); };
   $('saveCsv').onclick=function(){ save(base()+'-daily-figures.csv', last.daily, 'text/csv'); };
