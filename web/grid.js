@@ -48,7 +48,7 @@
   /** "0.75% per year" is 0.75%: every rate here is for a year. */
   var plainRate = function (s) { var m = /^(.*(?:[\d%]|bps?|points?))[\s,]*\(?(?:(?:per|an?|\/)\s*(?:year|yr|annum)|annual(?:ly)?|yearly|p\.?\s?a\.?)\.?\)?$/i.exec(String(s == null ? '' : s).trim()); return m ? m[1].trim() : s; };
   var LOOKS = {
-    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s); }, ret: isNum, rate: function (s) { s = plainRate(s); return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
+    text: function () { return true; }, money: function (s) { return isNum(s) || DOTS.test(s) || /\(one merged cell over \d+ rows\)$/.test(s); }, ret: isNum, rate: function (s) { s = plainRate(s); return isNum(s) || BPS.test(s) || /standard|schedule|default|see /i.test(s); },
     date: function (s) { return isFinite(I.parseDay(s, false)) || isFinite(I.parseDay(s, true)) || SERIAL.test(s); }, yes: function (s) { return /^(y|n|x|yes|no|true|false|0|1|in|out|included?|excluded?)$/i.test(s); }
   };
   /** How well a column suits a role: 0 = not at all. */
