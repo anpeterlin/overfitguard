@@ -57,7 +57,7 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" novalidate autocomplete="off">
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
       <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
@@ -84,14 +84,14 @@
       <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select><p class="hint">Each day is charged at the rate for that day’s balance, so money that crosses a rate step is priced correctly.</p></div>
       <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
       <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization" maxlength="80"></div></div></fieldset>
     <p id="err" role="alert" hidden></p>
     <div class="row"><button class="btn btn-primary" type="submit">Check the fees</button></div>
   </form>
 
   <section id="res" hidden aria-live="polite">
     <div id="out" class="pf" tabindex="-1"></div>
-    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of the period to today.</p><p class="hint no" id="interestMsg" role="alert"></p></div>
+    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" autocomplete="off" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of the period to today.</p><p class="hint no" id="interestMsg" role="alert"></p></div>
     <div class="row"><button class="btn" type="button" id="exLetters" hidden>Save the example letters</button><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the record</button></span></div>
     <div id="paidBox"></div>
   </section>

@@ -68,3 +68,13 @@ test("7: the example's fee schedule never mixes with the person's unseen, typed 
   w = await go("/fee-billing", { confirm: () => ok }); w.type("firm", "New name"); w.type("min", "500"); await w.add("last", ["r.html", file]); assert.equal(w.$("firm").value, "New name"); assert.equal(w.asked.length, 1); assert.match(w.$("lastMsg").textContent, /^Optional/); ok = true; await w.add("last", ["r.html", file]); assert.equal(w.$("firm").value, "Lee"); assert.equal(w.$("min").value, "");
   ok = false; await w.press("demo"); assert.equal(w.$("firm").value, "Lee"); assert.equal(w.asked.length, 3);
 });
+
+test("8: Back can't put values in the wrong boxes, the payment box opens links beside the results, and leaving with a file asks first", async () => {
+  for (const path of TOOLS) {
+    const w = await go(path); assert.equal(w.$("f").getAttribute("autocomplete"), "off", path); for (const e of w.$("f").elements) if (e.autocomplete && e.autocomplete !== "off") assert.ok(e.name, `${path} ${e.id}: restored by its name, not its place`);
+    const links = w.$("paid").querySelectorAll("a"); assert.ok(links.length > 5); for (const a of links) assert.equal(a.target, "_blank", a.href);
+    const leave = () => { const e = { type: "beforeunload", preventDefault() { this.stopped = true; } }; (w.on.beforeunload || []).forEach((x) => x.f(e)); return !!e.stopped; };
+    assert.equal(leave(), false); await w.press("demo"); await w.settle(40); assert.equal(leave(), false, path + ": the example is nobody's work"); await w.add(BOX[path][0], ["mine.csv", BOX[path][1]]); assert.equal(leave(), true, path);
+  }
+  const w = await bill({ session: PAT }), leave = () => { let stop = false; w.on.beforeunload.forEach((x) => x.f({ preventDefault: () => (stop = true) })); return stop; }; assert.ok(leave()); await w.press("getFile"); await w.press("sealBtn"); assert.ok(!leave(), "everything is saved"); w.type("firm", "Lee 2"); assert.ok(leave());
+});

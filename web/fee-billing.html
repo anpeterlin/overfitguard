@@ -57,7 +57,7 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up clients.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" novalidate autocomplete="off">
     <fieldset><legend>1. Your files</legend><div class="grid">
       <div class="fld wide"><label for="last">Used this before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in your settings and agreements, so you only need the new account values.</p></div>
       <div class="fld wide"><label for="bill">Account values</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg">Excel or CSV. One row for each account, with its number and value, or your custodian’s export of holdings. You can add several files at once, such as one from each custodian.</p><div class="map" id="billMap" hidden></div></div>
@@ -88,13 +88,13 @@
       <input id="tol" type="hidden" value="1.00">
       </div></fieldset>
     <fieldset><legend>4. The bills</legend><div class="grid">
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization" maxlength="80"></div>
       <div class="fld"><label for="contact">Contact line</label><input id="contact" maxlength="110" placeholder="Address, phone or website"></div>
       <div class="fld"><label for="custodian">Custodian</label><input id="custodian" maxlength="60" list="custodians" placeholder="Who takes the fee from the account"><datalist id="custodians"><option>Schwab</option><option>Fidelity</option><option>Pershing</option><option>Altruist</option><option>Interactive Brokers</option></datalist><p class="hint">Sets the layout of the fee file. If you use more than one, add a Custodian column to your values or agreements file.</p></div>
       <div class="fld"><label for="color">Color</label><input type="color" id="color" value="#1f4e79"></div>
       <div class="fld"><label for="payDays">Days to pay, for clients who get a bill</label><input id="payDays" inputmode="numeric" placeholder="30"></div>
       <div class="fld wide"><label for="payTo">How those clients pay</label><textarea id="payTo" maxlength="400" style="min-height:70px" placeholder="Where to send a check, or your payment details"></textarea></div>
-      <div class="fld"><label for="by">Prepared by</label><input id="by" maxlength="60" autocomplete="name"><p class="hint">Shown on the record, not on the bills.</p></div>
+      <div class="fld"><label for="by">Prepared by</label><input id="by" name="by" maxlength="60" autocomplete="name"><p class="hint">Shown on the record, not on the bills.</p></div>
       <div class="fld"><label for="approved">Approved by</label><input id="approved" maxlength="60"><p class="hint">Fill this in once someone has checked the run. Until then the record says “Not yet approved”.</p></div>
       <div class="fld wide"><label style="display:flex;gap:9px;align-items:center"><input type="checkbox" id="mask" style="width:auto;flex:none"> Show only the last 4 characters of account numbers on the bills</label></div>
       <div class="fld wide"><label for="note">Note on every bill</label><textarea id="note" maxlength="600" style="min-height:70px"></textarea><p class="hint">Optional.</p></div>

@@ -56,7 +56,7 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up returns.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" novalidate autocomplete="off">
     <fieldset><legend>1. Your numbers</legend><div class="grid">
       <div class="fld wide"><label for="last">Made one here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg">Optional. It fills in this form, except the numbers.</p></div>
       <div class="fld wide"><label for="ret">Client accounts, or returns</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV. For accounts: one row for each account and month, with columns named Month, Account, Value and Flow. For returns: one row a month, with columns named Gross and Net. Use account numbers, not client names. If you have a Fee column, leave the fee out of Flow. Otherwise the returns come out too high.</p><div class="map" id="retMap" hidden></div><div class="row" style="margin:8px 0 0"><button class="linkish" type="button" id="tplA">Get a sample accounts file</button><button class="linkish" type="button" id="tplR">Get a sample returns file</button></div></div>
@@ -66,7 +66,7 @@
       <div class="fld"><label for="benchName">Benchmark name</label><input id="benchName" maxlength="70"></div>
     </div></fieldset>
     <fieldset><legend>2. Your sheet</legend><div class="grid">
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="80"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization" maxlength="80"></div>
       <div class="fld"><label for="strategy">Strategy name</label><input id="strategy" maxlength="70"></div>
       <div class="fld wide"><label for="about">What the strategy does</label><textarea id="about" maxlength="750"></textarea><p class="hint">What it holds, how you choose it, and who it suits. A short paragraph or two.</p></div>
       <div class="fld wide"><label for="risks">Main risks</label><textarea id="risks" maxlength="900"></textarea><p class="hint">In plain words. We add that past performance doesn’t guarantee future results.</p></div>

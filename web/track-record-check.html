@@ -54,9 +54,9 @@
   <p class="note" id="paidNote" hidden></p>
   <div class="row"><button class="btn" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, made-up returns.</span></div>
 
-  <form id="f" novalidate>
+  <form id="f" novalidate autocomplete="off">
     <fieldset><legend>1. Your returns</legend><div class="grid">
-      <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization"></div>
       <div class="fld"><label for="strategy">Strategy name</label><input id="strategy"></div>
       <div class="fld wide"><label for="ret">Returns file</label><input type="file" id="ret" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="retMsg">Excel or CSV, one row for each month, quarter or day. A date, then columns named Gross and Net. If you only have returns before fees, that works too. A benchmark column is optional.</p><div class="map" id="retMap" hidden></div></div>
       <div class="fld"><label for="fee">Yearly fee (%)</label><input id="fee" inputmode="decimal" placeholder="1.00"><p class="hint">The highest fee charged to the people who will see the ad.</p></div>
