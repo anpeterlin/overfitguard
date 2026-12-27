@@ -20,7 +20,7 @@
   /** Returns dated on days the market was closed: a wrong date, or a copied row, and it counts in the result. -> a finding, or null */
   function closed(cal, from, to, what) {
     var l = cal.extra(from, to); if (!l.length) return null;
-    return { level: l.length > 1 ? 'fix' : 'check', id: 'closed', title: 'Your ' + what + ' file has a return on ' + (l.length === 1 ? 'a day' : plural(l.length, 'day')) + ' when its market was closed', text: l.slice(0, 5).map(iso).join(', ') + (l.length > 5 ? ' and ' + plural(l.length - 5, 'other day') : '') + '. ' + (l.length === 1 ? 'It counts' : 'They count') + ' in the result. Correct the date' + (l.length === 1 ? ', or remove the row if it was' : 's, or remove the rows if they were') + ' copied.' };
+    return { level: cal.sure && l.length > 1 ? 'fix' : 'check', id: 'closed', title: 'Your ' + what + ' file has a return on ' + (l.length === 1 ? 'a day' : plural(l.length, 'day')) + ' when its market ' + (cal.sure ? 'was closed' : 'looks closed'), text: l.slice(0, 5).map(iso).join(', ') + (l.length > 5 ? ' and ' + plural(l.length - 5, 'other day') : '') + '. ' + (l.length === 1 ? 'It counts' : 'They count') + ' in the result. ' + (cal.sure ? 'Correct' : 'If your account wasn\u2019t open then, correct') + ' the date' + (l.length === 1 ? ', or remove the row if it was' : 's, or remove the rows if they were') + ' copied.' };
   }
   // ---- days a daily file leaves out (the calendar itself is in ingest.js) ----
   function runs(cal, l) { var o = []; l.forEach(function (d) { var r = o[o.length - 1]; if (r && !cal.due(r.b, d - DAY).length) { r.b = d; r.n++; } else o.push({ a: d, b: d, n: 1 }); }); return o; }
