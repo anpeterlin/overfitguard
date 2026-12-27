@@ -289,7 +289,7 @@
   }
 
   /** The agreements list as it stands on the first day of a period, so that a rate that changed isn't taken for two rates. */
-  function agreed(text, map, own, from, to, carry) { var g = terms(text, map, own), t = isFinite(from) && isFinite(to) ? inEffect(g, from, to, carry) : { later: {}, merged: null }; var A = accounts(g, carry == null ? t.merged : carry, null, null, { own: own }); if (t.merged != null) { A.merged = t.merged; A.doubt = t.doubt; } return { g: g, turn: t, a: A }; }
+  function agreed(text, map, own, from, to, carry) { var g = terms(text, map, own), gaps = g.map.house >= 0 && g.rows.some(function (r) { return !(r.c[g.map.house] || '').trim(); }), t = isFinite(from) && isFinite(to) ? inEffect(g, from, to, carry) : { later: {}, merged: null }; var A = accounts(g, carry == null ? t.merged : carry, null, null, { own: own }); if (t.merged != null) { A.merged = t.merged; A.doubt = t.doubt; } A.gaps = gaps; return { g: g, turn: t, a: A }; }
 
   /** "Individual ...123" shows only the end of an account number. Find the full number in the agreements list, if just one ends that way. */
   var MASK = /(?:\.{2,}|\u2026|\*{2,}|(?:^|[^A-Z0-9])x{2,})[\s-]*(\d{3,5})$/i, same = function (p, q) { var w = function (s) { return String(s).toLowerCase().replace(/^charles /, '').split(/\W+/)[0]; }; return !p || !q || w(p) === w(q); };
