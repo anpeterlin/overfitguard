@@ -88,7 +88,7 @@
       if (TOTAL.test(id) || TOTAL.test(c.filter(Boolean)[0] || '') || !id && c.some(function (x) { return TOTAL.test(x); })) return skipped.push({ line: r.line, why: 'total' });
       if (key && blank(id)) return skipped.push({ line: r.line, why: 'no account' });
       if (nums.length && nums.every(function (n) { return blank(c[M[n.key]]) || !LOOKS[n.kind](c[M[n.key]]); }) && c.filter(Boolean).length < 3 && id.length > 24) return skipped.push({ line: r.line, why: 'note' });
-      if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A number such as 1,250,000.50 splits into pieces when it has no quote marks around it. Export the file again, or take the commas out of the numbers.', part);
+      if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A comma inside a number or a name, such as 1,250,000.50, splits it into pieces when there are no quote marks around it. Export the file again, or take those commas out.', part);
       rows.push(r);
     });
     roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0 || !european(rows.map(function (q) { return q.c[j] || ''; }), mark)) return; rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line }; }); });
@@ -109,7 +109,7 @@
     // No adviser charges 5% or a twentieth of a basis point, so each number shows which way it was typed: 1.00 is 1%, 0.01 is 1%.
     var out = v.map(function (x, i) {
       if (x == null) return null; if (cash(raw[i])) { why[i] = '\u201c' + raw[i].slice(0, 20) + '\u201d under \u201c' + head + '\u201d is an amount of money, not a rate. Put it in a column called \u201cFlat yearly fee\u201d.'; return NaN; } if (!isFinite(x) || !bare(raw[i])) return x; var n = Math.abs(x), t = +(+x).toFixed(6);
-      if (bps) return n && n < 5 ? two(i, t + '%', t + ' basis points') : x / 1e4; if (n >= 10) return two(i, '$' + t.toLocaleString('en-US') + ' a year', (t / 100).toFixed(2) + '% (' + t + ' basis points)'); if (n > 0.03 && n < 0.05) return two(i, +(t * 100).toFixed(4) + '%', t + '%'); return n >= 0.05 ? x / 100 : x; });
+      if (bps) return n && n < 5 ? two(i, t + '%', t + ' basis point' + (t === 1 ? '' : 's')) : x / 1e4; if (n >= 10) return two(i, '$' + t.toLocaleString('en-US') + ' a year', (t / 100).toFixed(2) + '% (' + t + ' basis points)'); if (n > 0.03 && n < 0.05) return two(i, +(t * 100).toFixed(4) + '%', t + '%'); return n >= 0.05 ? x / 100 : x; });
     out.why = why; return out;
   }
   /** strict: "July 15" has no year, so it is not a date. */

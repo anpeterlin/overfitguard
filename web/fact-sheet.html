@@ -154,7 +154,7 @@
   function run(){
     $('err').hidden=true; made=null;
     try{
-      if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
+      if(!ret.csv) throw new OGProof.ProofError('Add your accounts or returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.'); if(ben.csv&&!ben.ready()) throw new OGProof.ProofError('We couldn\u2019t read the benchmark file. See the note under it.');
       var a=values(), s=OGSheet.build(a); last={s:s, sample:sampled, prepared:a.today, files:[{role:s.comp?'Client accounts':'Returns',name:ret.name,sha256:ret.sha256}].concat(ben.csv?[{role:'Benchmark',name:ben.name,sha256:ben.sha256}]:[])};
       $('out').innerHTML='<p class="k">'+(sampled?'Example with made-up data':'Your fact sheet')+'</p>'+OGSheet.findings(s); $('pages').innerHTML=OGSheet.preview(s,sampled?'EXAMPLE':'PREVIEW').join(''); $('saveEx').hidden=!sampled; $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'sheet_example':'sheet_run'); paid.show();
     }catch(e){ $('res').hidden=true; last=null; if(!known(e)) console.error(e); $('err').textContent=known(e)?e.message:'Something went wrong while working this out. Check that the file has a header row and dates.'; $('err').hidden=false; }

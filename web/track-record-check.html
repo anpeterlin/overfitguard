@@ -117,7 +117,7 @@
   function run(){
     $('err').hidden=true;
     try{
-      if(!ret.csv) throw new OGProof.ProofError('Add your returns file.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.');
+      if(!ret.csv) throw new OGProof.ProofError('Add your returns file.'); if(ret.pending) throw new OGProof.ProofError('Answer the question under your file first.'); if(!ret.ready()) throw new OGProof.ProofError('We couldn\u2019t read your file yet. See the note under it.');
       var a={returns:ret.csv, map:ret.opts.map, units:ret.opts.units, fee:num('fee','The yearly fee'), today:today(), asOf:$('asof').value, kind:$('kind').value, ad:{gross:ad('g','A return before fees'), net:ad('n','A return after fees')}}, c=OGTrack.check(a);
       last={c:c, m:{firm:$('firm').value.trim(), strategy:$('strategy').value.trim(), prepared:a.today, fee:a.fee, sample:sampled, files:[{role:'Returns',name:ret.name,sha256:ret.sha256}]}};
       $('out').innerHTML=OGTrack.body(c,last.m); $('res').hidden=false; $('res').scrollIntoView({block:'start'}); $('out').focus({preventScroll:true}); OGPaid.track(sampled?'track_example':'track_run'); paid.show();
