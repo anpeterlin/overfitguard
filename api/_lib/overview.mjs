@@ -9,7 +9,7 @@ const DAY = 86400, iso = localDay, stamp = (t) => String(t || '').slice(0, 16).r
 const quiet = async (p, fallback) => { try { return await p; } catch (e) { return typeof fallback === 'function' ? fallback(e) : fallback; } };
 
 /** Settings the live site can't work without. Names only, never values. */
-export const missingSettings = (env) => ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_SUPPORT_FILE', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'RESEND_API_KEY', 'CRON_SECRET', 'ATTEST_SIGNING_KEY'].filter((k) => !env[k]);
+export const missingSettings = (env) => ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_SUPPORT_FILE', 'SUPABASE_URL', 'SUPABASE_SERVICE_KEY', 'RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'CRON_SECRET', 'ATTEST_SIGNING_KEY', 'ATTEST_PUBLIC_KEY', 'ATTEST_KEY_ID'].filter((k) => !env[k]);
 
 /** Pure: sessions in, customer rows out, newest first. */
 export function customerRows(sessions, nowSec) {
@@ -17,7 +17,7 @@ export function customerRows(sessions, nowSec) {
   return sessions.filter((s) => !seen.has(s.id) && seen.add(s.id)).sort((a, b) => b.created - a.created).map((s) => {
     const o = orderOf(s), k = kit[s.id], c = chargeOf(s);
     return { id: s.id, order: orderNo(s.id), date: iso(s.created), created: s.created, email: o.email, name: o.name, firm: o.firm, what: o.what, amount: o.amount, cents: s.amount_total || 0, refunded_cents: c?.amount_refunded || 0, payment: o.payment || null, subscription: o.subscription || null,
-      state: k ? k.state : c?.disputed ? 'disputed' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : s.mode === 'subscription' ? 'subscription' : 'paid', until: k ? iso(k.until) : null, until_sec: k ? k.until : null, renewed: !!k?.renewed };
+      state: k ? k.state : c?.disputed && !s.dispute_over ? 'disputed' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : s.mode === 'subscription' ? 'subscription' : 'paid', until: k ? iso(k.until) : null, until_sec: k ? k.until : null, renewed: !!k?.renewed };
   });
 }
 
@@ -28,7 +28,7 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
   missing.forEach((k) => act(`The setting ${k} is missing on the server.`, true)); if (!sale) act('The Adviser toolkit is switched off, so nobody can buy it.', true);
   customers.filter((c) => c.state === 'disputed').forEach((c) => act(`${c.email} disputed a payment of ${c.amount}. Answer it in Stripe.`));
   if (!lastRun || Date.parse(`${lastRun}T15:17:00Z`) / 1000 < nowSec - 2 * DAY) act(`The daily job that sends reminders last ran ${lastRun || 'never'}. It should run every day.`);
-  const bad = emails.filter((e) => !e.ok && recent(e.created_at, 7)); if (bad.length) act(`${bad.length} ${bad.length === 1 ? 'email' : 'emails'} could not be sent in the last 7 days.`, bad.some((e) => recent(e.created_at, 1.1)));
+  const bad = emails.filter((e) => !e.ok && recent(e.created_at, 7)); if (bad.length) act(`${bad.length} ${bad.length === 1 ? 'email' : 'emails'} didn\u2019t arrive in the last 7 days: ${[...new Set(bad.map((e) => `${e.to_email} (${e.kind})`))].slice(0, 5).join(', ')}. Reach them another way, or correct the address.`, bad.some((e) => recent(e.created_at, 1.1)));
   const errs = errors.filter((e) => recent(e.created_at, 7)); if (errs.length) look(`${errs.length} ${errs.length === 1 ? 'error was' : 'errors were'} reported by customers\u2019 browsers in the last 7 days.`);
   customers.filter((c) => c.what === 'Manager Verification' && c.state === 'paid' && c.created > nowSec - 30 * DAY).forEach((c) => look(`${c.email} bought a Manager Verification on ${c.date}. The written review is due 5 business days after their materials arrive.`));
   customers.filter((c) => c.state === 'active' && !c.renewed && c.until_sec < nowSec + 30 * DAY).forEach((c) => look(`${c.email}\u2019s toolkit ends on ${c.until}. They are reminded by email.`));

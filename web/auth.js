@@ -132,7 +132,10 @@
       if (!parsed) return false;
       var captured = false;
       this.linkError = parsed.access_token ? null : (parsed.error_code || parsed.error || parsed.error_description || null);
-      if (parsed.access_token) {
+      // Only when this browser asked for that email in the last day. Otherwise a link from a stranger could sign you in to their account.
+      var asked = 0; try { asked = Number(localStorage.getItem('og-asked')) || 0; localStorage.removeItem('og-asked'); } catch (e) {}
+      if (parsed.access_token && Date.now() - asked > 864e5) this.linkError = "other_browser";
+      else if (parsed.access_token) {
         var s = sessionFromTokens(parsed, nowSec());
         if (s) { this.saveSession(s); captured = true; }
       }
@@ -175,6 +178,7 @@
     _sendProviderLink: function (email) {
       var c = cfg();
       var redirect = (typeof location !== "undefined") ? (location.origin + location.pathname) : "";
+      try { localStorage.setItem("og-asked", String(Date.now())); } catch (e) {}
       var url = c.SUPABASE_URL + "/auth/v1/otp" + (redirect ? "?redirect_to=" + encodeURIComponent(redirect) : "");
       return fetch(url, {
         method: "POST",

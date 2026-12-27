@@ -11,7 +11,7 @@
   }
   var link = function (u, t) { return el('a', t, { href: u, target: '_blank', rel: 'noopener' }); }, STATE = { active: 'Active until ', ended: 'Ended ', refunded: 'Refunded', disputed: 'DISPUTED', processing: 'Bank payment on its way', failed: 'Bank payment failed', subscription: 'Subscription', paid: 'Paid' };
   function load() {
-    if (!OGAuth.getSession()) { $('status').textContent = ''; $('status').appendChild(link('/account', 'Sign in')).target = ''; $('status').appendChild(document.createTextNode(' with the support address, then come back to this page.')); return; }
+    if (!OGAuth.getSession()) { $('status').textContent = ''; $('status').appendChild(link('/account', 'Sign in')).target = ''; $('status').appendChild(document.createTextNode(' to continue, then come back to this page.')); return; }
     return OGSeal.call('/api/admin').then(function (d) {
       if (d._status !== 200) { $('page').hidden = true; $('status').hidden = false; $('status').textContent = d._status === 401 ? 'Please sign in again on the My account page.' : d.error || 'Couldn\u2019t load this page.'; return; }
       $('status').hidden = true; $('page').hidden = false; try { localStorage.setItem('og-owner', '1'); } catch (e) {}   // your own visits aren't counted in this browser

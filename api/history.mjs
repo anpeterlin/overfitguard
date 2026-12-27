@@ -4,20 +4,18 @@
 // and key the history on the authenticated email. We store only audit SUMMARIES (verdict + a few
 // metrics) — never the raw returns, which stay in the browser. GET degrades to an empty list on a
 // store failure rather than erroring, so a DB hiccup never breaks the page.
-import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
+import { AWAY, callerOf } from './_lib/auth.mjs';
 import { historyStoreFromEnv, sanitizeHistoryRow } from './_lib/history.mjs';
+import { storeFromEnv } from './_lib/store.mjs';
 
 /**
  * @param deps - test injection: { env, store, verify } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env;
-  const authHeader = req.headers['authorization'] || req.headers['Authorization'] || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
-  const verify = deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) }));
-  const payload = await verify(token);
-  if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
+  if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
+  let payload; try { payload = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!payload) return res.status(401).json({ error: 'unauthenticated' });
 
   const email = payload.email;
   const store = deps.store || historyStoreFromEnv(env);
@@ -37,6 +35,7 @@ export default async function handler(req, res, deps = {}) {
     const row = sanitizeHistoryRow(body);
     if (!row) return res.status(400).json({ error: 'invalid history row' });
     try {
+      const ent = await (deps.entitlements || storeFromEnv(env)).get(email); if (!ent || !ent.pro) return res.status(402).json({ error: 'saved history is part of Pro' });
       await store.add(email, row);
       return res.status(200).json({ saved: true });
     } catch {

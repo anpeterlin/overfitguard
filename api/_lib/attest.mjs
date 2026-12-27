@@ -19,6 +19,7 @@
 //
 // No runtime dependencies — Node's built-in `crypto` does Ed25519 and SHA-256.
 import crypto from 'node:crypto';
+import { timedFetch } from './net.mjs';
 
 export const ATTESTATION_VERSION = 3;   // 3 = states periods_per_year, which every Sharpe depends on
 
@@ -325,7 +326,7 @@ export class SupabaseAttestationStore {
     this.url = url.replace(/\/+$/, '');
     this.key = serviceKey;
     this.table = table;
-    this.fetch = fetchImpl || globalThis.fetch;
+    this.fetch = fetchImpl || timedFetch;
   }
   _headers(extra = {}) {
     return { apikey: this.key, Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json', ...extra };
@@ -357,11 +358,15 @@ export class SupabaseAttestationStore {
   /** Every attestation, public columns only (no email), for the transparency log. Ordered oldest-first
    *  so the chain is stable; buildLog re-sorts defensively anyway. */
   async listAll(limit = 1000) {
-    const u = `${this.url}/rest/v1/${this.table}`
-      + `?select=${SELECT_COLS}&order=issued_at.asc,id.asc&limit=${limit}`;
-    const r = await this.fetch(u, { headers: this._headers() });
-    if (!r.ok) throw new Error(`supabase attestation listAll failed: ${r.status}`);
-    return await r.json();
+    const all = [];
+    while (all.length < limit) {                 // the database gives at most 1,000 rows at a time
+      const n = Math.min(1000, limit - all.length), u = `${this.url}/rest/v1/${this.table}`
+        + `?select=${SELECT_COLS}&order=issued_at.asc,id.asc&limit=${n}&offset=${all.length}`;
+      const r = await this.fetch(u, { headers: this._headers() });
+      if (!r.ok) throw new Error(`supabase attestation listAll failed: ${r.status}`);
+      const l = await r.json(); all.push(...l); if (l.length < n) break;
+    }
+    return all;
   }
 }
 

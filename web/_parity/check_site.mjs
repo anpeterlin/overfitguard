@@ -48,3 +48,22 @@ test("tested claims, data promises and private pages", () => {
   for (const p of ["web/account.html", "web/admin.html"]) assert.ok(read(p).includes('content="noindex"'), p); for (const u of ["/account<", "/admin<"]) assert.ok(!read("sitemap.xml").includes(u)); for (const u of ["/pricing<", "/help<", "/contact<", "/your-data<", "/backtest<"]) assert.ok(read("sitemap.xml").includes(u), u); assert.ok(!read("web/sitemap.html").includes('"/admin"'));
   for (const p of PAGES) assert.ok(!/SEC[- ]approved|guaranteed|fully compliant/i.test(read(p)), p);
 });
+
+test("the browser may send data only to us and our sign-in service, and the pages say so", () => {
+  const H = Object.fromEntries(V.headers[0].headers.map((h) => [h.key, h.value])), csp = Object.fromEntries(H["Content-Security-Policy"].split("; ").map((d) => [d.split(" ")[0], d.split(" ").slice(1).join(" ")]));
+  assert.equal(csp["connect-src"], `'self' ${/SUPABASE_URL: "([^"]+)"/.exec(read("web/config.js"))[1]}`); for (const [k, v] of [["default-src", "'self'"], ["form-action", "'self'"], ["object-src", "'none'"], ["base-uri", "'self'"]]) assert.equal(csp[k], v, k); assert.ok(!/https?:|\*|unsafe-eval/.test(csp["script-src"]));
+  assert.match(read("web/your-data.html"), /send data only to us and our sign-in service/); assert.equal(H["Strict-Transport-Security"], "max-age=63072000; includeSubDomains");
+});
+
+test("promises to customers are made in the terms, not only on a web page", () => {
+  const t = read("web/terms.html"), d = read("web/your-data.html"), p = read("web/privacy.html"); for (const h of [t, d, p]) assert.match(h, /72 hours/); assert.match(t, /refund the unused part/); assert.match(d, /refund the unused part/); assert.match(read("web/refund.html"), /refund the unused part/);
+  for (const w of ["Vercel", "Supabase", "Stripe", "Resend", "Google", "Cloudflare", "Anthropic"]) for (const h of [t, d, p]) assert.ok(h.includes(w), w);      // everyone who helps us run it
+  const n = [...t.matchAll(/<h2 id="([a-z-]+)">(\d+)\. /g)], toc = [...t.slice(0, t.indexOf('id="service"')).matchAll(/<li><a href="#([a-z-]+)"/g)].map((m) => m[1]); assert.deepEqual(n.map((m) => m[1]), toc); assert.deepEqual(n.map((m) => +m[2]), toc.map((_, i) => i + 1));
+});
+
+test("sealed files: old and new wording both check, and the outside clock is named", async () => {
+  const S = require("../proof-seal.js"), body = "<html>report", seal = { v: 1, id: "sf_1", sha256: await S.sha256(body), issued_at: "2026-12-27T01:00:00.000Z", key_id: "k1", scope: "s" }, rec = (tsa) => ({ valid: true, seal, signature: "x", timestamp: tsa ? "t" : null, timestamp_tsa: tsa });
+  const old = `${body}\n<!-- overfitguard-seal -->\n<div class="pf" style="margin-top:28px;border:1px solid #c2ccd5;border-radius:10px;padding:14px 16px;break-inside:avoid"><p style="margin:0"><b>Sealed 2026-12-27</b></p><p class="m">s</p><p class="m">Seal sf_1<br>Fingerprint <code>${seal.sha256}</code></p><p class="m">To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.</p></div>\n<script type="application/json" id="seal">${JSON.stringify({ seal, signature: "x", timestamp: "t", timestamp_tsa: "http://timestamp.digicert.com" })}</script></body></html>\n`;
+  const r = rec("http://timestamp.digicert.com"); for (const f of [old, body + S.block(r)]) { assert.equal((await S.check(f, async () => r)).ok, true); assert.equal((await S.check(f.replace("report", "rep0rt"), async () => r)).ok, false); assert.equal((await S.check(f.replace("<b>Sealed", "<b>Approved"), async () => r)).ok, false); }
+  assert.match(S.block(r), /Outside timestamp: DigiCert/); assert.match(S.block(rec(null)), /Outside timestamp: none/); assert.match(S.block(r), /check-seal/);
+});

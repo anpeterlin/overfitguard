@@ -33,7 +33,7 @@ test('a new subscriber is sent the terms; the owner is told', async () => {
   const sent = [];
   const fetchImpl = async (u, o) => { if (u.includes('api.stripe.com')) return { ok: true, json: async () => sub('year', 365) }; sent.push(JSON.parse(o.body)); return { ok: true, status: 200 }; };
   const event = { type: 'checkout.session.completed', data: { object: { id: 'cs_2', mode: 'subscription', subscription: 'sub_1', payment_status: 'paid', amount_total: 14900, currency: 'usd', customer_details: { email: 'ann@fund.com' }, metadata: { plan: 'pro' } } } };
-  assert.deepEqual(await announceSale({ env: { RESEND_API_KEY: 'k', STRIPE_SECRET_KEY: 's' }, event, fetchImpl, wait: async () => {} }), { sent: 2 });
+  assert.deepEqual(await announceSale({ env: { RESEND_API_KEY: 'k', STRIPE_SECRET_KEY: 's' }, event, fetchImpl, wait: async () => {} }), { sent: 2, failed: 0 });
   assert.deepEqual(sent.map((m) => m.to).sort(), ['ann@fund.com', 'support@overfitguard.com']);
   assert.match(sent.find((m) => m.to === 'ann@fund.com').text, /until you cancel/);
 });
@@ -41,9 +41,11 @@ test('a new subscriber is sent the terms; the owner is told', async () => {
 async function runCron({ auth = 'Bearer s3', claimed = new Set(), mail = 200, stripe = 200 } = {}) {
   const mails = [], fetchImpl = async (u, o = {}) => {
     if (u.includes('api.stripe.com')) return { ok: stripe < 400, status: stripe, json: async () => ({ data: u.includes('/subscriptions') ? [sub('year', 30)] : [], has_more: false }) };
-    if (/rest\/v1\/(toolkit_grants|accounts|email_log|no_email)/.test(u)) return { ok: true, status: 200, json: async () => [] };
+    if (/rest\/v1\/(toolkit_grants|accounts|email_log|purchase_rules)/.test(u)) return { ok: true, status: 200, json: async () => [] };
     if (u.includes('renewal_notices')) {
       if (o.method === 'DELETE') { claimed.delete(decodeURIComponent(u.split('key=eq.')[1])); return { ok: true, status: 204 }; }
+      if (!o.method) return { ok: true, status: 200, json: async () => [{ created_at: new Date(NOW * 1000).toISOString(), sent_at: new Date(NOW * 1000).toISOString() }] };
+      if (o.method === 'PATCH') return { ok: true, status: 204 };
       const { key } = JSON.parse(o.body); if (claimed.has(key)) return { ok: false, status: 409 }; claimed.add(key); return { ok: true, status: 201 };
     }
     const m = JSON.parse(o.body); mails.push(m); const s = m.to === 'support@overfitguard.com' ? 200 : mail; return { ok: s < 400, status: s };

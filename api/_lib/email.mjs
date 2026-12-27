@@ -1,5 +1,7 @@
 // Shared layout and sender for the emails we send ourselves (sign-in, purchase welcome, sale notice).
+import crypto from 'node:crypto';
 import { dbFrom } from './db.mjs';
+import { timedFetch } from './net.mjs';
 
 const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 export const ADDRESS = 'Overfitguard, LLC, 1710 Keller Parkway #2501, Keller, TX 76248';
@@ -22,15 +24,16 @@ ${body}
 </td></tr></table></body></html>`;
 }
 
-/** Throws on failure. `idempotencyKey` makes a repeat within 24 hours a no-op at Resend. */
-export async function sendEmail({ key, from = 'OverfitGuard <noreply@overfitguard.com>', to, replyTo = 'support@overfitguard.com', subject, text, html, idempotencyKey, fetchImpl = globalThis.fetch }) {
+/** Gives back Resend's number for the email. Throws on failure, with `status`. `idempotencyKey` makes a repeat within 24 hours a no-op at Resend. */
+export async function sendEmail({ key, from = 'OverfitGuard <noreply@overfitguard.com>', to, replyTo = 'support@overfitguard.com', subject, text, html, idempotencyKey, fetchImpl = timedFetch }) {
   const r = await fetchImpl('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
     body: JSON.stringify({ from, to, reply_to: replyTo, subject, text, ...(html ? { html } : {}) }),
   });
-  if (r.status === 409 && idempotencyKey) return;       // Resend already has this one: a repeat with, say, a new invoice link
-  if (!r.ok) throw new Error(`resend failed: ${r.status}`);
+  if (r.status === 409 && idempotencyKey) return null;  // Resend already has this one: a repeat with, say, a new invoice link
+  if (!r.ok) throw Object.assign(new Error(`resend failed: ${r.status}`), { status: r.status });
+  return (await Promise.resolve().then(() => r.json()).catch(() => null))?.id || null;
 }
 
 const link = (u, t) => `<a href="${u}" style="color:#8f5609">${t}</a>`;
@@ -51,13 +54,19 @@ export function compose({ subject, title, preview, parts }) {
   return { subject, text: `${text.join('\n\n')}\n\n${ADDRESS}\nQuestions? Reply to this email.`, html: layout({ title: escapeHtml(title), preview: escapeHtml(preview), body: html.join('\n') }) };
 }
 
-/** Sends, and notes in email_log what kind of email went to whom and whether it was accepted. Never the contents.
- *  final: false = the caller will try again, so a failure isn't one yet. */
+const keyCode = (k) => crypto.createHash('sha256').update(String(k)).digest('hex').slice(0, 40);      // keys can hold an address
+/** Has the email with this key gone out before? Resend forgets after a day; Stripe repeats an event for three. */
+export async function alreadySent(env, idempotencyKey, fetchImpl) {
+  const db = dbFrom(env, fetchImpl); if (!db || !idempotencyKey) return false;
+  return (await db.select('email_log', { key: `eq.${keyCode(idempotencyKey)}`, ok: 'is.true', select: 'id', limit: '1' })).length > 0;
+}
+/** Sends, and notes in email_log what kind of email went to whom and whether it was accepted. Never the contents. Resend tells
+ *  /api/email-events later if it bounced. final: false = the caller will try again, so a failure isn't one yet. */
 export async function deliver(env, { kind, fetchImpl, final = true, ...mail }) {
-  let error = null;
-  try { await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...mail }); } catch (e) { error = e; }
+  let error = null, resend_id = null;
+  try { resend_id = await sendEmail({ key: env.RESEND_API_KEY, fetchImpl, ...mail }); } catch (e) { error = e; }
   const db = dbFrom(env, fetchImpl);
-  if (db && (!error || final)) await db.insert('email_log', { to_email: mail.to, kind, ok: !error, error: error ? String(error.message).slice(0, 200) : null }).catch(() => {});
+  if (db && (!error || final)) await db.insert('email_log', { to_email: String(mail.to).toLowerCase(), kind, ok: !error, error: error ? String(error.message).slice(0, 200) : null, key: mail.idempotencyKey ? keyCode(mail.idempotencyKey) : null, resend_id }).catch(() => {});
   if (error) throw error;
 }
 export const ownerOf = (env) => env.LEAD_NOTIFY_EMAIL || 'support@overfitguard.com';

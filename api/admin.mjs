@@ -3,7 +3,7 @@
 //   GET                                      everything the admin page shows
 //   POST {action:'grant', email, months, note}   give free Adviser toolkit access
 //   POST {action:'revoke', id}                   take it back
-import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
+import { AWAY, callerOf } from './_lib/auth.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { overview } from './_lib/overview.mjs';
 import { addMonths } from './_lib/entitlements.mjs';
@@ -21,9 +21,8 @@ export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env, method = (req.method || 'GET').toUpperCase(), now = deps.now || Date.now();
   if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
   if (method !== 'GET' && method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
-  const h = req.headers.authorization || req.headers.Authorization || '';
-  const who = await (deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) })))(h.startsWith('Bearer ') ? h.slice(7) : null).catch(() => null);
-  if (!who || !who.email) return res.status(401).json({ error: 'unauthenticated' });
+  let who; try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!who) return res.status(401).json({ error: 'unauthenticated' });
   if (!isAdmin(env, who)) return res.status(403).json({ error: 'This page is for the owner of OverfitGuard.' });
   const db = deps.db || dbFrom(env, deps.fetchImpl);
   if (!db) return res.status(503).json({ error: 'not configured' });

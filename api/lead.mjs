@@ -6,7 +6,8 @@
 import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
 import { deliver } from './_lib/email.mjs';
 import { messageReceived } from './_lib/letters.mjs';
-import { countRecent, leadDecision } from './_lib/ratelimit.mjs';
+import { dbFrom } from './_lib/db.mjs';
+import { allowVisitor, countRecent, leadDecision } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '16kb' } } };
 
@@ -41,6 +42,7 @@ export default async function handler(req, res, deps = {}) {
     return res.status(503).json({ error: 'not_configured' });
   }
 
+  if (!(await allowVisitor({ db: deps.db || dbFrom(env, deps.fetchImpl), env, req, kind: 'lead' }))) return res.status(429).json({ error: 'rate_limited' });
   // Abuse ceiling (see _lib/ratelimit.mjs). Fails open: a lookup failure never blocks a prospect.
   const count = deps.count || countRecent;
   const [sameEmail, total] = await Promise.all([
@@ -62,7 +64,7 @@ export default async function handler(req, res, deps = {}) {
 
   // Best-effort notification — must never fail the request.
   if (limit.notify) {
-    try { await (deps.notify || notifyLead)({ env, row: decision.row }); } catch { /* ignore */ }
+    try { await (deps.notify || notifyLead)({ env, row: decision.row, fetchImpl: deps.fetchImpl }); } catch { /* ignore */ }
     // Tell the sender it arrived. Only once an hour per address, not at all when we can't count, and nothing they typed is repeated back.
     if (env.RESEND_API_KEY && sameEmail === 0) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
   }

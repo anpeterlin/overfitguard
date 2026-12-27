@@ -3,6 +3,7 @@
 // so use up) before the customer does. Ours links to overfitguard.com, where a button press spends the token.
 import crypto from 'node:crypto';
 import { ADDRESS, button, deliver, layout } from './email.mjs';
+import { timedFetch } from './net.mjs';
 
 const EMAIL_RE = /^[^\s@<>"',;:\\]+@[^\s@<>"',;:\\]+\.[^\s@<>"',;:\\]{2,}$/;
 export function cleanEmail(v) {
@@ -10,19 +11,22 @@ export function cleanEmail(v) {
   return e.length <= 200 && EMAIL_RE.test(e) ? e : null;
 }
 
-export const SIGNIN_LIMITS = { perEmailPerMinute: 1, perEmailPerHour: 6, globalPerHour: 100 };
-/** 'send', 'wait' (this address asked too often) or 'defer' (unusual volume: let the caller use Supabase's own mailer). */
-export function signinDecision({ minute, hour, total } = {}) {
-  if (minute != null && minute >= SIGNIN_LIMITS.perEmailPerMinute) return 'wait';
-  if (hour != null && hour >= SIGNIN_LIMITS.perEmailPerHour) return 'wait';
-  if (total != null && total >= SIGNIN_LIMITS.globalPerHour) return 'defer';
-  return 'send';
+// The same person asking again from the same place waits. Someone else asking for that address can't use up its owner's turns.
+export const SIGNIN_LIMITS = { perMinute: 1, perHour: 6, perAddressPerHour: 15, perVisitorPerHour: 30, globalPerHour: 100 };
+/** Pure. `before`: the requests accepted in the last hour. -> 'send', 'wait' (asked too often) or 'defer' (unusual volume: let the caller use Supabase's own mailer). */
+export function signinDecision({ before = [], email_hash, ip_hash, now = Date.now() }) {
+  const mine = before.filter((r) => r.email_hash === email_hash), here = mine.filter((r) => (r.ip_hash || null) === (ip_hash || null)), L = SIGNIN_LIMITS;
+  if (here.filter((r) => Date.parse(r.created_at) > now - 60e3).length >= L.perMinute || here.length >= L.perHour || mine.length >= L.perAddressPerHour) return 'wait';
+  if (ip_hash && before.filter((r) => r.ip_hash === ip_hash).length >= L.perVisitorPerHour) return 'wait';
+  return before.length >= L.globalPerHour ? 'defer' : 'send';
 }
+/** pat+1@firm.com and pat+2@firm.com arrive in one inbox, so they share its limits. */
+export const inboxOf = (email) => email.replace(/\+[^@]*@/, '@');
 
 export const emailHash = (email, secret) => crypto.createHmac('sha256', String(secret)).update(email).digest('hex');
 
 /** Ask Supabase for a one-time token without sending anything. Creates the account on first sign-in. */
-export async function createSigninToken({ url, serviceKey, email, fetchImpl = globalThis.fetch }) {
+export async function createSigninToken({ url, serviceKey, email, fetchImpl = timedFetch }) {
   const r = await fetchImpl(`${url.replace(/\/+$/, '')}/auth/v1/admin/generate_link`, {
     method: 'POST',
     headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' },

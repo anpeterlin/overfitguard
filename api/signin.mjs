@@ -1,14 +1,14 @@
 // POST /api/signin {email}: email a one-time sign-in link and code (see _lib/signin.mjs). Public.
 // The answer never says whether an account exists. On 5xx the browser falls back to Supabase's own email,
 // so a problem here can't lock anyone out.
-import { cleanEmail, createSigninToken, emailHash, sendSigninEmail, signinDecision, signinUrl } from './_lib/signin.mjs';
-import { insertLead as insertRow } from './_lib/lead.mjs';
-import { countRecent } from './_lib/ratelimit.mjs';
+import { cleanEmail, createSigninToken, emailHash, sendSigninEmail, signinDecision, signinUrl, inboxOf } from './_lib/signin.mjs';
+import { dbFrom } from './_lib/db.mjs';
+import { visitorCode } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '2kb' } } };
 const SITE = 'https://www.overfitguard.com';   // fixed, never taken from the request: this URL carries a credential
 
-/** @param deps - test injection: { env, fetchImpl, count, insert } (production passes none). */
+/** @param deps - test injection: { env, fetchImpl, db, now } (production passes none). */
 export default async function handler(req, res, deps = {}) {
   if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
@@ -23,19 +23,17 @@ export default async function handler(req, res, deps = {}) {
   const url = env.SUPABASE_URL, serviceKey = env.SUPABASE_SERVICE_KEY, key = env.RESEND_API_KEY;
   if (!url || !serviceKey || !key) return res.status(503).json({ error: 'unavailable' });
 
-  const count = deps.count || countRecent, insert = deps.insert || insertRow, fetchImpl = deps.fetchImpl;
-  const email_hash = emailHash(email, serviceKey), table = 'signin_requests';
-  const [minute, hour, total] = await Promise.all([
-    count({ url, serviceKey, table, minutes: 1, eq: { email_hash } }),
-    count({ url, serviceKey, table, minutes: 60, eq: { email_hash } }),
-    count({ url, serviceKey, table, minutes: 60 }),
-  ]);
-  const decision = signinDecision({ minute, hour, total });
-  if (decision === 'wait') return res.status(429).json({ error: 'rate limit' });
-  if (decision === 'defer') return res.status(503).json({ error: 'unavailable' });
-
+  const fetchImpl = deps.fetchImpl, now = deps.now || Date.now(), db = deps.db || dbFrom(env, fetchImpl), table = 'signin_requests';
+  const email_hash = emailHash(inboxOf(email), serviceKey), ip_hash = visitorCode(req, serviceKey);
   try {
-    await insert({ url, serviceKey, table, row: { email_hash } });   // no record, no email: the limits depend on it
+    // Write first, then look at who was before us: many requests at the same moment can't all think they are the first.
+    const row = await db.add(table, { email_hash, ip_hash, kind: 'signin' });
+    const before = await db.select(table, { kind: 'eq.signin', created_at: `gte.${new Date(now - 3600e3).toISOString()}`, id: `lt.${row.id}`, select: 'email_hash,ip_hash,created_at' });
+    const decision = signinDecision({ before, email_hash, ip_hash, now });
+    if (decision !== 'send') {
+      await db.update(table, { id: `eq.${row.id}` }, { kind: 'refused' });          // a refused request uses up nobody's turn
+      return decision === 'wait' ? res.status(429).json({ error: 'rate limit' }) : res.status(503).json({ error: 'unavailable' });
+    }
     const { tokenHash, code } = await createSigninToken({ url, serviceKey, email, fetchImpl });
     await sendSigninEmail({ env, to: email, link: signinUrl(SITE, tokenHash, body.page), code, fetchImpl });
   } catch (e) {

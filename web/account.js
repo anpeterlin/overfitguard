@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); }, D = null, TOOL = { billing: 'Client bills', fees: 'Fee check', year: 'Yearly fee test', sheet: 'Fact sheet', track: 'Track record check', proof: 'Backtest check' };
-  var STATE = { active: 'Active', ended: 'Ended', refunded: 'Refunded', disputed: 'Disputed', processing: 'Bank payment on its way', failed: 'Bank payment failed. You weren\u2019t charged', subscription: 'Subscription', paid: 'Paid' };
+  var STATE = { active: 'Active', ended: 'Ended', refunded: 'Refunded', disputed: 'Disputed', processing: 'Bank payment on its way', failed: 'Bank payment failed. You weren\u2019t charged', closed: 'Closed when the account was deleted', subscription: 'Subscription', paid: 'Paid' };
   function el(tag, text, attrs) { var e = document.createElement(tag); if (text != null) e.textContent = text; Object.keys(attrs || {}).forEach(function (k) { if (k in e && k !== 'list') e[k] = attrs[k]; else e.setAttribute(k, attrs[k]); }); return e; }
   function add(p) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) p.appendChild(typeof arguments[i] === 'string' ? document.createTextNode(arguments[i]) : arguments[i]); return p; }
   var day = function (d) { return d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : ''; };
@@ -11,7 +11,7 @@
   function msg(id, text, bad) { $(id).textContent = text || ''; $(id).className = 'hint' + (text ? bad ? ' no' : ' ok' : ''); }
   function busy(b, f) { if (b.disabled) return; b.disabled = true; return Promise.resolve().then(f).then(function () { b.disabled = false; }, function (e) { b.disabled = false; throw e; }); }
   function ask(body) { return OGSeal.call('/api/account', body).then(function (r) { if (r._status === 401) { signedOut(); throw new Error('Please sign in again.'); } if (r._status !== 200) throw new Error(r.error || 'Something went wrong. Please try again in a minute.'); return r; }); }
-  function signedOut() { show('out'); $('signin').hidden = false; $('codeForm').hidden = true; }
+  function signedOut() { show('out'); if (/[?&]buy=1/.test(location.search)) { $('outTitle').textContent = 'Buy the Adviser toolkit: $495 for 12 months'; $('outText').textContent = 'First, enter your work email and we send you a code. Next you see the order and pay by card or US bank transfer. It does not renew.'; } $('signin').hidden = false; $('codeForm').hidden = true; }
 
   function load() {
     if (!OGAuth.getSession()) return signedOut();
@@ -27,7 +27,7 @@
       add(card, el('p', 'Fee billing, fee checks and the yearly fee test for your firm. ' + (t.strategy_set ? 'Its one strategy for the other tools is chosen.' : 'Its one strategy for the other tools isn\u2019t chosen yet: the first fact sheet or performance file you save sets it.'), { className: 'hint' }));
       if (t.from) add(card, el('p', 'Shared with you by ' + t.from + '.', { className: 'hint' })); if (t.free) add(card, el('p', 'Free access.', { className: 'hint' })); T.appendChild(card);
     }); else add(T, el('p', 'You don\u2019t have the Adviser toolkit. Every check is free. You need it to save finished bills, fee records and fact sheets.'));
-    var renew = D.renewable; $('buyBox').hidden = D.covered && !renew; $('buyBtn').textContent = renew ? 'Add 12 months for $495' : 'Buy for $495';
+    var renew = D.renewable; $('buyBox').hidden = D.pending || D.covered && !renew; $('pending').hidden = !D.pending; $('buyBtn').textContent = renew ? 'Add 12 months for $495' : 'Buy for $495';
     $('buyNote').textContent = renew ? 'The new 12 months start on ' + day(renew) + ', when the current ones end, with the same strategy.' : (own.length ? 'The 12 months start today. ' : '') + 'One payment for 12 months. It does not renew. Pay by card or bank transfer, with an invoice in your firm\u2019s name.';
     // people
     $('peopleBox').hidden = !D.can_add && !D.people.length; var P = $('people'); P.textContent = '';
@@ -40,7 +40,7 @@
     $('subBox').hidden = !D.pro && !D.billing; if (D.pro) $('subText').textContent = 'You have ' + (D.pro.plan === 'team' ? 'Team' : 'Pro') + ' for the backtest audit' + (D.pro.until ? ' until ' + day(D.pro.until) : '') + '.'; else $('subText').textContent = 'You don\u2019t have a subscription now.'; $('portal').hidden = !D.billing;
     // files
     var F = $('files'); F.textContent = ''; $('noFiles').hidden = D.files.length > 0; $('fileTable').hidden = !D.files.length;
-    D.files.slice(0, 50).forEach(function (f) { add(F, add(el('tr'), el('td', f.date), el('td', TOOL[f.tool] || 'Sealed file'), add(el('td'), el('code', f.id)))); }); $('moreFiles').hidden = D.files.length <= 50;
+    D.files.slice(0, 50).forEach(function (f) { add(F, add(el('tr'), el('td', f.date), el('td', TOOL[f.tool] || 'Sealed file'), el('td', f.by || 'You'), add(el('td'), el('code', f.id)))); }); $('moreFiles').hidden = D.files.length <= 50;
   }
 
   $('signin').addEventListener('submit', function (e) { e.preventDefault(); var v = $('email').value.trim(); msg('inMsg'); busy($('sendBtn'), function () { return OGAuth.sendLink(v, 'account').then(function (r) { $('signin').hidden = true; $('codeForm').hidden = false; $('codeHint').textContent = r.code ? 'Sent to ' + v + '. It can take a minute. Check your junk folder too.' : 'Open the link we sent to ' + v + '.'; $('code').focus(); }); }).catch(function (e) { msg('inMsg', e.message === 'rate limit' ? 'Too many emails. Wait a few minutes and try again.' : e.message, true); }); });

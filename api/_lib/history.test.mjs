@@ -43,7 +43,7 @@ test('history handler: GET/POST/DELETE for the authed user; 401 / 400 / 405', as
   const store = new MemoryHistoryStore();
   const call = async (method, headers, body) => {
     const res = mockRes();
-    await historyHandler({ method, headers, body }, res, { env: {}, store, verify });
+    await historyHandler({ method, headers, body }, res, { env: {}, store, verify, entitlements: { get: async () => ({ pro: true }) } });
     return res;
   };
   assert.equal((await call('GET', {})).statusCode, 401);                     // no token
@@ -71,7 +71,7 @@ test('history handler: GET/POST/DELETE for the authed user; 401 / 400 / 405', as
 test('history handler: GET degrades to an empty list when the store throws (never breaks the page)', async () => {
   const store = { list: async () => { throw new Error('db down'); } };
   const res = mockRes();
-  await historyHandler({ method: 'GET', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store, verify });
+  await historyHandler({ method: 'GET', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store, verify, entitlements: { get: async () => ({ pro: true }) } });
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, { history: [] });
 });
@@ -81,7 +81,7 @@ test('history handler: POST body may arrive as a JSON string', async () => {
   const res = mockRes();
   await historyHandler(
     { method: 'POST', headers: { authorization: 'Bearer a@b.com' }, body: JSON.stringify({ verdict: 'INCONCLUSIVE' }) },
-    res, { env: {}, store, verify });
+    res, { env: {}, store, verify, entitlements: { get: async () => ({ pro: true }) } });
   assert.equal(res.statusCode, 200);
   assert.equal((await store.list('a@b.com'))[0].verdict, 'INCONCLUSIVE');
 });

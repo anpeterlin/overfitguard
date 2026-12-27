@@ -5,6 +5,7 @@
 // verify the signature against that public key set — the backend never holds a secret that could mint
 // tokens. No third-party dependencies (Node's built-in `crypto` verifies ES256/RS256 from a JWK).
 import crypto from 'node:crypto';
+import { timedFetch } from './net.mjs';
 
 function b64urlToBuf(s) {
   return Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
@@ -20,8 +21,8 @@ const JWKS_TTL_MS = 10 * 60 * 1000;
 async function loadJwks(jwksUrl, fetchImpl, nowMs, force = false) {
   const cached = _jwksCache.get(jwksUrl);
   if (!force && cached && nowMs - cached.at < JWKS_TTL_MS) return cached.keys;
-  const doFetch = fetchImpl || globalThis.fetch;
-  const r = await doFetch(jwksUrl, { headers: { Accept: 'application/json' } });
+  const doFetch = fetchImpl || timedFetch;
+  const r = await Promise.resolve().then(() => doFetch(jwksUrl, { headers: { Accept: 'application/json' } })).catch(() => null);
   if (!r || !r.ok) {
     if (cached) return cached.keys; // serve stale rather than fail if the endpoint blips
     throw new Error(`jwks fetch failed: ${r ? r.status : 'no response'}`);
@@ -83,7 +84,7 @@ export async function verifySupabaseJwt(token, opts = {}) {
 
   let keys = null;
   if (opts.jwks) keys = Array.isArray(opts.jwks) ? opts.jwks : (opts.jwks.keys || []);
-  else if (opts.jwksUrl) { try { keys = await loadJwks(opts.jwksUrl, opts.fetchImpl, nowMs); } catch { return null; } }
+  else if (opts.jwksUrl) keys = await loadJwks(opts.jwksUrl, opts.fetchImpl, nowMs);   // throws when we can't tell: that is an outage, not a bad token
   else return null;
 
   const signingInput = `${header}.${body}`;
@@ -110,3 +111,17 @@ export async function verifySupabaseJwt(token, opts = {}) {
 export function jwksUrlFor(supabaseUrl) {
   return `${String(supabaseUrl || '').replace(/\/+$/, '')}/auth/v1/.well-known/jwks.json`;
 }
+
+/**
+ * Who is calling? The payload with a tidy `email`, or null when they aren't signed in. Throws when the keys can't be read.
+ * Every sign-in here goes through the person's inbox. One made with a password is refused: Supabase would let a stranger
+ * set a password on an address before its owner first signs in.
+ */
+export async function callerOf(req, env, verify) {
+  const h = (req.headers && (req.headers.authorization || req.headers.Authorization)) || '';
+  const who = await (verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) })))(h.startsWith('Bearer ') ? h.slice(7) : null);
+  if (!who || !who.email) return null;
+  const how = Array.isArray(who.amr) ? who.amr.map((a) => (typeof a === 'string' ? a : a?.method)) : [];
+  return how.includes('password') ? null : who;
+}
+export const AWAY = 'We couldn\u2019t check your sign-in just now. Please try again in a minute.';

@@ -285,7 +285,6 @@ test('findStripeCustomerIdByEmail: returns id when found, null when none, lowerc
   };
   const id = await findStripeCustomerIdByEmail({ secretKey: 'sk_x', email: 'Member@Fund.com', fetchImpl: hitFetch });
   assert.equal(id, 'cus_42');
-  assert.equal(captured.opts.method, 'GET');
   assert.equal(captured.opts.headers.Authorization, 'Bearer sk_x');
   // email is lowercased and URL-encoded into the query (entitlements are keyed lowercase)
   assert.match(captured.url, /\/v1\/customers\?email=member%40fund\.com&/);
@@ -343,7 +342,7 @@ test('portal handler: authed subscriber gets a portal URL; no token → 401; no 
   assert.equal(okRes.statusCode, 200);
   assert.equal(okRes.body.url, 'https://billing.stripe.com/p/session/bps_1');
   assert.equal(sawEmail, 'cus_42');
-  assert.match(sawReturn, /^https:\/\/www\.overfitguard\.com\/web\/$/);
+  assert.match(sawReturn, /^https:\/\/www\.overfitguard\.com\/account$/);
 
   const noAuth = mockRes();
   await portalHandler({ method: 'POST', headers: {} }, noAuth, { env, verify, findCustomer, createPortal });

@@ -5,7 +5,9 @@
 // so there is no second list of purchases that could disagree with it. The first file saved under a purchase fixes
 // which strategy that purchase covers.
 import crypto from 'node:crypto';
-import { completedSessions, MONTHS, PLAN, toolkitPurchases } from './coverage.mjs';
+import { completedSessions, MONTHS, PLAN, rulesFor, toolkitPurchases } from './coverage.mjs';
+import { dbFrom } from './db.mjs';
+import { timedFetch } from './net.mjs';
 
 export { MONTHS, PLAN };
 export const PRICE_CENTS = 49500;
@@ -13,7 +15,8 @@ export const MAX_FILES = 500;          // per purchase; far above any real use
 // Fee checks cover the whole firm, so any live purchase allows them and saving one never uses up the choice of strategy.
 export const FIRM_KEY = crypto.createHash('sha256').update('overfitguard-firm:fee-check').digest('hex');
 // ('deleted' = a file whose owner deleted their account; it no longer says which strategy it was for.)
-export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY && f.strategy_key !== 'deleted');
+// `files` = rows with {purchase_id, strategy_key}: the rules kept in the database (purchase_rules).
+export const boundTo = (files, purchaseId) => files.filter((f) => f.purchase_id === purchaseId && f.strategy_key !== FIRM_KEY && f.strategy_key && f.strategy_key !== 'deleted');
 /** The strategy key a purchase is tied to, or null. A renewal takes over the strategy of the purchase it renews. */
 export function strategyOf(purchase, files) {
   for (const id of [purchase.id, ...(purchase.renews || [])]) { const f = boundTo(files, id)[0]; if (f) return f.strategy_key; }
@@ -37,7 +40,7 @@ export const onSale = (env) => env.SUPPORT_FILE_ON_SALE === 'true' && !!env.STRI
 /** Pure: paid Stripe sessions in, purchases that still allow new files out, the one that ends first first. */
 export const livePurchases = (sessions, nowSec) => toolkitPurchases(sessions, nowSec).filter((p) => p.state === 'active').map((p) => ({ id: p.id, until: p.until, renewed: p.renewed, renews: p.renews })).sort((a, b) => a.until - b.until);
 
-export async function purchasesFor({ secretKey, email, nowSec = Math.floor(Date.now() / 1000), fetchImpl = globalThis.fetch }) {
+export async function purchasesFor({ secretKey, email, nowSec = Math.floor(Date.now() / 1000), fetchImpl = timedFetch }) {
   return livePurchases(await completedSessions({ secretKey, email, fetchImpl }), nowSec);
 }
 
@@ -55,7 +58,9 @@ export function sealRecord({ id, sha256, issued_at, key_id, v = SEAL_VERSION }) 
 export const makeSealId = () => 'sf_' + crypto.randomBytes(16).toString('hex');
 
 export class MemorySealStore {
-  constructor() { this.rows = []; }
+  constructor() { this.rows = []; this.rules = []; }
+  async rulesFor(ids) { return this.rules.filter((r) => ids.includes(r.purchase_id)); }
+  async bind(purchase_id, strategy_key) { if (this.rules.some((r) => r.purchase_id === purchase_id)) return false; this.rules.push({ purchase_id, strategy_key }); return true; }
   async create(row) { this.rows.unshift(row); }
   async getById(id) { return this.rows.find((r) => r.id === id) || null; }
   async listByEmail(email) { return this.rows.filter((r) => r.email === lower(email)); }
@@ -63,12 +68,15 @@ export class MemorySealStore {
 }
 /** Table proof_files: RLS on, no policies, service_role only. */
 export class SupabaseSealStore {
-  constructor({ url, serviceKey, fetchImpl }) { this.base = `${url.replace(/\/+$/, '')}/rest/v1/proof_files`; this.key = serviceKey; this.fetch = fetchImpl || globalThis.fetch; }
+  constructor({ url, serviceKey, fetchImpl }) { this.db = dbFrom({ SUPABASE_URL: url, SUPABASE_SERVICE_KEY: serviceKey }, fetchImpl); this.base = `${url.replace(/\/+$/, '')}/rest/v1/proof_files`; this.key = serviceKey; this.fetch = fetchImpl || timedFetch; }
   async _call(qs, init = {}) {
     const r = await this.fetch(this.base + qs, { ...init, headers: { apikey: this.key, Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' } });
     if (!r.ok) throw new Error(`supabase proof_files failed: ${r.status}`);
     return r;
   }
+  rulesFor(ids) { return rulesFor(this.db, ids); }
+  /** -> true when this purchase is now tied to this strategy, false when it was already tied to one. One row per purchase, so two saves at once can't both win. */
+  bind(purchase_id, strategy_key) { return this.db.insertNew('purchase_rules', { purchase_id, strategy_key }); }
   async create(row) { await this._call('', { method: 'POST', body: JSON.stringify(row) }); }
   async getById(id) { return (await (await this._call(`?id=eq.${encodeURIComponent(id)}&select=id,sha256,issued_at,key_id,canonical,signature,timestamp,timestamp_tsa&limit=1`)).json())[0] || null; }
   /** This person's files, and every file saved under these purchases by anyone at the firm. */

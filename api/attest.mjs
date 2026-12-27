@@ -5,7 +5,7 @@
 // and key attestations on the authenticated email. Issuance is gated to a PAID entitlement. We store
 // SUMMARIES ONLY (verdict + a few metrics + an opaque commitment hash) — never raw returns, and the
 // owner's email never appears on the public record returned for verification.
-import { jwksUrlFor, verifySupabaseJwt } from './_lib/auth.mjs';
+import { AWAY, callerOf } from './_lib/auth.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import {
   ATTESTATION_VERSION, attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
@@ -23,12 +23,9 @@ function baseUrl(env) {
  */
 export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env;
-  const authHeader = req.headers['authorization'] || req.headers['Authorization'] || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
-  const verify = deps.verify || ((t) => verifySupabaseJwt(t, { jwksUrl: jwksUrlFor(env.SUPABASE_URL) }));
-  const payload = await verify(token);
-  if (!payload || !payload.email) return res.status(401).json({ error: 'unauthenticated' });
+  if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
+  let payload; try { payload = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
+  if (!payload) return res.status(401).json({ error: 'unauthenticated' });
 
   const email = payload.email;
   const store = deps.store || attestationStoreFromEnv(env);

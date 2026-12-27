@@ -1,6 +1,7 @@
 // Entitlement store: maps a user email -> { pro, plan, status }.
 // Two implementations: MemoryStore (local dev / tests) and SupabaseStore (production).
 // No runtime dependencies — SupabaseStore talks to the PostgREST API over fetch().
+import { timedFetch } from './net.mjs';
 
 // Time-limited access (12 months included with Manager Verification, or the grace period after a declined
 // renewal) ends by itself: every reader sees pro:false once pro_until has passed.
@@ -41,7 +42,7 @@ export class SupabaseStore {
     this.url = url.replace(/\/+$/, '');
     this.key = serviceKey;
     this.table = table;
-    this.fetch = fetchImpl || globalThis.fetch;
+    this.fetch = fetchImpl || timedFetch;
   }
   _headers(extra = {}) {
     return { apikey: this.key, Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json', ...extra };

@@ -7,6 +7,7 @@
 // the only thing keeping it private. Migration `revoke_recent_client_errors_public` (Dec 2026) revoked
 // it from PUBLIC/anon/authenticated and granted it to service_role only: Postgres grants EXECUTE to
 // PUBLIC by default, which had made it callable with the site's publishable key.
+import { timedFetch } from './net.mjs';
 
 const MAX = { message: 2000, stack: 8000, context: 200, page_url: 500, user_agent: 400, email: 320, release: 80 };
 
@@ -43,7 +44,7 @@ export async function insertClientError(args = {}) {
   const { url, serviceKey, row, table = 'client_errors' } = args;
   if (!url || !serviceKey) throw new Error('insertClientError requires url and serviceKey');
   if (!row || typeof row !== 'object') throw new Error('insertClientError requires a row');
-  const fetchImpl = args.fetchImpl || globalThis.fetch;
+  const fetchImpl = args.fetchImpl || timedFetch;
   const r = await fetchImpl(`${url.replace(/\/+$/, '')}/rest/v1/${table}`, {
     method: 'POST',
     headers: {

@@ -1,10 +1,12 @@
 // What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
 // welcome email with the next steps. The review is done in writing: there are no calls.
-import { completedSessions, MONTHS, toolkitPurchases } from './coverage.mjs';
-import { ADDRESS, button, deliver, escapeHtml, layout, ownerOf } from './email.mjs';
+import { completedSessions, knownAs, MONTHS, toolkitPurchases } from './coverage.mjs';
+import { dbFrom } from './db.mjs';
+import { ADDRESS, alreadySent, button, deliver, escapeHtml, layout, ownerOf } from './email.mjs';
 import { addMonths } from './entitlements.mjs';
 import { bankPending, toolkitPurchase } from './letters.mjs';
 import { confirmationEmail, termsOf } from './renewals.mjs';
+import { timedFetch } from './net.mjs';
 
 export const REVIEW_DAYS = 5;
 const APP_URL = 'https://www.overfitguard.com/web/';
@@ -110,7 +112,7 @@ ${h(3, 'Get your written review')}
   return { subject: 'Your Manager Verification: what to send us', text, html };
 }
 
-async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }) {
+async function subscriptionTerms({ id, secretKey, fetchImpl = timedFetch }) {
   const r = await fetchImpl(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } });
   if (!r.ok) throw new Error(`stripe subscription failed: ${r.status}`);
   const terms = termsOf(await r.json());
@@ -119,15 +121,15 @@ async function subscriptionTerms({ id, secretKey, fetchImpl = globalThis.fetch }
 }
 
 /** The invoice links, so the buyer has them whatever Stripe's own email settings are. Missing links never hold up the email. */
-async function invoiceLinks({ id, secretKey, fetchImpl = globalThis.fetch }) {
+async function invoiceLinks({ id, secretKey, fetchImpl = timedFetch }) {
   if (!id || !secretKey) return {};
   try { const r = await fetchImpl(`https://api.stripe.com/v1/invoices/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${secretKey}` } }); if (!r.ok) return {}; const b = await r.json(); return { receipt: b.hosted_invoice_url || null, pdf: b.invoice_pdf || null }; } catch { return {}; }
 }
 
 /** When a purchase ends. One bought just before the last ended starts when that one ends. */
-async function coveredUntil({ sale, secretKey, fetchImpl }) {
-  const plain = addMonths(sale.created, MONTHS); if (!secretKey) return plain;
-  try { return toolkitPurchases(await completedSessions({ secretKey, email: sale.email, fetchImpl }), sale.created).find((p) => p.id === sale.id)?.until || plain; } catch { return plain; }
+async function coveredUntil({ env, sale, fetchImpl }) {
+  const secretKey = env.STRIPE_SECRET_KEY, plain = addMonths(sale.created, MONTHS); if (!secretKey) return plain;
+  try { return toolkitPurchases(await completedSessions({ secretKey, emails: (await knownAs(dbFrom(env, fetchImpl), sale.email)).emails, fetchImpl }), sale.created).find((p) => p.id === sale.id)?.until || plain; } catch { return plain; }
 }
 
 /** Never throws. Stripe repeats events, so each email is keyed to the purchase and goes out once. */
@@ -137,28 +139,33 @@ export async function announceSale({ env = {}, event, fetchImpl, wait = (ms) => 
     sale = saleFromEvent(event); const o = event?.data?.object;
     if (!sale && event?.type === 'checkout.session.completed' && o?.mode === 'payment' && o.payment_status === 'unpaid') waiting = orderOf(o);
   } catch { /* an odd payload must not block access */ }
-  if (!env.RESEND_API_KEY) return { sent: 0 };
+  if (!env.RESEND_API_KEY) return { sent: 0, failed: 0 };
   const jobs = [];
   if (waiting && waiting.email) jobs.push({ kind: 'bank payment pending', to: waiting.email, idempotencyKey: `sale-waiting-${waiting.id}`, ...bankPending(waiting) });
   if (sale) jobs.push({ kind: 'owner: sale', to: ownerOf(env), replyTo: sale.email || ownerOf({}), idempotencyKey: `sale-owner-${sale.id}`, ...ownerEmail(sale) });
   if (sale?.verification && sale.email) jobs.push({ kind: 'verification: next steps', to: sale.email, idempotencyKey: `sale-welcome-${sale.id}`, ...welcomeEmail(sale) });
   if (sale?.support && sale.email) jobs.push({ kind: 'toolkit: receipt', to: sale.email, idempotencyKey: `sale-support-${sale.id}`,
-    make: async () => { const secretKey = env.STRIPE_SECRET_KEY, [until, links] = await Promise.all([coveredUntil({ sale, secretKey, fetchImpl }), invoiceLinks({ id: sale.invoice, secretKey, fetchImpl })]); return toolkitPurchase({ ...sale, until, ...links }); } });
+    make: async () => { const secretKey = env.STRIPE_SECRET_KEY, [until, links] = await Promise.all([coveredUntil({ env, sale, fetchImpl }), invoiceLinks({ id: sale.invoice, secretKey, fetchImpl })]); return toolkitPurchase({ ...sale, until, ...links }); } });
   if (sale?.subscription && sale.email) {   // the renewal terms, in a form they can keep
     jobs.push({ kind: 'subscription: terms', to: sale.email, idempotencyKey: `sale-terms-${sale.id}`,
       make: async () => confirmationEmail({ paid: sale.amount, terms: await subscriptionTerms({ id: sale.subscription, secretKey: env.STRIPE_SECRET_KEY, fetchImpl }) }) });
   }
-  return { sent: await sendAll({ env, jobs, fetchImpl, wait }) };
+  return sendAll({ env, jobs, fetchImpl, wait });
 }
 
-/** Three tries each. An email that never goes out is in email_log, on the admin page and in the owner's daily alert. */
+/** Three tries each. -> {sent, failed}. `failed` counts the ones worth trying again later: not an address the email service
+ *  refuses, which would fail for ever. An email that never goes out is in email_log, on the admin page and in the owner's daily alert. */
 export async function sendAll({ env, jobs, fetchImpl, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const results = await Promise.all(jobs.map(async ({ make, ...job }) => {
+    if (await alreadySent(env, job.idempotencyKey, fetchImpl).catch(() => false)) return 'before';
     for (let attempt = 0; attempt < 3; attempt++) {
-      try { await deliver(env, { fetchImpl, final: attempt === 2, ...job, ...(make ? await make() : {}) }); return true; }
-      catch (e) { if (attempt === 2) console.error('[email]', job.kind, e && e.message); else await wait(400 * (attempt + 1)); }
+      try { await deliver(env, { fetchImpl, final: attempt === 2, ...job, ...(make ? await make() : {}) }); return 'sent'; }
+      catch (e) {
+        const refused = e?.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status);
+        if (attempt === 2) { console.error('[email]', job.kind, e && e.message); return refused ? 'refused' : 'failed'; }
+        await wait(400 * (attempt + 1));
+      }
     }
-    return false;
   }));
-  return results.filter(Boolean).length;
+  return { sent: results.filter((r) => r === 'sent').length, failed: results.filter((r) => r === 'failed').length };
 }

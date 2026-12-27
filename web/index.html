@@ -1145,7 +1145,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // The audit runs in your browser, but Pro is NOT a client-side flag: you sign in with Supabase
   // (email link or 6-digit code) and the server (/api/entitlement) is the sole authority on whether
   // Pro is active. A devtools/localStorage edit can no longer fake it. Config lives in config.js;
-  // the client logic lives in auth.js (OGAuth). See web/AUTH_SETUP.md.
+  // the client logic lives in auth.js (OGAuth). See BACKEND.md.
   var ENT = { pro:false, plan:'free', status:null, email:null };
   function isPro(){ return !!ENT.pro; }
 
@@ -1299,14 +1299,6 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   }
 
   function bootstrapPro(){
-    // Owner dev preview: ?preview unlocks Pro for THIS TAB only (in-memory, never persisted, never a
-    // customer path) — to demo Pro before checkout is wired. Real Pro is server-verified.
-    if(/[?&]preview\b/.test(location.search)){
-      ENT = { pro:true, plan:'preview', status:'active', email:null };
-      console.warn('OverfitGuard: Pro DEV PREVIEW enabled via ?preview (this tab only)');
-      paintPro(); return;
-    }
-
     if(!window.OGAuth || !OGAuth.configured()){
       showProNote('Accounts are launching soon — the free audit above is fully functional today.');
       $('haveAccount').style.display='none';

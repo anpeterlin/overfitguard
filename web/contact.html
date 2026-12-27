@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Contact us | OverfitGuard</title>
-<meta name="description" content="Write, call or mail OverfitGuard. We answer every message within 1 business day.">
+<meta name="description" content="Write, call or mail OverfitGuard. We aim to answer within 1 business day.">
 <link rel="canonical" href="https://www.overfitguard.com/contact">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Write to us">
-<meta property="og:description" content="Write, call or mail OverfitGuard. We answer every message within 1 business day.">
+<meta property="og:description" content="Write, call or mail OverfitGuard. We aim to answer within 1 business day.">
 <meta property="og:url" content="https://www.overfitguard.com/contact">
 <meta property="og:image" content="https://www.overfitguard.com/og-adviser.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Write to us">
-<meta name="twitter:description" content="Write, call or mail OverfitGuard. We answer every message within 1 business day.">
+<meta name="twitter:description" content="Write, call or mail OverfitGuard. We aim to answer within 1 business day.">
 <meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/web/legal.css">
@@ -36,7 +36,7 @@
 
 <main class="wrap legal">
   <p class="eyebrow">Contact</p><h1>Write to us</h1>
-  <p class="lead">A person reads every message. We answer within 1 business day.</p>
+  <p class="lead">We read every message and aim to answer within 1 business day.</p>
   <form id="f" class="box" novalidate><div class="grid" style="margin-top:14px">
     <div class="fld"><label for="name">Your name</label><input id="name" autocomplete="name" maxlength="120"></div>
     <div class="fld"><label for="firm">Firm</label><input id="firm" autocomplete="organization" maxlength="200"></div>
@@ -66,7 +66,7 @@ document.getElementById('f').addEventListener('submit', function (e) {
   if (!$('email').value.trim() || !$('notes').value.trim()) return say('Enter your email and a message.');
   b.disabled = true; say('Sending\u2026', true);
   fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('name').value, firm: $('firm').value, email: $('email').value, notes: $('notes').value, company_website: $('hp').value, source: 'contact', page_url: location.pathname }) }).then(function (r) {
-    b.disabled = false; if (r.ok) { $('notes').value = ''; return say('Sent. We emailed you a confirmation, and we answer within 1 business day.', true); }
+    b.disabled = false; if (r.ok) { $('notes').value = ''; return say('Sent. We emailed you a confirmation, and we aim to answer within 1 business day.', true); }
     say(r.status === 400 ? 'Enter a valid email address.' : r.status === 429 ? 'You\u2019ve sent a few messages already. We will answer them.' : 'That didn\u2019t send. Please email support@overfitguard.com.');
   }, function () { b.disabled = false; say('That didn\u2019t send. Please email support@overfitguard.com.'); });
 });

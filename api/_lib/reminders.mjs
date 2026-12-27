@@ -7,10 +7,11 @@ const DAY = 86400, lower = (e) => String(e || '').trim().toLowerCase();
 /** 30 days before, 7 days before, and the week after it ended. A day the job missed is caught up. */
 const stage = (left) => (left > 30 ? null : left > 7 ? '30' : left > 0 ? '7' : left > -7 ? 'end' : null);
 
-/** Looks at everything a person has before writing to them, so nobody who is still covered is told they are not. */
-export function dueToolkit({ sessions = [], grants = [], nowSec }) {
+/** Looks at everything a person has before writing to them, so nobody who is still covered is told they are not.
+ *  `closed`: purchases of people who deleted their account. They don't hear from us. */
+export function dueToolkit({ sessions = [], grants = [], closed = new Set(), nowSec }) {
   const people = {}, of = (e) => (people[e] = people[e] || { sessions: [], grant: null }), due = [];
-  sessions.forEach((s) => { const e = buyerOf(s); if (e) of(e).sessions.push(s); });
+  sessions.forEach((s) => { const e = buyerOf(s); if (e && !closed.has(s.id)) of(e).sessions.push(s); });
   grants.forEach((g) => { const e = lower(g.email), until = Math.floor(Date.parse(g.until) / 1000), long = until - Date.parse(g.created_at) / 1000 >= DAY * 20; if (e !== 'deleted' && until && (!of(e).grant || until > of(e).grant.until)) of(e).grant = { id: g.id, until, long }; });
   for (const [to, p] of Object.entries(people)) {
     const kits = toolkitPurchases(p.sessions, nowSec); if (kits.some((k) => k.state === 'processing')) continue;       // they have paid again and the bank is on it
@@ -23,9 +24,6 @@ export function dueToolkit({ sessions = [], grants = [], nowSec }) {
   }
   return due;
 }
-
-/** A one-way code for an address, to remember who must not be written to without keeping the address. */
-export const emailCode = (email) => crypto.createHash('sha256').update(`no-email:${lower(email)}`).digest('hex');
 
 /** In the first week after a quarter ends, to people who turned the reminder on. The key holds a one-way code, not the address. */
 export function dueQuarterly({ accounts = [], nowSec }) {

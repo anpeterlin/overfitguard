@@ -19,7 +19,7 @@ const PAGES = {
   "web/fee-check.html": "og-adviser.png",
   "web/pricing.html": "og-adviser.png",
   "web/index.html": "web/og.png",
-  "web/verify.html": "web/verify-og.png",
+  "web/verify.html": "og-adviser.png",
   // /for-managers is pasted into LinkedIn outreach: it needs its own card, not the per-report verify card.
   "web/for-managers.html": "web/managers-og.png",
 };
