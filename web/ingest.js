@@ -440,8 +440,9 @@
   function readWorkbook(XLSX, wb, candidates) {
     var shift = wb.Workbook && wb.Workbook.WBProps && wb.Workbook.WBProps.date1904 ? 1462 : 0;
     var two = function (n) { return (n < 10 ? '0' : '') + n; };
-    var stale = {}, sheets = wb.SheetNames.map(function (name, i) {
+    var stale = {}, tucked = {}, sheets = wb.SheetNames.map(function (name, i) {
       var ws = wb.Sheets[name];
+      if (ws['!rows'] && ws['!ref']) { var box = XLSX.utils.decode_range(ws['!ref']); ws['!rows'].forEach(function (h, q) { if (!h || !h.hidden) return; for (var c = box.s.c; c <= box.e.c; c++) { var x = ws[XLSX.utils.encode_cell({ r: q, c: c })]; if (x && x.v != null && String(x.v).trim()) { tucked[i] = (tucked[i] || 0) + 1; return; } } }); }      // rows hidden by hand or by a filter are still read, so the person is told
       (ws['!merges'] || []).forEach(function (m) { if (m.s.c !== m.e.c || m.e.r === m.s.r) return; var top = ws[XLSX.utils.encode_cell(m.s)]; if (top) for (var q = m.s.r + 1; q <= m.e.r; q++) ws[XLSX.utils.encode_cell({ r: q, c: m.s.c })] = Object.assign({}, top); });      // a name merged down several rows belongs to all of them
       Object.keys(ws).forEach(function (k) {
         var c = ws[k]; if (k[0] !== '!' && c && c.f && c.t === 'z') stale[i] = (stale[i] || 0) + 1;      // a formula that no one has opened in Excel yet has no value
@@ -463,7 +464,7 @@
     });
     var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
     return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1,
-      all: sheets.map(function (s, i) { return { name: s.name, csv: s.csv, hidden: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden), stale: stale[i] || 0 }; }) };
+      all: sheets.map(function (s, i) { return { name: s.name, csv: s.csv, hidden: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden), stale: stale[i] || 0, tucked: tucked[i] || 0 }; }) };
   }
 
   // One sentence a person can check against their own file.
