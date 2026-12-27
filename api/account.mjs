@@ -5,7 +5,7 @@
 //   POST {action:'add'|'remove', person}    people at the firm who may use my purchases
 //   POST {action:'delete', confirm:<email>} delete the account
 import { AWAY, callerOf } from './_lib/auth.mjs';
-import { chargeOf, completedSessions, coverageFor, EARLY_DAYS, knownAs, PEOPLE_MAX, rulesFor, toolkitPurchases, willChargeAgain } from './_lib/coverage.mjs';
+import { chargeOf, completedSessions, coverageFor, EARLY_DAYS, knownAs, PEOPLE_MAX, rulesFor, toolkitPurchases, willChargeAgain, withFirstCharges } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { deliver } from './_lib/email.mjs';
 import { accountCreated, accountDeleted, localDay, money, personAdded } from './_lib/letters.mjs';
@@ -22,11 +22,12 @@ const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u00
 async function purchasesOf({ env, db, email, nowSec, fetchImpl }) {
   const { emails } = await knownAs(db, email), get = (expand) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, emails, expand, fetchImpl });
   const all = await get(['data.payment_intent.latest_charge', 'data.invoice']).catch(() => get(['data.payment_intent.latest_charge']));
+  await withFirstCharges({ secretKey: env.STRIPE_SECRET_KEY, sessions: all, fetchImpl }).catch((e) => console.error('[account] first charges', e && e.message));      // without it the row only lacks its refund
   const kit = Object.fromEntries(toolkitPurchases(all, nowSec).map((p) => [p.id, p])), seen = new Set(), closed = new Set((await rulesFor(db, Object.keys(kit))).filter((r) => r.closed).map((r) => r.purchase_id));
   return all.filter((s) => !seen.has(s.id) && seen.add(s.id)).sort((a, b) => b.created - a.created).map((s) => {
     const o = orderOf(s), k = kit[s.id], c = chargeOf(s), inv = s.invoice && typeof s.invoice === 'object' ? s.invoice : null;
     return { id: s.id, what: o.support ? 'Adviser toolkit, 12 months' : o.what, date: iso(s.created), amount: o.amount, refunded: c?.amount_refunded ? money(c.amount_refunded, s.currency) : null,
-      state: closed.has(s.id) ? 'closed' : k ? k.state : s.payment_status === 'unpaid' && ['requires_payment_method', 'canceled'].includes(s.payment_intent?.status) ? 'failed' : s.mode === 'subscription' ? 'subscription' : c?.refunded ? 'refunded' : s.payment_status === 'unpaid' ? 'processing' : 'paid', until: k && (k.state === 'active' || k.state === 'ended') ? iso(k.until) : null,
+      state: closed.has(s.id) ? 'closed' : k ? k.state : s.payment_status === 'unpaid' && ['requires_payment_method', 'canceled'].includes(s.payment_intent?.status) ? 'failed' : c?.refunded ? 'refunded' : s.mode === 'subscription' ? 'subscription' : s.payment_status === 'unpaid' ? 'processing' : 'paid', until: k && (k.state === 'active' || k.state === 'ended') ? iso(k.until) : null,
       receipt: inv?.hosted_invoice_url || c?.receipt_url || null, pdf: inv?.invoice_pdf || null };
   });
 }

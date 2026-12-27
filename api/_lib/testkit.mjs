@@ -17,6 +17,7 @@ export function world({ sessions = [], subscriptions = [], disputes = {}, invoic
       if (u.pathname === '/v1/subscriptions') return reply(200, { data: subscriptions, has_more: false });
       if (u.pathname === '/v1/customers') return reply(200, { data: [{ id: 'cus_1', email: u.searchParams.get('email'), subscriptions: { data: subscriptions } }] });
       if (u.pathname.startsWith('/v1/customers/')) return reply(200, { id: u.pathname.split('/').pop(), email: null, subscriptions: { data: subscriptions } });
+      if (u.pathname === '/v1/charges') { const c = u.searchParams.get('customer'); return reply(200, { data: Object.values(charges).filter((x) => (!c || x.customer === c) && x.created >= +u.searchParams.get('created[gte]')), has_more: false }); }
       if (u.pathname.startsWith('/v1/charges/')) { const c = charges[u.pathname.split('/').pop()]; return c ? reply(200, c) : reply(404, {}); }
       if (u.pathname === '/v1/disputes') return reply(200, { data: disputes[u.searchParams.get('payment_intent')] || [] });
       if (u.pathname.startsWith('/v1/subscriptions/')) return reply(200, subscriptions[0]);
