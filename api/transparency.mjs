@@ -2,9 +2,7 @@
 // Report OverfitGuard has signed.
 //   GET /api/transparency
 // Returns the full list of issued attestations (public summary fields only — never email or raw
-// returns), a SHA-256 hash chain over them (so anyone can recompute the head and confirm nothing was
-// altered, removed, or reordered), and a signed checkpoint of the current head (so a reader can confirm
-// the log is genuinely ours and anchor it for later comparison). See web/transparency.html for the
+// returns), a SHA-256 hash chain over them, and a signed checkpoint of the current head for later comparison. See web/transparency.html for the
 // human page and the verify-it-yourself recipe.
 import {
   attestationStoreConfigured, attestationStoreFromEnv, publicKeyFingerprint, publicKeysFromEnv, signingKeyFromEnv,

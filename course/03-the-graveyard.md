@@ -1,10 +1,12 @@
 # 3 · The graveyard
 
-Theory is cheap. Here is a real research program that applied the four defenses — honestly,
-pre-registered, net of costs, with sealed holdouts — to roughly **a dozen** strategy families and one
+Theory is cheap. Here is our own research program, which applied the four defenses, after
+costs and with sealed holdouts, to roughly **a dozen** strategy families and one
 exhaustive brute-force search. This is what disciplined research actually looks like: mostly graves.
 
 Every headstone below is a strategy that, somewhere on the internet, someone is selling as a system.
+
+We haven't published the data behind it. Treat the numbers as our account, not as evidence you can check.
 
 ## The headstones
 
@@ -22,7 +24,7 @@ Every headstone below is a strategy that, somewhere on the internet, someone is 
 | **FOMC pre-announcement drift** | stocks drift up before Fed meetings | **real pre-2011, dead after** (+0.34%/mtg t=3.31 → +0.08% t=0.71) |
 | **Overnight effect** | all the return happens overnight | **real but uneconomic** — dies on the cost of trading the open/close daily |
 | **9,308-signal exhaustive search** | surely *something* is in there | **nothing** survived noise + holdout + cost + consistency |
-| Put-writing / covered calls (VRP) | "income" from selling options | **underperformed buy-and-hold** — less return, *same* drawdown, worse skew |
+| Put-writing / covered calls (VRP) | "income" from selling options | **underperformed buy-and-hold** — less return in our test, worse skew |
 
 ## Three lessons the graveyard teaches
 
@@ -41,7 +43,7 @@ traded all of them. *That* is the billion-keys problem, live.
 **3. Even the "real" premium wasn't free money.** The one effect that survived — the overnight return
 — is genuinely persistent. But harvesting it means trading at the open and close *every single day*,
 and realistic costs eat the thin margin. And put-writing, the internet's favorite "income" strategy,
-lost to just holding the index: **8.3%/yr vs 14.7%, with the same drawdown.** Its famous "yield" was
+lost to just holding the index in our test: **8.3%/yr vs 14.7%.** Its famous "yield" was
 upside sold at a bad price, dressed up as income.
 
 ## The one pattern behind all of it
@@ -51,7 +53,9 @@ should I be out?* Momentum, trend, the FOMC drift, the overnight effect — all 
 risk. And the benchmark that beat essentially every one of them, net of costs, was the most boring
 thing imaginable:
 
-> **Buy the index and hold it. Sharpe ≈ 0.65. It beat the lot.**
+> **Buying the index and holding it. Sharpe ≈ 0.65 in our data.**
+
+That is a benchmark, not a recommendation.
 
 That's not a disappointment. It's the most useful thing thirteen honest experiments can tell you — and
 it's the subject of the next chapter.

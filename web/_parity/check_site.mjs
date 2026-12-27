@@ -33,7 +33,7 @@ test("one price, and what it covers is said the same way everywhere", () => {
   for (const p of ["index.html", "web/pricing.html", "web/account.html", "web/paid.js", "web/account.js", "web/refund.html", "api/_lib/letters.mjs"]) { const h = read(p); assert.ok(h.includes("$495"), p); assert.ok(/Adviser toolkit/.test(h), p); assert.ok(!/\$(99|395|695)\b/.test(h), p); }
   assert.match(read("web/pricing.html"), /"price": "495"/); assert.match(read("web/pricing.html"), /Up to 5/); assert.match(read("index.html"), /up to 5 people/); assert.match(read("web/terms.html"), /up to four other people at the same advisory firm/); assert.match(read("web/account.html"), /Up to 4 colleagues/);
   assert.match(read("web/terms.html"), /In the last 60 days of a purchase/); assert.match(read("api/_lib/coverage.mjs"), /EARLY_DAYS = 60/);
-  const bt = read("web/backtest.html"); for (const w of ["$149", "$19", "$999", "3 seats", "first 20 managers"]) assert.ok(bt.includes(w), w); for (const w of ["$149 a year or $19 a month", "$999 a year", "for 3 people", "first 20 managers"]) assert.ok(read("web/pricing.html").includes(w), w);
+  const bt = read("web/backtest.html"); for (const w of ["$149", "$19", "first 20 managers"]) assert.ok(bt.includes(w), w); for (const w of ["$149 a year or $19 a month", "first 20 managers"]) assert.ok(read("web/pricing.html").includes(w), w); for (const p of ["web/backtest.html", "web/pricing.html", "web/index.html", "web/refund.html"]) assert.ok(!/\$999|\bseats\b|Team plan/.test(read(p)), p + ": Team is not sold");
 });
 
 test("the example on the home page is what the tool really shows", () => {
@@ -85,4 +85,13 @@ test("a mistyped address goes to the page it means, and never to another site", 
 test("the owner's page never leaves someone signed in with another address at a dead end", () => {
   const js = read("web/admin.js"), html = read("web/admin.html"); for (const id of ["in", "mailForm", "oMail", "oSend", "oMailMsg", "oCodeForm", "oCode", "oGo", "oHint", "oCodeMsg", "oAgain"]) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(js, /_status === 403\) return askWho\('You are signed in as ' \+ OGAuth\.currentEmail\(\)/); assert.match(js, /_status === 401\) return askWho\(/); assert.match(js, /if \(!OGAuth\.getSession\(\)\) return askWho\(''\)/);
+});
+
+test("a corrected file added again under the same name is read again, on every page with a file box", () => {
+  const listeners = {}, doc = { addEventListener: (n, f) => (listeners[n] = f) }; class DT { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } }
+  new Function("document", "DataTransfer", read("web/repick.js"))(doc, DT);
+  const box = { type: "file", files: ["a.csv"], set value(v) { this.files = []; } }; listeners.click({ target: box }); assert.equal(box.files.length, 0, "emptied, so the same file counts as a change");
+  listeners.cancel({ target: box }); assert.deepEqual(box.files, ["a.csv"], "put back when nothing is chosen");
+  const pages = readdirSync(new URL("..", import.meta.url)).filter((p) => p.endsWith(".html") && !["index.html", "verify.html"].includes(p) && /type="file"/.test(read(`web/${p}`))); assert.ok(pages.length >= 7);      // those two empty the box themselves
+  for (const p of pages) assert.ok(read(`web/${p}`).includes("/web/repick.js"), p);
 });

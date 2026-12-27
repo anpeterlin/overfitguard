@@ -150,7 +150,7 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](https://github
 ```
 overfitguard/
   pyproject.toml            # pip-installable, exposes the `overfitguard` CLI
-  index.html                # self-contained landing page (GitHub Pages front door)
+  index.html                # self-contained landing page (the adviser home page)
   src/overfitguard/         # core.py · screen.py · report.py · cli.py
   tests/                    # core, screener, CLI, and parity with the browser engine
   examples/                 # quickstart.py + two sample HTML reports (a catch and a pass)

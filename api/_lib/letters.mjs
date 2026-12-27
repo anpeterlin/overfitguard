@@ -95,4 +95,4 @@ export const messageReceived = () => compose({
 
 export const accountDeleted = () => compose({
   subject: 'Your OverfitGuard account is deleted', title: 'Your account is deleted', preview: 'What we removed and what we must keep.',
-  parts: ['We deleted your account and removed your email address from our records of the files you saved. The seals on those files can still be checked.', 'We won\u2019t send you reminders any more.', 'Our payment processor keeps payment records, because tax rules require it. Emails between us stay in our mailbox, and copies in our database backups go after 7 days.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });
+  parts: ['We deleted your account and removed your email address from our records of the files you saved. The seals on those files can still be checked.', 'We won\u2019t send you reminders any more.', 'Our payment processor keeps payment records, for tax and legal reasons. Emails between us stay in our mailbox, and copies in our database backups go after 7 days.', { small: 'If you didn\u2019t ask for this, reply right away.' }] });

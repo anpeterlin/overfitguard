@@ -95,10 +95,13 @@ test('report: binds issuer-asserted identity/dates + signed scope, labelled as i
 
 test('report: shows an independent RFC 3161 timestamp row when present, omits it otherwise', () => {
   const withTs = OGReport.verifiedReportHtml({ ...SAMPLE, timestamp: 'VFNU', timestamp_tsa: 'http://timestamp.digicert.com' });
-  assert.ok(withTs.includes('RFC 3161'), 'labels the timestamp standard');
+  assert.ok(!withTs.includes('None. The issue time rests'));
   assert.ok(withTs.includes('timestamp.digicert.com') && !withTs.includes('http://timestamp.digicert.com'), 'shows the TSA host without the scheme');
   const noTs = OGReport.verifiedReportHtml(SAMPLE);
-  assert.ok(!noTs.includes('RFC 3161'), 'no timestamp row when none was captured');
+  assert.ok(noTs.includes('None. The issue time rests on OverfitGuard\u2019s record alone.'), 'says so when none was captured');
+  // The saved file can be checked without our website: signed text, key, token.
+  const all = OGReport.verifiedReportHtml({ ...SAMPLE, canonical: '{"a":"<x>"}', public_key: '-----BEGIN PUBLIC KEY-----', timestamp: 'VFNU', timestamp_digest: 'abc', timestamp_tsa: 'http://t.co', timestamp_time: '2026-12-09T12:38:10Z' });
+  for (const x of ['{&quot;a&quot;:&quot;&lt;x&gt;&quot;}', '-----BEGIN PUBLIC KEY-----', 'VFNU', '-digest abc', 'Wed, 09 Dec 2026 12:38:10 GMT', 'The issuer paid OverfitGuard']) assert.ok(all.includes(x), x);
 });
 
 test('report: a subject with HTML is escaped (no injection)', () => {

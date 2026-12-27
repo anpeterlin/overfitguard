@@ -22,7 +22,7 @@ anyone** who compares the two sources.
 
 > Scope: this makes substitution **detectable** and the record **tamper-evident and widely witnessed**.
 > It does not cryptographically prevent *equivocation* (serving different key lists to different
-> people) — that would need a transparency log, which is out of proportion for a two-key service today.
+> people) — that would need outsiders who watch and compare what everyone is served.
 
 ## Current keys
 

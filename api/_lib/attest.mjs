@@ -21,7 +21,7 @@
 import crypto from 'node:crypto';
 import { timedFetch } from './net.mjs';
 
-export const ATTESTATION_VERSION = 3;   // 3 = states periods_per_year, which every Sharpe depends on
+export const ATTESTATION_VERSION = 4;   // 3 = states periods_per_year; 4 = the commitment covers the whole series, dates are required
 
 // The scope/disclaimer bound into the signed bytes, per version. APPEND-ONLY: never edit a published
 // version's text — if the wording must change, add a new version and leave old ones intact, so every
@@ -42,6 +42,18 @@ export const SCOPE_BY_VERSION = {
     + 'fields under "asserted" are supplied by the issuer and are not independently verified. It does not '
     + 'verify whether the issuer had already seen or used the held-out period when developing the strategy. '
     + 'OverfitGuard expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
+    + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
+  4: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation '
+    + '(Deflated Sharpe Ratio, with the final 35% of the record scored separately) on a return series the '
+    + 'issuer submitted, and obtained the stated results. The commitment is a fingerprint of that whole '
+    + 'series, its frequency and the number of strategies tried. Sharpe ratios are annualized at the stated '
+    + 'periods per year. The signature does not verify that the returns are genuine, that any named strategy '
+    + 'or fund exists, or that the figures reflect real trading; the return frequency, the number of '
+    + 'strategies tried and fields under "asserted" are supplied by the issuer and are not independently '
+    + 'verified. It does not verify whether the issuer had already seen this result, had used the final 35% '
+    + 'when developing the strategy, had chosen the dates to suit it, or had audited other versions before '
+    + 'asking for this report. The issuer paid OverfitGuard for the service that produced it. OverfitGuard '
+    + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
     + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
 };
 export function scopeForVersion(v) {
@@ -160,6 +172,8 @@ export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metric
 /** Rebuild the public record from a flat stored row (drops email + signature). Reconstructs the exact
  *  record for the row's version, so it matches the canonical bytes that were signed. */
 export function recordFromRow(row = {}) {
+  // What was signed is the truth: the other columns are copies that could differ from it.
+  if (row.canonical) { try { return JSON.parse(row.canonical); } catch { /* rebuilt below */ } }
   const v = Number(row.v) || 1;
   const asserted = sanitizeAsserted({
     subject: row.subject, period_start: row.period_start, period_end: row.period_end,
@@ -202,6 +216,12 @@ export function verifyCanonical(canonical, signatureB64url, publicKey) {
   } catch {
     return false;
   }
+}
+
+/** When the timestamping service says it stamped the record: the first GeneralizedTime in its token. ISO string or null. */
+export function tokenTime(token) {
+  const m = /\x18[\x0d-\x17](\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?Z/.exec(Buffer.from(String(token || ''), 'base64').toString('latin1'));
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z` : null;
 }
 
 /** Generate a fresh Ed25519 keypair as PEM strings (used by the key-provisioning step and tests). */
@@ -361,7 +381,7 @@ export class SupabaseAttestationStore {
     const all = [];
     while (all.length < limit) {                 // the database gives at most 1,000 rows at a time
       const n = Math.min(1000, limit - all.length), u = `${this.url}/rest/v1/${this.table}`
-        + `?select=${SELECT_COLS}&order=issued_at.asc,id.asc&limit=${n}&offset=${all.length}`;
+        + `?select=${SELECT_COLS}&order=created_at.asc,id.asc&limit=${n}&offset=${all.length}`;
       const r = await this.fetch(u, { headers: this._headers() });
       if (!r.ok) throw new Error(`supabase attestation listAll failed: ${r.status}`);
       const l = await r.json(); all.push(...l); if (l.length < n) break;

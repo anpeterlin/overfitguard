@@ -1,14 +1,12 @@
 // Public transparency log of issued Verified Reports.
 //
 // Every attestation OverfitGuard signs is listed publicly here. The list is published as a
-// TAMPER-EVIDENT HASH CHAIN: each entry is hashed together with the one before it, so anyone can
-// recompute the running head from the published entries and confirm that nothing was altered, removed,
-// or reordered. The head is additionally SIGNED with the same Ed25519 key, so a reader knows the log
-// they're reading is genuinely ours; keeping a copy of a past (signed) head lets a monitor detect any
-// later rewrite of history.
+// HASH CHAIN: each entry is hashed together with the one before it, so anyone can recompute the head from the
+// published entries. On its own that shows only that the list agrees with its own head: we could rebuild both.
+// The head is SIGNED, so whoever kept an earlier one can prove a later rewrite.
 //
 // This is a hash chain, NOT a Merkle tree / Rekor-style log — we claim exactly what it provides: a
-// complete, self-consistent, signed list, verifiable by re-running the chain. No PII is ever included:
+// self-consistent, signed list. Completeness rests on us, or on someone who kept an earlier head. No PII is ever included:
 // entries carry only what is already public on /verify (id, verdict, issued_at, key id, commitment, and
 // any issuer-asserted subject) — never the owner's email, the signature's private half, or raw returns.
 //
@@ -45,15 +43,16 @@ export function publicLogEntry(row = {}) {
     issued_at: rec.issued_at,
     key_id: rec.key_id,
     commitment: rec.commitment,
+    canonical: row.canonical || canonicalJson(rec),          // what was signed, so a reader can hash it and compare what the page shows
     subject: (rec.asserted && rec.asserted.subject) || null, // issuer-asserted, already public on /verify
     leaf: leafHash(row),
   };
 }
 
-/** Deterministic order independent of how the store returned the rows: issued_at asc, then id asc. */
+/** The order in which reports were saved, so a new one always goes last and an earlier head stays in the chain. */
 function orderRows(rows) {
   return [...rows].sort((a, b) => {
-    const ta = String(a.issued_at || ''), tb = String(b.issued_at || '');
+    const ta = String(a.created_at || a.issued_at || ''), tb = String(b.created_at || b.issued_at || '');
     if (ta !== tb) return ta < tb ? -1 : 1;
     const ia = String(a.id || ''), ib = String(b.id || '');
     return ia < ib ? -1 : ia > ib ? 1 : 0;

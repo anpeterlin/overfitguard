@@ -6,7 +6,7 @@
 // independently. No account needed; this is what an allocator / LP opens from the report's link.
 import {
   attestationStoreConfigured, attestationStoreFromEnv, canonicalJson, publicKeyFingerprint, publicKeysFromEnv,
-  publicKeyForKeyId, recordFromRow, verifyCanonical,
+  publicKeyForKeyId, recordFromRow, tokenTime, verifyCanonical,
 } from './_lib/attest.mjs';
 import { sha256Hex } from './_lib/timestamp.mjs';
 
@@ -65,6 +65,7 @@ export default async function handler(req, res, deps = {}) {
     // verifier checks it offline: openssl ts -verify -digest <timestamp_digest> -in token.tsr -CAfile …
     timestamp: row.timestamp || null,
     timestamp_tsa: row.timestamp_tsa || null,
+    timestamp_time: tokenTime(row.timestamp),
     timestamp_digest: row.timestamp ? sha256Hex(canonical) : null,
     canonical,
   });

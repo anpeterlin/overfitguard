@@ -79,12 +79,12 @@
     <p class="vmsg" id="allocMsg" role="alert"></p>
   </form>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page is for someone who's been handed a strategy's results by a manager and has to decide whether to believe them. It explains what a signed 'Verified Report' actually proves, what it doesn't, and how to confirm it's genuine without trusting the person who gave it to you.</p></aside>
-  <p class="lead2">An OverfitGuard <strong>Verified Report</strong> is a cryptographically signed attestation that a trading strategy cleared a <strong>sealed out-of-sample audit</strong>. It's designed so <em>you</em> — the person deciding whether to allocate — can confirm it yourself in about a minute, <strong>without an OverfitGuard account and without taking our word for anything.</strong> This page is the neutral explanation: what it proves, what it doesn't, and exactly how to check.</p>
+  <p class="lead2">An OverfitGuard <strong>Verified Report</strong> is a cryptographically signed attestation that a trading strategy cleared a <strong>sealed out-of-sample audit</strong>. It's designed so <em>you</em> — the person deciding whether to allocate — can confirm it yourself in about a minute, <strong>without an OverfitGuard account.</strong> The manager pays us: for a Pro plan, or for a Manager Verification, whose fee we refund if no report can be issued. Keep that in mind. This page explains what the report proves, what it doesn't, and how to check it.</p>
 
   <div class="note">OverfitGuard is a research/due-diligence tool, not an investment adviser. A Verified Report is a statistical attestation about data the manager supplied — not investment advice, not a recommendation, and not an endorsement of the manager or fund. Diligence is still yours.</div>
 
   <h2 id="what">What a Verified Report is</h2>
-  <p>When a manager issues one, OverfitGuard <strong>re-runs the overfitting audit on its own server</strong> from the submitted return series, and only if the result is <span class="mono">LIKELY_REAL</span> does it sign a compact record: the verdict, a few metrics, and an opaque fingerprint of the sealed holdout — never the raw returns. The manager cannot hand-edit the result. You receive a link (<span class="mono">overfitguard.com/verify/…</span>) or a one-page signed report; opening it re-checks the signature live.</p>
+  <p>When a manager issues one, OverfitGuard <strong>re-runs the overfitting audit on its own server</strong> from the submitted return series, and only if the result is <span class="mono">LIKELY_REAL</span> does it sign a compact record: the verdict, a few metrics, the dates, and a fingerprint of the returns — never the returns themselves. The manager cannot hand-edit the result. You receive a link (<span class="mono">overfitguard.com/verify/…</span>) or a one-page signed report; opening it re-checks the signature live.</p>
 
   <h2 id="proves">What it proves — and what it doesn't</h2>
   <div class="prove">
@@ -92,8 +92,8 @@
       <h3>✓ Proven</h3>
       <ul>
         <li>The overfitting audit <strong>ran</strong> and the verdict was <strong>recomputed by OverfitGuard</strong>, not asserted by the manager.</li>
-        <li>The out-of-sample slice was <strong>sealed</strong> and fingerprinted before the result was reported.</li>
-        <li>The report existed at a given time (an independent <strong>RFC&nbsp;3161 timestamp</strong>) — it can't be backdated.</li>
+        <li>The final 35% of the record was <strong>scored separately</strong>, and the returns were fingerprinted, so they can't be swapped now.</li>
+        <li>The report existed at a given time, <strong>if it shows an outside timestamp</strong> (RFC&nbsp;3161). If it shows none, the issue time rests on our record alone.</li>
         <li>The signing key is the genuine OverfitGuard key (cross-checkable against a copy published <strong>outside</strong> our servers).</li>
         <li>Nothing was <strong>altered</strong> after signing.</li>
       </ul>
@@ -101,7 +101,8 @@
     <div class="box no">
       <h3>✗ Not proven</h3>
       <ul>
-        <li>That the manager hadn't already seen or tuned on the <strong>held-out period</strong>. We can't know, so ask. When a lucky strategy was picked using the full record, the holdout stops only about a third of them in our simulations.</li>
+        <li>That the manager hadn't seen this result before asking for the report, or <strong>picked the dates</strong> that looked best. Anyone can run the same audit free, as often as they like. In our simulations, trimming the start or end of a record turned about 1 in 5 failing strategies with no edge into a pass. Check that the report's dates cover the whole track record.</li>
+        <li>That the manager hadn't already seen or tuned on the <strong>final 35%</strong>. We can't know, so ask. When a lucky strategy was picked using the full record, the holdout stops only about a third of them in our simulations.</li>
         <li>That the returns came from <strong>real trading</strong> — the manager supplies the series; a signature can't vouch for data it never witnessed.</li>
         <li>That <span class="mono">strategies tried</span> (which drives the penalty) was <strong>honestly reported</strong>, unless derived from a disclosed search grid.</li>
         <li>That the strategy is <strong>live</strong>, capacity-adequate, or will keep working.</li>
@@ -109,28 +110,28 @@
       </ul>
     </div>
   </div>
-  <p>This is the honest line, and it's the whole reason the mitigation below matters: the report proves the <em>test</em> was real and sealed — <strong>you</strong> still close the loop on the <em>data</em>.</p>
+  <p>This is the honest line, and it's the whole reason the mitigation below matters: the report proves the <em>test</em> was run — <strong>you</strong> still close the loop on the <em>data</em>.</p>
 
   <h2 id="verify">Verify it yourself in ~60 seconds</h2>
   <ol class="steps">
     <li><h3>Open the report link</h3><p>The <span class="mono">/verify/&lt;id&gt;</span> page re-checks the Ed25519 signature against OverfitGuard's published public key and shows <strong>valid / invalid</strong> live. Invalid = tampered or not genuine; stop there.</p></li>
-    <li><h3>Confirm the key wasn't swapped</h3><p>The page shows the signing key's SHA-256 fingerprint. Confirm it matches the copy committed to the <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">public repository</a> (whose history is independently archived). A mismatch means a substituted key — don't trust the report.</p></li>
-    <li><h3>Check the independent timestamp</h3><p>The report carries an RFC&nbsp;3161 timestamp token you can verify offline with stock <code>openssl</code> against a root already in your trust store — proof it existed then and wasn't backdated.</p></li>
-    <li><h3>Close the data loop</h3><p>Ask the manager to <strong>reveal the sealed out-of-sample series</strong>. The manager saves it as a file when the report is issued. Choose that file under <strong>Check the sealed data</strong> on the report's verify page. If it matches the <span class="mono">holdout commitment</span>, that proves the signed verdict was computed on exactly the series they're now showing you.</p></li>
+    <li><h3>Confirm the key wasn't swapped</h3><p>The page shows the signing key's SHA-256 fingerprint. Confirm it matches the copy in our <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">public GitHub repository</a>. A mismatch means a substituted key — don't trust the report.</p></li>
+    <li><h3>Check the outside timestamp, if there is one</h3><p>It is an RFC&nbsp;3161 token from a timestamping company such as DigiCert. You can verify it offline with <code>openssl</code>. It shows that the report existed by the time it states.</p></li>
+    <li><h3>Close the data loop</h3><p>Ask the manager for the <strong>returns file</strong> they saved when the report was issued. Choose it under <strong>Check the returns behind it</strong> on the report's page. The page confirms that it is the same data and works the verdict out again on your computer. (Reports issued before December 27, 2026 fingerprint only the final 35%, so only that part can be checked.)</p></li>
   </ol>
-  <p>None of this requires an account or trusting OverfitGuard's servers — the signature, the key, and the timestamp are all checkable with open tools. <a href="/methods">The methodology</a> spells out exactly what the verdict means.</p>
-  <p>You can also confirm the report isn't a one-off we minted off the books: every Verified Report we sign is listed in the public, tamper-evident <a href="/transparency">transparency log</a>, and this one's <span class="mono">id</span> should appear there.</p>
+  <p>None of this requires an account. The downloaded report holds the signed text, the key and any timestamp, so it can be checked with open tools even without our website. <a href="/methods">The methodology</a> spells out exactly what the verdict means.</p>
+  <p>Every Verified Report we sign is in our public <a href="/transparency">list of reports</a>, and this one's <span class="mono">id</span> should appear there.</p>
 
   <h2 id="ask">What to ask the manager</h2>
   <ul class="ask">
-    <li><strong>Reveal the sealed holdout</strong> so you can recompute the commitment hash (step 4). A manager with a genuine result has no reason to refuse.</li>
+    <li><strong>The returns file</strong>, so you can check it and rework the verdict (step 4). A manager with a genuine result has no reason to refuse.</li>
     <li><strong>The real number of configurations tried</strong> — ideally the search grid itself. Under-reporting this weakens the penalty; a disclosed grid makes it defensible.</li>
     <li><strong>Provenance of the returns</strong> — live, paper, or backtest; and whether they reconcile to custodial/broker statements (which OverfitGuard does not check).</li>
     <li><strong>The identity and dates</strong> bound into the report, and confirmation they match the track record you're evaluating.</li>
   </ul>
 
   <div class="cta">
-    <a class="btn btn-primary" href="/verify/og_71cabba03543bd06de5d8613f588b1d7">See a live sample report →</a>
+    <a class="btn btn-primary" href="/verify/og_1c75f6fa30229ec24aef07b73f31c17f">See a live sample report →</a>
     <a class="btn btn-ghost" href="/methods">Read the methodology</a>
   </div>
   <div id="allocTalk" style="margin:22px 0 0;padding:16px 18px;border:1px solid var(--line-strong,#d0d7de);border-radius:12px;background:var(--surface,#fff)">
