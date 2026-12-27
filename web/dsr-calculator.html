@@ -33,7 +33,7 @@
   .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px 18px}
   @media (max-width:560px){ .grid{grid-template-columns:1fr} }
   .fld label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px}
-  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--field); border-radius:8px; background:var(--ground); color:var(--ink)}
   .fld .hint{font-size:11.5px; color:var(--faint); margin-top:3px}
   .out{margin-top:20px; border-top:1px solid var(--line); padding-top:18px}
   .dsr-big{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
@@ -69,6 +69,7 @@
 </div></div></header>
 
 <main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <div class="eyebrow">Free tool</div>
   <h1>Deflated Sharpe Ratio calculator</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>The 'Sharpe ratio' is a popular score for how good a strategy looks. But if you tried many versions, the best score is inflated — the more you tried, the luckier your winner probably is. This calculator deflates that score for how many versions you tested and tells you how far your result stands above luck. Enter your Sharpe, how long your track record is, and how many versions you tried.</p></aside>
@@ -78,20 +79,21 @@
 
   <div class="calc">
     <div class="grid">
-      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="2.0"><div class="hint">Annualized, as your backtest reports it.</div></div>
-      <div class="fld"><label for="trials">Strategies / configurations tried (N)</label><input id="trials" type="number" min="1" step="1" value="100"><div class="hint">Every parameter set, variant, and idea you tested.</div></div>
-      <div class="fld"><label for="periods">Sample length (number of return periods)</label><input id="periods" type="number" min="3" step="1" value="1000"><div class="hint">e.g. ~252 per year of daily returns.</div></div>
+      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="2.0" aria-describedby="sharpeHint"><div class="hint" id="sharpeHint">Annualized, as your backtest reports it.</div></div>
+      <div class="fld"><label for="trials">Strategies / configurations tried (N)</label><input id="trials" type="number" min="1" step="1" value="100" aria-describedby="trialsHint"><div class="hint" id="trialsHint">Every parameter set, variant, and idea you tested.</div></div>
+      <div class="fld"><label for="periods">Sample length (number of return periods)</label><input id="periods" type="number" min="3" step="1" value="1000" aria-describedby="periodsHint"><div class="hint" id="periodsHint">e.g. ~252 per year of daily returns.</div></div>
       <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12">Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
-      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0"><div class="hint">0 = symmetric. Negative skew lowers the DSR.</div></div>
-      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3"><div class="hint">3 = normal. Fatter tails lower the DSR.</div></div>
-      <div class="fld"><label for="spread">Variance of the trial Sharpes (optional)</label><input id="spread" type="number" min="0" step="any" placeholder="not known"><div class="hint">How much the Sharpes of everything you tried differed. In Excel: =VAR.S over the Sharpes, in the same form as the one above.</div></div>
-      <div class="fld"><label for="rho">Carry-over between periods (optional)</label><input id="rho" type="number" min="-0.99" max="0.99" step="any" value="0"><div class="hint">Lag-1 autocorrelation, 0 = none. Smoothed or rarely priced returns carry over, which lowers the DSR.</div></div>
+      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0" aria-describedby="skewHint"><div class="hint" id="skewHint">0 = symmetric. Negative skew lowers the DSR.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lower the DSR.</div></div>
+      <div class="fld"><label for="spread">Variance of the trial Sharpes (optional)</label><input id="spread" type="number" min="0" step="any" placeholder="not known" aria-describedby="spreadHint"><div class="hint" id="spreadHint">How much the Sharpes of everything you tried differed. In Excel: =VAR.S over the Sharpes, in the same form as the one above.</div></div>
+      <div class="fld"><label for="rho">Carry-over between periods (optional)</label><input id="rho" type="number" min="-0.99" max="0.99" step="any" value="0" aria-describedby="rhoHint"><div class="hint" id="rhoHint">Lag-1 autocorrelation, 0 = none. Smoothed or rarely priced returns carry over, which lowers the DSR.</div></div>
     </div>
 
     <div class="out" id="out">
       <div><span class="dsr-big" id="dsrVal">—</span><span class="pill" id="verdict">—</span></div>
       <div class="bar"><i id="barFill" style="width:0%"></i></div>
       <div class="bar-l"><span>0% (noise)</span><span>0.95 bar</span><span>100%</span></div>
+      <p id="spoken" role="status" style="position:absolute;left:-9999px"></p>
       <p class="explain" id="explain">Enter your numbers above — the Deflated Sharpe Ratio updates instantly.</p>
     </div>
   </div>
@@ -105,9 +107,9 @@
 
   <h2>The formula</h2>
   <p>The DSR is the Probabilistic Sharpe Ratio measured not against zero, but against the <strong>expected maximum Sharpe of N worthless strategies</strong>. With the per-period Sharpe <span class="mono">SR</span>, sample length <span class="mono">n</span>, skew <span class="mono">γ₃</span> and kurtosis <span class="mono">γ₄</span>:</p>
-  <div class="math-wrap"><div class="eq">Var(SR) = <span class="frac"><span>1 − γ₃·SR + (γ₄−1)/4 · SR²</span><span>n − 1</span></span></div></div>
-  <div class="math-wrap"><div class="eq">SR*<sub>N</sub> = &radic;Var(SR) · [ (1−γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e)) ]</div></div>
-  <div class="math-wrap"><div class="eq">DSR = Φ( (SR − SR*<sub>N</sub>) / &radic;Var(SR) )</div></div>
+  <div class="math-wrap"><div class="eq" tabindex="0" role="group" aria-label="Formula for the variance of the Sharpe ratio">Var(SR) = <span class="frac"><span>1 − γ₃·SR + (γ₄−1)/4 · SR²</span><span>n − 1</span></span></div></div>
+  <div class="math-wrap"><div class="eq" tabindex="0" role="group" aria-label="Formula for the best Sharpe ratio expected from luck">SR*<sub>N</sub> = &radic;Var(SR) · [ (1−γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e)) ]</div></div>
+  <div class="math-wrap"><div class="eq" tabindex="0" role="group" aria-label="Formula for the Deflated Sharpe Ratio">DSR = Φ( (SR − SR*<sub>N</sub>) / &radic;Var(SR) )</div></div>
   <p>If you enter the variance of the trial Sharpes, its square root replaces &radic;Var(SR) in <span class="mono">SR*<sub>N</sub></span>. If you enter a carry-over <span class="mono">ρ</span> above 1.645/&radic;n, Var(SR) is multiplied by <span class="mono">(1+ρ)/(1−ρ)</span>. Here <span class="mono">Φ</span> is the standard normal CDF and <span class="mono">γ ≈ 0.5772</span> is the Euler–Mascheroni constant. The full derivation, assumptions, and where this approximation is least accurate are on the <a href="/methods#dsr">methods page</a>. This calculator uses the same engine as the OverfitGuard audit. The two agree when you enter the same Sharpe, skewness, kurtosis and carry-over. The audit measures those from your returns. The calculator only knows what you type, so if your returns are smoothed and the carry-over is left at 0, it shows a higher number than the audit.</p>
 
   <h2>A worked example</h2>
@@ -155,6 +157,15 @@
   var ids = ['sharpe','trials','periods','freq','skew','kurt','spread','rho'];
   var computedOnce = false;
   function num(v, d){ var x = parseFloat(v); return isFinite(x) ? x : d; }
+  // One message for a screen reader once typing pauses, and the field that is wrong marked as such.
+  var ready = false, timer = null;
+  function told(badId, said){
+    ids.forEach(function(id){ var e = $(id), hint = $(id + 'Hint') ? id + 'Hint' : '', wrong = id === badId, by = [hint, wrong ? 'explain' : ''].filter(Boolean).join(' ');
+      if(wrong) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
+      if(by) e.setAttribute('aria-describedby', by); else e.removeAttribute('aria-describedby'); });
+    clearTimeout(timer); if(ready) timer = setTimeout(function(){ $('spoken').textContent = said + ' ' + $('explain').textContent; }, 700);
+  }
+  function unread(){ return ids.filter(function(id){ var v = $(id).validity; return v && v.badInput; })[0]; }      // letters in a number box: the browser hands over an empty value
   function calc(){
     if(!(window.OverfitGuard && OverfitGuard.deflatedSharpeFromStats)){ return; }
     var sr = num($('sharpe').value, NaN);
@@ -164,12 +175,16 @@
     var sk = $('skew').value === '' ? 0 : num($('skew').value, 0);
     var ku = $('kurt').value === '' ? 3 : num($('kurt').value, 3);
     var out = OverfitGuard.deflatedSharpeFromStats({ sharpe: sr, periods: n, trials: N, skew: sk, kurtosis: ku, ppy: ppy, trialVariance: spread, autocorrelation: rho });
-    if(!out.ok || !isFinite(out.dsr)){
+    var odd = unread();
+    if(odd || !out.ok || !isFinite(out.dsr)){
       $('dsrVal').textContent = '—'; $('verdict').textContent = '—'; $('verdict').className = 'pill';
       $('barFill').style.width = '0%';
-      $('explain').textContent = N < 1 ? 'Enter how many strategies you tried, as a whole number. Use 1 only if this is the only version you ever tested.'
-        : spread !== null && !(spread > 0) ? 'The variance of the trial Sharpes must be more than 0. Leave it empty if you don\u2019t know it.'
-        : !(rho > -1 && rho < 1) ? 'Carry-over must be between \u22121 and 1.' : (n < 3) ? 'Enter a sample length of at least 3 periods.' : 'Enter a valid Sharpe ratio and the numbers above.';
+      var why = odd ? [odd, 'One of the boxes above does not hold a number. Type digits only, with a point for decimals.']
+        : N < 1 ? ['trials', 'Enter how many strategies you tried, as a whole number. Use 1 only if this is the only version you ever tested.']
+        : spread !== null && !(spread > 0) ? ['spread', 'The variance of the trial Sharpes must be more than 0. Leave it empty if you don\u2019t know it.']
+        : !(rho > -1 && rho < 1) ? ['rho', 'Carry-over must be between \u22121 and 1.'] : (n < 3) ? ['periods', 'Enter a sample length of at least 3 periods.']
+        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. Check both numbers.'] : ['sharpe', 'Enter the Sharpe ratio your backtest reports.'];
+      $('explain').textContent = why[1]; told(why[0], '');
       return;
     }
     var dsr = out.dsr, pct = (dsr * 100);
@@ -185,10 +200,12 @@
       + (dsr >= 0.95 ? 'It clears it, so luck alone is an unlikely explanation. This checks one number, though: run your returns through the <a href="/web/">free audit</a> to see whether the edge also holds on data the search never saw.'
          : dsr >= 0.5 ? 'It is in the honest middle — promising, but not proven. More data or fewer trials would help.'
          : 'It falls short — this result is most likely a product of the search, not a durable edge.');
+    told(null, 'Deflated Sharpe Ratio ' + $('dsrVal').textContent + ', ' + v.textContent.toLowerCase() + '.');
     if(!computedOnce){ computedOnce = true; track('dsr_calc_used'); }
   }
   ids.forEach(function(id){ var el = $(id); if(el){ el.addEventListener('input', calc); el.addEventListener('change', calc); } });
   calc(); // compute the prefilled example on load
+  ready = true;
 })();
 </script>
 <script defer src="/web/visit.js"></script>

@@ -3,19 +3,19 @@
 :root{
   color-scheme: light dark;
   --ground:#eef1f4; --surface:#ffffff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#5b6773;
-  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --accent:#8f5609; --accent-bright:#7f520f;
+  --faint:#5d6874; --line:#d6dde4; --line-strong:#c2ccd5; --field:#788490; --accent:#8f5609; --accent-bright:#7f520f;
   --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:0 1px 2px rgba(16,22,29,.06), 0 8px 24px -12px rgba(16,22,29,.18);
   --sans:"Helvetica Neue", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --mono:ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --field:#667382; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }}
 :root[data-theme="dark"]{
   --ground:#0d1014; --surface:#141a21; --surface-2:#10151b; --ink:#e7ebf0; --muted:#93a0b0;
-  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --accent:#e2a13c; --accent-bright:#f0b256;
+  --faint:#8793a3; --line:#232c37; --line-strong:#303b48; --field:#667382; --accent:#e2a13c; --accent-bright:#f0b256;
   --on-accent:#120d05; --on-status:#0d1014; --real:#3fb950; --mirage:#f0553f; --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px -14px rgba(0,0,0,.6);
 }
 *{box-sizing:border-box}
@@ -45,6 +45,7 @@ ul{margin:12px 0; padding-left:22px}
 li{margin:7px 0}
 strong{font-weight:700}
 .mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+::placeholder{color:var(--faint); opacity:1}
 .lead{font-size:17px; color:var(--muted); max-width:62ch}
 .note{background:var(--surface-2); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:10px; padding:14px 16px; margin:18px 0; font-size:14.5px; color:var(--muted)}
 .toc{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:22px 0 30px; box-shadow:var(--shadow)}
@@ -86,14 +87,14 @@ footer{border-top:1px solid var(--line); margin-top:48px; padding:26px 0 44px}
 }
 
 /* WCAG 1.4.1: links inside running text must not rely on colour alone */
-p a:not([class*="btn"]), li a:not([class*="btn"]), td a, dd a, aside a:not([class*="btn"]), .note a{text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
+p a:not([class*="btn"]), li a:not([class*="btn"]), td a, dd a, aside a:not([class*="btn"]), .note a, .a a:not([class*="btn"]){text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:2px}
 nav a{white-space:nowrap}
 /* anchors styled as buttons must wrap as one block on phones, never as a broken inline run */
 .btn{display:inline-block; line-height:1.35; text-align:center; max-width:100%}
 /* Paper is always light, whatever the screen theme, and badges keep their color when "background graphics" is off. */
 @media print{
   :root:root:root{color-scheme:light;
-    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5;
+    --ground:#fff; --surface:#fff; --surface-2:#f6f8fa; --ink:#141a21; --muted:#4a5561; --faint:#4a5561; --line:#d6dde4; --line-strong:#c2ccd5; --field:#788490;
     --accent:#8f5609; --accent-bright:#7f520f; --on-accent:#fbf6ee; --on-status:#fff; --real:#15692d; --mirage:#a32a18; --shadow:none}
   *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
   header{position:static} header nav{display:none}

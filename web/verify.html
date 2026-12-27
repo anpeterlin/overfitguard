@@ -81,6 +81,7 @@
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page checks a single OverfitGuard 'Verified Report.' If the report is genuine and hasn't been altered, the check confirms it and shows what was verified; if anyone tampered with it, the check fails.</p></aside>
   <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — scored on the final 35% of the record. A fingerprint of the data is in the signed record, so it can't be swapped afterwards. This page re-checks the signature for you.</p>
 
+  <noscript><style>#status{display:none}</style><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again. Until then we can’t check this report. That says nothing about the report itself.</p></noscript>
   <div id="status" class="status pending" role="status" aria-live="polite">
     <div class="mark" id="statusMark">…</div>
     <div><div class="t" id="statusTitle">Checking this attestation…</div>
@@ -202,6 +203,8 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     $('statusMark').textContent = mark; $('statusTitle').textContent = title; $('statusSub').textContent = sub;
   }
   function fmtNum(x, dp){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(dp==null?2:dp); }
+  function day(s){ var d = /^\d{4}-\d{2}-\d{2}$/.test(s||'') ? new Date(s) : NaN; return isNaN(d) ? s || '—' : d.toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }); }
+  function moment(s){ return new Date(s).toLocaleString('en-US', { timeZone:'UTC', dateStyle:'long', timeStyle:'medium' }) + ' UTC'; }
   function fmtInt(x){ return (x==null || !isFinite(x)) ? '—' : Math.trunc(x).toLocaleString(); }
 
   // Read the attestation id: prefer a well-formed ?id=, else the last path segment of /verify/<id>.
@@ -232,7 +235,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     var vp = $('verdictPill');
     vp.textContent = a.verdict || '—';
     vp.className = 'pill ' + (a.verdict === 'LIKELY_REAL' ? 'real' : 'other');
-    $('issued').textContent = a.issued_at ? new Date(a.issued_at).toUTCString() : '—';
+    $('issued').textContent = a.issued_at ? moment(a.issued_at) : '—';
     $('attId').textContent = a.id || '—';
     $('commitment').textContent = a.commitment || '—'; $('commitName').textContent = a.v >= 4 ? 'Fingerprint of the returns' : 'Fingerprint of the final 35%';
     $('keyId').textContent = data.key_id || a.key_id || '—';
@@ -247,9 +250,9 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     // Independent RFC 3161 timestamp (present only on reports that captured one at issue).
     var hasTs = !!data.timestamp;
     var tsa = (data.timestamp_tsa || '').replace(/^https?:\/\//, '');
-    var at = data.timestamp_time ? new Date(data.timestamp_time).toUTCString() : '';
+    var at = data.timestamp_time ? moment(data.timestamp_time) : '';
     $('tsStatus').textContent = hasTs ? (tsa || 'RFC 3161').split('/')[0] + (at ? ', ' + at : '') : 'None. The issue time rests on our record alone.';
-    $('tsProven').textContent = hasTs ? ' An outside timestamping company recorded that it existed' + (at ? ' at ' + at : '') + '.' : '';
+    $('tsProven').textContent = hasTs ? ' An outside timestamping company recorded that it existed' + (at ? ' on ' + at : '') + '.' : '';
     $('tsBlock').style.display = hasTs ? '' : 'none';
     var tsCheck = $('tsCheck'); if (tsCheck) tsCheck.style.display = hasTs ? '' : 'none';
     if (hasTs) {
@@ -264,7 +267,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     if (as.subject || as.period_start || as.period_end) {
       var parts = [];
       if (as.subject) parts.push('<div><span style="color:var(--muted)">Strategy / fund:</span> <strong>' + esc(as.subject) + '</strong></div>');
-      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + '</div>');
+      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(day(as.period_start)) + ' to ' + esc(day(as.period_end)) + '</div>');
       $('assertedBody').innerHTML = parts.join('');
       asBox.classList.remove('hide');
     } else { asBox.classList.add('hide'); }

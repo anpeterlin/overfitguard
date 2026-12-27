@@ -33,7 +33,7 @@
   .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px 18px}
   @media (max-width:560px){ .grid{grid-template-columns:1fr} }
   .fld label{display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px}
-  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink)}
+  .fld input, .fld select{width:100%; box-sizing:border-box; font-family:var(--mono); font-size:15px; padding:9px 11px; border:1px solid var(--field); border-radius:8px; background:var(--ground); color:var(--ink)}
   .fld .hint{font-size:11.5px; color:var(--faint); margin-top:3px}
   .out{margin-top:20px; border-top:1px solid var(--line); padding-top:18px}
   .big{font-size:46px; font-weight:800; font-variant-numeric:tabular-nums; letter-spacing:-.02em; line-height:1}
@@ -66,6 +66,7 @@
 </div></div></header>
 
 <main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
   <div class="eyebrow">Free tool</div>
   <h1>Minimum Track Record Length calculator</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Even a genuinely good strategy needs enough history before anyone can rule out luck. This calculator tells you the minimum track record you'd need — how many days, weeks or months of results — before a score like yours counts as real evidence. The answer is usually 'more than you'd think.'</p></aside>
@@ -75,17 +76,18 @@
 
   <div class="calc">
     <div class="grid">
-      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="1.5"><div class="hint">Annualized, as your track record reports it.</div></div>
+      <div class="fld"><label for="sharpe">Observed Sharpe ratio</label><input id="sharpe" type="number" step="0.01" value="1.5" aria-describedby="sharpeHint"><div class="hint" id="sharpeHint">Annualized, as your track record reports it.</div></div>
       <div class="fld"><label for="conf">Confidence level</label><select id="conf"><option value="0.90">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></div>
       <div class="fld"><label for="freq">Return frequency</label><select id="freq"><option value="252">Daily (252/yr)</option><option value="52">Weekly (52/yr)</option><option value="12" selected>Monthly (12/yr)</option><option value="1">Already per-period (Sharpe not annualized)</option></select></div>
-      <div class="fld"><label for="bench">Benchmark Sharpe (optional)</label><input id="bench" type="number" step="0.01" value="0"><div class="hint">The bar to beat. 0 = just "better than nothing".</div></div>
-      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0"><div class="hint">0 = symmetric. Negative skew lengthens the record needed.</div></div>
-      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3"><div class="hint">3 = normal. Fatter tails lengthen the record needed.</div></div>
+      <div class="fld"><label for="bench">Benchmark Sharpe (optional)</label><input id="bench" type="number" step="0.01" value="0" aria-describedby="benchHint"><div class="hint" id="benchHint">The bar to beat. 0 = just "better than nothing".</div></div>
+      <div class="fld"><label for="skew">Skewness (optional)</label><input id="skew" type="number" step="0.01" value="0" aria-describedby="skewHint"><div class="hint" id="skewHint">0 = symmetric. Negative skew lengthens the record needed.</div></div>
+      <div class="fld"><label for="kurt">Kurtosis (optional, non-excess)</label><input id="kurt" type="number" step="0.01" value="3" aria-describedby="kurtHint"><div class="hint" id="kurtHint">3 = normal. Fatter tails lengthen the record needed.</div></div>
     </div>
 
     <div class="out" id="out">
       <div><span class="big" id="yrsVal">—</span></div>
       <div class="sub" id="periodsVal">&nbsp;</div>
+      <p id="spoken" role="status" style="position:absolute;left:-9999px"></p>
       <p class="explain" id="explain">Enter your numbers above — the minimum track record length updates instantly.</p>
     </div>
   </div>
@@ -97,7 +99,7 @@
 
   <h2>The formula</h2>
   <p>MinTRL inverts the Probabilistic Sharpe Ratio: it solves for the number of observations <span class="mono">n</span> at which the PSR, measured against a benchmark Sharpe <span class="mono">SR*</span>, first reaches your confidence level. With the per-period Sharpe <span class="mono">SR</span>, skew <span class="mono">γ₃</span>, kurtosis <span class="mono">γ₄</span> and the normal quantile <span class="mono">Z<sub>c</sub> = Φ⁻¹(confidence)</span>:</p>
-  <div class="math-wrap"><div class="eq">MinTRL = 1 + <span style="font-size:1.2em">[</span>1 − γ₃·SR + <span class="frac" style="font-size:.9em"><span>γ₄−1</span><span>4</span></span>·SR²<span style="font-size:1.2em">]</span> · <span style="font-size:1.1em">(</span><span class="frac"><span>Z<sub>c</sub></span><span>SR − SR*</span></span><span style="font-size:1.1em">)</span>²</div></div>
+  <div class="math-wrap"><div class="eq" tabindex="0" role="group" aria-label="Formula for the Minimum Track Record Length">MinTRL = 1 + <span style="font-size:1.2em">[</span>1 − γ₃·SR + <span class="frac" style="font-size:.9em"><span>γ₄−1</span><span>4</span></span>·SR²<span style="font-size:1.2em">]</span> · <span style="font-size:1.1em">(</span><span class="frac"><span>Z<sub>c</sub></span><span>SR − SR*</span></span><span style="font-size:1.1em">)</span>²</div></div>
   <p>The answer is in <em>return periods</em>; divide by the periods-per-year to get years. This calculator runs the same estimator-variance engine as the OverfitGuard audit, and the full derivation and assumptions are on the <a href="/methods#dsr">methods page</a>.</p>
 
   <h2>A worked example</h2>
@@ -149,6 +151,15 @@
     var unit = ppy === 252 ? 'trading days' : ppy === 52 ? 'weeks' : ppy === 12 ? 'months' : 'periods';
     return Math.ceil(n) + ' ' + unit;
   }
+  // One message for a screen reader once typing pauses, and the field that is wrong marked as such.
+  var ready = false, timer = null;
+  function told(badId, said){
+    ids.forEach(function(id){ var e = $(id), hint = $(id + 'Hint') ? id + 'Hint' : '', wrong = id === badId, by = [hint, wrong ? 'explain' : ''].filter(Boolean).join(' ');
+      if(wrong) e.setAttribute('aria-invalid', 'true'); else e.removeAttribute('aria-invalid');
+      if(by) e.setAttribute('aria-describedby', by); else e.removeAttribute('aria-describedby'); });
+    clearTimeout(timer); if(ready) timer = setTimeout(function(){ $('spoken').textContent = said + ' ' + $('explain').textContent; }, 700);
+  }
+  function unread(){ return ids.filter(function(id){ var v = $(id).validity; return v && v.badInput; })[0]; }      // letters in a number box: the browser hands over an empty value
   function calc(){
     if(!(window.OverfitGuard && OverfitGuard.minTrackRecordLength)){ return; }
     var sr = num($('sharpe').value, NaN);
@@ -159,12 +170,14 @@
     var ku = $('kurt').value === '' ? 3 : num($('kurt').value, 3);
     var out = OverfitGuard.minTrackRecordLength({ sharpe: sr, ppy: ppy, confidence: conf, benchmarkSharpe: bench, skew: sk, kurtosis: ku });
     var pctConf = Math.round(conf * 100);
-    if(!out.ok || !isFinite(out.minTRL)){
-      $('yrsVal').innerHTML = '&infin;';
+    var odd = unread(), low = !odd && isFinite(sr) && sr <= bench;
+    if(odd || !out.ok || !isFinite(out.minTRL)){
+      $('yrsVal').innerHTML = low ? '&infin;' : '&mdash;';
       $('periodsVal').innerHTML = '&nbsp;';
-      $('explain').textContent = (isFinite(sr) && sr <= bench)
-        ? 'Your Sharpe does not exceed the benchmark, so no length of record can prove it beats that benchmark. Raise the Sharpe or lower the benchmark.'
-        : 'Enter a valid Sharpe ratio above.';
+      var why = low ? [null, 'Your Sharpe does not exceed the benchmark, so no length of record can prove it beats that benchmark. Raise the Sharpe or lower the benchmark.']
+        : odd ? [odd, 'One of the boxes above does not hold a number. Type digits only, with a point for decimals.']
+        : isFinite(sr) ? ['kurt', 'No returns can have that skewness and that kurtosis together. Check both numbers.'] : ['sharpe', 'Enter the Sharpe ratio your track record reports.'];
+      $('explain').textContent = why[1]; told(why[0], '');
       return;
     }
     var yrs = out.years;
@@ -174,10 +187,12 @@
     $('explain').innerHTML = 'To be <b>' + pctConf + '%</b> confident a Sharpe of <b>' + (isFinite(sr)?sr:0) +
       '</b> beats ' + benchTxt + ', you need about <b>' + fmtPeriods(out.minTRL, ppy) + '</b> (~' + yrs.toFixed(yrs < 10 ? 1 : 0) +
       ' years). A shorter real record than this means the Sharpe isn’t yet significant — it could still be luck.';
+    told(null, yrs.toFixed(yrs < 10 ? 1 : 0) + ' years.');
     if(!computedOnce){ computedOnce = true; track('mintrl_calc_used'); }
   }
   ids.forEach(function(id){ var el = $(id); if(el){ el.addEventListener('input', calc); el.addEventListener('change', calc); } });
   calc(); // compute the prefilled example on load
+  ready = true;
 })();
 </script>
 <script defer src="/web/visit.js"></script>
