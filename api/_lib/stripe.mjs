@@ -2,6 +2,7 @@
 // No runtime dependencies (Node built-ins only). Unit-tested in _lib/stripe.test.mjs.
 import crypto from 'node:crypto';
 import { customersOf } from './coverage.mjs';
+import { ADDRESS } from './email.mjs';
 import { timedFetch } from './net.mjs';
 
 /**
@@ -196,13 +197,15 @@ export async function createSupportFileSession({ secretKey, priceId, priceCents,
     customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },
     consent_collection: { terms_of_service: 'required' },
     custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy, and fee billing and fee checks for one firm, for 12 months and does not renew.` } },
-    billing_address_collection: 'required', invoice_creation: { enabled: true }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
+    billing_address_collection: 'required', invoice_creation: { enabled: true, invoice_data: {     // what a bookkeeper needs: who was paid, for what, for how long
+      description: 'Adviser toolkit for one advisory firm, 12 months from payment. One payment. It does not renew.',
+      footer: `${ADDRESS}. Questions: support@overfitguard.com or (682) 447-1212.` } }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
   };
   // How firms buy: by card or bank transfer, with the firm's name on the invoice. If Stripe ever refuses these extras, sell without them.
-  const extras = { payment_method_types: ['card', 'us_bank_account'], name_collection: { business: { enabled: true } } };
+  const extras = { payment_method_types: ['card', 'us_bank_account'], name_collection: { business: { enabled: true } }, branding_settings: { button_color: '#8f5609', display_name: 'OverfitGuard' } };
   const create = async (p) => { const r = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: encodeStripeForm(p) }); return { r, body: await r.json().catch(() => ({})) }; };
   let { r, body } = await create({ ...params, ...extras });
-  if (r.status === 400 && /name_collection|payment_method/.test(`${body?.error?.param || ''} ${body?.error?.message || ''}`)) { console.error('checkout: selling without extras:', body.error.message); ({ r, body } = await create(params)); }
+  if (r.status === 400 && /name_collection|payment_method|branding/.test(`${body?.error?.param || ''} ${body?.error?.message || ''}`)) { console.error('checkout: selling without extras:', body.error.message); ({ r, body } = await create(params)); }
   if (!r.ok) throw new Error(body?.error?.message || `stripe checkout failed (${r.status})`);
   return body;
 }

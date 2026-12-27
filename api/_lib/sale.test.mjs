@@ -53,3 +53,8 @@ test('what a buyer types is escaped; missing details still read well', () => {
   const bare = saleFromEvent(session({ customer_details: { email: 'a@b.co' } }));
   assert.doesNotMatch(welcomeEmail(bare).text + ownerEmail(bare).text, /undefined|null/);
 });
+
+test('a firm is never greeted as if it were a person', () => {
+  const firm = saleFromEvent(session({ customer_details: { email: 'a@b.co', name: 'Lee Advisers LLC', business_name: 'Lee Advisers LLC' } })); assert.equal(firm.name, ''); assert.equal(firm.firm, 'Lee Advisers LLC'); assert.match(welcomeEmail(firm).text, /Hello,/);
+  assert.equal(saleFromEvent(session({ customer_details: { email: 'a@b.co', name: 'Lee Advisers LLC' }, collected_information: { business_name: 'Lee Advisers LLC', individual_name: 'Pat Lee' } })).name, 'Pat Lee');
+});

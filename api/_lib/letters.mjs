@@ -31,13 +31,15 @@ export const toolkitPurchase = (s) => compose({
     'It covers fee billing and fee checks for your firm, and one strategy in the other tools. Up to 4 colleagues can use it too. Add them on your account page.', { links: [[URLS.account, 'Open my account'], [URLS.refund, 'Refund policy']] },
     { small: 'We will email you 30 days and 7 days before it ends.' }] });
 
+const thing = (what) => (what === NAME ? `the ${NAME}` : `a ${what}`);
+
 export const bankPending = (s) => compose({
   subject: 'We have your order. Your bank payment is on its way', title: 'Your bank payment is on its way', preview: 'Bank payments usually take up to 4 business days.',
-  parts: [`Thank you. We have your order for ${s.what} (${s.amount}). Bank payments usually take up to 4 business days to arrive.`, 'We will email you as soon as it does, and your access turns on then. You don\u2019t need to do anything.', { rows: [['Order', orderNo(s.id)]] }] });
+  parts: [`Thank you. We have your order for ${thing(s.what)} (${s.amount}). Bank payments usually take up to 4 business days to arrive.`, 'We will email you as soon as it does, and your access turns on then. You don\u2019t need to do anything.', { rows: [['Order', orderNo(s.id)]] }] });
 
 export const bankFailed = (s) => compose({
   subject: 'Your payment didn\u2019t go through', title: 'Your payment didn\u2019t go through', preview: 'You haven\u2019t been charged. Here is how to try again.',
-  parts: [`Your bank didn\u2019t complete the payment of ${s.amount} for ${s.what}, so your order was not finished.`, 'You can try again with a card or another account.', { button: [URLS.pricing, 'Try again'] }] });
+  parts: [`Your bank didn\u2019t complete the payment of ${s.amount} for ${thing(s.what)}, so your order was not finished.`, 'You can try again with a card or another account.', { button: [URLS.pricing, 'Try again'] }] });
 
 /** kind: '30' | '7' | 'end'. `other` = until when another purchase still covers them, if one does. */
 export function toolkitEnding({ kind, until, free, other }) {
@@ -52,10 +54,11 @@ export function toolkitEnding({ kind, until, free, other }) {
       { small: 'If you don\u2019t want to continue, you don\u2019t need to do anything.' }] });
 }
 
-export const refunded = ({ amount, full, what, ends }) => compose({
+export const refunded = ({ amount, full, what, ends, subscription }) => compose({
   subject: `Your refund of ${amount}`, title: `We refunded ${amount}`, preview: 'It usually takes 5 to 10 business days to appear.',
   parts: [`We sent ${amount} back to the card or account you paid with${what ? `, for ${what}` : ''}. It usually takes 5 to 10 business days to appear.`,
-    full && ends ? 'The access that came with this payment has ended. Files you already saved can still be checked.' : null, 'If this is a surprise, reply to this email.', { links: [[URLS.account, 'Open my account'], [URLS.refund, 'Refund policy']] }] });
+    full && ends ? 'The access that came with this payment has ended. Files you already saved can still be checked.' : null,
+    subscription ? 'This refund does not cancel your subscription. If you want to stop it, cancel it on your account page, or reply to this email and we will do it for you.' : null, 'If this is a surprise, reply to this email.', { links: [[URLS.account, 'Open my account'], [URLS.refund, 'Refund policy']] }] });
 
 export const paymentFailed = ({ amount, next, url }) => compose({
   subject: 'We couldn\u2019t take your subscription payment', title: 'We couldn\u2019t take your subscription payment', preview: 'Update your card to keep your access.',
@@ -63,7 +66,7 @@ export const paymentFailed = ({ amount, next, url }) => compose({
     { button: [url || URLS.account, url ? 'Pay or update my card' : 'Open my account'] }, { small: 'If you meant to stop, you can cancel on your account page. There is no fee.' }] });
 
 export const cancelled = ({ plan, until, ended }) => compose({
-  subject: ended ? `Your ${plan} subscription has ended` : `Your ${plan} subscription is cancelled`, title: ended ? `Your ${plan} subscription has ended` : `Your ${plan} subscription is cancelled`,
+  subject: ended ? `Your ${plan} subscription has ended` : `Your ${plan} subscription is canceled`, title: ended ? `Your ${plan} subscription has ended` : `Your ${plan} subscription is canceled`,
   preview: ended ? 'You won\u2019t be charged again.' : `You keep access until ${day(until)}. You won\u2019t be charged again.`,
   parts: [ended ? 'You won\u2019t be charged again. The free checks keep working, and reports you issued can still be verified.' : `You won\u2019t be charged again. You keep your access until ${day(until)}, the end of the period you paid for.`,
     ended ? null : 'Changed your mind? You can turn it back on from your account page before that day.', { button: [URLS.account, 'Open my account'] }, 'If something didn\u2019t work for you, reply and tell us. We read every message.'] });
