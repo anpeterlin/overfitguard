@@ -147,6 +147,8 @@ input[type=number]:focus, select:focus{outline:2px solid var(--accent); outline-
 
 /* result */
 #result{display:none}
+.stale-note{display:none} .stale .stale-note{display:block; margin-top:0}
+#result.stale .card-b > :not(.stale-note):not(#attestOut), #screenResult.stale > :not(.stale-note){display:none!important}   /* a report just issued stays: its returns file can't be fetched again */
 .verdict{display:inline-block; font-family:var(--mono); font-weight:700; font-size:14px; letter-spacing:.02em; color:#fff; padding:8px 15px; border-radius:999px}
 .blurb{margin:16px 0 4px; color:var(--ink); font-size:15.5px; line-height:1.5}
 .metrics{list-style:none; padding:0; margin:20px 0 0; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border:1px solid var(--line); border-radius:10px; overflow:hidden}
@@ -374,6 +376,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <section class="card" id="result">
       <div class="card-h" role="heading" aria-level="2">② The verdict</div>
       <div class="card-b" aria-live="polite">
+        <p class="inote stale-note">You changed the inputs, so the last verdict no longer applies. Press “Run audit” for a new one.</p>
         <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted)">New to this? <a href="/how-to-use#verdicts">What do these results mean? →</a></p>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
@@ -493,6 +496,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <div class="actions"><button class="btn btn-primary" id="runScreen">Run screener</button><button class="linklike" id="sampleScreen">Load sample</button></div>
         <div class="err" id="screenErr" role="alert"></div>
         <div id="screenResult" class="screen-result" style="display:none">
+          <p class="inote stale-note" role="status">You changed the inputs, so the last result no longer applies. Press “Run screener” for a new one.</p>
           <span class="verdict" id="sVerdict">—</span>
           <p class="blurb" id="sBlurb"></p>
           <ul class="metrics" id="sMetrics"></ul>
@@ -639,6 +643,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Too few returns to score: show blanks, not zeros that read like a failing grade.
   function unscored(res){ var r=Object.assign({}, res); ['deflatedSharpe','inSampleSharpe','outOfSampleSharpe','fullSharpe','oosRetention'].forEach(function(k){ r[k]=NaN; }); return r; }
   function fmt(x, d){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(d==null?2:d); }
+  // A verdict stays on screen only while the inputs are the ones it was worked out from.
+  var FROM = { result:['data','trials','freq'], screenResult:['screenData','boot','block','sfreq'] }, ranOn = {};
+  function inputsOf(id){ return JSON.stringify(FROM[id].map(function(i){ return $(i).value; })); }
+  function drawn(id){ ranOn[id] = inputsOf(id); $(id).classList.remove('stale'); $(id).style.display = 'block'; }
+  function checkStale(){ Object.keys(FROM).forEach(function(id){ $(id).classList.toggle('stale', inputsOf(id) !== ranOn[id]); }); }
+  Object.keys(FROM).forEach(function(id){ FROM[id].forEach(function(i){ ['input','change'].forEach(function(ev){ $(i).addEventListener(ev, checkStale); }); }); });
   var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
 
   function kfoldHtml(kf){
@@ -675,7 +685,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }).join('');
     $('notes').innerHTML = (res.notes||[]).map(function(n){ return '<li>'+n.replace(/</g,'&lt;')+'</li>'; }).join('');
     $('kfold').innerHTML = kfoldHtml(lastKfold);
-    $('result').style.display = 'block';
+    drawn('result');
     saveHistory(scored);
     lastAttestation = null;
     var ao = $('attestOut'); if(ao){ ao.style.display='none'; ao.innerHTML=''; }
@@ -749,8 +759,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('freq').addEventListener('change', function(){ freqTouched=true; });
   $('trials').addEventListener('input', function(){ sampleTrials=false; });
   // The demo fills in its own trial count. Once the visitor brings their own data it must not penalize them.
-  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; } }
+  function dropSampleTrials(){ if(sampleTrials){ $('trials').value=1; sampleTrials=false; checkStale(); } }
   $('data').addEventListener('input', dropSampleTrials);
+  $('data').addEventListener('input', hideNotice);   // a question about the old numbers must not convert them over the new ones
   function run(){
     $('err').style.display = 'none'; hideNotice();
     var read = parseInput($('data').value), returns = read.values, converted = !!carryRead;
@@ -831,7 +842,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     for(var i=0;i<n;i++){ var mu = i<cut ? 0.0012 : -0.0003; out.push((mu + 0.009*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
     $('trials').value = 500; sampleTrials=true;
-    $('freq').value = '252'; freqTouched=false;
+    $('freq').value = '252'; freqTouched=false; hideNotice(); checkStale();
   }
   // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
   // it scores LIKELY_REAL. Lets a visitor see a passing verdict (and the Verified Report path) in-app,
@@ -841,7 +852,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
     $('trials').value = 6; sampleTrials=true;
-    $('freq').value = '252'; freqTouched=false;
+    $('freq').value = '252'; freqTouched=false; hideNotice(); checkStale();
   }
 
   // ---- downloadable self-contained report ----
@@ -1029,7 +1040,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('gridAdd').addEventListener('click', function(){ addRow(); });
     $('gridApply').addEventListener('click', function(){ sampleTrials=false;
       var t = $('gridHelp')._total || 1;
-      $('trials').value = t;
+      $('trials').value = t; checkStale();
       var tr = $('trials'); tr.style.transition = 'box-shadow .15s'; tr.style.boxShadow = '0 0 0 2px var(--accent)';
       setTimeout(function(){ tr.style.boxShadow = ''; }, 550);
     });
@@ -1137,7 +1148,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             var csv = htmlDoc ? htmlToCsv(String(ev.target.result || '')) : workbookToCsv(new Uint8Array(ev.target.result), targetId);
             clear();
             if(!csv.trim()){ showErr('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-            $(targetId).value = csv;
+            $(targetId).value = csv; checkStale();
           }catch(err){ clear(); showErr("Couldn't read that file. Save the sheet with your returns as CSV, or paste the column directly."); }
         }, function(){ clear(); showErr("Couldn't load the spreadsheet reader (check your connection). You can save the file as CSV and upload that, or paste the column."); });
       };
@@ -1151,7 +1162,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         showErr("That file doesn't look like plain text. If it's a spreadsheet, give it a .xlsx or .csv name and re-upload, or paste the column.");
         return;
       }
-      $(targetId).value = txt; clear();
+      $(targetId).value = txt; clear(); checkStale();
     };
     r.readAsText(file);
   }
@@ -1549,7 +1560,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('sMetrics').innerHTML = m.map(function(row){
       return '<li><span class="k">'+row[0]+'</span><span class="v '+row[2]+'" style="font-size:'+(row[0]==='Best candidate'?'15px':'20px')+'">'+String(row[1]).replace(/</g,'&lt;')+'</span></li>';
     }).join('');
-    $('screenResult').style.display='block';
+    drawn('screenResult');
   }
 
   var sfreqTouched = false;
@@ -1558,7 +1569,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('screenErr').style.display='none';
     var found = {}, cols = parseCandidates($('screenData').value, found);
     var names = Object.keys(cols);
-    if(names.length < 1){ showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
+    if(names.length < 1){ $('screenResult').style.display='none'; showScreenErr('Paste a CSV with at least one numeric candidate column.'); return; }
     var ready = OGIngest.candidatesAsReturns(cols, found);
     if(ready.error){ $('screenResult').style.display='none'; showScreenErr(ready.error); return; }
     cols = ready.cols;
@@ -1599,7 +1610,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       row.push((0.0015 + 0.009*gauss(rnd)).toFixed(6));   // the planted real edge
       out.push(row.join(','));
     }
-    $('screenData').value = out.join('\n');
+    $('screenData').value = out.join('\n'); checkStale();
   }
 
   $('runScreen').addEventListener('click', runScreen);
