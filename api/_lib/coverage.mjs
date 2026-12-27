@@ -49,10 +49,11 @@ export async function stripeGet(secretKey, path, params, fetchImpl = timedFetch)
   return b;
 }
 /** Stripe marks a charge "disputed" for good, even after the customer's bank drops it or we win. Ask how each one stands.
- *  If Stripe can't say, throw: guessing would take away, or give, access. */
+ *  If Stripe can't say just now, throw: guessing would take away, or give, access. If our key may never read disputes (403), waiting won't help:
+ *  such a payment then counts as disputed, and one of them doesn't stop the daily job for everybody. */
 async function settleDisputes({ secretKey, sessions, fetchImpl }) {
   await Promise.all(sessions.filter((s) => chargeOf(s)?.disputed && (s.payment_intent?.id || chargeOf(s).payment_intent)).map(async (s) => {
-    const l = (await stripeGet(secretKey, '/disputes', new URLSearchParams({ payment_intent: s.payment_intent?.id || chargeOf(s).payment_intent, limit: '10' }), fetchImpl)).data || []; s.dispute_over = l.length > 0 && l.every((d) => ['won', 'warning_closed', 'prevented'].includes(d.status));
+    const l = (await stripeGet(secretKey, '/disputes', new URLSearchParams({ payment_intent: s.payment_intent?.id || chargeOf(s).payment_intent, limit: '10' }), fetchImpl).catch((e) => { if (e.status !== 403) throw e; console.error('[disputes] the Stripe key may not read disputes'); return {}; })).data || []; s.dispute_over = l.length > 0 && l.every((d) => ['won', 'warning_closed', 'prevented'].includes(d.status));
   }));
   return sessions;
 }

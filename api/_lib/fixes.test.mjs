@@ -145,6 +145,7 @@ test('Pro whose end we never heard of is switched off by the daily job; what Str
 test('a dispute we can\u2019t read about is an outage: it neither takes access away nor gives it', async () => {
   const s = kit('cs_v', 1, { metadata: { plan: 'pro', offer: 'manager_verification' }, payment_intent: { id: 'pi_v', latest_charge: { disputed: true } } }), w = world({ now: NOW, sessions: [s], disputes: { pi_v: [{ status: 'won' }] } }), shaky = (u, i) => (/disputes/.test(u) ? Promise.reject(new Error('timeout')) : w.fetch(u, i));
   assert.equal((await lookupEntitlement({ secretKey: 's', email: PAT, nowSec: sec, fetchImpl: w.fetch })).pro, true); await assert.rejects(completedSessions({ secretKey: 's', email: PAT, fetchImpl: shaky })); await assert.rejects(lookupEntitlement({ secretKey: 's', email: PAT, nowSec: sec, fetchImpl: shaky }));
+  const barred = (u, i) => (/disputes/.test(u) ? { ok: false, status: 403, json: async () => ({}) } : w.fetch(u, i)); assert.equal((await hush(() => lookupEntitlement({ secretKey: 's', email: PAT, nowSec: sec, fetchImpl: barred }))).pro, false);
 });
 
 // ---- emails: who may use the day's allowance ----
