@@ -19,7 +19,7 @@
   }
 
   function draw() {
-    $('mail').textContent = D.email; $('since').textContent = D.since ? 'Account since ' + day(D.since) + '.' : ''; $('firm').value = D.firm; $('remind').checked = D.remind; $('adminLink').hidden = !D.admin;
+    var no = OGAuth.blocked(), N = $('note'); if (no && N.textContent.indexOf(no) < 0) { N.textContent = (N.textContent + ' ' + no).trim(); N.hidden = false; } $('mail').textContent = D.email; $('since').textContent = D.since ? 'Account since ' + day(D.since) + '.' : ''; $('firm').value = D.firm; $('remind').checked = D.remind; $('adminLink').hidden = !D.admin;
     // the toolkit
     var T = $('kit'); T.textContent = ''; var own = D.toolkit;
     if (own.length) own.forEach(function (t) {

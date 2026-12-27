@@ -100,7 +100,7 @@
 
   // ----- browser runtime (uses fetch / localStorage / location; only invoked in a browser) -----
 
-  var SESSION_KEY = "og-session";
+  var SESSION_KEY = "og-session", held = null;      // held = the session, when the browser won't store it. It lasts as long as the page.
 
   function cfg() { return (typeof window !== "undefined" && window.OG_CONFIG) || {}; }
   function nowSec() { return Math.floor(Date.now() / 1000); }
@@ -115,12 +115,14 @@
     configured: function () { var c = cfg(); return !!(c.SUPABASE_URL && c.SUPABASE_ANON_KEY); },
 
     getSession: function () {
-      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) { return null; }
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null") || held; } catch (e) { return held; }
     },
     saveSession: function (s) {
-      try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      held = null; try { s ? localStorage.setItem(SESSION_KEY, JSON.stringify(s)) : localStorage.removeItem(SESSION_KEY); } catch (e) { held = s || null; }
       return s;
     },
+    /** What to tell someone whose browser won't let us keep them signed in. "" when it does. */
+    blocked: function () { return held ? "Your browser is blocking storage, so you will have to sign in again on every page. To stay signed in, allow storage for overfitguard.com." : ""; },
     // The next person to sign in on this computer must not see this one's audits, address or half-made order.
     clearSession: function () { this.saveSession(null); try { ["og-history", "og-pay-email", "og-intent-checkout"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} },
     // A code from our server that says "this browser has signed in to that address before". It holds no address and opens nothing. With it,

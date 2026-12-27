@@ -78,3 +78,11 @@ test("8: Back can't put values in the wrong boxes, the payment box opens links b
   }
   const w = await bill({ session: PAT }), leave = () => { let stop = false; w.on.beforeunload.forEach((x) => x.f({ preventDefault: () => (stop = true) })); return stop; }; assert.ok(leave()); await w.press("getFile"); await w.press("sealBtn"); assert.ok(!leave(), "everything is saved"); w.type("firm", "Lee 2"); assert.ok(leave());
 });
+
+test("9: a browser that blocks storage can still sign in and save, and is told why it must sign in on every page", async () => {
+  const other = (p) => (/verify/.test(p) ? [200, { access_token: "a.b.c", refresh_token: "r", expires_in: 3600, user: { email: "pat@firm.com" } }] : /signin/.test(p) ? [200, { code: true }] : /account/.test(p) ? [200, { email: "pat@firm.com", toolkit: [], people: [], payments: [], files: [], firm: "" }] : [200, {}]);
+  let w = await bill({ store: false, other }); await w.press("getFile"); assert.ok(w.shown("signin")); w.type("email", "pat@firm.com"); w.$("signin").querySelector("button").click(); await w.settle(); w.type("code", "12345678"); w.$("codeForm").querySelector("button").click(); await w.settle();
+  assert.ok(w.shown("sealStep")); assert.match(w.$("who").textContent, /blocking storage/); await w.press("sealBtn"); assert.ok(w.shown("doneStep")); await w.press("out2"); assert.ok(w.shown("signin")); assert.equal(w.OGAuth.getSession(), null);
+  w = await go("/account", { store: false, other }); w.type("email", "pat@firm.com"); await w.press("sendBtn"); w.type("code", "12345678"); await w.press("codeBtn"); assert.ok(w.shown("inn")); assert.match(w.$("note").textContent, /blocking storage/);
+  w = await go("/account", { session: PAT, other }); assert.ok(w.shown("inn") && !w.shown("note")); await w.press("leave"); assert.equal(w.OGAuth.getSession(), null);
+});

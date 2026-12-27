@@ -16,7 +16,7 @@
     var LIST = o.list || ['This report as a file you keep, with a dated seal. Anyone can check that it hasn\u2019t changed since.', o.facts, 'New files for this strategy whenever your data or ad changes, showing what changed.'];
     o.box.innerHTML = '<div id="paid" class="box" hidden>' + BOX.replace('%TITLE%', o.title || 'Keep a sealed file').replace('%LIST%', LIST.map(function (t) { return '<li>' + t + '</li>'; }).join('')).replace('%CTA%', o.cta || 'Save a sealed file').replace('%PEEK%', o.peek || 'See an example file').replace('%CSV%', o.csvLabel || 'Save the daily figures') + '</div>'; o.check.innerHTML = CHECK; o.check.hidden = true;
     var onSale=null, asking=false, turn=0, prev=null, sealed=null, STEPS=['signin','codeForm','buyStep','sealStep','doneStep'];
-    function step(id){ $('steps').hidden=false; STEPS.forEach(function(s){ $(s).hidden=s!==id; }); $('paidErr').hidden=true; var m=OGAuth.currentEmail(); $('who').hidden=!m||id==='signin'||id==='codeForm'; $('whoMail').textContent=m?'Signed in as '+m+'.':''; }
+    function step(id){ $('steps').hidden=false; STEPS.forEach(function(s){ $(s).hidden=s!==id; }); $('paidErr').hidden=true; var m=OGAuth.currentEmail(); $('who').hidden=!m||id==='signin'||id==='codeForm'; $('whoMail').textContent=m?'Signed in as '+m+'. '+OGAuth.blocked():''; }
     function oops(t){ $('paidErr').textContent=t||'Something went wrong. Please try again in a minute.'; $('paidErr').hidden=false; }
     function busy(b, f){ if(b.disabled) return; b.disabled=true; $('paidErr').hidden=true; return Promise.resolve().then(f).catch(function(e){ oops(e&&e.message); }).then(function(){ b.disabled=false; }); }
     /** Something outside the form changed, such as the interest: files already saved no longer say it. */
