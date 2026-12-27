@@ -28,7 +28,7 @@ const ASKED = {
   billable: "Billing active|Billing enabled|Billing status|Fee-based account",
   flat: "Quarterly Fee|Monthly Fee|Planning retainer paid|Flat tier",
   extra: "Extra|Add-on",
-  discount: "Discount Applied|Discount Amount|Rebate|Reduction|Reduction (%)|Percent off|% off|Fee credit|Fee adjustment|Multiplier",
+  discount: "Discount Applied|Discount Amount|Rebate|Reduction|Reduction (%)|Percent off|% off|Fee credit|Fee adjustment|Adjustments|Adjustment|Credits|Multiplier",
   rate: "Override Rate|Fee Override|Tiered Rate|Program Fee %|Wrap Fee|Marginal Fee Rate|Reporting Fee|Setup Fee|Net Fee|AUM %|Standard rate|Rate charged|Household rate|Planning fee|Financial planning fee|Subscription fee|Rate 2026|%|Percent",
   excluded: "Non-Fee Assets|Exclude from Household|Restricted stock|Legacy positions|Legacy assets|Carve-out|Carve out ($)",
   opened: "Date Funded|Date Established|Funded and opened by|Program start", closed: "Inactive Date|Deactivated|Household closed", since: "Tier effective date"
