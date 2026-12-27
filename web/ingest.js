@@ -56,6 +56,13 @@
     return yes;
   }
 
+  /** The same question for a column of returns. "1,234%" can only be 1.234%, and so is "1,234" in a file split by semicolons when no cell says otherwise. */
+  function commaIsPoint(cells, semicolons) {
+    if (isEuro(cells)) return true;
+    var f = cells.map(function (c) { return String(c == null ? '' : c).replace(/[^\d.,]/g, ''); }).filter(Boolean);
+    return (semicolons || cells.some(function (c) { return /%/.test(c); })) && f.some(function (s) { return /,/.test(s); }) && f.every(function (s) { return /^([1-9]\d{0,2},\d{3}|\d+)$/.test(s); });
+  }
+
   function looksLikeDate(s) {
     s = String(s).trim().replace(WEEKDAY, '');
     return /^\d{4}[-\/.]\d{1,2}([-\/.]\d{1,2}|$)/.test(s) && !/^\d+\.\d+$/.test(s) ||
@@ -85,6 +92,31 @@
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
     if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return NaN;           // February 30 is a typing mistake, not March 2
     return Date.UTC(y, mo - 1, d);
+  }
+
+  // ---- the days a market is closed ----
+  // New York's holidays, and the days it closed for a funeral, an attack or a storm. A New Year's Day on a Saturday is not made up.
+  var ONCE = '1985-09-27 1994-04-27 2001-09-11 2001-09-12 2001-09-13 2001-09-14 2004-06-11 2007-01-02 2012-10-29 2012-10-30 2018-12-05 2025-01-09'.split(' ').map(function (s) { return Date.parse(s); }), SHUT = {};
+  function nth(y, m, wd, n) { var d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + (wd - d + 7) % 7 + 7 * (n - 1)); }
+  function goodFriday(y) { var a = y % 19, b = Math.floor(y / 100), c = y % 100, h = (19 * a + b - (b >> 2) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30, l = (32 + 2 * (b % 4) + 2 * (c >> 2) - h - c % 4) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114; return Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1) - 2 * DAY; }
+  function holidays(y) {
+    if (SHUT[y]) return SHUT[y]; var o = SHUT[y] = {}, near = function (m, d) { var t = Date.UTC(y, m, d), w = new Date(t).getUTCDay(); return w === 6 ? t - DAY : w === 0 ? t + DAY : t; }, may = Date.UTC(y, 4, 31);
+    [near(6, 4), near(11, 25), nth(y, 1, 1, 3), goodFriday(y), may - (new Date(may).getUTCDay() + 6) % 7 * DAY, nth(y, 8, 1, 1), nth(y, 10, 4, 4)].concat(new Date(Date.UTC(y, 0, 1)).getUTCDay() === 6 ? [] : near(0, 1), y >= 1998 ? nth(y, 0, 1, 3) : [], y >= 2022 ? near(5, 19) : []).forEach(function (d) { o[d] = 1; });
+    return o;
+  }
+  /** Was New York open? */
+  function tradingDay(d) { var x = new Date(d); return x.getUTCDay() % 6 > 0 && !holidays(x.getUTCFullYear())[d] && ONCE.indexOf(d) < 0; }
+  /** What a daily record's own rows say about when its market was open. Works for New York, for other countries, for a row every weekday and for every day of the week.
+   *  -> {sure: we know which days to expect, due(a, b): the days after a, up to and including b, when a row is expected, missed(a, b): those with no row} */
+  function calendar(D) {
+    var has = {}, a = D[0], b = D[D.length - 1], n = 0, hol = 0, bonds = 0, open = 0, week = function (d) { return new Date(d).getUTCDay() % 6 > 0; }; D.forEach(function (d) { has[d] = 1; if (!week(d)) n++; });
+    var every = n > D.length / 7, bond = function (d) { var x = new Date(d), y = x.getUTCFullYear(); return d === nth(y, 9, 1, 2) || d === Date.UTC(y, 10, 11); };        // Columbus Day and Veterans Day close the bond market only
+    n = 0; for (var d = a; d <= b; d += DAY) if (week(d)) { if (!tradingDay(d)) { n++; if (has[d]) hol++; } if (bond(d)) { bonds++; if (has[d]) open++; } }
+    var ny = hol <= n / 4, noBonds = ny && bonds > 1 && !open;
+    // elsewhere, a date that never has a row in any other year is a holiday there
+    var never = function (d) { var x = new Date(d), seen = 0; for (var y = new Date(a).getUTCFullYear(); y <= new Date(b).getUTCFullYear(); y++) { var t = Date.UTC(y, x.getUTCMonth(), x.getUTCDate()); if (t === d || t < a || t > b || !week(t)) continue; if (has[t]) return false; seen++; } return seen > 0; };
+    var expected = function (d) { return every || tradingDay(d) && !(noBonds && bond(d)) && (ny || !!has[d] || !never(d)); }, due = function (from, to) { var o = []; for (var d = from + DAY; d <= to; d += DAY) if (expected(d)) o.push(d); return o; };
+    return { sure: every || ny, ny: ny && !every, due: due, missed: function (from, to) { return due(from, to).filter(function (d) { return !has[d]; }); }, has: function (d) { return !!has[d]; } };
   }
 
   /** What a file really is, whatever its name says: 'pdf', 'book' (Excel), 'html', 'image', 'word' or 'text'. */
@@ -509,7 +541,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns };
 });

@@ -130,8 +130,10 @@
   $('f').addEventListener('submit', function(e){ e.preventDefault(); run(); }); $('f').addEventListener('input', clear);
   $('demo').addEventListener('click', function(){
     var s=OGTrack.sample(today()), pc=function(x){ return x==null?'':(x*100).toFixed(2); };  $('firm').value=s.firm; $('strategy').value=s.strategy; $('fee').value=pc(s.fee); $('asof').value=s.asOf; $('kind').value=s.kind; K.forEach(function(k){ $('g'+k).value=pc(s.ad.gross[k]); $('n'+k).value=pc(s.ad.net[k]); });
-    OGSeal.sha256(s.returns).then(function(h){ ex=[{role:'Returns',name:'example-returns.csv',sha256:h}]; ret.clear(); ret.set({name:'example-returns.csv',sha256:h,csv:s.returns,example:true}); sampled=true; run(); });
+    OGSeal.sha256(s.returns).then(function(h){ ret.clear(); ret.set({name:'example-returns.csv',sha256:h,csv:s.returns,example:true}); sampled=true; run(); });
   });
+  // The example file can be opened after any check, so its fingerprint is ready from the start.
+  OGSeal.sha256(OGTrack.sample(today()).returns).then(function(h){ ex=[{role:'Returns',name:'example-returns.csv',sha256:h}]; });
   function base(){ return ((last.m.strategy||'strategy').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'strategy')+'-'+last.m.prepared; }
   function csv(){ var f=last.c.use||last.c.at, r=function(x){ return x==null?'':(x*100).toFixed(4); }; return ['period,period_end,return_before_fees_pct,return_after_fees_pct,benchmark_pct'].concat(OGTrack.PERIODS.filter(function(p){ return f.rows[p[0]]; }).map(function(p){ var o=f.rows[p[0]]; return [p[1],new Date(f.end).toISOString().slice(0,10),r(o.gross),r(o.net),r(o.bench)].join(','); })).join('\n')+'\n'; }
   var paid=OGPaid.mount({ box:$('paidBox'), check:$('checkBox'), note:$('paidNote'), free:$('freeSave'), page:'track', csvLabel:'Save the figures', focusName:function(){ $('strategy').focus(); },

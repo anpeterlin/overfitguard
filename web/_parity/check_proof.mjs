@@ -36,7 +36,7 @@ test("both holdings layouts, percents, returns instead of prices, day-first date
   const want = run("Date,A,B\n2024-01-01,0.6,0.4", mkt).stats.next.annual;
   near(run("Date,Symbol,Weight\n2024-01-01,A,60%\n2024-01-01,B,40%\n", mkt).stats.next.annual, want);
   near(run("Date,A,B\n2024-01-01,60,40\n", mkt).stats.next.annual, want);
-  near(run("Date;A;B\n01/01/2024;0,6;0,4\n03/01/2024;0,6;0,4", mkt).daily[0].gross, 0.06);
+  near(run("Date;A;B\n01/01/2024;0,6;0,4\n03/01/2024;0,6;0,4", mkt, { dayFirst: true }).daily[0].gross, 0.06);
   near(run("Date,A,B\n2024-01-01,0.6,0.4", "Date,A,B\n2024-01-01,0,0\n2024-01-02,10,0\n2024-01-03,-10,0\n2024-01-04,20,0\n2024-01-05,5,0").stats.next.annual, want);   // percents without the sign
   near(run("Date,A,B\n2024-01-01,0.6,0.4", "Date,A,B\n2024-01-01,0,0\n2024-01-02,0.1,0\n2024-01-03,-0.1,0\n2024-01-04,0.2,0\n2024-01-05,0.05,0").stats.next.annual, want);
 });
@@ -148,10 +148,57 @@ test("common export layouts give the same answer: report headings, one row per s
   const want = run("Date,A,B\n2024-01-01,0.6,0.4", mkt).daily[0].gross;
   const long = "Prices report\nRun by,someone\n\nPrice Date,Ticker,Close,Adj Close\n01/03/2024,A,1,99\n01/03/2024,B,1,50\n01/02/2024,A,1,110\n01/02/2024,B,1,50\n01/01/2024,A,1,100\n01/01/2024,B,1,50\n";
   const mv = 'Holdings Export,,,\nAs of Date,Symbol,Shares,Market Value\n1/1/2024,A,10,"$600,000"\n1/1/2024,B,10,"$400,000"\nTotal,,,"$1,000,000"\n';
-  near(run(mv, long).daily[0].gross, want); near(run(mv.replace("B,10", "Cash,10"), long).daily[0].gross, want); near(run(mv, mkt).daily[0].gross, want);
+  const us = { dayFirst: false }; near(run(mv, long, us).daily[0].gross, want); near(run(mv.replace("B,10", "Cash,10"), long, us).daily[0].gross, want); near(run(mv, mkt).daily[0].gross, want);
   assert.throws(() => P.readHoldings("Date,Symbol,Shares\n2024-01-01,A,5"), /no column of weights or market values/);
   assert.throws(() => P.readMarket("Date,Ticker,Volume\n2024-01-01,A,5\n2024-01-02,A,5"), /no column of prices/);
   assert.throws(() => P.readMarket("Date,Ticker,Close\n2024-01-01,A,5\n2024-01-01,A,6\n2024-01-02,A,5"), /lists A on 2024-01-01 more than once/);
+});
+
+// ---- calendars, units and the wording of a claim ----
+const I = require("../ingest.js"), open = (a, b) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += 864e5) if (I.tradingDay(d)) o.push(iso(d)); return o; }, eu = (d) => d.split("-").reverse().join("/"), lvl = (p, id) => p.findings.find((f) => f.id === id)?.level;
+const monthEnds = (y0, n) => Array.from({ length: n }, (_, i) => iso(Date.UTC(y0, i + 1, 0)));
+
+test("full calendar years: twelve months in a monthly file, first to last close in a daily one", () => {
+  const ms = ["2020-12-31", ...monthEnds(2021, 60)], px = "Date,AAA,SPY\n" + ms.map((d, i) => `${d},${100 * 1.012 ** i},${100 * 1.006 ** i}`).join("\n"), p = run("Date,AAA\n2020-12-31,1", px, { benchmark: "SPY", claimYearsWon: 5, claimYearsOf: 5 }); assert.equal(p.checks[0].ok, true); assert.ok(p.years.length === 5 && p.years.every((y) => y.full)); assert.ok(!P.reportBody(p, { files: [], cost: 0, fee: 0, trials: 1 }).includes("Part of a year"));
+  assert.deepEqual(run("Date,AAA\n2021-01-31,1", px).years.map((y) => y.full), [false, true, true, true, true]);
+  const day = (a, b) => run(`Date,AAA\n${a},1`, "Date,AAA\n" + open(a, b).map((d, i) => d + "," + (i % 2 ? 0.005 : -0.004)).join("\n"), { dateMeans: "open" }).years.map((y) => y.full); assert.deepEqual(day("2024-01-02", "2024-12-31"), [true]); assert.deepEqual(day("2024-01-03", "2024-12-31"), [false]); assert.deepEqual(day("2024-01-02", "2024-12-30"), [false]);
+  const wk = []; for (let d = Date.UTC(2022, 11, 30); d <= Date.UTC(2025, 11, 26); d += 7 * 864e5) wk.push(iso(d)); assert.deepEqual(run(`Date,AAA\n${wk[0]},1`, "Date,AAA\n" + wk.map((d, i) => `${d},${100 + i}`).join("\n")).years.map((y) => y.full), [true, true, true]);
+});
+
+test("each column's % sign settles its own unit, and small bond moves are read as percents", () => {
+  const ds = open("2021-01-01", "2024-12-31"), r = ds.map(() => [0.0005 + 0.01 * g(), 0.0003 + 0.01 * g()]), f = (a, b) => "Date,AAA,BBB\n" + ds.map((d, i) => `${d},${(r[i][0] * 100).toFixed(4)}${a},${(r[i][1] * 100).toFixed(4)}${b}`).join("\n"), H = `Date,AAA,BBB\n${ds[0]},0.9,0.1`, want = run(H, f("%", "%")).stats.net.annual; for (const [a, b] of [["%", ""], ["", "%"], ["", ""]]) near(run(H, f(a, b)).stats.net.annual, want, a + "/" + b);
+  const low = ds.map(() => 0.00012 + 0.0007 * g()), bonds = "Date,BIL,BND\n" + ds.map((d, i) => `${d},${(low[i] * 100).toFixed(4)},${(low[ds.length - 1 - i] * 150).toFixed(4)}`).join("\n"), p = run(`Date,BIL,BND\n${ds[0]},0.5,0.5`, bonds); assert.ok(p.stats.net.annual < 0.2 && p.returnsAsPercent); assert.equal(lvl(p, "units"), "check"); assert.match(p.findings.find((x) => x.id === "units").text, /We read 0\.05 as 0\.05%/);
+  assert.equal(lvl(run(`Date,AAA\n${ds[0]},1`, "Date,AAA\n" + ds.map((d, i) => d + "," + (i % 2 ? 0.02 : -0.01)).join("\n")), "wild"), "fix"); assert.ok(!ids(run(H, f("%", "%"))).some((x) => /wild|units/.test(x)));
+});
+
+test("weekly prices: a decision made after the week began waits for the next week", () => {
+  const px = "Date,AAA\n2025-01-03,100\n2025-01-10,100\n2025-01-17,110\n2025-01-24,110\n", at = (d, x) => run(`Date,AAA,CASH\n2025-01-03,0,1\n${d},1,0`, px, x).daily.map((q) => +q.gross.toFixed(9)); for (const d of ["2025-01-13", "2025-01-14", "2025-01-16"]) assert.deepEqual(at(d), [0, 0, 0], d); for (const d of ["2025-01-10", "2025-01-11", "2025-01-12"]) assert.deepEqual(at(d), [0, 0.1, 0], d);
+  assert.deepEqual(at("2025-01-13", { dateMeans: "open" }), [0, 0.1, 0]); assert.deepEqual(at("2025-01-15", { dateMeans: "open" }), [0, 0, 0]);                 // in place before Monday earns the week; before Wednesday doesn't
+  const gf = "Date,AAA\n2024-03-22,100\n2024-03-28,100\n2024-04-05,110\n2024-04-12,110\n"; near(run("Date,AAA,CASH\n2024-03-22,0,1\n2024-03-29,1,0", gf).daily[1].gross, 0.1, "Good Friday is a closed day");
+});
+
+test("dates that fit both ways follow the price file, or the pattern of the dates, or are asked about", () => {
+  const ds = open("2015-01-01", "2024-12-31"); let v = [100, 100]; const px = ds.map(() => { const x = 0.0004 + 0.004 * g(); return (v = [v[0] * (1 + x), v[1] * (1 - 0.3 * x)]).map((y) => y.toFixed(5)); }), P1 = (f) => "Date,AAA,BBB\n" + ds.map((d, i) => f(d) + "," + px[i]).join("\n"), hd = Array.from({ length: 110 }, (_, m) => iso(Date.UTC(2015, m + 1, 1))), H = (l, f) => "Date,AAA,BBB\n" + l.map((d, i) => f(d) + (i % 2 ? ",1,0" : ",0,1")).join("\n"), same = (d) => d;
+  const want = run(H(hd, same), P1(same)); for (const p of [run(H(hd, eu), P1(eu)), run(H(hd, eu), P1(same))]) { near(p.stats.net.annual, want.stats.net.annual); assert.equal(p.from, want.from); assert.ok(p.dayFirst); }
+  const few = ["2016-04-03", "2016-05-04", "2016-07-06"], a = run(H(few, same), P1(same)).stats.net.annual; near(run(H(few, eu), P1(eu)).stats.net.annual, a, "the price file shows the order"); near(run(H(few, eu), P1(same), { dayFirst: true }).stats.net.annual, a);
+  assert.throws(() => run(H(few, eu), P1(same)), (e) => e instanceof P.ProofError && e.ask === "dates" && /holdings file could be read two ways/.test(e.message)); assert.ok(P.readHoldings(H(few, eu)).dates.open && !P.readHoldings(H(hd, eu)).dates.open);
+  const h = readFileSync(new URL("../proof.html", import.meta.url), "utf8"); assert.ok(h.includes('id="order"') && h.includes("e.ask==='dates'"));
+});
+
+test("missing days in a returns file, unadjusted splits and holdings under 100% are reported", () => {
+  const ds = open("2016-01-04", "2024-12-31"), ret = (l) => "Date,AAA\n" + l.map((d, i) => d + "," + (i % 2 ? 0.006 : -0.005)).join("\n"), H = "Date,AAA\n2016-01-04,1", cut = ds.filter((d) => !/^2020-03-(09|1[0-3])$/.test(d)), w = run(H, ret(cut)); assert.equal(lvl(w, "days"), "fix"); assert.match(w.findings.find((f) => f.id === "days").title, /returns file has no row for 5 trading days/); assert.equal(lvl(run(H, ret(ds)), "days"), undefined);
+  const px = (l, k, at) => { let v = 100; return "Date,AAA\n" + l.map((d, i) => { v *= 1 + (i % 2 ? 0.012 : -0.01); if (i === at) v /= k; return d + "," + v.toFixed(4); }).join("\n"); }; assert.ok(!ids(run(H, px(cut, 1, 0))).includes("days"), "a price carries the missing days over");
+  for (const k of [1.5, 2, 3, 4]) { assert.equal(lvl(run(H, px(ds, k, 900)), "jumps"), "check", "daily " + k); assert.equal(lvl(run("Date,AAA\n2016-01-31,1", px(monthEnds(2016, 100), k, 40)), "jumps"), "check", "monthly " + k); } assert.equal(lvl(run("Date,AAA\n2016-01-31,1", px(monthEnds(2016, 100), 1, 0)), "jumps"), undefined);
+  const part = run("Date,AAA\n2016-01-04,0.6", px(ds, 1, 0)); assert.equal(lvl(part, "partial"), "check"); assert.match(part.findings.find((f) => f.id === "partial").text, /60% on 2016-01-04/); assert.ok(!ids(run("Date,AAA,CASH\n2016-01-04,0.6,0.4", px(ds, 1, 0))).includes("partial"));
+});
+
+test("a claim is shown as typed with the tolerance, and confidence is never printed as 100%", () => {
+  const ds = open("2014-12-31", "2024-12-31"), k = 1.1 ** (1 / 252), px = "Date,AAA\n" + ds.map((d, i) => d + "," + (100 * k ** i).toFixed(6)).join("\n"), p = run("Date,AAA\n2014-12-31,1", px, { claimAnnual: 0.1014 }), m = { files: [], cost: 0, fee: 0, trials: 1 }, h = P.reportBody(p, m); assert.equal(p.checks[0].claim, "10.14% a year"); assert.equal(p.checks[0].ok, true); assert.match(p.checks[0].result, /^\d+\.\d\d% before/); assert.match(h, /within 0\.15 of a percentage point/);
+  const up = "Date,AAA\n" + ds.map((d, i) => d + "," + (i % 3 ? 0.004 : -0.003)).join("\n"), s = P.reportBody(run("Date,AAA\n2014-12-31,1", up), m); assert.match(s, /more than luck: <b>over 99%<\/b>/); assert.ok(!/<b>100%<\/b>/.test(s));
+});
+
+test("European decimals with three places are read as decimals in both files", () => {
+  const hx = run("Date;A;B\n2024-01-01;0,600;0,400\n2024-01-03;1,000;0,000", mkt), us = run("Date,A,B\n2024-01-01,0.6,0.4\n2024-01-03,1,0", mkt); near(hx.stats.net.total, us.stats.net.total);
 });
 
 const S = require("../proof-seal.js");
