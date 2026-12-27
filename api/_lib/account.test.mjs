@@ -27,7 +27,7 @@ const call = async (h, w, method, body, email = 'pat@firm.com', x = {}) => { con
 const hush = async (f) => { const e = console.error, l = console.log; console.error = console.log = () => {}; try { return await f(); } finally { console.error = e; console.log = l; } };
 
 test('buying again near the end adds 12 months to the end; a refund or an open dispute ends it', () => {
-  const st = (l) => toolkitPurchases(l, sec).map((p) => [p.id, p.state, new Date(p.until * 1000).toISOString().slice(0, 10), p.renewed]);
+  const st = (l) => toolkitPurchases(l, sec).map((p) => [p.id, p.state, L.localDay(p.until), p.renewed]);
   assert.deepEqual(st([kit('a', 350), again('b', 0)]), [['a', 'active', '2027-01-30', true], ['b', 'active', '2028-01-30', false]]);
   assert.deepEqual(st([kit('a', 350), kit('b', 0)]).map((x) => [x[2], x[3]]), [['2027-01-30', false], ['2028-01-15', false]]);               // bought on a tool page: a new purchase, for another strategy
   assert.deepEqual(st([kit('old', 380), kit('a', 340), again('b', 0)]).map((x) => x[3]), [false, true, false]); assert.equal(st([kit('old', 380), kit('a', 340), again('b', 0)])[2][2], '2028-02-09');       // carries on from the live one, not the dead one
@@ -81,7 +81,7 @@ test('deleting an account: typed address required, not while a subscription rene
 });
 
 test('the toolkit receipt states what was bought, the dates and the invoice; a bank payment is explained, then confirmed', async () => {
-  const o = again('cs_9', 0, { invoice: 'in_1' }), w = world({ now: NOW, sessions: [kit('cs_8', 350), o], invoices: { in_1: { hosted_invoice_url: 'https://pay/i', invoice_pdf: 'https://pay/p' } } }), go = (type, object) => announceSale({ env: ENV, event: { type, data: { object } }, fetchImpl: w.fetch, wait: async () => {} });
+  const o = again('cs_9', 0, { invoice: 'in_1' }), w = world({ now: NOW, sessions: [kit('cs_8', 350), o], invoices: { in_1: { hosted_invoice_url: 'https://pay/i', invoice_pdf: 'https://pay/p' } } }), go = (type, object) => announceSale({ env: ENV, event: { type, created: sec, data: { object } }, fetchImpl: w.fetch, wait: async () => {} });
   await go('checkout.session.completed', { ...o, payment_status: 'unpaid' }); assert.equal(w.sent.length, 1); assert.match(w.sent[0].text, /4 business days/); assert.doesNotMatch(w.sent[0].text, /confirmed/);
   await go('checkout.session.async_payment_succeeded', o); const m = w.sent.find((x) => /receipt/.test(x.subject)); assert.equal(w.sent.length, 3);
   for (const p of [m.text, m.html]) for (const need of ['$495.00', 'Lee Advisers', 'January 15, 2027', 'January 30, 2028', 'CS9', 'https://pay/i', 'https://pay/p', '/account', '/refund', 'one payment']) assert.ok(p.includes(need), need);       // bought 15 days early, so 15 days longer
@@ -104,7 +104,7 @@ test('refunds, failed payments, cancellations and disputes: who hears, once, and
 
 test('toolkit reminders: 30 days, 7 days and after the end, never to someone who already bought again', () => {
   const at = (left, more = [], x = {}) => dueToolkit({ sessions: [kit('a', 365 - left, x), ...more], nowSec: sec }).map((d) => d.key);
-  for (const [left, want] of [[31, []], [30, ['kit:a:30']], [8, ['kit:a:30']], [7, ['kit:a:7']], [1, ['kit:a:7']], [0, ['kit:a:end']], [-6, ['kit:a:end']], [-7, []]]) assert.deepEqual(at(left), want, String(left));
+  for (const [left, want] of [[31, []], [30, ['kit:a:30']], [8, ['kit:a:30']], [7, ['kit:a:7']], [1, ['kit:a:7']], [0, ['kit:a:7']], [-1, ['kit:a:end']], [-7, ['kit:a:end']], [-8, []]]) assert.deepEqual(at(left), want, String(left));
   assert.deepEqual(at(5, [again('b', 2)]), []); assert.deepEqual(at(5, [], back), []);
   const m = dueToolkit({ sessions: [kit('a', 340)], nowSec: sec })[0]; assert.match(m.subject, /ends on February 9, 2027/); assert.match(m.text, /won\u2019t be charged/); assert.match(m.text, /account#buy/);
   const g = (days, until) => dueToolkit({ grants: [{ id: 'grant_1', email: 'f@f.co', created_at: new Date(ago(days) * 1000).toISOString(), until: new Date((sec + until * DAY) * 1000).toISOString() }], nowSec: sec }); assert.equal(g(60, 5).length, 1); assert.equal(g(1, 5).length, 0); assert.match(g(60, 5)[0].subject, /free access/); assert.doesNotMatch(g(60, 5)[0].text, /when these end/);

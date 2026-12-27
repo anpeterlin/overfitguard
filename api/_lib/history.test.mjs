@@ -21,7 +21,7 @@ test('sanitizeHistoryRow: allow-lists + coerces fields; rejects a row with no ve
   assert.deepEqual(r, { verdict: 'LIKELY_REAL', dsr: 0.97, in_sharpe: 2.1, oos_sharpe: 1.8, n_periods: 2600, n_trials: 500 });
   assert.equal(r.evil, undefined);      // non-allow-listed fields dropped (no raw returns, no email)
   assert.equal(sanitizeHistoryRow({ dsr: 0.5 }), null);  // missing verdict → unusable
-  const bad = sanitizeHistoryRow({ verdict: 'X', dsr: 'nope', n_periods: NaN });
+  const bad = sanitizeHistoryRow({ verdict: 'INCONCLUSIVE', dsr: 'nope', n_periods: NaN });
   assert.equal(bad.dsr, null);
   assert.equal(bad.n_periods, null);
 });
@@ -68,12 +68,12 @@ test('history handler: GET/POST/DELETE for the authed user; 401 / 400 / 405', as
   assert.equal((await call('PUT', { authorization: 'Bearer q@fund.com' })).statusCode, 405);
 });
 
-test('history handler: GET degrades to an empty list when the store throws (never breaks the page)', async () => {
+test('history handler: a store that can\u2019t be read is an outage, never an empty list', async () => {
   const store = { list: async () => { throw new Error('db down'); } };
   const res = mockRes();
   await historyHandler({ method: 'GET', headers: { authorization: 'Bearer a@b.com' } }, res, { env: {}, store, verify, entitlements: { get: async () => ({ pro: true }) } });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { history: [] });
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.history, undefined);
 });
 
 test('history handler: POST body may arrive as a JSON string', async () => {

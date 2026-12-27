@@ -63,6 +63,7 @@ export class MemorySealStore {
   async bind(purchase_id, strategy_key) { if (this.rules.some((r) => r.purchase_id === purchase_id)) return false; this.rules.push({ purchase_id, strategy_key }); return true; }
   async create(row) { this.rows.unshift(row); }
   async getById(id) { return this.rows.find((r) => r.id === id) || null; }
+  async countFor(purchase_id) { return this.rows.filter((r) => r.purchase_id === purchase_id).length; }
   async listByEmail(email) { return this.rows.filter((r) => r.email === lower(email)); }
   async listFor(email, ids) { return this.rows.filter((r) => r.email === lower(email) || ids.includes(r.purchase_id)); }
 }
@@ -79,11 +80,13 @@ export class SupabaseSealStore {
   bind(purchase_id, strategy_key) { return this.db.insertNew('purchase_rules', { purchase_id, strategy_key }); }
   async create(row) { await this._call('', { method: 'POST', body: JSON.stringify(row) }); }
   async getById(id) { return (await (await this._call(`?id=eq.${encodeURIComponent(id)}&select=id,sha256,issued_at,key_id,canonical,signature,timestamp,timestamp_tsa&limit=1`)).json())[0] || null; }
+  /** How many files this purchase has, up to the limit. Counted by itself: a list of several purchases' files can be cut short. */
+  async countFor(purchase_id) { return (await this.db.select('proof_files', { purchase_id: `eq.${purchase_id}`, select: 'id', limit: String(MAX_FILES) })).length; }
   /** This person's files, and every file saved under these purchases by anyone at the firm. */
   async listFor(email, ids) {
     const safe = ids.filter((i) => /^[A-Za-z0-9_]+$/.test(i)), who = lower(email).replace(/["\\]/g, '');
     const or = `(email.eq."${who}"${safe.length ? `,purchase_id.in.(${safe.join(',')})` : ''})`;
-    return (await this._call(`?or=${encodeURIComponent(or)}&select=id,email,purchase_id,strategy_key,sha256,issued_at,tool&order=issued_at.desc&limit=2000`)).json();
+    return this.db.select('proof_files', { or, select: 'id,email,purchase_id,strategy_key,sha256,issued_at,tool', order: 'issued_at.desc', limit: '2000' });
   }
   async listByEmail(email) { return (await this._call(`?email=eq.${encodeURIComponent(lower(email))}&select=id,purchase_id,strategy_key,sha256,issued_at&order=issued_at.desc&limit=1000`)).json(); }
 }

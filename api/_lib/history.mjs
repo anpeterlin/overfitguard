@@ -5,11 +5,13 @@ import { timedFetch } from './net.mjs';
 
 const low = (e) => String(e).toLowerCase();
 
+/** Every verdict the audit can give (web/overfitguard.js). Anything else is not one of ours. */
+export const VERDICTS = new Set(['LIKELY_REAL', 'SURVIVES_DEFLATION_BUT_DECAYS_OOS', 'INCONCLUSIVE', 'FAILS_OUT_OF_SAMPLE', 'LIKELY_OVERFIT', 'INSUFFICIENT_DATA']);
 /** Keep only the allow-listed summary fields, coerced to safe types. Returns null if unusable. */
 export function sanitizeHistoryRow(raw = {}) {
   const num = (x) => (x == null || !isFinite(Number(x)) ? null : Number(x));
   const int = (x) => (x == null || !isFinite(Number(x)) ? null : Math.trunc(Number(x)));
-  const verdict = typeof raw.verdict === 'string' && raw.verdict.trim() ? raw.verdict.slice(0, 64) : null;
+  const verdict = VERDICTS.has(raw.verdict) ? raw.verdict : null;
   if (!verdict) return null;
   return {
     verdict,

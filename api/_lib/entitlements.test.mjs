@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import webhook from '../stripe-webhook.mjs';
-import { addMonths, decideEntitlement, lookupEntitlement, subjectFromEvent } from './entitlements.mjs';
+import { lastDay, localDay } from './dates.mjs';
+import { decideEntitlement, lookupEntitlement, subjectFromEvent } from './entitlements.mjs';
 import { MemoryStore } from './store.mjs';
 
 const NOW = Date.UTC(2026, 11, 22) / 1000, DAY = 86400;
@@ -20,20 +21,20 @@ test('a live subscription wins over any number of dead ones', () => {
 
 test('a declined renewal keeps access for a bounded grace period', () => {
   const r = decide([sub('past_due')]);
-  assert.equal(r.pro, true); assert.equal(r.status, 'past_due'); assert.equal(r.until, NOW + 19 * DAY);
+  assert.equal(r.pro, true); assert.equal(r.status, 'past_due'); assert.equal(r.until, lastDay(NOW + 19 * DAY, 0));
   assert.equal(decide([sub('past_due')], [], NOW + 20 * DAY).pro, false);
 });
 
 test('Manager Verification includes 12 months of Pro; a refund ends it; other one-time payments grant nothing', () => {
   const t = Date.UTC(2026, 11, 1) / 1000;
-  assert.equal(decide([], [bought(t)]).until, Date.UTC(2027, 11, 1) / 1000);
+  assert.equal(decide([], [bought(t)]).until, Date.UTC(2027, 11, 1, 6) / 1000 - 1);        // the end of November 30 in Chicago, where it was bought
   assert.equal(decide([], [bought(t)], Date.UTC(2027, 11, 2) / 1000).pro, false);
   assert.equal(decide([], [bought(t, { payment_intent: { latest_charge: { refunded: true } } })]).pro, false);
   assert.equal(decide([], [bought(t, { payment_status: 'unpaid' })]).pro, false);
   assert.equal(decide([], [bought(t, { metadata: {} })]).pro, false);
   assert.equal(decide([sub('canceled')], [bought(t)]).pro, true, 'cancelling a subscription keeps the included year');
   assert.equal(decide([sub('active')], [bought(t)]).until, null);
-  assert.equal(new Date(addMonths(Date.UTC(2028, 1, 29) / 1000, 12) * 1000).toISOString().slice(0, 10), '2029-02-28');
+  assert.equal(localDay(lastDay(Date.UTC(2028, 1, 29, 18) / 1000, 12)), '2029-02-28');
 });
 
 test('lookup: finds the person across several customers, by the email as typed, and by customer id alone', async () => {
@@ -97,7 +98,7 @@ test('if Stripe cannot be asked: a purchase still unlocks Pro, a refund is retri
     const created = Math.floor(Date.now() / 1000);
     await send('checkout.session.completed', { ...mail, mode: 'payment', payment_status: 'paid', created }, { store, lookup });
     const row = await store.get('ann@fund.com');
-    assert.equal(row.pro, true); assert.equal(Date.parse(row.pro_until) / 1000, addMonths(created, 12));
+    assert.equal(row.pro, true); assert.equal(Date.parse(row.pro_until) / 1000, lastDay(created, 12));
     assert.equal((await send('charge.refunded', { customer: 'cus_1' }, { store, lookup })).code, 500);
   } finally { console.error = err; }
 });

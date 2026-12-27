@@ -16,6 +16,7 @@ import { attestationStoreFromEnv } from './attest.mjs';
 import { callerOf, verifySupabaseJwt } from './auth.mjs';
 import { baseUrlFrom } from './baseurl.mjs';
 import { coverageFor, toolkitPurchases } from './coverage.mjs';
+import { localDay } from './dates.mjs';
 import { dbFrom } from './db.mjs';
 import { decideEntitlement } from './entitlements.mjs';
 import { jobsFor } from './lifecycle.mjs';
@@ -59,7 +60,7 @@ test('capitals in an email: the purchase is found, and a later purchase does not
 });
 
 test('a refunded subscription payment: the owner is told that it goes on charging', () => {
-  const [, owner] = jobsFor({ type: 'charge.refunded', data: { object: { id: 'ch', refunded: true, amount_refunded: 14900, currency: 'usd', customer: 'cus_9', billing_details: { email: 'a@b.co' } } } }); assert.match(owner.text, /keeps running and will charge them again/); assert.match(owner.text, /customers\/cus_9/); assert.doesNotMatch(owner.text, /has ended/);
+  const [, owner] = jobsFor({ type: 'charge.refunded', data: { object: { id: 'ch', refunded: true, amount_refunded: 14900, currency: 'usd', customer: 'cus_9', billing_details: { email: 'a@b.co' } } } }, {}, { subscription: 'sub_1', running: true }); assert.match(owner.text, /keeps running and will charge them again/); assert.match(owner.text, /customers\/cus_9/); assert.doesNotMatch(owner.text, /has ended/);
 });
 
 test('a disputed Manager Verification loses Pro while it is open, gets it back when we win', async () => {
@@ -114,7 +115,8 @@ test('a visitor can only ask so often; the limit fails open', async () => {
 });
 
 test('bank payments get their full 12 months; a free order counts as paid', () => {
-  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(bank.until - card.until, 6 * DAY);
+  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(localDay(card.until), '2028-01-15'); assert.equal(localDay(bank.until), '2028-01-25');          // no note of the day it arrived: allow plenty
+  const [known] = toolkitPurchases([kit('b', 0, { paid_at: sec + 7 * DAY, payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec); assert.equal(localDay(known.until), '2028-01-22');
   assert.equal(toolkitPurchases([kit('f', 1, { payment_status: 'no_payment_required', payment_intent: null })], sec)[0].state, 'active');
 });
 
@@ -135,7 +137,7 @@ test('a bounced email is marked, only when Resend signed the news', async () => 
 });
 
 test('saved history needs Pro on the server too; the pages we count are the pages we have', async () => {
-  const r = resp(); await history({ method: 'POST', headers: signed, body: { verdict: 'x' } }, r, { env: {}, verify: as('a@b.co'), entitlements: { get: async () => null }, store: { add: async () => assert.fail('must not be saved') } }); assert.equal(r.code, 402);
+  const r = resp(); await history({ method: 'POST', headers: signed, body: { verdict: 'LIKELY_REAL' } }, r, { env: {}, verify: as('a@b.co'), entitlements: { get: async () => null }, store: { add: async () => assert.fail('must not be saved') } }); assert.equal(r.code, 402);
   const v = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url))); for (const { source } of v.rewrites) if (!source.includes(':') && source !== '/admin') assert.ok(PAGES.has(source), source);
 });
 

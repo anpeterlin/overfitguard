@@ -3,7 +3,8 @@
 // Stripe does not guarantee event order and retries for days, so an event is only a hint that something
 // changed. Trusting its payload could switch Pro off for a paying customer: a late "created/incomplete"
 // after "active", or the cancellation of an old subscription after they bought a new one.
-import { completedSessions, customersOf, stripeGet } from './coverage.mjs';
+import { chargesAgain, completedSessions, customersOf, stripeGet, subscriptionsOf } from './coverage.mjs';
+import { endOfDay, lastDay } from './dates.mjs';
 const TEAM_PRODUCT = 'prod_VkAP5qBcOpvuuh';
 const DAY = 86400;
 export const PAST_DUE_GRACE_DAYS = 21;   // Stripe is still retrying the card
@@ -27,14 +28,6 @@ export function subjectFromEvent(event) {
   return rawEmail || customerId ? { email: lower(rawEmail), rawEmail, customerId } : null;
 }
 
-export function addMonths(sec, months) {
-  const d = new Date(sec * 1000);
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + months);
-  if (d.getUTCDate() !== day) d.setUTCDate(0);   // Feb 29 + 12 months is Feb 28
-  return Math.floor(d.getTime() / 1000);
-}
-
 function periodStart(sub) {
   return Math.max(0, ...(sub.items?.data || []).map((i) => i.current_period_start || 0), sub.current_period_start || 0);
 }
@@ -48,14 +41,14 @@ export function decideEntitlement({ subscriptions = [], purchases = [], nowSec }
   for (const s of subscriptions) {
     const plan = isTeam(s) ? 'team' : 'pro';
     if (s.status === 'active' || s.status === 'trialing') grants.push({ plan, status: s.status, until: null });
-    else if (s.status === 'past_due') grants.push({ plan, status: 'past_due', until: periodStart(s) + PAST_DUE_GRACE_DAYS * DAY });
+    else if (s.status === 'past_due') grants.push({ plan, status: 'past_due', until: endOfDay(periodStart(s) + PAST_DUE_GRACE_DAYS * DAY) });
   }
   for (const p of purchases) {
     const plan = p.metadata?.plan;
     if (p.mode !== 'payment' || !['paid', 'no_payment_required'].includes(p.payment_status) || (plan !== 'pro' && plan !== 'team')) continue;
     if (p.payment_intent?.latest_charge?.refunded) continue;             // the policy: access ends on refund
     if (p.payment_intent?.latest_charge?.disputed && !p.dispute_over) continue;   // off while the buyer's bank decides, and for good if we lose
-    grants.push({ plan, status: 'active', until: addMonths(p.created, INCLUDED_PRO_MONTHS) });
+    grants.push({ plan, status: 'active', until: lastDay(p.paid_at || p.created, INCLUDED_PRO_MONTHS) });
   }
   const live = grants.filter((g) => g.until === null || g.until > nowSec);
   if (!live.length) return { pro: false, plan: 'pro', status: 'canceled', until: null };
@@ -66,9 +59,10 @@ export function decideEntitlement({ subscriptions = [], purchases = [], nowSec }
 
 /**
  * Look the person up in Stripe. Throws if Stripe can't answer. `emails` and `customers`: every spelling and customer number we know for them.
- * @returns {Promise<{email:(string|null), pro:boolean, plan:string, status:string, until:(number|null)}>}
+ * `renewing`: the subscriptions that will charge them again (more than one is a mistake). `seen`: Stripe knows this person at all.
+ * @returns {Promise<{email:(string|null), pro:boolean, plan:string, status:string, until:(number|null), renewing?:string[], seen?:boolean}>}
  */
-export async function lookupEntitlement({ secretKey, email, rawEmail, customerId, emails = [], customers = [], nowSec, fetchImpl }) {
+export async function lookupEntitlement({ secretKey, db, email, rawEmail, customerId, emails = [], customers = [], nowSec, fetchImpl }) {
   if (!secretKey) throw new Error('lookupEntitlement requires secretKey');
   const found = new Map();
   if (customerId) {
@@ -77,8 +71,8 @@ export async function lookupEntitlement({ secretKey, email, rawEmail, customerId
   }
   if (!email) return { email: null, pro: false, plan: 'pro', status: 'canceled', until: null };
   const spellings = [...new Set([email, rawEmail || email, ...emails])];
-  const [people, purchases] = await Promise.all([customersOf({ secretKey, emails: spellings, customers: customers.filter((c) => c !== customerId), fetchImpl }), completedSessions({ secretKey, emails: spellings, fetchImpl })]);
+  const [people, purchases] = await Promise.all([customersOf({ secretKey, emails: spellings, customers: customers.filter((c) => c !== customerId), fetchImpl }), completedSessions({ secretKey, db, emails: spellings, fetchImpl })]);
   people.forEach((c) => found.set(c.id, c));
-  const subscriptions = [...found.values()].flatMap((c) => c.subscriptions?.data || []);
-  return { email, ...decideEntitlement({ subscriptions, purchases, nowSec: nowSec ?? Math.floor(Date.now() / 1000) }) };
+  const subscriptions = subscriptionsOf([...found.values()]);
+  return { email, renewing: subscriptions.filter(chargesAgain).map((s) => s.id), seen: found.size + purchases.length > 0, ...decideEntitlement({ subscriptions, purchases, nowSec: nowSec ?? Math.floor(Date.now() / 1000) }) };
 }

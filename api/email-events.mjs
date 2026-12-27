@@ -23,7 +23,11 @@ export default async function handler(req, res, deps = {}) {
   let e; try { e = JSON.parse(raw); } catch { return res.status(400).json({ error: 'invalid json' }); }
   const what = BAD[e.type], id = e.data?.email_id, db = dbFrom(env, deps.fetchImpl);
   if (!what || !/^[\w-]{10,80}$/.test(id || '') || !db) return res.status(200).json({ ok: true, ignored: true });
-  const why = String(e.data.bounce?.message || e.data.failed?.reason || '').replace(/\s+/g, ' ').slice(0, 150);
-  try { await db.update('email_log', { resend_id: `eq.${id}` }, { ok: false, error: why ? `${what}: ${why}` : what }); } catch (x) { console.error('[email-events]', x && x.message); return res.status(500).json({ error: 'try again' }); }
+  const why = String(e.data.bounce?.message || e.data.failed?.reason || '').replace(/\S+@\S+/g, 'the address').replace(/\s+/g, ' ').slice(0, 150);
+  try {
+    // The news can be quicker than our own note of the email. Then ask Resend to call again; after 10 minutes, it is one we don't keep a note of.
+    const known = (await db.select('email_log', { resend_id: `eq.${id}`, select: 'id', limit: '1' })).length > 0, age = (deps.nowSec ?? Date.now() / 1000) - Date.parse(e.created_at || e.data.created_at) / 1000;
+    if (!known) return age > 600 ? res.status(200).json({ ok: true, ignored: true }) : res.status(500).json({ error: 'try again' });
+    await db.update('email_log', { resend_id: `eq.${id}` }, { ok: false, error: why ? `${what}: ${why}` : what }); } catch (x) { console.error('[email-events]', x && x.message); return res.status(500).json({ error: 'try again' }); }
   return res.status(200).json({ ok: true });
 }

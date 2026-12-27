@@ -56,7 +56,8 @@ export default async function handler(req, res, deps = {}) {
   if (!HEX64.test(b.sha256) || !HEX64.test(b.strategy)) return res.status(400).json({ error: 'a file fingerprint and a strategy key are required' });
   const none = () => res.status(402).json({ error: purchases.length ? 'Your purchase covers a different strategy. Each strategy needs its own.' : 'no purchase', other: purchases.length > 0 });
   let p = choosePurchase(purchases, rules, b.strategy); if (!p) return none();
-  if (files.filter((f) => f.purchase_id === p.id).length >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
+  let saved; try { saved = await store.countFor(p.id); } catch { return down(); }
+  if (saved >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
   const signer = deps.signer || signingKeyFromEnv(env);
   if (!signer) return res.status(503).json({ error: 'signing is not configured' });
 

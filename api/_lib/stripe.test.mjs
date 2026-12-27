@@ -10,7 +10,8 @@ import {
 } from './stripe.mjs';
 import { MemoryStore } from './store.mjs';
 import stripeWebhookHandler from '../stripe-webhook.mjs';
-import checkoutHandler from '../checkout.mjs';
+import checkout from '../checkout.mjs';
+const checkoutHandler = (req, res, deps = {}) => checkout(req, res, { customers: async () => [], oneOpen: async ({ session }) => session, ...deps });    // Stripe knows nobody here
 import portalHandler from '../portal.mjs';
 
 const SECRET = 'whsec_test_123';

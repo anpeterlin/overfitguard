@@ -1,7 +1,9 @@
-// POST /api/signin {email}: email a one-time sign-in link and code (see _lib/signin.mjs). Public.
-// The answer never says whether an account exists. On 5xx the browser falls back to Supabase's own email,
+// POST /api/signin {email, page?, devices?}: email a one-time sign-in link and code (see _lib/signin.mjs). Public.
+// The answer doesn't say whether an account exists, except that on a day when strangers have used up their share of our emails, an address we
+// don't know is refused and one we do know is not. On 5xx the browser falls back to Supabase's own email,
 // so a problem here can't lock anyone out.
-import { cleanEmail, createSigninToken, emailHash, sendSigninEmail, signinDecision, signinUrl, inboxOf } from './_lib/signin.mjs';
+import { cleanEmail, createSigninToken, deviceCode, emailHash, isKnown, sendSigninEmail, signinDecision, signinUrl, inboxOf } from './_lib/signin.mjs';
+import { emailLimit, emailsToday } from './_lib/email.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { visitorCode } from './_lib/ratelimit.mjs';
 
@@ -24,20 +26,24 @@ export default async function handler(req, res, deps = {}) {
   if (!url || !serviceKey || !key) return res.status(503).json({ error: 'unavailable' });
 
   const fetchImpl = deps.fetchImpl, now = deps.now || Date.now(), db = deps.db || dbFrom(env, fetchImpl), table = 'signin_requests';
-  const email_hash = emailHash(inboxOf(email), serviceKey), ip_hash = visitorCode(req, serviceKey);
+  const email_hash = emailHash(inboxOf(email), serviceKey), ip_hash = visitorCode(req, serviceKey), device = Array.isArray(body.devices) && body.devices.slice(0, 10).includes(deviceCode(email, serviceKey));
+  let row = null;
   try {
     // Write first, then look at who was before us: many requests at the same moment can't all think they are the first.
-    const row = await db.add(table, { email_hash, ip_hash, kind: 'signin' });
-    const before = await db.select(table, { kind: 'eq.signin', created_at: `gte.${new Date(now - 3600e3).toISOString()}`, id: `lt.${row.id}`, select: 'email_hash,ip_hash,created_at' });
-    const decision = signinDecision({ before, email_hash, ip_hash, now });
-    if (decision !== 'send') {
+    row = await db.add(table, { email_hash, ip_hash, kind: device ? 'device' : 'signin' });
+    const past = (hours, x = {}) => db.select(table, { kind: 'in.(signin,device)', created_at: `gte.${new Date(now - hours * 3600e3).toISOString()}`, id: `lt.${row.id}`, ...x, select: 'email_hash,ip_hash,created_at,kind' });
+    const [before, today, sent, known] = await Promise.all([past(1), past(24, { email_hash: `eq.${email_hash}` }), emailsToday({ env, now, fetchImpl }), isKnown({ db, env, email })]);
+    const decision = signinDecision({ before, today, sent, limit: emailLimit(env), known, device, email_hash, ip_hash, now });
+    if (decision.do !== 'send') {
       await db.update(table, { id: `eq.${row.id}` }, { kind: 'refused' });          // a refused request uses up nobody's turn
-      return decision === 'wait' ? res.status(429).json({ error: 'rate limit' }) : res.status(503).json({ error: 'unavailable' });
+      if (decision.do === 'recent') return res.status(200).json({ sent: false, code: true, recent: true, minutes: decision.minutes });
+      return res.status(429).json({ error: decision.do === 'wait' ? 'rate limit' : 'busy' });           // never a 5xx: the browser would fall back to a mailer that uses the same daily limit
     }
     const { tokenHash, code } = await createSigninToken({ url, serviceKey, email, fetchImpl });
     await sendSigninEmail({ env, to: email, link: signinUrl(SITE, tokenHash, body.page), code, fetchImpl });
   } catch (e) {
     console.error('[signin]', e && e.message ? e.message : 'failed');   // status only, never the address or token
+    if (row) await db.update(table, { id: `eq.${row.id}` }, { kind: 'refused' }).catch(() => {});          // nothing reached the inbox
     return res.status(502).json({ error: 'unavailable' });
   }
   return res.status(200).json({ sent: true, code: true });

@@ -12,3 +12,6 @@
 /.env.example
 /examples/*.py
 /examples/*.cjs
+/db
+/tools
+/LICENSE

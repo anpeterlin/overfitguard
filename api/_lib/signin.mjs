@@ -2,7 +2,7 @@
 // its built-in email links straight to a single-use supabase.co URL that corporate mail scanners open (and
 // so use up) before the customer does. Ours links to overfitguard.com, where a button press spends the token.
 import crypto from 'node:crypto';
-import { ADDRESS, button, deliver, layout } from './email.mjs';
+import { ADDRESS, button, deliver, layout, ownerOf, SHARE } from './email.mjs';
 import { timedFetch } from './net.mjs';
 
 const EMAIL_RE = /^[^\s@<>"',;:\\]+@[^\s@<>"',;:\\]+\.[^\s@<>"',;:\\]{2,}$/;
@@ -11,17 +11,35 @@ export function cleanEmail(v) {
   return e.length <= 200 && EMAIL_RE.test(e) ? e : null;
 }
 
-// The same person asking again from the same place waits. Someone else asking for that address can't use up its owner's turns.
-export const SIGNIN_LIMITS = { perMinute: 1, perHour: 6, perAddressPerHour: 15, perVisitorPerHour: 30, globalPerHour: 100 };
-/** Pure. `before`: the requests accepted in the last hour. -> 'send', 'wait' (asked too often) or 'defer' (unusual volume: let the caller use Supabase's own mailer). */
-export function signinDecision({ before = [], email_hash, ip_hash, now = Date.now() }) {
-  const mine = before.filter((r) => r.email_hash === email_hash), here = mine.filter((r) => (r.ip_hash || null) === (ip_hash || null)), L = SIGNIN_LIMITS;
-  if (here.filter((r) => Date.parse(r.created_at) > now - 60e3).length >= L.perMinute || here.length >= L.perHour || mine.length >= L.perAddressPerHour) return 'wait';
-  if (ip_hash && before.filter((r) => r.ip_hash === ip_hash).length >= L.perVisitorPerHour) return 'wait';
-  return before.length >= L.globalPerHour ? 'defer' : 'send';
+// Asking again from the same place soon after waits. Strangers can ask for someone's address, so what they do must neither fill that
+// inbox nor keep its owner out: the more often one address was asked for today, the longer we leave between emails, and in between the
+// owner can use the newest code, which is in their inbox. A browser that has signed in to the address before has turns of its own.
+export const SIGNIN_LIMITS = { perMinute: 1, perHour: 6, perVisitorPerHour: 30, newPerVisitorPerHour: 10, newPerHour: 0.4 /* of a day's emails */ };
+const gapMinutes = (today) => (today < 3 ? 0 : today < 12 ? 10 : 50);
+/** Pure. before: requests accepted in the last hour, from anyone. today: those of the last 24 hours for this inbox. sent: emails of the
+ *  last 24 hours, or null. known: we have this address. device: this browser has signed in to it before.
+ *  -> {do: 'send' | 'wait' (this visitor asked too often) | 'recent' (use the newest code; `minutes` until we send another) | 'full' (today's emails for such addresses are used up)} */
+export function signinDecision({ before = [], today = [], sent = null, limit = 100, known = false, device = false, email_hash, ip_hash, now = Date.now() }) {
+  const L = SIGNIN_LIMITS, own = (r) => r.kind === 'device', at = (r) => Date.parse(r.created_at), often = (l) => l.filter((r) => at(r) > now - 60e3).length >= L.perMinute || l.length >= L.perHour, mine = before.filter((r) => r.email_hash === email_hash);
+  if (device) return { do: often(mine.filter(own)) ? 'wait' : 'send' };
+  if (often(mine.filter((r) => !own(r) && (r.ip_hash || null) === (ip_hash || null)))) return { do: 'wait' };
+  if (ip_hash && before.filter((r) => r.ip_hash === ip_hash && !own(r)).length >= (known ? L.perVisitorPerHour : L.newPerVisitorPerHour)) return { do: 'wait' };
+  const asked = today.filter((r) => !own(r)), left = gapMinutes(asked.length) - (now - Math.max(0, ...asked.map(at))) / 60e3; if (left > 0) return { do: 'recent', minutes: Math.ceil(left) };
+  if (sent != null && sent >= limit * (known ? SHARE.known : SHARE.stranger) || !known && before.filter((r) => !own(r)).length >= limit * L.newPerHour) return { do: 'full' };
+  return { do: 'send' };
 }
-/** pat+1@firm.com and pat+2@firm.com arrive in one inbox, so they share its limits. */
-export const inboxOf = (email) => email.replace(/\+[^@]*@/, '@');
+/** pat+1@firm.com and pat+2@firm.com arrive in one inbox, and so do p.at@gmail.com and pat@gmail.com: they share its limits. */
+export const inboxOf = (email) => { const [name, host] = email.replace(/\+[^@]*@/, '@').split('@'); return /^(gmail|googlemail)\.com$/.test(host) ? `${name.replace(/\./g, '')}@gmail.com` : `${name}@${host}`; };
+
+/** Given to a browser that has signed in, and kept there. It names nobody, and it opens nothing: it only gives that browser its own turns. */
+export const deviceCode = (email, secret) => emailHash(`device:${inboxOf(email)}`, secret);
+/** Do we have this address already: an account, a purchase, access, or a colleague's invitation? */
+export async function isKnown({ db, env = {}, email }) {
+  const e = String(email).trim().toLowerCase(); if (!db) return false;
+  if ([ownerOf(env), ...String(env.ADMIN_EMAILS || '').split(',')].some((x) => x.trim().toLowerCase() === e)) return true;
+  const has = async (table, col, x = {}) => (await db.select(table, { [col]: `eq.${e}`, ...x, select: col, limit: '1' })).length > 0;
+  return (await Promise.all([has('accounts', 'email'), has('buyers', 'email'), has('entitlements', 'email'), has('toolkit_grants', 'email'), has('firm_people', 'person_email', { removed_at: 'is.null' })])).some(Boolean);
+}
 
 export const emailHash = (email, secret) => crypto.createHmac('sha256', String(secret)).update(email).digest('hex');
 

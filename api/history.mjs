@@ -2,8 +2,8 @@
 //   GET    → list recent audits   POST → append one   DELETE → clear all
 // Auth: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`; we verify it
 // and key the history on the authenticated email. We store only audit SUMMARIES (verdict + a few
-// metrics) — never the raw returns, which stay in the browser. GET degrades to an empty list on a
-// store failure rather than erroring, so a DB hiccup never breaks the page.
+// metrics) — never the raw returns, which stay in the browser. When the store can't be read we say so (503):
+// an empty list would tell the customer that their audits are gone.
 import { AWAY, callerOf } from './_lib/auth.mjs';
 import { historyStoreFromEnv, sanitizeHistoryRow } from './_lib/history.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
@@ -25,7 +25,7 @@ export default async function handler(req, res, deps = {}) {
     try {
       return res.status(200).json({ history: await store.list(email, 25) });
     } catch {
-      return res.status(200).json({ history: [] }); // degrade gracefully, never break the page
+      return res.status(503).json({ error: 'temporarily unavailable' });
     }
   }
 
