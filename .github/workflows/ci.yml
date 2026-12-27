@@ -87,6 +87,8 @@ jobs:
         run: node --test web/_parity/check_feebill.mjs
       - name: Ordinary files that once gave a wrong bill (numbered findings, day counts, one PDF per client)
         run: node --test web/_parity/check_realfiles.mjs
+      - name: Fee tools against each other (a year billed, checked and tested; second review's findings)
+        run: node --test web/_parity/check_feeaudit.mjs
       - name: Yearly fee test tests (sorting files, following accounts across the year, corrections, detection rate)
         run: node --test web/_parity/check_feeyear.mjs web/_parity/check_feetypes.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
