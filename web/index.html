@@ -389,6 +389,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
+        <button type="button" class="linklike" id="otherSheet" style="display:none">Choose another sheet</button>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
         <div id="kfold" class="kfold"></div>
@@ -736,7 +737,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var el=$('inputNotice'); if(!el) return; var html;
     var MONEY=' If they are account balances, deposits and withdrawals would then count as gains and losses. If money went in or out, use a file or a column with returns instead.';
     var twoBtn='<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeConvert">Convert to returns &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
-    if(kind==='column'){
+    if(kind==='sheet'){
+      html='<b>Which sheet is your strategy?</b> Your file has several sheets with a record of returns. Choose your own returns after fees, not a benchmark or returns before fees.<div role="radiogroup" aria-label="Sheets in your file" style="margin:8px 0 0">'
+        +ready.map(function(s,i){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategySheet" value="'+i+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(s.name)+'</b> <span style="color:var(--muted)">'+(s.span ? s.span+', ' : '')+'first entry '+esc(s.eg)+'</span></span></label>'; }).join('')
+        +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeSheet">Use this sheet</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='column'){
       var tables=!!ready.table;
       html=(tables ? '<b>Which table is your strategy?</b> Your file has several tables of monthly returns. Choose your own returns after fees, not a benchmark or returns before fees.' : ready.perTrade ? '<b>Which column is the result?</b> Your file is a list of trades. Choose the profit of each trade.' : '<b>Which column is your strategy?</b> Your file has several columns of numbers. Choose your own returns after fees, not a benchmark or an amount of money.')+'<div role="radiogroup" aria-label="'+(tables ? 'Tables' : 'Columns')+' in your file" style="margin:8px 0 0">'
         +ready.choices.map(function(c){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyColumn" value="'+c.col+'"'+(ready.clear && c.col===ready.col ? ' checked' : '')+' style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(c.name)+'</b> <span style="color:var(--muted)">'+(c.span ? c.span+', ' : '')+'first entry '+esc(c.eg)+'</span></span></label>'; }).join('')
@@ -769,6 +774,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
     }
     el.innerHTML=html; el.style.display='block';
+    if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
+      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
@@ -817,8 +824,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('err').style.display = 'none'; hideNotice();
     if(statement($('data').value)){ if($('err').style.display==='block') return; }      // copied from a statement and pasted
     var text = $('data').value, known = box.at(text), read = box.read(text), returns = read.values;
-    lastRead = read;
+    lastRead = read; $('otherSheet').style.display = known.file && known.file.sheets ? '' : 'none';
     if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     var ppy = box.frequency(text, read, $('freq').value);
     $('freq').value = ppy ? String(ppy) : '';
@@ -1197,6 +1205,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
     var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
+  $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
   //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
@@ -1229,24 +1238,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   var hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
-  var leftCols = 0, fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  var leftCols = 0, sheetChoice = null, sheetRest = [], fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden; leftCols = got.left;
+    hiddenRows = got.hidden; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; hiddenRows = []; leftCols = 0;
+    fromSheet = null; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows, left:leftCols }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){

@@ -91,7 +91,7 @@
   function nameUnused(l, max) {
     var o = [], some = l.slice(0, max || 5), more = l.length - some.length;
     some.forEach(function (u, i) {
-      var at = (u.cell ? 'cell ' + letter(u.col) + u.line : u.line ? (u.to ? 'rows ' + u.line + ' to ' + u.to : 'row ' + u.line) : 'column ' + letter(u.col)) + (u.text ? ' \u201c' + u.text + '\u201d' : '');
+      var at = u.sheet ? 'the sheet \u201c' + u.text + '\u201d' : (u.cell ? 'cell ' + letter(u.col) + u.line : u.line ? (u.to ? 'rows ' + u.line + ' to ' + u.to : 'row ' + u.line) : 'column ' + letter(u.col)) + (u.text ? ' \u201c' + u.text + '\u201d' : '');
       if (i && some[i - 1].why === u.why) o[o.length - 1].at.push(at); else o.push({ at: [at], why: u.why });
     });
     return o.map(function (g) { return g.at.join(', ') + ' (' + g.why + ')'; }).join('; ') + (more ? '; and ' + more.toLocaleString('en-US') + ' more' : '');
@@ -1109,7 +1109,7 @@
       loaded: function (text, file) { next = Object.assign({}, file, { text: text }); m.text = null; return at(text); },
       column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.flows = null; k.seen = false; },
       // `left`: how many empty columns stand before the first one, so that a cell is named as the sheet names it.
-      read: function (text) { var k = at(text); if (k.read) return Object.assign({}, k.read, { values: parseInput(text).values }); var r = parseInput(text, k.col), left = k.file && k.file.left || 0; if (left) r.unused.forEach(function (u) { if (u.col !== undefined) u.col += left; }); return r; },
+      read: function (text) { var k = at(text); if (k.read) return Object.assign({}, k.read, { values: parseInput(text).values }); var r = parseInput(text, k.col), left = k.file && k.file.left || 0; if (left) r.unused.forEach(function (u) { if (u.col !== undefined) u.col += left; }); r.unused = (r.unused || []).concat((k.file && k.file.rest || []).map(function (n) { return { sheet: true, text: n, why: 'another sheet with numbers' }; })); return r; },
       // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.
       // `how`: 'balances', 'totals' (a running total of returns), or the account value that profits were put on. Nothing: only written another way.
       replace: function (from, text, read, later, how) {
@@ -1218,14 +1218,18 @@
       var csv = box && used.r >= 0 ? XLSX.utils.sheet_to_csv(ws, { blankrows: true }).replace(/^,+$/gm, '').replace(/\s+$/, '\n') : '', cols = {}, r = candidates ? null : parseInput(csv);
       if (candidates) cols = parseCandidates(csv);
       var names = Object.keys(cols), n = r ? r.values.length : names.length ? cols[names[0]].length : 0;
-      return { name: name, csv: csv, n: n, i: i, left: box ? box.s.c : 0, long: n >= 12, width: names.length, rank: r ? Math.floor(r.rank) : 0, dated: !!(r && r.from) };
+      return { name: name, csv: csv, n: n, i: i, left: box ? box.s.c : 0, long: n >= 12, width: names.length, rank: r ? Math.floor(r.rank) : 0, dated: !!(r && r.from), trades: !!(r && r.tradeLog), off: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden),
+        eg: r && n ? r.eg || (r.choices || []).filter(function (c) { return c.col === r.col; }).map(function (c) { return c.eg; })[0] || String(r.values[0]) : '', span: r && r.from ? r.from + ' to ' + r.to : '' };
     });
     // A cover or summary sheet often has a few numbers of its own, so the first sheet that parses isn't enough.
     var usable = sheets.filter(function (s) { return s.n >= 2; }).sort(function (a, b) {
-      return b.long - a.long || b.width - a.width || a.rank - b.rank || b.dated - a.dated || b.n - a.n || a.i - b.i;
+      return b.long - a.long || !candidates && a.off - b.off || b.width - a.width || a.rank - b.rank || b.dated - a.dated || b.n - a.n || a.i - b.i;
     });
+    // Several sheets with a whole record, such as gross and net: ask which. A sheet of balances beside one of returns is the same record again.
+    var top = usable[0], full = candidates || !top ? [] : usable.filter(function (s) { return s === top || s.long && s.dated === top.dated && !s.off && s.trades === top.trades && s.rank < 20 && !(top.rank < 4 && s.rank > 3 && s.rank < 8); }).sort(function (a, b) { return a.i - b.i; });
     var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
-    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1, left: pick && pick.left || 0, tucked: pick && tucked[pick.i] || 0, hidden: pick && hid[pick.i] || [],
+    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1, ask: full.length > 1 ? full.map(function (s) { return { name: s.name, csv: s.csv, eg: s.eg, span: s.span, left: s.left, hidden: hid[s.i] || [] }; }) : null,
+      rest: candidates ? [] : usable.filter(function (s) { return s !== pick && full.indexOf(s) < 0; }).map(function (s) { return s.name; }), left: pick && pick.left || 0, tucked: pick && tucked[pick.i] || 0, hidden: pick && hid[pick.i] || [],
       all: sheets.map(function (s, i) { return { name: s.name, csv: s.csv, hidden: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden), stale: stale[i] || 0, tucked: tucked[i] || 0 }; }) };
   }
 

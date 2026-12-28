@@ -220,6 +220,7 @@ async function member(pro = true) {
   const sent = [], never = new Promise(() => {}); globalThis.OGAuth = new Proxy({ configured: () => true, getSession: () => (pro ? {} : null), currentEmail: () => "a@b.c", getEntitlement: () => Promise.resolve({ pro, plan: pro ? "pro" : "free" }), handleRedirect: () => Promise.resolve(null), attestIssue: (p) => (sent.push(p), never) }, { get: (o, k) => o[k] || (() => never) });
   const a = app({ OGAuth: globalThis.OGAuth, OGVReport: {} }); for (let i = 0; i < 9; i++) await null;
   a.sent = sent; a.add = (file, name = "r.csv") => { a.file(file, name); a.$("trials").set(1); a.$("run").fire("click"); };
+  a.sheet = (i) => { chosen.col = i; a.$("noticeSheet").fire("click"); chosen.col = null; };
   a.pick = (c) => { chosen.col = c; a.$("noticeColumn").fire("click"); chosen.col = null; };
   a.sign = () => { sent.length = 0; a.$("topBanner").textContent = ""; a.$("issueReport").fire("click"); return sent.length ? checkSubmission(JSON.parse(JSON.stringify(sent[0]))).text : a.$("topBanner").textContent; };
   a.offer = () => ({ button: a.$("issueReport").style.display !== "none", price: a.$("issueUpsell").style.display === "block", why: a.$("reportWhy").style.display === "none" ? "" : a.$("reportWhyText").textContent }); return a;
@@ -240,7 +241,7 @@ test("signed sentences: columns, tables and sheets are named as they are in the 
   assert.deepEqual(a.sign().slice(0, 1), ["The returns come from a table with a row for each year and a column for each month, titled “Net of fees”. The file has 2 such tables, and the issuer chose this one."]); assert.equal(a.sent[0].returns[0], mret(5));
   // a workbook with two sheets of numbers
   const X = require("../vendor/xlsx.full.min.js"), book = (names) => { const wb = X.utils.book_new(); names.forEach((n) => X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Date", "Return"], ...DAYS.map((d, i) => [d, +up(i)])]), n)); return new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" })); };
-  a.add(book(["Net", "Gross"]), "b.xlsx"); assert.equal(a.sign()[1], "The issuer’s file has several sheets with numbers. These come from the sheet named “Net”."); a.add(book(["Net"]), "b.xlsx"); assert.equal(a.sign().length, 2);
+  a.add(book(["Net", "Gross"]), "b.xlsx"); a.sheet("0"); assert.equal(a.sign()[1], "The issuer’s file has several sheets with numbers. These come from the sheet named “Net”."); a.add(book(["Net"]), "b.xlsx"); assert.equal(a.sign().length, 2);
 });
 
 test("parts of the file that look like returns and weren't used are named beside the result, and no report is offered or signed", async () => {
@@ -290,6 +291,16 @@ test("a report is offered, with its price or its button, only for an audit that 
 test("the free audit says how many returns were scored separately, and that no interest rate was taken off", () => {
   const a = app(), months = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2020, i + 1, 0)).toISOString().slice(0, 10) + "," + (0.01 + mret(i)).toFixed(4)); a.file("Date,Return\n" + months.join("\n")); a.$("trials").set(1); a.$("run").fire("click");
   assert.match(a.$("metrics").innerHTML, /Out-of-sample Sharpe \(last 30 of 60 returns\)/); assert.match(a.$("notes").innerHTML, /measured against zero\. No interest rate or benchmark was taken off/); assert.doesNotMatch(HTML, /% sealed as holdout/);
+});
+
+test("a workbook with several records asks which sheet, and says which other sheets were not used", async () => {
+  const a = await member(), X = require("../vendor/xlsx.full.min.js"), sheet = (f, h = "Return") => [["Date", h], ...DAYS.map((d, i) => [d, f(i)])], book = (o, off = []) => { const wb = X.utils.book_new(); for (const n in o) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(o[n]), n); wb.Workbook = { Sheets: Object.keys(o).map((n) => ({ Hidden: off.includes(n) ? 1 : 0 })) }; return new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" })); };
+  a.add(book({ Gross: sheet((i) => +up(i) + 0.001), Net: sheet((i) => +up(i)) }), "b.xlsx"); assert.ok(!a.shown()); const ask = a.$("inputNotice").innerHTML; assert.match(ask, /Which sheet is your strategy\?[^]*<b>Gross<\/b> <span[^>]*>2021-01-04 to 2023-12-29, first entry [^]*<b>Net<\/b>/); assert.doesNotMatch(ask, / checked/); a.$("run").fire("click"); assert.ok(!a.shown(), "pressing Run again is not an answer");
+  a.$("noticeSheet").fire("click"); assert.equal(a.$("noticeNone").textContent, "Choose one first."); a.sheet("1"); assert.ok(a.shown()); assert.match(a.sign()[1], /sheet named “Net”/); assert.equal(a.sent[0].returns[0], +up(0)); assert.equal(a.$("otherSheet").style.display, ""); a.$("otherSheet").fire("click"); assert.ok(!a.shown()); a.sheet("0"); assert.match(a.sign()[1], /sheet named “Gross”/); assert.ok(Math.abs(a.sent[0].returns[0] - up(0) - 0.001) < 1e-9);
+  // no question: a cover sheet, the same record as balances, a benchmark, trades of the period, a hidden sheet
+  for (const [name, rows, off] of [["Cover", [["Fund", "A"], ["Fee", 1.5], ["Inception", 2021]]], ["NAV", sheet((i) => +curve[i], "NAV")], ["Index", sheet((i) => +up(i + 7), "S&P 500")], ["Old", sheet((i) => +up(i + 9)), ["Old"]]]) { a.add(book({ [name]: rows, Net: sheet((i) => +up(i)) }, off), "c.xlsx"); assert.ok(a.shown(), name); assert.match(a.sign()[0], /headed “Return”/, name); assert.equal(a.$("otherSheet").style.display, "none"); if (name !== "Cover") assert.match(a.$("unusedNote").innerHTML, new RegExp(`the sheet “${name}” \\(another sheet with numbers\\)`)); }
+  // a sheet with several columns asks that next
+  a.add(book({ A: DAYS.map((d, i) => [d, +up(i), +up(i + 2)]), B: sheet((i) => +up(i)) }), "d.xlsx"); a.sheet("0"); assert.match(a.$("inputNotice").innerHTML, /Which column is your strategy/); delete globalThis.OGAuth;
 });
 
 test("the name on the report belongs to one record: another column, table, file or text clears it, and the same record keeps it", async () => {
