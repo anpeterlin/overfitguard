@@ -61,8 +61,12 @@
     h = head.toLowerCase(); var s = 10; (role.prefer || []).forEach(function (re, i) { if (re.test(h)) s = Math.max(s, 30 - i); }); (role.avoid || []).forEach(function (re) { if (re.test(h)) s -= 6; }); return Math.max(1, s);
   }
 
-  /** The headings on row i. "Q2 2026" and "Q3 2026" on the row above tell two columns called "Value" apart. */
-  function headings(R, i) { var head = R[i].c, up = i ? R[i - 1].c : [], twin = function (h) { return h && head.filter(function (x) { return x.toLowerCase() === h.toLowerCase(); }).length > 1; }, was = ''; return up.filter(Boolean).length < 2 ? head.slice() : head.map(function (h, j) { if (up[j]) was = up[j]; else if (!h) was = ''; return twin(h) && was && !isNum(was) ? was + ' ' + h : h; }); }
+  /** A second row of headings that only holds dates or periods: "Balance on:" and, under it, 7/31, 8/31 and 9/30. */
+  var TIMED = /^(\d{1,2}[\/.-]\d{1,2}([\/.-](\d{4}|\d\d))?|\d{4}-\d{1,2}-\d{1,2}|(20\d\d\W*)?(q[1-4]|[1-4]q)(\W*(20)?\d\d)?|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(\W+\d{1,2}(st|nd|rd|th)?)?(\W+(20)?\d\d)?|\d{1,2}[ -](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*([ -](20)?\d\d)?)$/i;
+  function second(R, i) { var a = R[i], b = R[i + 1], n = 0; return !!b && b.c.length <= a.c.length + 1 && b.c.every(function (x, j) { if (!x) return true; if (a.c[j] && j && a.c.slice(0, j).every(function (y) { return !y; })) return false; n++; return TIMED.test(x); }) && n > 1 && !b.c[0]; }
+  /** The headings on row i. "Q2 2026" and "Q3 2026" on the row above tell two columns called "Value" apart, and dates on the row below belong to the heading over them. */
+  function headings(R, i) { if (second(R, i)) { var under = R[i + 1].c, over = ''; return R[i].c.map(function (h, j) { if (h) over = h; return under[j] ? ((h || over) + ' ' + under[j]).trim() : h; }); }
+    var head = R[i].c, up = i ? R[i - 1].c : [], twin = function (h) { return h && head.filter(function (x) { return x.toLowerCase() === h.toLowerCase(); }).length > 1; }, was = ''; return up.filter(Boolean).length < 2 ? head.slice() : head.map(function (h, j) { if (up[j]) was = up[j]; else if (!h) was = ''; return twin(h) && was && !isNum(was) ? was + ' ' + h : h; }); }
 
   /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess. map.alt = {role key: [[column, day]]}: columns that hold it for several dates
    *  -> {head, rows:[{c, line}], map, doubts:[{key, label, picked, other:[index]}], skipped:[{line, why}], at} */
@@ -74,7 +78,7 @@
       if (n > best.n) best = { n: n, i: i };
     });
     if (!best.n) fail('We couldn\u2019t find the row of headings in the ' + what + ' file. It needs columns such as ' + roles.filter(function (r) { return r.need || r.show; }).map(function (r) { return r.label; }).join(', ') + '.');
-    var head = R[best.i].c.slice(), W = head.length, body = R.slice(best.i + 1), skipped = [], same = R[best.i].c.join('|').toLowerCase();
+    var head = R[best.i].c.slice(), W = head.length, body = R.slice(best.i + (second(R, best.i) ? 2 : 1)), skipped = [], same = R[best.i].c.join('|').toLowerCase();
     head = headings(R, best.i);
     var cells = function (j) { return body.map(function (r) { return r.c[j] || ''; }); }, score = {}, M = {}, taken = {}, doubts = [];
     roles.forEach(function (role) { score[role.key] = head.map(function (h, j) { return suits(role, h, cells(j)); }); });
@@ -162,5 +166,5 @@
     el.hidden = false; if (v.sample) Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.disabled = true; });
     el.onchange = function (e) { e.stopPropagation(); var d = e.target.dataset; if (d.j != null) on.use(+d.j, e.target.value, e.target.id); else if (d.e != null) e.target.value !== '?' && on.often(+d.e, e.target.value === 'col' ? 'col' : +e.target.value, e.target.id); }; var b = document.getElementById(id + '-ok'); if (b) b.onclick = function () { on.right(); };
   }
-  return { table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, headings: headings, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
+  return { table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, headings: headings, second: second, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
 });
