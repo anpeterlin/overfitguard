@@ -698,7 +698,7 @@ def test_several_year_by_month_tables_are_told_apart_as_on_the_website(tmp_path)
             table = read_table(str(path), name if len(choices) > 1 else None)
             np.testing.assert_allclose(table.frame.iloc[:, 0].to_numpy(), values, atol=1e-9, err_msg=kind)
             assert f"{table.dates[0]:%Y-%m}" == start[:7], kind
-    assert set(files) - several == {"two pages", "turned once", "with a benchmark", "with totals"}
+    assert set(files) - several == {"two pages", "turned once", "with totals"}
 
 
 def test_the_table_is_chosen_by_name_on_the_command_line(tmp_path, capsys):
@@ -738,3 +738,76 @@ def test_a_period_that_has_not_ended_is_left_out_as_on_the_website(tmp_path):
     assert closed or "because it hasn't ended yet" in " ".join(table.notes)
     path.write_text("Month,Return\n" + "\n".join(f"{m + 3},0.0{i % 9 + 1}" for i, m in enumerate(months)))
     assert "in the future" in " ".join(check_dates(read_table(str(path)).dates)[1])
+
+
+# --- eighth audit: nothing that looks like data is left out in silence ------------------------------------------------
+
+
+def _month_table(rows, first="Year,,"):
+    return "\n".join([first + _MON, *rows])
+
+
+def _left_files():
+    fund, index = [_year_row(y, 1)[4:] for y in range(2019, 2027)], [_year_row(y, 2)[4:] for y in range(2019, 2027)]
+    years = [str(y) for y in range(2019, 2027)]
+    once = [line for y, a, b in zip(years, index, fund) for line in (f"{y},S&P 500{a}", f",Fund{b}")]
+    plain = [y + "," + a for y, a in zip(years, fund)]
+    column = [f"{m:%Y-%m-%d},{i % 7 - 2}.5%" for i, m in enumerate(MONTHS)]
+    last = plain[:-1] + [plain[-1].replace("1.5%", "-14.8% (e)")]
+    return {
+        "year once": _month_table(once),
+        "estimate": _month_table(last),
+        "star": _month_table([x.replace("(e)", "*") for x in last]),
+        "text at the end": _month_table(plain[:-1] + [plain[-1].replace("2.1%", "see note 4")]),
+        "text at the start": _month_table([plain[0].replace("1.0%", "n/r 2"), *plain[1:]]),
+        "average": _month_table([*plain, "Average," + "," + ",".join(["1%"] * 12)]),
+        "month below": _month_table([*plain[:-1], "", "Nov 2026,-14.8%"]),
+        "second record": _month_table([*plain, "", "Date,Return", *column]),
+        "column, estimate": "\n".join(["Date,Return", *column[:-1], column[-1] + " (est.)"]),
+        "column, text": "\n".join(["Date,Return", *column[:-1], column[-1].split(",")[0] + ",about -14"]),
+        "column, notes": "\n".join(["Date,Return", *column, "Sharpe ratio,1.2", "* Net of a 1.5% fee", "Unaudited."]),
+        "column, pending": "\n".join(["Date,Return", *column[:-1], column[-1].split(",")[0] + ",Pending"]),
+    }
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_what_was_not_read_is_named_as_on_the_website(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log("
+          "JSON.stringify(f.map(t=>I.parseInput(t).choices.map(c=>{const r=I.parseInput(t,c.col);return [c.name,"
+          "r.values,r.unused.map(u=>[u.line||0,u.text,u.why,!!u.stop]),r.marked.length]}))))")
+    files = _left_files()
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(list(files.values())), capture_output=True,
+                         text=True, check=True)
+    path = tmp_path / "t.csv"
+    for (kind, text), choices in zip(files.items(), json.loads(out.stdout)):
+        path.write_text(text)
+        for name, values, unused, marked in choices:
+            table = read_table(str(path), name if len(choices) > 1 else None)
+            it = str(table.frame.columns[0])
+            np.testing.assert_allclose(table.frame[it].dropna().to_numpy(), values, atol=1e-9, err_msg=kind)
+            assert [[u.line, u.text, u.why, u.stop] for u in table.left_out([it])] == unused, kind
+            assert len(table.marked.get(it, [])) == marked, kind
+
+
+def test_a_benchmark_or_a_loss_is_never_left_out_in_silence(tmp_path, capsys):
+    path, files = tmp_path / "t.csv", _left_files()
+
+    def run(kind, *more):
+        path.write_text(files[kind])
+        code = main(["validate", str(path), "--trials", "1", *more])
+        return code, capsys.readouterr()
+
+    with pytest.raises(SystemExit, match="'S&P 500', 2019 to 2026.*\n.*'Fund', 2019 to 2026"):
+        run("year once")
+    for kind in ("estimate", "star", "column, estimate"):
+        assert "marks 1 return as an estimate or with a note" in run(kind)[1].err, kind
+    for kind, named in (("text at the end", "cell N9 'see note 4'"), ("text at the start", "cell C2 'n/r 2'"),
+                        ("month below", "row 10 'Nov 2026, -14.8%'"), ("second record", "beside the table"),
+                        ("column, text", "'about -14'")):
+        with pytest.raises(SystemExit) as said:
+            run(kind)
+        assert named in str(said.value) and "--allow-unread" in str(said.value), kind
+        assert "left out, because of --allow-unread" in run(kind, "--allow-unread")[1].err, kind
+    assert "row 10 'Average, 1%, 1%, 1%' (figures about the record)" in run("average")[1].err
+    assert "Sharpe ratio" in run("column, notes")[1].err
+    assert "not used" not in run("column, pending")[1].err

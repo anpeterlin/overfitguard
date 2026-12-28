@@ -385,6 +385,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
         <p class="sub readnote" id="readNote" style="display:none"></p>
+        <div class="inote" id="unusedNote" role="status" style="display:none"></div>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
@@ -717,7 +718,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy; lastRead = parseInput($('data').value);
-      showRead('');
+      showRead(''); $('unusedNote').style.display='none';
       render(res, kf, true);                              // true = no scroll
       try{ sessionStorage.setItem('og-demoed','1'); }catch(e){}
     }catch(e){}
@@ -836,6 +837,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       var dates = OGIngest.dateProblem(read, known.said); if(dates) res.notes.unshift('About your dates: ' + dates.trim()); OGIngest.dayStatements(read, known.said, true).forEach(function(t){ res.notes.push(t); });      // the downloaded report carries it too
+      showUnused(read).reverse().forEach(function(t){ res.notes.unshift(t); });
       addTrialsNote(res, returns, trials, ppy);
       addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
       res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
@@ -891,6 +893,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     });
   }
   function showRead(msg, warn){ var e=$('readNote'); e.textContent=msg||''; e.className = warn ? 'inote' : 'sub readnote'; e.style.display = msg ? 'block' : 'none'; }
+  // Parts of the file that weren't used, and returns it marks: said in words beside the result.
+  function showUnused(read){
+    var n = OGIngest.unusedNote(read), e = $('unusedNote'), said = [n.stop, n.marks, n.rest].filter(Boolean);
+    e.innerHTML = said.map(function(t, i){ return '<p style="margin:' + (i ? '8px' : '0') + ' 0 0">' + (t===n.stop ? '<b>' + esc(t) + '</b>' : esc(t)) + '</p>'; }).join(''); e.style.display = said.length ? 'block' : 'none'; return said;
+  }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }
 
   // ---- deterministic sample: a mirage (great in-sample, dead out-of-sample) ----
@@ -967,7 +974,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readFrom(read){ return { balances:'balances', profits:'profits', totals:'totals', factors:'factors' }[read && read.converted] || 'returns'; }
   function reportWhy(){
     var r = lastRead || {}, known = box.at($('data').value), days = OGIngest.dateProblem(r, known.said);
-    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows });
+    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused });
   }
   // Said before any price or button: what stands in the way, and the statement that balances and profits need.
   var FLOWS = { unit:'This is a value per share or an index, so money in or out doesn\u2019t change it', none:'No money was added or taken out during this period' };
@@ -1029,6 +1036,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
       dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, title: lastRead.table && lastRead.table.title || undefined, tables: lastRead.table && lastRead.table.of,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
+        unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined },
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
@@ -1220,24 +1228,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   var hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
-  var fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  var leftCols = 0, fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden;
+    hiddenRows = got.hidden; leftCols = got.left;
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; hiddenRows = [];
+    fromSheet = null; hiddenRows = []; leftCols = 0;
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows, left:leftCols }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){

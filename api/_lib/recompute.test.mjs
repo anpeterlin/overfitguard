@@ -59,7 +59,7 @@ test('a report is never signed with an assumed trial count', () => {
 const NOW = Date.UTC(2026, 11, 1), DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), wd = (d) => new Date(d).getUTCDay();
 const span = (a, b, keep = () => true) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (keep(d)) o.push(d); return o; };
 const some = (n) => Array.from({ length: n }, (_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137));
-const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns' }, ...more }; };
+const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns', unused: 0 }, ...more }; };
 const submit = (l, more) => () => checkSubmission(body(l, more), NOW);
 const open = (d) => OGIngest.tradingDay(d), ny = span('2020-01-02', '2024-12-31', open), monthEnds = (n) => Array.from({ length: n }, (_, i) => Date.UTC(2020, i + 1, 0)), fridays = span('2020-01-03', '2024-12-27', (d) => wd(d) === 5);
 
@@ -106,7 +106,7 @@ test('checkSubmission: an answer belongs to exactly the days that were asked abo
 });
 
 test('checkSubmission: how the returns were worked out is stated, and balances need the issuer\u2019s word that no money moved', () => {
-  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read });
+  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read: read && read.from ? { unused: 0, ...read } : read });
   assert.deepEqual(at({ column: 'Net return', from: 'returns', text: ['We are the best.'], start: 5 })(), { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed \u201cNet return\u201d.', 'They were submitted as returns.'] });
   for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ column: null, from: 'balances', no_flows }), /needs your statement/); assert.match(at({ column: 'NAV', from: 'balances', flows: 'none' })().text[1], /worked out from them, so a deposit would look like a gain\. The issuer says that no money was added or taken out/);
   assert.deepEqual(at({ column: 'NAV', from: 'balances', no_flows: true })().flows, 'none'); assert.doesNotMatch(at({ column: null, from: 'balances', flows: 'unit' })().text.join(), /deposit/); assert.throws(at({ column: null, from: 'profits', start: 5e4 }), /needs your statement/); assert.throws(at({ column: null, from: 'returns', trades: true }), /list of trades/);
@@ -132,4 +132,11 @@ test('recompute: balances, running totals and blanks are refused, smoothed fund 
   let s = 0; const credit = gen(3, 84, 0, 0.002).map((x) => 0.0085 + (s = 0.6 * s + x));
   assert.equal(recomputeForAttestation(credit, { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
   assert.equal(recomputeForAttestation(credit.map((x) => x * 100), { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
+});
+
+test('checkSubmission: a file with parts that look like returns and were not read gets no report; marked returns are stated', () => {
+  const months = monthEnds(72), at = (more) => submit(months, { ppy: 12, read: { column: 'Net', from: 'returns', unused: 0, ...more } });
+  assert.throws(at({ unused: 1 }), /Part of your file looks like returns and wasn\u2019t used/); for (const unused of [undefined, null, 'x', {}]) assert.throws(at({ unused }), /page is out of date/);
+  const one = at({ marked: ['2025-12-31', 'x', '2030-01-31'] })(); assert.equal(one.marked_returns, 1); assert.equal(one.text.at(-1), 'The issuer\u2019s file marks 1 return as an estimate or with a note: December 2025.');
+  assert.equal(at({ marked: ['2025-10-31', '2025-12-31'] })().text.at(-1), 'The issuer\u2019s file marks 2 returns as estimates or with a note: October 2025; December 2025.'); assert.equal(at({ marked: 'x' })().marked_returns, undefined);
 });

@@ -31,6 +31,54 @@ _NAMED_BALANCE = re.compile(r"close|price|equity|balance|\bnav\b|value|index", r
 
 
 @dataclass
+class Left:
+    """Part of a file that looks like data and wasn't used. `stop`: a return may be missing."""
+    text: str
+    why: str
+    line: int = 0
+    to: int = 0
+    at: int = -1                     # its column in the file, counted from 0
+    cell: bool = False
+    stop: bool = False
+    column: str | None = None        # it belongs to this column only
+
+    def where(self) -> str:
+        if self.cell:
+            place = f"cell {_letter(self.at)}{self.line}"
+        elif self.line:
+            place = f"rows {self.line} to {self.to}" if self.to else f"row {self.line}"
+        else:
+            place = f"column {_letter(self.at)}"
+        return f"{place} {self.text!r}" if self.text else place
+
+
+def _letter(i: int) -> str:
+    """A column as Excel names it: 0 is A."""
+    out, i = "", i + 1
+    while i > 0:
+        out, i = chr(65 + (i - 1) % 26) + out, (i - 1) // 26
+    return out
+
+
+def name_unused(left: list[Left], most: int = 5) -> str:
+    """The first few by place and reason, then how many more."""
+    groups: list[tuple[str, list[str]]] = []
+    for u in left[:most]:
+        if groups and groups[-1][0] == u.why:
+            groups[-1][1].append(u.where())
+        else:
+            groups.append((u.why, [u.where()]))
+    more = len(left) - most
+    return "; ".join(f"{', '.join(at)} ({why})" for why, at in groups) + (f"; and {more:,} more" if more > 0 else "")
+
+
+class _Row(list):
+    """The cells of one line: which line of the file it is, and which cells had a mark such as * or (e)."""
+    line: int = 0
+    marks: frozenset[int] = frozenset()
+
+
+@dataclass
 class Table:
     """A CSV's numeric columns, oldest row first, with what its dates say about it."""
     frame: pd.DataFrame
@@ -43,6 +91,12 @@ class Table:
     freq: int | None = None          # periods per year, as far as the dates show it
     no_day: bool = False             # the dates name a month or a quarter, not a day
     sparse: list[str] = field(default_factory=list)      # columns with many cells that are not numbers
+    unused: list[Left] = field(default_factory=list)     # what looks like data and wasn't read
+    marked: dict[str, list[str]] = field(default_factory=dict)      # column: the returns with a mark
+
+    def left_out(self, columns: list[str]) -> list[Left]:
+        """What wasn't read of these columns and around them."""
+        return [u for u in self.unused if u.column is None or u.column in columns]
 
 
 # --- numbers -------------------------------------------------------------------------------------------------------
@@ -94,6 +148,72 @@ def _is_euro(cells: list[str]) -> bool:
         if c > d and (d >= 0 or (s.find(",") == c and not re.fullmatch(r"[1-9]\d{0,2},\d{3}", s))):
             yes = True
     return yes
+
+
+# A return as people mark it: an estimate, or a note below the table. "-14.80% (e)", "1.2*", "0.4% est." and a date such
+# as "Oct 2026 (e)".
+_NOTE_MARK = re.compile("\\s*(\\*+|[\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3\u2070-\u207f\u1d43-\u1d6a\u1d9c-\u1dbf]+|"
+                        r"[(\[](?:est\.?|estimated?|prelim\.?|preliminary|[a-z]|\d{1,2})[)\]])$", re.IGNORECASE)
+_WORD_MARK = re.compile(r"\s*\b(est\.?|estimated?|prelim\.?|preliminary)$", re.IGNORECASE)
+_LETTER_MARK = re.compile(r"(.*[.,]\d+%?|.*%\)?)\s*e$", re.IGNORECASE)
+_INNER_MARK = re.compile("\\((.*\\d%?)[*\u2020\u2021]+\\)$")
+_MARK_END = re.compile(r"[^\d%.,\-]$|est\.$|prelim\.$", re.IGNORECASE)
+_BARE_YEAR = re.compile(r"(19|20)\d{2}$")
+
+
+def _unmark(c: str) -> str | None:
+    """The cell without its mark, or None when it has none or is neither a number nor a date."""
+    if not _MARK_END.search(c) or not re.search(r"\d", c):
+        return None
+    before = t = c.strip()
+    while True:
+        m = _NOTE_MARK.search(t)
+        if not m or not m.start():
+            break
+        t = t[:m.start()]
+    if t == before:
+        word, one, inner = _WORD_MARK.search(t), _LETTER_MARK.match(t), _INNER_MARK.match(t)
+        t = t[:word.start()] if word and word.start() else one[1] if one else f"({inner[1]})" if inner else t
+    return t if t != before and not _BARE_YEAR.match(t) and (_is_number(t) or _looks_like_date(t)) else None
+
+
+# Words that say there is no return to read, like a blank cell.
+_NOTHING = re.compile(r"(pending|tbd|tba|n\.?m\.?|inception|launch(ed)?|start(ed)?|closed|holiday|market closed|"
+                      r"no trad(es?|ing)|not (yet )?(available|reported|launched|started)|unavailable)$", re.IGNORECASE)
+
+
+def _said(c: str) -> bool:
+    return not _BLANK.match(c) and not _NOTHING.match(c)
+
+
+def _numeric(c: str) -> bool:
+    return _is_number(c) and not _BARE_YEAR.match(c)
+
+
+# Rows of figures about the record: "Average", "Best month", "Fund volatility". "Total return" and "Low volatility" can
+# name a strategy.
+_STAT_CORE = frozenset(
+    "total sum subtotal average avg mean median std stdev stddev deviation volatility vol annualized annualised cagr "
+    "cumulative cum inception ytd itd sharpe sortino calmar treynor beta alpha correlation corr squared tracking skew "
+    "skewness kurtosis best worst max maximum min minimum highest lowest largest smallest positive negative winning "
+    "losing drawdown dd count aum assets fee fees".split())
+_STAT_MORE = _STAT_CORE | frozenset(
+    "grand st dev standard annual annualy compound compounded since to date ratio information r error var high low up "
+    "down win wins loss losses gain gains month months monthly quarter quarters year years yearly yr yrs number no of "
+    "percent pct p s return returns ror for the in period periods rate risk free and under management net gross fund "
+    "portfolio strategy composite index benchmark after before per end day days one three five ten".split())
+
+
+def _statistic(name: str) -> bool:
+    words = set(re.findall(r"[a-z]+", name.lower()))
+    if not words or re.search(r"total returns?\W*$|^\W*(low|min(imum)?|managed) vol", name, re.IGNORECASE):
+        return False
+    return bool(words & _STAT_CORE) and words <= _STAT_MORE
+
+
+def _row_text(row: list[str]) -> str:
+    t = ", ".join([c for c in row if c][:4])
+    return t if len(t) <= 60 else t[:59] + "\u2026"
 
 
 def _to_number(col: pd.Series | list[str]) -> pd.Series:
@@ -293,29 +413,47 @@ def _mode(counts: list[int]) -> int:
     return max(n, key=lambda k: (n[k], k)) if n else 0
 
 
+_SPACED_MARK = re.compile("([\\d%)]) +(\\*+|[\u2020\u2021]+|\\((?:e|est\\.?|estimated?|p|prelim\\.?|preliminary)\\)|"
+                          "est\\.?|prelim\\.?|e)(?=\\s|$)", re.IGNORECASE)      # "-1.2% (e)"
+
+
 def _rows(text: str) -> tuple[list[list[str]], bool]:
     """(cells per line, whether a separator split them). Blank lines are dropped."""
-    lines = [ln.lstrip("\ufeff\u200b").strip(" ") for ln in re.split(r"\r\n|\n|\r", text)]
-    lines = [ln for ln in lines if ln.strip()]
+    every = [ln.lstrip("\ufeff\u200b").strip(" ") for ln in re.split(r"\r\n|\n|\r", text)]
+    numbers, lines = [i for i, ln in enumerate(every, 1) if ln.strip()], [ln for ln in every if ln.strip()]
     sample, sep = lines[:40], None
+
+    def row(i, cells):
+        out, marks = _Row(cells), set()
+        for k, c in enumerate(out):
+            plain = _unmark(c)
+            if plain is not None:
+                out[k] = plain
+                marks.add(k)
+        out.line, out.marks = numbers[i], frozenset(marks)
+        return out
+
     if sum(map(_is_number, sample)) < math.ceil(len(sample) * 0.8):
-        for cand in ("\t", ";", ","):
+        months = [cand for cand in ("\t", ";", ",") if any(
+            len(set(map(_month_of, _split(ln, cand))) - {0}) == 12 for ln in sample)]
+        for cand in months[:1] or ("\t", ";", ","):      # Jan to Dec, whatever stands below
             counts = [len(_split(ln, cand)) for ln in sample]
             m = _mode(counts)
-            if m >= 2 and counts.count(m) >= math.ceil(len(sample) * 0.6):
+            if months or m >= 2 and counts.count(m) >= math.ceil(len(sample) * 0.6):
                 sep = cand
                 break
     if sep:
-        return [[c.strip() for c in (_split(ln, sep) if '"' in ln else ln.split(sep))] for ln in lines], True
+        return [row(i, [c.strip() for c in (_split(ln, sep) if '"' in ln else ln.split(sep))])
+                for i, ln in enumerate(lines)], True
     out = []
-    for ln in lines:
-        ln = re.sub("([$\u00a3\u20ac]) +", r"\1", re.sub(" +%", "%", ln.strip()))
-        out.append([ln] if ln[0] == '"' == ln[-1] else re.split(r"[ \t]+", ln))
+    for i, ln in enumerate(lines):
+        ln = _SPACED_MARK.sub(r"\1\2", re.sub("([$\u00a3\u20ac]) +", r"\1", re.sub(" +%", "%", ln.strip())))
+        out.append(row(i, [ln] if ln[0] == '"' == ln[-1] else re.split(r"[ \t]+", ln)))
     return out, False
 
 
-def _head_and_data(rows: list[list[str]], wide: bool) -> tuple[list[str] | None, list[list[str]]]:
-    """(headings, data rows). Titles and account details above the headings go, and so do totals below the data."""
+def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list[_Row], list[_Row], list[_Row]]:
+    """(headings, data rows, the totals below the data, the rows above the headings)."""
     width, head = _mode([len(r) for r in rows]), -1
     for i, row in enumerate(rows[:-1][:25]):
         filled = [c for c in row if c]
@@ -326,18 +464,27 @@ def _head_and_data(rows: list[list[str]], wide: bool) -> tuple[list[str] | None,
             break                                              # data started
     if head < 0 and any(c and not _is_number(c) and not _looks_like_date(c) for c in rows[0]):
         head = 0
-    data = rows[head + 1:]
-    while len(data) > 1 and _SUMMARY_ROW.match(data[-1][0]):
-        data = data[:-1]
-    return (rows[head] if head >= 0 and len(rows[head]) == width else None), data
+    data, tail = rows[head + 1:], []
+    # Below the record: totals, statistics and notes. A row with a date is never one of them.
+    while len(data) > 1:
+        r = data[-1]
+        total = _SUMMARY_ROW.match(r[0]) or wide and not _looks_like_date(r[0]) and _statistic(r[0])
+        note = wide and r[0] and not any(_is_number(c) or _looks_like_date(c) for c in r)
+        if not total and not note:
+            break
+        data.pop()
+        if total and any(map(_numeric, r)):
+            tail.insert(0, r)
+    return (rows[head] if head >= 0 and len(rows[head]) == width else None), data, tail, rows[:max(head, 0)]
 
 
 def _month_of(s: str) -> int:
     """Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none."""
-    m = re.fullmatch(_MON, s.strip(), re.IGNORECASE)
+    s = re.sub("[*\u2020\u2021]+$", "", s.strip())
+    m = re.fullmatch(_MON, s, re.IGNORECASE)
     if m:
         return _MONTHS.index(m[1].lower()) + 1
-    return int(s) if re.fullmatch(r"0?[1-9]|1[0-2]", s.strip()) else 0
+    return int(s) if re.fullmatch(r"0?[1-9]|1[0-2]", s) else 0
 
 
 _YEAR = re.compile(r"((?:19|20)\d{2})\b")
@@ -355,36 +502,92 @@ def _title_above(rows: list[list[str]], i: int, start: int, a: int = 0, b: int |
     return ", ".join(lines)
 
 
-def _apart(found: list[tuple], title) -> list[tuple[str, dict[int, list[str]]]]:
+# A note in the year's cell, "2024 YTD" or "2019 (partial)", names no series.
+_YEAR_NOTE = re.compile(r"\W*(ytd|to date|partial|part|since|from|as of|through|est|e|p|prelim|cont|final|audited|"
+                        r"unaudited|total|year|calendar|fiscal|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z']*\b",
+                        re.IGNORECASE)
+_TOTALS = re.compile(r"\W*((ytd|year|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|"
+                     r"\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$",
+                     re.IGNORECASE)
+
+
+@dataclass
+class _YearTable:
+    title: str
+    years: dict[int, list[str]] = field(default_factory=dict)
+    at: dict[int, list[tuple[_Row, int] | None]] = field(default_factory=dict)      # where each cell stands
+    rows: list[_Row] = field(default_factory=list)
+    head: str = ""                   # the title above it, when its own name is a row's
+    cols: list[int] = field(default_factory=list)
+    sets: list[list[int]] = field(default_factory=list)
+    yc: int = 0
+    turned: bool = False
+    h: int = 0
+    start: int = 0
+
+
+@dataclass
+class _Loose:
+    row: _Row
+    months: bool
+    why: str
+    above: bool
+
+
+def _row_name(row: _Row, yc: int, lo: int, split: bool) -> str:
+    c = row[yc] if yc < len(row) else ""
+    if _YEAR.match(c):
+        own = re.sub(r"^[^A-Za-z]+", "", c[4:])
+        own = "" if _YEAR_NOTE.match(own) else own
+    else:
+        own = "" if _BLANK.match(c) or _is_number(c) else c
+    between = [v for v in (row[yc + 1:lo] if split else []) if not _is_number(v) and not _BLANK.match(v)]
+    return re.sub("\\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$", "", " ".join(filter(None, [own, *between])))
+
+
+def _apart(found: list[tuple], title) -> list[_YearTable]:
     """The rows under one heading as one or more tables: a year that comes twice starts another. `found`: (year, cells,
-    label, row number)."""
+    where they stand, label, row number, row). A row's own name, such as "Net" or "S&P 500", is always part of the
+    table's."""
     twice = len({y for y, *_ in found}) < len(found)
-    if twice and len({label for _, _, label, _ in found}) > 1:      # 2020 Gross, 2020 Net, 2021 Gross
-        by: dict[str, dict[int, list[str]]] = {}
-        for y, cells, label, _ in found:
-            by.setdefault(label, {})[y] = cells
-        return [(label or title(found[0][3], True), years) for label, years in by.items()]
+    names = list(dict.fromkeys(label for _, _, _, label, _, _ in found))
+    named = [n for n in names if n]
+    index = sum(_beside(n.lower()) for n in named)
+
+    def add(t, y, cells, at, row):
+        t.years[y], t.at[y] = cells, at
+        t.rows.append(row)
+
+    if len(names) > 1 and (twice or index and index < len(named)):      # 2020 Gross, 2020 Net, 2021 Gross
+        by: dict[str, _YearTable] = {}
+        for y, cells, at, label, _, row in found:
+            head = title(found[0][4], True)
+            add(by.setdefault(label, _YearTable(label or head, head=head if label else "")), y, cells, at, row)
+        if all(len(t.rows) == len(t.years) for t in by.values()):
+            return list(by.values())
+    own = " / ".join(named[:3])
     if twice and any(a[0] == b[0] for a, b in zip(found, found[1:])):
-        rounds: dict[int, dict[int, list[str]]] = {}
+        rounds: dict[int, _YearTable] = {}
         seen: dict[int, int] = {}
-        for y, cells, _, _ in found:
+        for y, cells, at, _, _, row in found:
             seen[y] = seen.get(y, 0) + 1
-            rounds.setdefault(seen[y], {})[y] = cells
-        return [("", years) for years in rounds.values()]
-    out: list[tuple[str, dict[int, list[str]]]] = []
+            add(rounds.setdefault(seen[y], _YearTable(own)), y, cells, at, row)
+        return list(rounds.values())
+    out: list[_YearTable] = []
     up = len(found) > 1 and found[1][0] > found[0][0]
-    for i, (y, cells, _, at) in enumerate(found):
+    for i, (y, cells, at, _, r, row) in enumerate(found):
         if not i or twice and (y > found[i - 1][0]) != up:
             if i and i + 1 < len(found):
                 up = found[i + 1][0] > y
-            out.append((title(at, not i), {}))
-        out[-1][1][y] = cells
+            out.append(_YearTable(", ".join(filter(None, [title(r, not i), own]))))
+        add(out[-1], y, cells, at, row)
     return out
 
 
-def _year_tables(rows: list[list[str]], split: bool) -> list[tuple[str, dict[int, list[str]]]]:
-    """Every table with a row for each year and a column for each month, or turned on its side: (title, {year: twelve
-    cells}). A file may hold several, gross above net. The website reads them the same way (yearTables in ingest.js)."""
+def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_YearTable]:
+    """Every table with a row for each year and a column for each month, or turned on its side. A file may hold several,
+    gross above net. `loose` gets the rows of the file that belong to none. The website reads them the same way
+    (yearTables in ingest.js)."""
     heads: list[tuple[int, list[list[int]], bool]] = []
     for h, row in enumerate(rows):
         numbered, sets = bool(re.fullmatch(r"(year|yr)?", row[0], re.IGNORECASE)), []
@@ -406,12 +609,13 @@ def _year_tables(rows: list[list[str]], split: bool) -> list[tuple[str, dict[int
                 heads.append((h, [cols], True))
     if not heads or heads[0][0] > 24:
         return []
-    out: list[tuple[str, dict[int, list[str]], bool, int, int]] = []
-    start = 0
+    out: list[_YearTable] = []
+    start, used, miss = 0, set(), {}
     for n, (h, sets, turned) in enumerate(heads):
         end = heads[n + 1][0] if n + 1 < len(heads) else len(rows)
         own, last, blocks = rows[h][0], h, []
         named = "" if re.fullmatch(r"((year|yr|month|mon|period|date)s?)?", own, re.IGNORECASE) else own
+        used.add(h)
         if turned:
             parts: list[dict[int, int]] = [{}]
             for r in range(h + 1, end):
@@ -420,30 +624,24 @@ def _year_tables(rows: list[list[str]], split: bool) -> list[tuple[str, dict[int
                     if m in parts[-1]:
                         parts.append({})
                     parts[-1][m] = last = r
+                    used.add(r)
             for k, p in enumerate(parts):
-                name = _title_above(rows, min(p.values()), h + 1) if k else named or _title_above(rows, h, start)
-                blocks.append((name, {int(rows[h][c]): [rows[p[m]][c] if m in p and c < len(rows[p[m]]) else ""
-                                                        for m in range(1, 13)] for c in sets[0]}))
+                t = _YearTable(_title_above(rows, min(p.values()), h + 1) if k else
+                               named or _title_above(rows, h, start), rows=[rows[r] for r in p.values()])
+                for c in sets[0]:
+                    y = int(rows[h][c])
+                    t.at[y] = [(rows[p[m]], c) if m in p else None for m in range(1, 13)]
+                    t.years[y] = [at[0][c] if at and c < len(at[0]) else "" for at in t.at[y]]
+                blocks.append(t)
         else:
             many = len(sets) > 1
             for s, cols in enumerate(sets):
                 lo, hi = min(cols), max(cols)
                 yc = lo - 1 if s and any(len(r) >= lo and _YEAR.match(r[lo - 1]) for r in rows[h + 1:end]) else 0
-                found = []
-                for r in range(h + 1, end):
-                    row = rows[r]
-                    year = _YEAR.match(row[yc]) if yc < len(row) else None
-                    if not year:
-                        continue
-                    last = r
-                    if not split and len(row) < len(rows[h]):      # pasted with spaces: blank months collapsed
-                        cells = row[1:]
-                        cells = cells[:len(cells) - max(0, len(rows[h]) - 13)]
-                    else:
-                        cells = [row[c] if c < len(row) else "" for c in cols]
-                    label = [re.sub(r"^[^A-Za-z]+", "", row[yc][4:])] + [
-                        c for c in (row[yc + 1:lo] if split else []) if not _is_number(c) and not _BLANK.match(c)]
-                    found.append((int(year[1]), cells, " ".join(filter(None, label)), r))
+                found = _year_rows(rows, h, end, cols, yc, split, not s, miss)
+                if found:
+                    last = max(last, *(f[4] for f in found))
+                    used.update(f[4] for f in found)
 
                 def title(i, first, a=yc if many else 0, b=hi + 1 if many else None, h=h, start=start, own=named,
                           many=many):
@@ -452,63 +650,230 @@ def _year_tables(rows: list[list[str]], split: bool) -> list[tuple[str, dict[int
                     return _title_above(rows, i, h + 1)
 
                 if found:
-                    blocks += _apart(found, title)
+                    for t in _apart(found, title):
+                        t.cols, t.sets, t.yc = cols, sets, yc
+                        blocks.append(t)
 
         def plain(t):
             t = re.sub(r"\(?\bcont(inued|'d|d|\.)?\)?", "", t.lower())
             return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
         # The same table going on under a repeated heading, on the next page of a statement.
-        if out and len(blocks) == 1 and out[-1][2] == turned and not set(blocks[0][1]) & set(out[-1][1]) and (
-                not blocks[0][0] or plain(blocks[0][0]) == plain(out[-1][0])):
-            out[-1][1].update(blocks[0][1])
+        if out and len(blocks) == 1 and out[-1].turned == turned and not set(blocks[0].years) & set(out[-1].years) and (
+                not blocks[0].title or plain(blocks[0].title) == plain(out[-1].title)):
+            out[-1].years.update(blocks[0].years)
+            out[-1].at.update(blocks[0].at)
+            out[-1].rows += blocks[0].rows
         else:
-            out += [(name, years, turned, h, start) for name, years in blocks]
+            for t in blocks:
+                t.turned, t.h, t.start = turned, h, start
+            out += blocks
         start = last + 1
     # Two with one name: the line above it may tell them apart ("Fund A", then "Monthly returns").
-    names = [t[0] for t in out]
-    return [(_title_above(rows, h, begin, two=True) if name and names.count(name) > 1 else name, years)
-            for name, years, _, h, begin in out]
+    names = [t.title for t in out]
+    for t in out:
+        if t.title and names.count(t.title) > 1:
+            t.title = f"{t.head}, {t.title}" if t.head else _title_above(rows, t.h, t.start, two=True) or t.title
+    for r, row in enumerate(rows):
+        if r not in used and any(map(_numeric, row)):
+            why = miss.get(r, "")
+            loose.append(_Loose(row, bool(why) and why != "figures about the record", why, r < heads[0][0]))
+    return out
 
 
-def _fund_table(rows: list[list[str]], split: bool, path: str, column: str | None = None) -> Table | None:
+def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, split: bool, first: bool,
+               miss: dict[int, str]) -> list[tuple]:
+    """The rows below heading `h` that hold a year's months: (year, cells, where they stand, label, row number, row).
+    `miss` gets why another row with numbers isn't one."""
+    found: list[tuple] = []
+    over, orphan = 0, False
+
+    def cell(row, c):
+        return row[c] if c < len(row) else ""
+
+    def filled(row):
+        return [c for c in cols if c < len(row) and _said(row[c])]
+
+    for r in range(h + 1, end):
+        row = rows[r]
+        year = _YEAR.match(cell(row, yc))
+        label, numbers = _row_name(row, yc, min(cols), split), [c for c in cols if _numeric(cell(row, c))]
+        # Another table begins: figures for whole years, or months in other columns.
+        months = [(i, _month_of(c)) for i, c in enumerate(row) if _month_of(c) and not c[0].isdigit()]
+        if len(months) > 2:
+            if any(cols[m - 1] != i for i, m in months):
+                over = 2
+            continue
+        if not numbers and split and re.match(r"((calendar|fiscal) )?(year|yr|period|date|statistic|measure)s?\b",
+                                              cell(row, yc), re.IGNORECASE) and sum(map(bool, row)) > 1:
+            over = 1
+            continue
+        if over:
+            if first and over > 1 and (year or len(numbers) > 1) and any(map(_numeric, row)):
+                miss[r] = "under months in other columns"
+            continue
+        if year:
+            y = int(year[1])
+        else:
+            # The year is typed once, for the fund and its benchmark: a row without one belongs to the year above.
+            if not split:
+                few = sum(map(_numeric, row))
+                if first and few > 5 and not _statistic(" ".join(c for c in row if not _numeric(c))):
+                    miss[r] = "no year in the row"
+                continue
+            here, blank = filled(row), not _said(cell(row, yc))
+            if not numbers and (not blank or len(here) < 6):
+                continue
+            low = label.lower()
+            if _statistic(label) or label and not _MARKET.search(low) and _OTHER.search(low) and \
+                    not _IS_RETURN.search(low):
+                miss[r] = "figures about the record"
+                continue
+            prev = found[-1] if found else None
+            like = filled(prev[5]) if prev else []
+            gap = prev and row.line - rows[r - 1].line > 1 and label not in [x[3] for x in found]
+            if not prev and blank:
+                orphan = True                                  # the year stands below its rows, or nowhere
+            if not prev or gap or orphan or not (blank or not like or len(here) > 5 or here == like):
+                if blank or len(here) > 5:
+                    miss[r] = "no year in the row"
+                continue
+            y = prev[0]
+        if not split and len(row) < len(rows[h]):              # pasted with spaces: blank months collapsed
+            cells = row[1:]
+            cells = cells[:len(cells) - max(0, len(rows[h]) - 13)]
+            at = [(row, i + 1) for i in range(len(cells))]
+        else:
+            cells, at = [cell(row, c) for c in cols], [(row, c) for c in cols]
+        found.append((y, cells, at, label, r, row))
+    # Figures for whole years below the table: the same years again with one or two numbers each.
+    full: dict[int, int] = {}
+    out = []
+    for x in found:
+        n = sum(map(_said, x[1]))
+        if not x[3] and full.get(x[0], 0) > max(5, n + 3) and n < 4:
+            continue
+        full[x[0]] = max(full.get(x[0], 0), n)
+        out.append(x)
+    return out
+
+
+def _beside_table(rows: list[_Row], split: bool, t: _YearTable, last: date | None, loose: list[_Loose]) -> list[Left]:
+    """What else the file holds beside this table: rows of returns that have no place in it, a second set of months,
+    figures for whole years."""
+    out: list[Left] = []
+
+    def day(row):
+        c = next(filter(None, row), "")
+        if not _looks_like_date(c):
+            return None
+        d = _parse_day(c, False)
+        return _parse_day(c, True) if d is None else d
+
+    dated = [(d, x) for d, x in ((day(x.row), x) for x in loose) if d is not None]
+    # A record of its own beside the table, or one more month below it. The dates of a table of losses come in no order.
+    steps = [b[0] - a[0] for a, b in zip(dated, dated[1:])]
+    run = len(dated) > 11 and (all(s > 0 for s in steps) or all(s < 0 for s in steps)) \
+        and spacing_of([d for d, _ in dated])[0]
+    if run:
+        out.append(Left(_row_text(dated[0][1].row), "rows with dates, beside the table", dated[0][1].row.line,
+                        to=dated[-1][1].row.line, stop=True))
+    for x in loose:
+        d, some = day(x.row), [c for c in x.row if c]
+        if run and d is not None:
+            continue
+        when = date(1970, 1, 1) + timedelta(days=d) if d is not None else None
+        later = bool(when and last and (when.year, when.month) > (last.year, last.month) and len(some) > 1)
+        if x.months or later:
+            out.append(Left(_row_text(x.row), x.why or "a month outside the table", x.row.line, stop=True))
+        elif not x.above and not (_TOTALS.match(some[0]) and not _numeric(some[0])):
+            out.append(Left(_row_text(x.row), x.why or "outside the table", x.row.line))
+    if not split or t.turned:
+        return out
+    inside, head = {c for s in t.sets for c in s} | {t.yc}, rows[t.h]
+    for c in range(max(map(len, [head, *t.rows]))):
+        got = [r for r in t.rows if c < len(r) and _numeric(r[c])]
+        if c in inside or not got or c + 1 in [min(s) for s in t.sets] and all(_YEAR.match(r[c]) for r in got):
+            continue
+        name = head[c] if c < len(head) else ""
+        if _month_of(name) and not name[0].isdigit():
+            out.append(Left(name, "months of a second table without all twelve", at=c, stop=True))
+            continue
+        whole = 0
+        for r in got:
+            months = [_clean_number(r[k]) for k in t.cols if k < len(r)]
+            total = math.prod(1 + v for v in months if v == v) - 1
+            whole += abs(total - _clean_number(r[c])) < 0.006
+        if not (name and _TOTALS.match(name)) and whole <= len(got) / 2:
+            out.append(Left(name, "figures beside the months", at=c))
+    return out
+
+
+def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = None) -> Table | None:
     """Fund-style performance table: Year | Jan ... Dec | YTD. With several in one file, `column` is the title of the
     one to read."""
     found: list[tuple[str, Table, str]] = []
-    for title, by_year in _year_tables(rows, split):
+    loose: list[_Loose] = []
+    short: list[Left] = []
+    for t in _year_tables(rows, split, loose):
+        by_year = t.years
         every = [c for y in sorted(by_year) for c in by_year[y]]
         euro = _is_euro(every)
         values = {y: [_clean_number(c, euro) for c in by_year[y]] for y in sorted(by_year)}
         flat = [(y, m, v) for y, vs in values.items() for m, v in enumerate(vs, 1) if not math.isnan(v)]
         if len(flat) < 2:
+            short += [Left(_row_text(r), "only one return under this name", r.line, stop=True) for r in t.rows
+                      if any(map(_numeric, r))]
             continue
-        name = title or f"table {len(found) + 1}"
+        name = t.title or f"table {len(found) + 1}"
         if any(name == other for other, *_ in found):
             name += f" ({len(found) + 1})"
         frame = pd.DataFrame({name: [v for _, _, v in flat]})
         signed = frozenset([name]) if _has_pct(every) else frozenset()
-        if any(len(vs) != 12 for vs in values.values()):       # blanks collapsed: can't tell which months
+        twelve = all(len(vs) == 12 for vs in values.values())
+        unread, marks = [], []
+        for y, vs in values.items():
+            for m, (c, v, at) in enumerate(zip(by_year[y], vs, t.at[y]), 1):
+                if at and not math.isnan(v) and at[1] in at[0].marks:
+                    marks.append((y, m))
+                elif math.isnan(v) and _said(c) and (re.search(r"\d", c) or not (
+                        twelve and _still_open(date(y, m, calendar.monthrange(y, m)[1]), 12))):
+                    unread.append(Left(c, "not a number we can read", at[0].line, at=at[1], cell=twelve, stop=True))
+        if not twelve:                                         # blanks collapsed: can't tell which months
             table = Table(frame, None, 0, [], signed, "asc")
         else:
             dates = pd.DatetimeIndex([f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}" for y, m, _ in flat])
             table = _ended(Table(frame.set_axis(dates, axis=0), dates, 0, [], signed, "asc", no_day=True), 12)
+        last = table.dates[-1].date() if table.dates is not None else None
+        table.unused = unread + _beside_table(rows, split, t, last, loose)
+        table.marked = {name: [f"{date(y, m, 1):%B %Y}" for y, m in marks
+                               if not last or (y, m) <= (last.year, last.month)]}
         first = next(c for c in every if not math.isnan(_clean_number(c, euro)))
         found.append((name, table, f"{name!r}, {min(by_year)} to {max(by_year)}, first entry {first}"))
     if not found:
         return None
+    for _, table, _ in found:
+        table.unused += [u for u in short if u.line not in [x.line for x in table.unused]]
     if len(found) == 1:
         name, table, _ = found[0]
         if column is None or column.strip().lower() != name.lower():
             plain = "year-by-month table"
             table.frame = table.frame.rename(columns={name: plain})
             table.signed = frozenset([plain]) if table.signed else table.signed
+            table.marked = {plain: table.marked[name]}
         return table
     for name, table, _ in found:
         if column is not None and column.strip().lower() == name.lower():
             return table
     raise SystemExit(f"{path} has {len(found)} tables of monthly returns:\n  " + "\n  ".join(t for *_, t in found)
-                     + "\nChoose your own returns after fees with --column and the name of the table, such as "
-                     f"--column {found[-1][0]!r}.")
+                     + "\nChoose your own returns after fees with --column and the name of the table"
+                     + _example([name for name, *_ in found]) + ".")
+
+
+def _example(names: list[str]) -> str:
+    """Such as --column 'Net': only when one of the names says that it is net of fees."""
+    net = [n for n in names if _is_net(n.lower())]
+    return f", such as --column {net[0]!r}" if len(net) == 1 else ""
 
 
 def _still_open(day: date, ppy: int, today: date | None = None) -> bool:
@@ -869,7 +1234,7 @@ def read_table(path: str, column: str | None = None) -> Table:
     fund = _fund_table(rows, split, path, column)
     if fund:
         return fund
-    names, data = _head_and_data(rows, split)
+    names, data, tail, above = _head_and_data(rows, split)
     if not data:
         raise SystemExit(f"No rows found in {path}.")
     width = max(len(r) for r in data)
@@ -878,9 +1243,16 @@ def read_table(path: str, column: str | None = None) -> Table:
         raise SystemExit(f"Could not read {path} as a table. Save it as a CSV with one header row, or one number "
                          "per line.")
     header = [n.lower().replace("_", " ") for n in names] if names else None
-    data, trades = _result_rows([r + [""] * (width - len(r)) for r in data], header)
+    for r in data:
+        r.extend([""] * (width - len(r)))
+    before = data
+    data, trades = _result_rows(data, header)
     if not data:
         raise SystemExit(f"No rows found in {path}.")
+    kept = set(map(id, data))
+    unused = [Left(_row_text(r), "money in or out, not a result", r.line) for r in before
+              if id(r) not in kept and any(map(_CASH_MOVE.match, r))]
+    unused += [Left(_row_text(r), "figures about the record", r.line) for r in tail]
     cols = [list(c) for c in zip(*data)]
     names = [(names[i] if names and i < len(names) else "") or (f"column {i + 1}" if not names else f"cfg_{i}")
              for i in range(width)]
@@ -888,10 +1260,11 @@ def read_table(path: str, column: str | None = None) -> Table:
 
     used, raw, unread = _find_dates(cols, filled, header)
 
-    out, signed, sparse = {}, set(), []
+    out, signed, sparse, marked = {}, set(), [], {}
+    dated = [bool(raw) and _is_date(raw[k]) for k in range(len(data))]
 
     def table(*args, **more):
-        return Table(*args, sparse=sparse, **more)
+        return Table(*args, sparse=sparse, unused=unused, marked=marked, **more)
 
     for i in range(width):
         if i in used or not filled[i]:
@@ -899,6 +1272,8 @@ def read_table(path: str, column: str | None = None) -> Table:
         n = _to_number(cols[i])
         share = n.notna().sum() / len(filled[i])
         if share <= 0.5:
+            if sum(map(_numeric, cols[i])) > 1:
+                unused.append(Left(names[i], "fewer than half of its cells are numbers", at=i))
             continue
         # Whole numbers in the first column that only ever climb (or fall) are a row number, never returns.
         if i == 0 and width > 1 and len(n) > 2 and n.notna().all() and (n % 1 == 0).all():
@@ -913,6 +1288,18 @@ def read_table(path: str, column: str | None = None) -> Table:
             sparse.append(name)
         if _has_pct(cols[i]):
             signed.add(name)
+        # Text where a return should be. Without a date and without a digit it is a note.
+        for k, (cell, x) in enumerate(zip(cols[i], n)):
+            r = data[k]
+            if x == x:
+                if i in r.marks or any(c in r.marks for c in used):
+                    marked.setdefault(name, []).append(raw[k] if raw else f"row {r.line}")
+            elif _said(cell) and (dated[k] or re.search(r"\d", cell) and (not raw or any(map(_numeric, r)))):
+                unused.append(Left(cell, "not a number we can read", r.line, at=i, cell=split and width > 1, stop=True,
+                                   column=name))
+        if raw:
+            unused += [Left(_row_text(r), "above the headings", r.line, stop=True, column=name) for r in above
+                       if len(r) > i and _numeric(r[i]) and any(c < len(r) and _looks_like_date(r[c]) for c in used)]
     if not out:
         raise SystemExit(f"No numeric return column found in {path}.")
     frame, signed = pd.DataFrame(out), frozenset(signed)

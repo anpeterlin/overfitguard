@@ -84,7 +84,7 @@ test("frequency comes from the dates; a list of trades is called out", () => {
 test("the page states what it read, in words", () => {
   const r = I.parseInput("Date,Net Return,S&P\nMar-24,0.03,0\nFeb-24,0.02,0\nJan-24,n/a,0\nDec-23,0.01,0");
   const s = I.describe(r, 252);
-  for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first", "1 row had no number"]) assert.ok(s.includes(part), s);
+  for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first"]) assert.ok(s.includes(part), s);
   const html = readFileSync(join(repo, "web", "index.html"), "utf8");
   assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, false, info.scaled, known.said)") && html.includes('src="ingest.js"'));
 });
@@ -470,4 +470,41 @@ test("profit amounts: losses larger than the account stop the conversion, and mo
 test("MetaTrader statements that aren't exactly recognised are refused, with what works instead", () => {
   const refused = { "another column": mt4([...H4.slice(0, 13), "Result"]), "a row we don't know": mt4(H4, tr(["8899", "2024.04.01 10:00:00", "gift", "1", "2"])), "a price where the profit is": mt4(H4, tr(["8899", "2024.04.01 10:00:00", "buy", "0.5", "eurusd", "1", "0", "0", "2024.04.02 10:00:00", "1", "0.00", "0.00", "0.00", "n/a"])), Spanish: mt5(true).replace("<b>Positions</b>", "<b>Posiciones</b>").replace("<b>Deals</b>", "<b>Transacciones</b>"), "positions we don't know": mt5(true, true, [...H5.slice(0, 11), "Rollover", H5[12]]), "nothing closed": mt5(false).replace(/<tr[^>]*>(?:(?!<\/tr>)[^])*?\b(in|out)\b[^]*?<\/tr>/g, "") };
   for (const [name, src] of Object.entries(refused)) { const m = I.metaTrader(src); assert.ok(m && m.error, name); assert.match(m.error, /^This is a MetaTrader statement, but .*Save as Report.*daily balance or equity works too\.$/, name); }
+});
+
+// ---- eighth audit: nothing that looks like a return is left out in silence ----
+const MON = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec", twelve = (k) => Array.from({ length: 12 }, (_, i) => `${k}.${i % 10}%`).join(","), YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025];
+const stops = (r) => r.unused.filter((u) => u.stop), why = (r) => I.reportProblem({ ppy: r.ppy, order: r.order, dated: !!I.datesFor(r, r.values), often: r.ppy, values: r.values, days: I.dateProblem(r), from: "returns", unused: r.unused });
+
+test("a year typed once belongs to every row below it, and a row's name is always part of the table's", () => {
+  const names = (t) => I.parseInput(t).choices.map((c) => c.name), rows = (f) => YEARS.flatMap(f).join("\n");
+  for (const [t, want] of [[`Year,,${MON}\n` + rows((y) => [`${y},S&P 500,${twelve(2)}`, `,Fund,${twelve(1)}`]), ["S&P 500", "Fund"]], [`Year,,${MON}\n` + rows((y) => [`${y},Gross,${twelve(2)}`, `,Net,${twelve(1)}`, `,Russell 2000,${twelve(3)}`]), ["Gross", "Net", "Russell 2000"]],
+    [`Year,${MON}\n` + rows((y) => [`${y},${twelve(1)}`, `S&P 500,${twelve(2)}`]), ["Table 1", "S&P 500"]], [`Year,${MON}\n` + rows((y) => [`${y},${twelve(1)}`, `,${twelve(2)}`]), ["Table 1", "Table 2"]], [`,${MON}\n` + rows((y) => [`${y},,,,`, `Fund,${twelve(1)}`, `S&P 500,${twelve(2)}`]), ["Fund", "S&P 500"]]]) {
+    assert.ok(I.parseInput(t).ask, want.join()); assert.deepEqual(names(t), want); assert.equal(I.parseInput(t, 1).values.length, 84); near(I.parseInput(t, 1).values.slice(0, 1), [want[1] === "Fund" && want[0] === "S&P 500" || want[1] === "Net" ? 0.01 : 0.02]);
+  }
+  assert.deepEqual(names(`Lakeside LP\nYear,Series,${MON}\n` + rows((y) => [`${y},Net,${twelve(1)}`])), ["Lakeside LP, Net"]); assert.deepEqual(names(`Year,${MON}\n` + rows((y) => [`${y}${y === 2025 ? " YTD" : ""},${twelve(1)}`])), ["Table 1"]);
+  const under = I.parseInput(`Year,,${MON}\n` + rows((y) => [`,Fund,${twelve(1)}`, `${y},S&P 500,${twelve(2)}`])); assert.equal(stops(under).length, 7, "the year stands below: named, not guessed"); assert.match(why(under), /row 2 \u201cFund, .*no year in the row/);
+});
+
+test("a return marked as an estimate or with a note is read, and that is said; other text in its place is named and stops a report", () => {
+  for (const [s, plain] of [["-14.80% (e)", "-14.80%"], ["-14.80%*", "-14.80%"], ["1.2**", "1.2"], ["(0.40%)\u2020", "(0.40%)"], ["0.4% (est.)", "0.4%"], ["0.4% est", "0.4%"], ["0.4%e", "0.4%"], ["0.4E", "0.4"], ["1.2% (p)", "1.2%"], ["1.2% prelim", "1.2%"], ["1.2%\u00b9", "1.2%"], ["1.2%\u1d49", "1.2%"], ["(14.8%*)", "(14.8%)"], ["Oct 2026 (e)", "Oct 2026"], ["10/31/2026*", "10/31/2026"]]) assert.equal(I.unmark(s), plain, s);
+  for (const s of ["12.5k", "(1.2)", "Fund A*", "2019*", "n/a", "1.2%", "", "31-Dec", "June", "Q1 2024", "about 5", "2024-06-30", "note 4)"]) assert.equal(I.unmark(s), null, s);
+  const table = (last) => [`Year,${MON},YTD`, ...YEARS.slice(0, 6).map((y) => `${y},${twelve(1)},9%`), `2025,1.1%,1.2%,${last},,,,,,,,,,2%`].join("\n"), month = (l) => ["Date,Net", ...Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2019, i + 1, 0)).toISOString().slice(0, 10) + (i < 69 ? ",1.0%" : "," + l))].join("\n");
+  for (const make of [table, month]) {
+    for (const m of ["-14.8% (e)", "-14.8%*", "-14.8% (est.)"]) { const r = I.parseInput(make(m)); near(r.values.slice(-1), [-0.148]); assert.equal(r.marked.length, 1); assert.match(I.unusedNote(r).marks, make === table ? /marks 1 return as an estimate or with a note: March 2025\. We used the number as it is/ : /note: October 2024/); assert.equal(why(r), ""); }
+    const bad = I.parseInput(make("minus 14.8")); assert.equal(stops(bad).length, 1); assert.match(I.unusedNote(bad).stop, make === table ? /cell D8 \u201cminus 14\.8\u201d \(not a number we can read\)/ : /cell B71 /); assert.match(why(bad), /didn\u2019t use everything.*A Verified Report can\u2019t leave that out/); assert.doesNotMatch(why(bad), /enter 0/);
+    for (const s of ["", "-", "N/A", "Pending", "TBD"]) assert.deepEqual([I.parseInput(make(s)).unused, why(I.parseInput(make(s)))], [[], ""], s);
+  }
+  const first = I.parseInput([`Year,${MON}`, `2019,n/r 1,x,${twelve(1).split(",").slice(2).join(",")}`, `2020,${twelve(1)}`].join("\n")); assert.deepEqual(stops(first).map((u) => u.text), ["n/r 1", "x"]); assert.equal(first.missing, 0, "named, not called missing");
+});
+
+test("what stands beside a record: figures and notes are no alarm, a month or a second record outside it is", () => {
+  const t = (more, head = "") => I.parseInput([`Year,${MON}${head}`, ...YEARS.map((y) => `${y},${twelve(1)}${head && ",5%"}`), ...more].join("\n"));
+  for (const more of [[], ["* Estimated"], ['"Net of a 1.5% fee, and 20% of profits."'], ["2025 figures are unaudited"]]) assert.deepEqual(t(more).unused, [], more.join());
+  assert.deepEqual([t([], ",YTD").unused, t([], ",").unused.map((u) => u.stop), t([], ",S&P 500").unused.map((u) => [u.text, u.stop])], [[], [undefined], [["S&P 500", undefined]]]);
+  for (const more of [["Average," + twelve(1)], ["Sharpe ratio,1.2"], ["", "Peak,Trough,Loss", "Feb 2020,Mar 2020,-7%"], ["Std. dev.,2%,3%"]]) { const r = t(more); assert.equal(r.ask, false, more.join()); assert.equal(why(r), "", more.join()); assert.ok(I.unusedNote(r).rest, more.join()); }
+  assert.match(why(t(["", "Jan 2026 (est),-14.8%"])), /row 10 \u201cJan 2026, -14\.8%\u201d \(a month outside the table\)/); assert.match(why(t(["", "Date,Return", ...Array.from({ length: 20 }, (_, i) => new Date(Date.UTC(2019, i + 1, 0)).toISOString().slice(0, 10) + ",1%")])), /rows 11 to 30 .*beside the table/);
+  assert.match(why(t(["", "Year,Class," + MON.slice(0, 11), "2026,A,1%,2%,3%"])), /under months in other columns/); assert.match(why(I.parseInput(`Year,${MON},,Jan,Feb,Mar\n` + YEARS.map((y) => `${y},${twelve(1)},,1%,2%,3%`).join("\n"))), /column O \u201cJan\u201d.*second table without all twelve/);
+  const col = (more) => I.parseInput(["Date,Net", ...Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2019, i + 1, 0)).toISOString().slice(0, 10) + ",1.0%"), ...more].join("\n"));
+  for (const more of [["Total,99%"], ["Sharpe ratio,1.2", "Volatility,7%", "Source: Lakeside."], ["* Preliminary"]]) { const r = col(more); assert.equal(r.values.length, 70, more.join()); assert.equal(why(r), "", more.join()); }
 });

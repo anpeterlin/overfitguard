@@ -64,6 +64,46 @@
   }
   function hasPct(s) { return /\d\s*%/.test(String(s == null ? '' : s)); }
 
+  // A return as people mark it: an estimate, or a note below the table. "-14.80% (e)", "1.2*", "0.4% est." and a date such as "Oct 2026 (e)".
+  var MARK = /\s*(\*+|[\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3\u2070-\u207f\u1d43-\u1d6a\u1d9c-\u1dbf]+|[(\[](?:est\.?|estimated?|prelim\.?|preliminary|[a-z]|\d{1,2})[)\]])$/i, WORD_MARK = /\s*\b(est\.?|estimated?|prelim\.?|preliminary)$/i, LETTER_MARK = /^(.*[.,]\d+%?|.*%\)?)\s*(e)$/i;
+  /** The cell without its mark, or null when it has none or is neither a number nor a date. */
+  function unmark(c) {
+    if (!/\d/.test(c) || !/[^\d%.,\-]$/.test(c) && !/est\.$|prelim\.$/i.test(c)) return null;
+    var t = c.trim(), m, before = t; while ((m = MARK.exec(t)) && m.index) t = t.slice(0, m.index);
+    if (t === before && (m = WORD_MARK.exec(t)) && m.index) t = t.slice(0, m.index); else if (t === before && (m = LETTER_MARK.exec(t))) t = m[1];
+    if (t === before && (m = /^\((.*\d%?)[*\u2020\u2021]+\)$/.exec(t))) t = '(' + m[1] + ')';
+    return t !== before && !/^(19|20)\d{2}$/.test(t) && (isFinite(cleanNum(t)) || looksLikeDate(t)) ? t : null;
+  }
+  // Words that say there is no return to read, like a blank cell.
+  var NOTHING = /^(pending|tbd|tba|n\.?m\.?|inception|launch(ed)?|start(ed)?|closed|holiday|market closed|no trad(es?|ing)|not (yet )?(available|reported|launched|started)|unavailable)$/i;
+  function said(v) { return v !== undefined && v !== null && !BLANK.test(v) && !NOTHING.test(v); }
+  function numeric(v) { return v !== undefined && isFinite(cleanNum(v)) && !/^(19|20)\d{2}$/.test(v); }
+  // Rows of figures about the record: "Average", "Best month", "Fund volatility". "Total return" and "Low volatility" can name a strategy.
+  var STAT_CORE = 'total sum subtotal average avg mean median std stdev stddev deviation volatility vol annualized annualised cagr cumulative cum inception ytd itd sharpe sortino calmar treynor beta alpha correlation corr squared tracking skew skewness kurtosis best worst max maximum min minimum highest lowest largest smallest positive negative winning losing drawdown dd count aum assets fee fees'.split(' '), STAT_MORE = 'grand st dev standard annual annualy compound compounded since to date ratio information r error var high low up down win wins loss losses gain gains month months monthly quarter quarters year years yearly yr yrs number no of percent pct p s return returns ror for the in period periods rate risk free and under management net gross fund portfolio strategy composite index benchmark after before per end day days one three five ten'.split(' ');
+  function statistic(name) {
+    var w = String(name || '').toLowerCase().match(/[a-z]+/g) || []; if (!w.length || /total returns?\W*$|^\W*(low|min(imum)?|managed) vol/i.test(name)) return false;
+    return w.some(function (x) { return STAT_CORE.indexOf(x) >= 0; }) && w.every(function (x) { return STAT_CORE.indexOf(x) >= 0 || STAT_MORE.indexOf(x) >= 0; });
+  }
+  /** A column as Excel names it: 0 is A. */
+  function letter(i) { var o = ''; for (i++; i > 0; i = Math.floor((i - 1) / 26)) o = String.fromCharCode(65 + (i - 1) % 26) + o; return o; }
+  function rowText(row) { var t = row.filter(function (c) { return c !== '' && c !== undefined; }).slice(0, 4).join(', '); return t.length > 60 ? t.slice(0, 59) + '\u2026' : t; }
+  // Everything that looks like data and wasn't used: { line, to, col: where it is, text: what it says, why, stop: a return may be missing, so no report }.
+  function nameUnused(l, max) {
+    var o = [], some = l.slice(0, max || 5), more = l.length - some.length;
+    some.forEach(function (u, i) {
+      var at = (u.cell ? 'cell ' + letter(u.col) + u.line : u.line ? (u.to ? 'rows ' + u.line + ' to ' + u.to : 'row ' + u.line) : 'column ' + letter(u.col)) + (u.text ? ' \u201c' + u.text + '\u201d' : '');
+      if (i && some[i - 1].why === u.why) o[o.length - 1].at.push(at); else o.push({ at: [at], why: u.why });
+    });
+    return o.map(function (g) { return g.at.join(', ') + ' (' + g.why + ')'; }).join('; ') + (more ? '; and ' + more.toLocaleString('en-US') + ' more' : '');
+  }
+  /** What the person is told about the parts of a file that weren't used: { stop: what must be put right, rest: what plainly isn't a return }. */
+  function unusedNote(info) {
+    var l = info && info.unused || [], stop = l.filter(function (u) { return u.stop; }), rest = l.filter(function (u) { return !u.stop; });
+    var marks = markedNote(info.marked, info.ppy), rows = !marks && info.markedRows || []; if (rows.length) marks = 'Your file marks ' + (rows.length === 1 ? 'the return in row ' + rows[0] : rows.length.toLocaleString('en-US') + ' returns, the first in row ' + rows[0] + ',') + ' as an estimate or with a note.';
+    return { marks: marks && marks + (/ (1|the) return/.test(marks) ? ' We used the number as it is.' : ' We used the numbers as they are.'), stop: stop.length ? 'We didn\u2019t use everything in your file that looks like a return: ' + nameUnused(stop) + '. The result leaves ' + (stop.length === 1 && !stop[0].to ? 'it' : 'them') + ' out. Correct your file, or remove what doesn\u2019t belong, and add it again.' : '',
+      rest: rest.length ? 'Also in your file, and not used: ' + nameUnused(rest) + '.' : '' };
+  }
+
   function looksLikeDate(s) {
     s = String(s).trim().replace(WEEKDAY, '');
     return /^\d{4}[-\/.]\d{1,2}([-\/.]\d{1,2}|$)/.test(s) && !/^\d+\.\d+$/.test(s) ||
@@ -347,7 +387,7 @@
   function chooseDelim(lines) {
     var sample = lines.slice(0, 40), need = Math.ceil(sample.length * 0.6);
     if (sample.filter(function (l) { return isFinite(cleanNum(l)); }).length >= Math.ceil(sample.length * 0.8)) return null;
-    var cands = ['\t', ';', ','];
+    var cands = ['\t', ';', ','], table = cands.filter(function (d) { return sample.some(function (l) { return splitLine(l, d).map(monthOf).filter(function (m, i, all) { return m && all.indexOf(m) === i; }).length === 12; }); })[0]; if (table) return table;      // Jan to Dec, whatever stands below
     for (var i = 0; i < cands.length; i++) {
       var counts = sample.map(function (l) { return splitLine(l, cands[i]).length; }), m = mode(counts);
       if (m >= 2 && counts.filter(function (c) { return c === m; }).length >= need) return cands[i];
@@ -361,11 +401,11 @@
     var delim = lines.length ? chooseDelim(lines) : null;
     var rows = lines.map(function (l) {
       if (delim) return splitLine(l, delim).map(function (c) { return c.trim(); });
-      l = l.trim().replace(/ +%/g, '%').replace(/([$\u00A3\u20AC]) +/g, '$1');             // "0.5 %", "$ 12"
+      l = l.trim().replace(/ +%/g, '%').replace(/([$\u00A3\u20AC]) +/g, '$1').replace(/([\d%)]) +(\*+|[\u2020\u2021]+|\((?:e|est\.?|estimated?|p|prelim\.?|preliminary)\)|est\.?|prelim\.?|e)(?=\s|$)/gi, '$1$2');             // "0.5 %", "$ 12"
       if (l[0] === '"' && l[l.length - 1] === '"') return [l];
       return l.split(/[ \t]+/);                                                              // a no-break space groups digits
     });
-    rows.forEach(function (r, i) { r.line = at[i]; });
+    rows.forEach(function (r, i) { r.line = at[i]; r.forEach(function (c, k) { var t = unmark(c); if (t !== null) { r[k] = t; (r.marks = r.marks || {})[k] = 1; } }); });
     return { rows: rows, delim: delim };
   }
 
@@ -495,18 +535,20 @@
   /** Can this audit become a Verified Report? '' if it can, or why not and what would make it possible. o: { trades, several, ppy, dated, order, often, values, tooGood, days, from, flows }.
    *  often: how often the dates come. days: what is wrong with them (dateProblem). The page asks before it offers anything, the server before it signs. */
   function reportProblem(o) {
+    var left = (o.unused || []).filter(function (u) { return u.stop; });
     if (o.trades) return 'This file is a list of trades, which hides losses on trades still open. A Verified Report needs the daily, weekly or monthly returns of the account, with the date of each. Your broker or platform can often export them.';
     if (o.several) return 'Your file has several rows per day. A Verified Report needs one return for each day, week or month.';
     if (OFTEN[o.ppy] === undefined || o.ppy === 4) return 'A Verified Report needs daily, weekly or monthly returns.' + (o.ppy === 4 ? ' Yours are quarterly.' : '');
     if (o.order === 'unsorted') return 'The dates in your file are not in order. Sort it by date and run the audit again before issuing.';
     if (!o.dated) return 'A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.';
     if (o.often && o.often !== o.ppy) return 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.';
+    if (left.length) return 'We didn\u2019t use everything in your file that looks like a return: ' + nameUnused(left) + '. A Verified Report can\u2019t leave that out. Correct your file, or remove what doesn\u2019t belong, and add it again.';
     return o.values && numbersProblem(o.values) || (o.tooGood ? 'These numbers give a Sharpe ratio far above almost any real record, so we can\u2019t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.' : '') || o.days || flowsProblem(o.from, o.flows);
   }
 
   // Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none.
   function monthOf(s) {
-    s = String(s == null ? '' : s).trim(); var m = new RegExp('^' + MON + '$', 'i').exec(s);
+    s = String(s == null ? '' : s).trim().replace(/[*\u2020\u2021]+$/, ''); var m = new RegExp('^' + MON + '$', 'i').exec(s);
     return m ? MONTHS.indexOf(m[1].toLowerCase()) + 1 : /^(0?[1-9]|1[0-2])$/.test(s) ? +s : 0;
   }
   // ---- Tables with a row for each year and a column for each month ----
@@ -522,21 +564,35 @@
     }
     return l.join(', ');
   }
-  /** Rows of one heading, as one or more tables: a year that comes twice starts another. `list`: { y, cells, label, i, row }. */
+  // A note in the year's cell, "2024 YTD" or "2019 (partial)", names no series. A mark on a row's name doesn't make it another one.
+  var YEAR_NOTE = /^\W*(ytd|to date|partial|part|since|from|as of|through|est|e|p|prelim|cont|final|audited|unaudited|total|year|calendar|fiscal|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z']*\b/i;
+  function rowName(row, yc, lo, delim) {
+    var c = row[yc] || '', own = yearOf(c) ? c.slice(4).replace(/^[^A-Za-z]+/, '') : BLANK.test(c) || isFinite(cleanNum(c)) ? '' : c; if (yearOf(c) && YEAR_NOTE.test(own)) own = '';
+    return [own].concat(delim ? row.slice(yc + 1, lo).filter(function (v) { return !!v && !isFinite(cleanNum(v)) && !BLANK.test(v); }) : []).filter(Boolean).join(' ').replace(/\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$/, '');
+  }
+  /** Rows of one heading, as one or more tables: a year that comes twice starts another. `list`: { y, cells, label, i, row, at }. A row's own name,
+   *  such as "Net" or "S&P 500", is always part of the table's. */
   function apart(list, title) {
     var seen = {}, twice = false, labels = {}; list.forEach(function (r) { if (seen[r.y]) twice = true; seen[r.y] = 1; labels[r.label] = 1; });
-    var out = [], by = {}, add = function (k, name, r) { if (!by[k]) out.push(by[k] = { title: name, years: {}, rows: [] }); by[k].years[r.y] = r.cells; by[k].rows.push(r.row); };
-    if (twice && Object.keys(labels).length > 1) { list.forEach(function (r) { add(r.label, r.label || title(list[0].i), r); }); return out; }      // 2020 Gross, 2020 Net, 2021 Gross
-    var side = twice && list.some(function (r, i) { return i && r.y === list[i - 1].y; }), count = {}, k = 0, up = list.length > 1 && list[1].y > list[0].y;
+    var names = Object.keys(labels), named = names.filter(Boolean), index = named.filter(function (n) { return beside(n.toLowerCase()); }).length;
+    var out = [], by = {}, add = function (k, name, r, head) { if (!by[k]) out.push(by[k] = { title: name, head: head, years: {}, rows: [], at: {} }); by[k].years[r.y] = r.cells; by[k].at[r.y] = r.at; by[k].rows.push(r.row); };
+    if (names.length > 1 && (twice || index && index < named.length)) {      // 2020 Gross, 2020 Net, 2021 Gross
+      list.forEach(function (r) { add(r.label, r.label || title(list[0].i, true), r, r.label && title(list[0].i, true)); });
+      if (Object.keys(by).every(function (k) { return by[k].rows.length === Object.keys(by[k].years).length; })) return out; out = []; by = {};
+    }
+    var side = twice && list.some(function (r, i) { return i && r.y === list[i - 1].y; }), count = {}, k = 0, up = list.length > 1 && list[1].y > list[0].y, own = named.length ? ', ' + named.slice(0, 3).join(' / ') : '';
     list.forEach(function (r, i) {
-      if (side) { count[r.y] = (count[r.y] || 0) + 1; return add(count[r.y], '', r); }
+      if (side) { count[r.y] = (count[r.y] || 0) + 1; return add(count[r.y], own.slice(2), r); }
       if (twice && i && (r.y > list[i - 1].y) !== up) { k++; up = list[i + 1] ? list[i + 1].y > r.y : up; }
-      add(k, title(k ? r.i : list[0].i, !k), r);
+      add(k, (title(k ? r.i : list[0].i, !k) + own).replace(/^, /, ''), r);
     });
     return out;
   }
-  function yearTables(rows, delim) {
-    var out = [], heads = [], text = function (v) { return !!v && !isFinite(cleanNum(v)) && !BLANK.test(v); };
+  var TOTALS = /^\W*((ytd|year|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$/i;
+  /** Tables with a row for each year and a column for each month. `loose`, if given, is filled with the rows of the file that belong to none:
+   *  { r: its place in `rows`, months: it holds the returns of months, why }. */
+  function yearTables(rows, delim, loose) {
+    var out = [], heads = [], used = {}, miss = {}, filledOf = function (row, cols) { return cols.filter(function (c) { return said(row[c]); }); };
     rows.forEach(function (row, h) {
       var numbered = /^(year|yr)?$/i.test(row[0] || ''), sets = [];
       row.forEach(function (c, i) {
@@ -553,59 +609,111 @@
     if (!heads.length || heads[0].h > 24) return out;
     var start = 0;
     heads.forEach(function (H, n) {
-      var end = heads[n + 1] ? heads[n + 1].h : rows.length, own = rows[H.h][0], named = own && !/^(year|yr|month|mon|period|date)s?$/i.test(own) ? own : '', last = H.h, blocks = [];
+      var end = heads[n + 1] ? heads[n + 1].h : rows.length, own = rows[H.h][0], named = own && !/^(year|yr|month|mon|period|date)s?$/i.test(own) ? own : '', last = H.h, blocks = []; used[H.h] = 1;
       if (H.turned) {
-        var months = [], parts = [months]; for (var r = H.h + 1; r < end; r++) { var m = monthOf(rows[r][0]); if (!m) continue; if (months[m - 1]) parts.push(months = []); months[m - 1] = r; if (!months.first) months.first = r; last = r; }
+        var months = [], parts = [months]; for (var r = H.h + 1; r < end; r++) { var m = monthOf(rows[r][0]); if (!m) continue; if (months[m - 1]) parts.push(months = []); months[m - 1] = r; if (!months.first) months.first = r; last = r; used[r] = 1; }
         parts.forEach(function (p, k) {
-          var t = { title: k ? titleAbove(rows, p.first, H.h + 1, 0) : named || titleAbove(rows, H.h, start, 0), years: {}, rows: [] };
-          H.cols.forEach(function (c) { var cells = []; for (var m = 0; m < 12; m++) cells.push(p[m] === undefined ? '' : rows[p[m]][c] || ''); t.years[rows[H.h][c]] = cells; }); p.forEach(function (r) { t.rows.push(rows[r]); }); blocks.push(t);
+          var t = { title: k ? titleAbove(rows, p.first, H.h + 1, 0) : named || titleAbove(rows, H.h, start, 0), years: {}, rows: [], at: {}, cols: H.cols, lo: 1 };
+          H.cols.forEach(function (c) { var cells = [], at = []; for (var m = 0; m < 12; m++) { cells.push(p[m] === undefined ? '' : rows[p[m]][c] || ''); at.push(p[m] === undefined ? null : [rows[p[m]], c]); } t.years[rows[H.h][c]] = cells; t.at[rows[H.h][c]] = at; }); p.forEach(function (r) { t.rows.push(rows[r]); }); blocks.push(t);
         });
       } else H.sets.forEach(function (cols, s) {
-        var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), yc = s && rows.slice(H.h + 1, end).some(function (r) { return yearOf(r[lo - 1]); }) ? lo - 1 : 0, many = H.sets.length > 1, list = [];
+        var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), yc = s && rows.slice(H.h + 1, end).some(function (r) { return yearOf(r[lo - 1]); }) ? lo - 1 : 0, many = H.sets.length > 1, list = [], over = 0, orphan = false;
         for (var r = H.h + 1; r < end; r++) {
-          var row = rows[r], y = yearOf(row[yc]), cells; if (!y) continue; last = r;
-          if (!delim && row.length < rows[H.h].length) { cells = row.slice(1); if (rows[H.h].length > 13) cells = cells.slice(0, cells.length - (rows[H.h].length - 13)); }      // pasted with spaces: blank months collapsed
-          else cells = cols.map(function (c) { return row[c]; });
-          list.push({ y: y, cells: cells, i: r, row: row, label: [String(row[yc]).slice(4).replace(/^[^A-Za-z]+/, '')].concat(delim ? row.slice(yc + 1, lo).filter(text) : []).filter(Boolean).join(' ') });
+          var row = rows[r], y = yearOf(row[yc]), prev = list[list.length - 1], label = rowName(row, yc, lo, delim), nums = cols.filter(function (c) { return numeric(row[c]); }), cells, at;
+          // Another table begins: figures for whole years, or months in other columns.
+          var heading = row.filter(function (c, i) { return monthOf(c) && !/^\d/.test(c); }).length;
+          if (heading > 2 && !row.every(function (c, i) { return !monthOf(c) || /^\d/.test(c) || cols[monthOf(c) - 1] === i; })) { over = 2; continue; } if (heading > 2) continue;
+          if (!nums.length && delim && /^((calendar|fiscal) )?(year|yr|period|date|statistic|measure)s?\b/i.test(row[yc] || '') && row.filter(Boolean).length > 1) { over = 1; continue; }
+          if (over) { if (!s && row.some(numeric)) miss[r] = over > 1 && (y || nums.length > 1) ? 'under months in other columns' : 1; continue; }
+          if (!y) {
+            // The year is typed once, for the fund and its benchmark: a row without one belongs to the year above.
+            if (!delim) { nums = row.filter(numeric); if (nums.length && !s) miss[r] = nums.length > 5 && !statistic(row.filter(function (c) { return !numeric(c); }).join(' ')) ? 'no year in the row' : 1; continue; }
+            if (!nums.length) { if (said(row[yc]) || filledOf(row, cols).length < 6) continue; }
+            if (statistic(label) || label && !MARKET.test(label.toLowerCase()) && OTHER.test(label.toLowerCase()) && !isReturn(label.toLowerCase())) { miss[r] = 'figures about the record'; continue; }
+            var blank = !said(row[yc]), like = prev && filledOf(prev.row, cols), here = filledOf(row, cols), apartFrom = prev && row.line - rows[r - 1].line > 1 && !list.some(function (x) { return x.label === label; });
+            var fits = prev && !apartFrom && !orphan && (blank || !like.length || here.length > 5 || here.join() === like.join());
+            if (!prev && blank) orphan = true;      // the year stands below its rows, or nowhere
+            if (!fits) { if (blank || here.length > 5) miss[r] = 'no year in the row'; else miss[r] = 1; continue; }
+            y = prev.y;
+          }
+          if (!delim && row.length < rows[H.h].length) { cells = row.slice(1); if (rows[H.h].length > 13) cells = cells.slice(0, cells.length - (rows[H.h].length - 13)); at = cells.map(function (_, i) { return [row, i + 1]; }); }      // pasted with spaces: blank months collapsed
+          else { cells = cols.map(function (c) { return row[c]; }); at = cols.map(function (c) { return [row, c]; }); }
+          last = Math.max(last, r); list.push({ y: y, cells: cells, at: at, i: r, row: row, label: label });
         }
-        if (list.length) blocks = blocks.concat(apart(list, function (i, first) { return first || many ? !many && named || titleAbove(rows, H.h, start, many ? yc : 0, many ? hi + 1 : undefined) : titleAbove(rows, i, H.h + 1, 0); }));
+        // Figures for whole years below the table: the same years again with one or two numbers each.
+        var full = {}, count = function (x) { return x.cells.filter(said).length; }; list = list.filter(function (x) { if (!x.label && full[x.y] > 5 && count(x) < 4 && full[x.y] > count(x) + 3) { miss[x.i] = 1; return false; } full[x.y] = Math.max(full[x.y] || 0, count(x)); return true; });
+        list.forEach(function (x) { used[x.i] = 1; });
+        if (list.length) apart(list, function (i, first) { return first || many ? !many && named || titleAbove(rows, H.h, start, many ? yc : 0, many ? hi + 1 : undefined) : titleAbove(rows, i, H.h + 1, 0); }).forEach(function (t) { t.cols = cols; t.lo = lo; t.sets = H.sets; t.yc = yc; blocks.push(t); });
       });
       // The same table going on under a repeated heading, on the next page of a statement.
       var plain = function (t) { return t.toLowerCase().replace(/\(?\bcont(inued|'d|d|\.)?\)?/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }, before = out[out.length - 1];
       if (before && blocks.length === 1 && !!before.turned === H.turned && (!blocks[0].title || plain(blocks[0].title) === plain(before.title)) && !Object.keys(blocks[0].years).some(function (y) { return before.years[y]; })) {
-        Object.keys(blocks[0].years).forEach(function (y) { before.years[y] = blocks[0].years[y]; }); before.rows = before.rows.concat(blocks[0].rows);
-      } else blocks.forEach(function (t) { t.turned = H.turned; t.at = H.h; t.from = start; out.push(t); });
+        Object.keys(blocks[0].years).forEach(function (y) { before.years[y] = blocks[0].years[y]; before.at[y] = blocks[0].at[y]; }); before.rows = before.rows.concat(blocks[0].rows);
+      } else blocks.forEach(function (t) { t.turned = H.turned; t.h = H.h; t.from = start; out.push(t); });
       start = last + 1;
     });
     // Two with one name: the line above it may tell them apart ("Fund A", then "Monthly returns").
-    out.forEach(function (t) { if (t.title && out.some(function (x) { return x !== t && x.title === t.title; })) t.longer = titleAbove(rows, t.at, t.from, 0, undefined, true); }); out.forEach(function (t) { if (t.longer) t.title = t.longer; });
+    out.forEach(function (t) { if (t.title && out.some(function (x) { return x !== t && x.title === t.title; })) t.longer = t.head ? t.head + ', ' + t.title : titleAbove(rows, t.h, t.from, 0, undefined, true); }); out.forEach(function (t) { if (t.longer) t.title = t.longer; });
+    if (loose) rows.forEach(function (row, r) { if (!used[r] && row.some(numeric)) loose.push({ r: r, row: row, months: typeof miss[r] === 'string' && miss[r] !== 'figures about the record', why: typeof miss[r] === 'string' ? miss[r] : '', above: r < heads[0].h }); });
     return out;
   }
   function readTable(t) {
-    var byYear = t.years, years = Object.keys(byYear).sort(), all = [].concat.apply([], years.map(function (y) { return byYear[y]; })), euro = isEuro(all), out = [], eg = '';
-    years.forEach(function (y) { byYear[y].forEach(function (v) { var x = cleanNum(v, euro); if (isFinite(x)) { if (!out.length) eg = v; out.push(x); } }); });
+    var byYear = t.years, years = Object.keys(byYear).sort(), all = [].concat.apply([], years.map(function (y) { return byYear[y]; })), euro = isEuro(all), out = [], eg = '', unread = [], marks = [];
+    var cellOf = function (y, m) { return t.at[y] && t.at[y][m]; }, open = function (y, m) { return byYear[y].length === 12 && stillOpen(Date.UTC(+y, m + 1, 0), 12); };
+    years.forEach(function (y) { byYear[y].forEach(function (v, m) {
+      var x = cleanNum(v, euro), at = cellOf(y, m); if (isFinite(x)) { if (!out.length) eg = v; out.push(x); marks.push(!!(at && at[0].marks && at[0].marks[at[1]])); return; }
+      if (said(v) && (/\d/.test(v) || !open(y, m))) unread.push({ y: +y, m: m, line: at && at[0].line, col: at && at[1], cell: !!at && byYear[y].length === 12, text: v, why: 'not a number we can read', stop: true });
+    }); });
     if (out.length < 2) return null;
-    // Blank months before the first return or after the last are normal. In between, they are missing.
+    // Blank months before the first return or after the last are normal. In between, they are missing. A cell we can't read isn't missing: it is named.
     var missing = 0, first = +years[0], last = +years[years.length - 1];
     for (var yr = first; yr <= last; yr++) {
       var has = (byYear[yr] || []).slice(0, 12).map(function (v) { return isFinite(cleanNum(v, euro)); });
       var lo = 0, hi = 12, n = has.filter(Boolean).length;
       if (has.length === 12) { if (yr === first) lo = has.indexOf(true); if (yr === last) hi = has.lastIndexOf(true) + 1; }
       else if (byYear[yr] && (yr === first || yr === last)) continue;    // blanks collapsed: can't tell which months
-      missing += hi - lo - n;
+      missing += Math.max(0, hi - lo - n - unread.filter(function (u) { return u.y === yr && u.m >= lo && u.m < hi; }).length);
     }
     var edge = function (y, end) { var l = byYear[y]; if (l.length < 12) return y; var on = l.map(function (v) { return isFinite(cleanNum(v, euro)); }), m = end ? on.lastIndexOf(true) + 1 : on.indexOf(true); return m < 0 || end && !m ? y : new Date(Date.UTC(+y, m, end ? 0 : 1)).toISOString().slice(0, 10); };
     var ends = years.every(function (y) { return byYear[y].length === 12; }) ? [].concat.apply([], years.map(function (y) { return byYear[y].map(function (v, m) { return isFinite(cleanNum(v, euro)) ? Date.UTC(+y, m + 1, 0) : null; }).filter(function (d) { return d !== null; }); })) : undefined;
     var info = { ppy: 12, values: out }, kept = ends && leaveOpen(info, ends); if (ends && kept.length < ends.length) { var to = new Date(kept[kept.length - 1]).toISOString().slice(0, 10); ends = kept; out = info.values; }
     return { values: out, days: ends, left: info.left, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: edge(years[0]), to: to || edge(years[years.length - 1], true), ppy: 12, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: ends ? ends.filter(function (d) { return stillOpen(d, 12); }).length : 0, signed: all.some(hasPct),
-      eg: eg, years: years, lines: t.rows.filter(function (r) { return r.slice(1).some(function (v) { return isFinite(cleanNum(v, euro)); }); }).map(function (r) { return r.line; }) };
+      eg: eg, years: years, unused: unread, marked: ends ? ends.filter(function (d, i) { return marks[i]; }) : [], lines: t.rows.filter(function (r) { return r.slice(1).some(function (v) { return isFinite(cleanNum(v, euro)); }); }).map(function (r) { return r.line; }) };
+  }
+  /** What else the file holds beside this table: rows of returns that have no place in it, a second set of months, figures for whole years. */
+  function besideTable(rows, delim, t, read, loose) {
+    var o = [], end = read.days ? read.days[read.days.length - 1] : NaN, dated = [], day = function (row) { var c = row.filter(Boolean)[0] || '', d = looksLikeDate(c) ? parseDay(c, false) : NaN; return isFinite(d) ? d : looksLikeDate(c) ? parseDay(c, true) : NaN; };
+    loose.forEach(function (l) { var d = day(l.row); if (isFinite(d)) dated.push({ d: d, l: l }); });
+    // A record of its own beside the table, or one more month below it. The dates of a table of losses come in no order.
+    var gaps = dated.slice(1).map(function (x, i) { return x.d - dated[i].d; }), run = dated.length > 11 && (gaps.every(function (g) { return g > 0; }) || gaps.every(function (g) { return g < 0; })) && spacingOf(dated.map(function (x) { return x.d; })).ppy; if (run) o.push({ line: dated[0].l.row.line, to: dated[dated.length - 1].l.row.line, text: rowText(dated[0].l.row), why: 'rows with dates, beside the table', stop: true });
+    loose.forEach(function (l) {
+      var d = day(l.row), later = isFinite(d) && new Date(d).toISOString().slice(0, 7) > new Date(end).toISOString().slice(0, 7) && l.row.filter(Boolean).length > 1; if (run && isFinite(d)) return;
+      if (!l.months && !later && TOTALS.test(l.row.filter(Boolean)[0]) && !numeric(l.row.filter(Boolean)[0])) return;      // yearly totals
+      if (l.months || later) o.push({ line: l.row.line, text: rowText(l.row), why: l.why || 'a month outside the table', stop: true }); else if (!l.above) o.push({ line: l.row.line, text: rowText(l.row), why: l.why || 'outside the table' });
+    });
+    if (delim && !t.turned) rows[t.h].concat(new Array(40)).forEach(function (_, c) {
+      var head = rows[t.h][c] || '', inSet = t.sets.some(function (s) { return s.indexOf(c) >= 0; }), vals = t.rows.filter(function (r) { return numeric(r[c]); }); if (inSet || c === t.yc || !vals.length || t.sets.some(function (s) { return c === Math.min.apply(null, s) - 1; }) && vals.every(function (r) { return yearOf(r[c]); })) return;
+      if (monthOf(head) && !/^\d/.test(head)) { o.push({ col: c, text: head, why: 'months of a second table without all twelve', stop: true }); return; }
+      var whole = vals.filter(function (r) { var p = 1, n = 0; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { n++; p *= 1 + x; } }); return n && Math.abs(p - 1 - cleanNum(r[c])) < 0.006; }).length;
+      if (head && TOTALS.test(head) || whole > vals.length / 2) return; o.push({ col: c, text: head, why: 'figures beside the months' });
+    });
+    return o;
   }
   /** `pick`: the table the person chose. With several, `ask`: gross and net look alike to us. */
   function fundTable(rows, delim, pick) {
-    var list = yearTables(rows, delim).map(function (t) { var r = readTable(t); if (r) r.table = { title: t.title, turned: !!t.turned }; return r; }).filter(Boolean); if (!list.length) return null;
+    var loose = [], short = [], tables = yearTables(rows, delim, loose), list = tables.map(function (t) { var r = readTable(t); if (r) { r.table = { title: t.title, turned: !!t.turned }; r.t = t; } else t.rows.forEach(function (row) { if (row.some(numeric)) short.push({ line: row.line, text: rowText(row), why: 'only one return under this name', stop: true }); }); return r; }).filter(Boolean); if (!list.length) return null;
     var names = {}, choices = list.map(function (r, i) { var n = r.table.title || 'Table ' + (i + 1); if (names[n]) n += ' (' + (i + 1) + ')'; names[n] = 1; return { col: i, name: n, eg: r.eg, span: r.years[0] + ' to ' + r.years[r.years.length - 1] }; });
-    var one = list[pick] || list[0]; one.table.of = list.length;
+    var one = list[pick] || list[0], t = one.t; one.table.of = list.length; list.forEach(function (r) { delete r.t; });
+    one.unused = one.unused.concat(besideTable(rows, delim, t, one, loose), short.filter(function (u) { return u.line && !one.unused.some(function (x) { return x.line === u.line; }); }));
     return Object.assign(one, { choices: choices, col: list[pick] ? pick : 0, ask: list.length > 1, clear: false });
+  }
+  /** The marked returns as dates of the report, 2026-10-31, or undefined for none. */
+  function markedDates(read, dates) { var l = (read.marked || []).map(function (d) { return new Date(d).toISOString().slice(0, 10); }).filter(function (d) { return dates && dates.indexOf(d) >= 0; }); return l.length ? l : undefined; }
+  /** "October 2026", or how many and the first few: the returns the file marks. `days`: their dates. */
+  function markedNote(days, ppy, who) {
+    if (!days || !days.length) return ''; var n = days.length, max = 6;
+    var l = days.slice(0, max).map(function (d) { return new Date(d).toLocaleDateString('en-US', ppy === 12 ? { timeZone: 'UTC', month: 'long', year: 'numeric' } : { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }); });
+    return (who || 'Your') + ' file marks ' + n.toLocaleString('en-US') + (n === 1 ? ' return as an estimate or with a note: ' : ' returns as estimates or with a note: ') + l.join('; ') + (n > max ? '; and ' + (n - max).toLocaleString('en-US') + ' more' : '') + '.';
   }
 
   // These words only sort the columns and pick the one we suggest. They never leave a column out: no list of words is ever complete.
@@ -716,9 +824,13 @@
     }
     if (head < 0 && rows[0].some(function (c) { return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); })) head = 0;
     var header = head >= 0 && rows[head].length === width ? rows[head].map(function (c) { return c.toLowerCase().replace(/_/g, ' '); }) : null;
-    var data = rows.slice(head + 1);
-    while (data.length > 1 && SUMMARY_ROW.test(data[data.length - 1][0] || '')) data.pop();
-    return { head: head, header: header, names: head >= 0 ? rows[head] : null, data: data };
+    var data = rows.slice(head + 1), tail = [];
+    // Below the record: totals, statistics and notes. A row with a date is never one of them.
+    while (data.length > 1) {
+      var r = data[data.length - 1], sum = SUMMARY_ROW.test(r[0] || '') || wide && !looksLikeDate(r[0] || '') && statistic(r[0]), note = wide && r[0] && !r.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c); });
+      if (!sum && !note) break; data.pop(); if (sum && r.some(numeric)) tail.unshift(r);
+    }
+    return { head: head, header: header, names: head >= 0 ? rows[head] : null, data: data, tail: tail };
   }
   // Date order. Try month-first and day-first; keep the reading that runs in one direction. If both do (01/01, 01/02,
   // 01/03), day-first wins only when it spaces the dates evenly and month-first doesn't.
@@ -738,7 +850,7 @@
 
   /** `pick`: the column the person chose, when the file has several that could be the strategy (see `choices` and `ask`). */
   function parseInput(text, pick) {
-    var none = { values: [], rank: 99, layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0 };
+    var none = { values: [], rank: 99, layout: 'empty', column: null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: 0, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, unused: [], marked: [] };
     var t = toRows(text), rows = t.rows;
     if (!rows.length) return none;
     var fund = fundTable(rows, t.delim, pick);
@@ -749,8 +861,10 @@
 
     var ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
     var pairs = tradeRows(data, ncol), listed = !!header && header.some(function (h) { return /^(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$/.test(h || ''); });
-    data = cashMoves(pairs ? pairs.rows : data, ncol);
+    var whole = pairs ? pairs.rows : data, unused = []; data = cashMoves(whole, ncol);
     if (!data.length) return none;
+    whole.forEach(function (r) { if (data.indexOf(r) < 0) unused.push({ line: r.line, text: rowText(r), why: 'money in or out, not a result' }); });
+    parts.tail.forEach(function (r) { unused.push({ line: r.line, text: rowText(r), why: 'figures about the record' }); });
     function column(c) { return data.map(function (r) { return r[c]; }); }
     function ratio(c, ok) { var f = column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }); return f.length ? f.filter(ok).length / f.length : 0; }
 
@@ -758,7 +872,8 @@
 
     var c, list = [], choices = [], counts = function (c) { var v = column(c).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
     for (c = 0; c < ncol; c++) {
-      if (notReturns.indexOf(c) >= 0 || ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5 || c === 0 && ncol > 1 && counts(c)) continue;
+      if (notReturns.indexOf(c) >= 0 || c === 0 && ncol > 1 && counts(c)) continue;
+      if (ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5) { if (column(c).filter(numeric).length > 1) unused.push({ col: c, text: header && rows[head][c] || '', why: 'fewer than half of its cells are numbers' }); continue; }
       list.push({ i: c, name: header && header[c] || '' });
       choices.push({ col: c, name: header && rows[head][c] || 'Column ' + (c + 1), eg: column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); })[0] });
     }
@@ -770,11 +885,17 @@
     var cells = column(col), euro = isEuro(cells), pts = [], skipped = 0;
     for (var k = 0; k < data.length; k++) {
       var x = cleanNum(cells[k], euro);
-      if (isFinite(x)) pts.push({ x: x, raw: dates ? dates[k] : null, line: data[k].line });
-      else skipped++;
+      if (isFinite(x)) { pts.push({ x: x, raw: dates ? dates[k] : null, line: data[k].line, mark: !!data[k].marks && (!!data[k].marks[col] || found.cols.some(function (c) { return data[k].marks[c]; })) }); continue; }
+      skipped++; if (!said(cells[k])) continue;
+      // Text where a return should be. Without a date and without a digit it is a note.
+      var when = dates && dates[k] && (isFinite(parseDay(dates[k], false)) || isFinite(parseDay(dates[k], true)));
+      if (when || /\d/.test(cells[k]) && (!dates || data[k].some(numeric))) unused.push(ncol > 1 ? { line: data[k].line, col: col, cell: t.delim !== null, text: cells[k], why: 'not a number we can read', stop: true } : { line: data[k].line, text: cells[k], why: 'not a number we can read', stop: true });
     }
-    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: ask, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
+    // Rows with a date and a number above the headings.
+    if (dates) rows.slice(0, Math.max(0, head)).forEach(function (r) { if (r.length > col && numeric(r[col]) && found.cols.some(function (c) { return looksLikeDate(r[c] || ''); })) unused.push({ line: r.line, text: rowText(r), why: 'above the headings', stop: true }); });
+    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, unused: unused, marked: [], spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: ask, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
       signed: cells.some(hasPct), percent: !!header && /%|percent|\bpct\b/.test(header[col] || '') && !cells.some(hasPct), points: !!header && BPS.test(header[col] || '') && !cells.some(hasPct) };
+    info.markedRows = pts.filter(function (p) { return p.mark; }).map(function (p) { return p.line; });
     if (!dates || pts.length < 2) return info;
 
     var rd = readDays(pts.map(function (p) { return p.raw; })), flat = rd.days.length - 1 - rd.up - rd.down - rd.bad, some = flat > 0.1 * (rd.days.length - 1);
@@ -797,6 +918,7 @@
     if (rd.up && rd.down) { info.order = 'unsorted'; return info; }
     var days = rd.days;
     if (rd.down) { info.values.reverse(); days = days.slice().reverse(); info.order = 'reversed'; } else info.order = 'asc';
+    var marks = pts.map(function (p) { return p.mark; }); if (rd.down) marks.reverse();
     days = leaveOpen(info, days);
     info.from = new Date(days[0]).toISOString().slice(0, 10);
     info.to = new Date(days[days.length - 1]).toISOString().slice(0, 10);
@@ -805,6 +927,7 @@
       var month = function (d, n, day) { var x = new Date(d); return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, day)).toISOString().slice(0, 10); }, back = info.ppy === 4 ? -2 : 0;
       info.from = month(days[0], back, 1); info.next = month(days[1], back, 1); info.to = month(days[days.length - 1], 1, 0); info.days = days.map(function (d) { return Date.parse(month(d, 1, 0)); });
     }
+    info.marked = info.days.filter(function (d, i) { return marks[i]; });
     if (days.length > 4) {
       checkDates(info, days);
       info.weekends = info.ppy === 252 && days.filter(function (d) { return new Date(d).getUTCDay() % 6 === 0; }).length > 0.2 * days.length;
@@ -985,7 +1108,8 @@
       // A file starts afresh, also the same one again. So does another column: answers given for the old one say nothing about it.
       loaded: function (text, file) { next = Object.assign({}, file, { text: text }); m.text = null; return at(text); },
       column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.flows = null; },
-      read: function (text) { var k = at(text); return k.read ? Object.assign({}, k.read, { values: parseInput(text).values }) : parseInput(text, k.col); },
+      // `left`: how many empty columns stand before the first one, so that a cell is named as the sheet names it.
+      read: function (text) { var k = at(text); if (k.read) return Object.assign({}, k.read, { values: parseInput(text).values }); var r = parseInput(text, k.col), left = k.file && k.file.left || 0; if (left) r.unused.forEach(function (u) { if (u.col !== undefined) u.col += left; }); return r; },
       // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.
       // `how`: 'balances', 'totals' (a running total of returns), or the account value that profits were put on. Nothing: only written another way.
       replace: function (from, text, read, later, how) {
@@ -1094,14 +1218,14 @@
       var csv = box && used.r >= 0 ? XLSX.utils.sheet_to_csv(ws, { blankrows: true }).replace(/^,+$/gm, '').replace(/\s+$/, '\n') : '', cols = {}, r = candidates ? null : parseInput(csv);
       if (candidates) cols = parseCandidates(csv);
       var names = Object.keys(cols), n = r ? r.values.length : names.length ? cols[names[0]].length : 0;
-      return { name: name, csv: csv, n: n, i: i, long: n >= 12, width: names.length, rank: r ? Math.floor(r.rank) : 0, dated: !!(r && r.from) };
+      return { name: name, csv: csv, n: n, i: i, left: box ? box.s.c : 0, long: n >= 12, width: names.length, rank: r ? Math.floor(r.rank) : 0, dated: !!(r && r.from) };
     });
     // A cover or summary sheet often has a few numbers of its own, so the first sheet that parses isn't enough.
     var usable = sheets.filter(function (s) { return s.n >= 2; }).sort(function (a, b) {
       return b.long - a.long || b.width - a.width || a.rank - b.rank || b.dated - a.dated || b.n - a.n || a.i - b.i;
     });
     var pick = usable[0] || sheets.filter(function (s) { return s.csv.trim(); })[0];
-    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1, tucked: pick && tucked[pick.i] || 0, hidden: pick && hid[pick.i] || [],
+    return { csv: pick ? pick.csv : '', sheet: pick ? pick.name : null, others: usable.length > 1, left: pick && pick.left || 0, tucked: pick && tucked[pick.i] || 0, hidden: pick && hid[pick.i] || [],
       all: sheets.map(function (s, i) { return { name: s.name, csv: s.csv, hidden: !!(wb.Workbook && wb.Workbook.Sheets && wb.Workbook.Sheets[i] && wb.Workbook.Sheets[i].Hidden), stale: stale[i] || 0, tucked: tucked[i] || 0 }; }) };
   }
 
@@ -1128,7 +1252,6 @@
       + ' Added up by day, that is ' + info.values.length.toLocaleString('en-US') + ' weekdays' + (info.trades ? ', and days when no trade closed count as 0. A trade list hides losses on trades still open, so your account\u2019s own daily returns are a fairer test.' : '.')
       + (info.trades && /%|percent|pct/i.test(info.column || '') ? ' Each trade\u2019s percent is taken as a percent of the whole account.' : '');
     if (info.order === null && !info.unread) s += ' We assumed the oldest is first and the most recent is last.';
-    if (info.skipped) s += ' ' + info.skipped + (info.skipped === 1 ? ' row had' : ' rows had') + ' no number and ' + (info.skipped === 1 ? 'was' : 'were') + ' skipped.';
     var bad = dateProblem(info, said);
     if (bad) s += ' ' + bad;
     if (info.weekends && ppy === 252) s += ' Your file has returns at weekends too. The yearly figures count 252 days a year, so for a market that never closes the Sharpe shown is about 17% too low. The verdict is the same.';
@@ -1136,7 +1259,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, unmark: unmark, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });
