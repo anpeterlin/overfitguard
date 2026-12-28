@@ -423,7 +423,10 @@ test("an account that moves a little on some holidays is not accused, and an unk
   const stray = SHAPES["New York"].filter((_, i) => i % 25 !== 7).concat(Date.UTC(2022, 6, 4)).sort((a, b) => a - b), s = I.parseInput(text(stray)); assert.equal(s.missing, SHAPES["New York"].length - stray.length + 1); assert.match(I.dateProblem(s), /^40 trading days are missing/);
   // no market rests on so many more days than its own calendar
   const lse = SHAPES.London, many = I.parseInput(text(lse.filter((_, i) => i % 11 !== 5))), few = I.parseInput(text(lse.filter((_, i) => i % 40 !== 5))); assert.match(I.dateProblem(many, I.dayQuestions(many)), /That is more than the holidays of any market we know/); assert.deepEqual(I.dayStatements(many, I.dayQuestions(many)), []); assert.match(I.dateProblem(few), /Was your market closed/); assert.equal(I.dateProblem(few, I.dayQuestions(few)), "");
-  assert.match(I.dayStatements(few, I.dayQuestions(few))[0], /(; [^;]+){9}; and \d+ more\. The issuer says/, "ten days are named");
+  assert.match(I.dayStatements(few, I.dayQuestions(few))[0], /(; [^;]+){18}\. The issuer says its market was closed then\.$/, "every day is named when they fit in 60");
+  // more than nine markets in ten: said. More than 60 days: the first 60 and the count. To the person: the first ten.
+  const lots = I.parseInput(text(lse.filter((_, i) => i % 16 !== 5))), L = I.dayStatements(lots, I.dayQuestions(lots))[0]; assert.match(L, /That is a high number: of 71 exchanges we compared, about 9 in 10 have fewer/); assert.ok(lots.missing > 3 + 12 * lots.years); assert.doesNotMatch(I.dayStatements(few, I.dayQuestions(few))[0], /high number/);
+  if (lots.missing > 60) assert.match(L, new RegExp(`(; [^;]+){59}; and ${lots.missing - 60} more\\. The issuer`)); assert.match(I.dayStatements(lots, I.dayQuestions(lots), true)[0], /(; [^;]+){9}; and \d+ more\. You told us/);
 });
 
 test("days left out before 1986 are counted, and one wrong year is named at once instead of freezing the page", () => {
@@ -446,6 +449,9 @@ const mt5 = (withPositions, fee = true, h = H5) => '<html><head><title>1: Sample
   + big("Orders") + b5(["Open Time", "Order", "Symbol", "Type", "Volume", "Price", "S / L", "T / P", "Time", "State", "Comment"]) + deals(fee) + big("Open Positions") + b5(["Time", "Position", "Symbol", "Type", "Volume", "Price", "S / L", "T / P", "Market Price", "Swap", "Profit", "Comment"]) + tr(["2024.05.01 10:00:00", "99", "EURUSD", "buy", "1", "1", "", "", "1", "0.00", "-3 256.00", ""]) + "</table></body></html>";
 
 test("MetaTrader statements: only the closed trades, after commission, swap and fees; never totals, orders, deposits or open trades", () => {
+  // a statement of a part of the account's life: 10,000 was there before the first deposit
+  const row = (l) => tr(l), some = '<html><head><meta name="generator" content="client terminal">' + "<title>1: Trade History Report</title></head><body><table>" + big("Deals") + b5(["Time", "Deal", "Symbol", "Type", "Direction", "Volume", "Price", "Order", "Commission", "Fee", "Swap", "Profit", "Balance", "Comment"]) + row(["2024.01.01 12:00:00", "7001", "", "balance", "", "", "", "", "0.00", "0.00", "0.00", "1 000.00", "11 000.00", "Deposit"]) + row(["2024.01.02 12:00:00", "7002", "EURUSD", "sell", "out", "0.5", "1.08", "1", "-3.50", "0.00", "-0.50", "104.00", "11 100.00", ""]) + "</table></body></html>";
+  assert.equal(I.metaTrader(some).start, 11000); assert.equal(I.metaTrader(some.replace("11 100.00", "5 000.00")).start, null, "a Balance column that doesn't add up: ask");
   const total = net.reduce((t, x) => t + x, 0), copied = (s) => s.replace(/<td class="hidden"[^>]*>[^<]*<\/td>/g, "").replace(/<\/t[dh]>\s*(?=<t[dh])/g, "\t").replace(/<\/tr>/g, "\n").replace(/<title>.*?<\/title>|<[^>]*>/g, "").replace(/&nbsp;/g, " ");
   for (const [name, src] of Object.entries({ mt4: mt4(), "mt4 copied": copied(mt4()), positions: mt5(true), "positions copied": copied(mt5(true)), "deals only": mt5(false), "deals without a fee column": mt5(false, false) })) {
     const m = I.metaTrader(src); assert.equal(m.error, undefined, name + ": " + m.error); assert.deepEqual([m.n, m.start, m.cash], [70, 10000, []], name); const r = I.parseInput(m.csv); assert.ok(Math.abs(r.values.reduce((t, x) => t + x, 0) - total) < 1e-6, name);

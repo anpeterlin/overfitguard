@@ -89,7 +89,7 @@
   </div>
 
   <section id="detail" class="hide">
-    <div id="sampleNote" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:10px 14px;margin:0 0 16px;font-size:13.5px;color:var(--muted)"><strong style="color:var(--warn)">Sample report.</strong> This is a genuine OverfitGuard attestation of an <em>example</em> return series, so you can see how checking works. The returns are made up. To try the check below, <a href="/examples/data/sample_returns_file.json" download>download its returns file</a>. <a href="/web/">Run your own audit →</a></div>
+    <div id="sampleNote" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:10px 14px;margin:0 0 16px;font-size:13.5px;color:var(--muted)"><strong style="color:var(--warn)">Sample report.</strong> This is a genuine OverfitGuard attestation of an <em>example</em> return series, so you can see how checking works. The returns are made up. <span id="sampleFile" class="hide">To try the check below, <a href="/examples/data/sample_returns_file.json" download>download its returns file</a>. </span><a href="/web/">Run your own audit →</a></div>
     <div id="assertedBox" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--accent);background:var(--card);border-radius:0 8px 8px 0;padding:11px 14px;margin:0 0 16px">
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--accent);margin-bottom:6px">Issuer-asserted — not verified by OverfitGuard</div>
       <div id="assertedBody" style="font-size:14.5px;color:var(--ink);line-height:1.5"></div>
@@ -97,7 +97,7 @@
     <div id="submittedBox" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:11px 14px;margin:0 0 16px">
       <h2 style="font-size:15px;margin:0 0 6px">What was submitted</h2>
       <div id="submittedBody" style="font-size:14px;color:var(--ink);line-height:1.55;overflow-wrap:anywhere"></div>
-      <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:8px 0 0">Months or days can be left out before a file is submitted, and we can’t see that. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p>
+      <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:8px 0 0">Returns can be changed or left out before a file is submitted, and we can’t always see it. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p>
     </div>
 
     <div class="grid" id="metrics"></div>
@@ -118,11 +118,11 @@
 
     <div style="border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 14px;margin:0 0 14px">
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">What this does — and doesn't — prove</div>
-      <div style="font-size:13px;line-height:1.55;color:var(--ink);margin-bottom:6px"><strong style="color:var(--ok)">Proven:</strong> the audit ran on our server, the verdict wasn’t edited by hand, the data was fingerprinted so it can’t be swapped now, and the record hasn’t changed since it was signed.<span id="tsProven"></span></div>
+      <div style="font-size:13px;line-height:1.55;color:var(--ink);margin-bottom:6px"><strong style="color:var(--ok)">Proven:</strong> the audit ran on our server, the verdict wasn’t edited by hand, <span id="fpProven">the data</span> was fingerprinted so it can’t be swapped now, and the record hasn’t changed since it was signed.<span id="tsProven"></span></div>
       <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that the manager hadn't already seen or tuned on the final 35%, hadn't seen this result before asking for the report, or hadn't picked the dates that looked best, that no returns were changed or left out before they were submitted, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer for the returns file, check it below, and compare it with statements from the administrator or broker.</div>
     </div>
 
-    <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The fingerprint above is the SHA-256 of the data behind the report; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
+    <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The fingerprint above is the SHA-256 of <span id="fpOf">the data behind the report</span>; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
 
     <section id="sealedCheck" aria-labelledby="sealedH" style="border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:15px 18px;margin:18px 0">
       <h2 id="sealedH" style="font-size:16px;margin:0 0 6px">Check the returns behind it</h2>
@@ -242,10 +242,10 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     vp.className = 'pill ' + (a.verdict === 'LIKELY_REAL' ? 'real' : 'other');
     $('issued').textContent = a.issued_at ? moment(a.issued_at) : '—';
     $('attId').textContent = a.id || '—';
-    $('commitment').textContent = a.commitment || '—'; $('commitName').textContent = a.v >= 4 ? 'Fingerprint of the returns' : 'Fingerprint of the final 35%';
+    $('commitment').textContent = a.commitment || '—'; $('commitName').textContent = a.v >= 4 ? 'Fingerprint of the returns' : 'Fingerprint of the final 35%'; $('fpOf').textContent = a.v >= 5 ? 'all the returns behind the report, with their dates' : a.v >= 4 ? 'all the returns behind the report, without dates' : 'the final 35% of the returns, without dates'; $('fpProven').textContent = a.v >= 4 ? 'the data' : 'the final 35% of the data';
     $('keyId').textContent = data.key_id || a.key_id || '—';
     var kid = data.key_id || a.key_id || '';
-    var sn = $('sampleNote'); if(sn){ if(/^demo/i.test(kid) || /^Sample\b/.test((a.asserted||{}).subject||'')) sn.classList.remove('hide'); else sn.classList.add('hide'); }
+    var sn = $('sampleNote'); if(sn){ if(/^demo/i.test(kid) || /^Sample\b/.test((a.asserted||{}).subject||'')) sn.classList.remove('hide'); else sn.classList.add('hide'); $('sampleFile').classList.toggle('hide', a.id !== 'og_1c75f6fa30229ec24aef07b73f31c17f'); }      // that file belongs to this sample only
     $('sig').textContent = data.signature || '—';
     $('canon').textContent = data.canonical || '—';
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';

@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+from datetime import date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,7 @@ from overfitguard import validate
 from overfitguard.cli import main
 from overfitguard.ingest import (
     _index,
+    _still_open,
     benchmarks,
     check_dates,
     kind_of,
@@ -94,8 +96,11 @@ def test_nothing_flattering_is_assumed_in_silence(tmp_path, capsys):
     out, err = capsys.readouterr()
     assert "84 monthly returns from 'Return', 2015-01-31 to 2022-06-30" in out
     assert "6 months are missing, starting after 2017-06-30" in err and "assumes you only ever tried 1" in err
-    main(["validate", _write(tmp_path, "bare numbers"), "--trials", "3"])
-    assert "assuming daily returns" in capsys.readouterr().err
+    # monthly numbers read as daily would show a Sharpe 4.6 times too high
+    with pytest.raises(SystemExit, match="no dates.*--periods 252 for daily, 52 for weekly, 12 for monthly"):
+        main(["validate", _write(tmp_path, "bare numbers"), "--trials", "3"])
+    assert main(["validate", _write(tmp_path, "bare numbers"), "--trials", "3", "--periods", "12"]) == 0
+    assert "monthly returns" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main(["validate", _write(tmp_path, "bare numbers"), "--trials", "0"])
     with pytest.raises(ValueError, match="n_trials"):
@@ -107,7 +112,7 @@ def test_nothing_flattering_is_assumed_in_silence(tmp_path, capsys):
 def test_screen_never_ranks_a_date_column(tmp_path, capsys, dates):
     p = tmp_path / "s.csv"
     pd.DataFrame({**dates, "A": X, "B": X[::-1]}).to_csv(p, index=False)
-    main(["screen", str(p), "--bootstrap", "100"])
+    main(["screen", str(p), "--bootstrap", "100", *(["--periods", "252"] if "id" in dates else [])])
     assert "Searched 2 candidates over 90 periods" in capsys.readouterr().out
 
 
@@ -610,10 +615,12 @@ def test_losses_larger_than_the_capital_stop_the_audit(tmp_path, capsys):
     with pytest.raises(SystemExit, match=r"larger than --capital 1,000: nothing would be left on 2023-0\d-\d\d"):
         main(["validate", str(p), "--trials", "1", "--capital", "1000"])
     main(["validate", str(p), "--trials", "1", "--capital", "100000"])
-    assert "Read 90 daily returns" in capsys.readouterr().out
+    out, err = capsys.readouterr()
+    assert "Read 90 daily returns" in out
+    assert "from profit amounts, on a starting value of 100,000. If money was added or taken out after that, the" in err
     pd.DataFrame({"P&L": X * 9000 - 40}).to_csv(p, index=False)
     with pytest.raises(SystemExit, match=r"nothing would be left in row \d+"):
-        main(["validate", str(p), "--trials", "1", "--capital", "1000"])
+        main(["validate", str(p), "--trials", "1", "--capital", "1000", "--periods", "252"])
 
 
 def test_a_trading_statement_is_refused_with_what_works_instead(tmp_path):
@@ -634,3 +641,100 @@ def test_the_benchmark_file_can_name_its_column(tmp_path, capsys):
         main(["validate", str(s), "--trials", "1", "--benchmark", str(b)])
     main(["validate", str(s), "--trials", "1", "--benchmark", str(b), "--benchmark-column", "World"])
     assert "beats it out-of-sample: yes" in capsys.readouterr().out
+
+
+# --- seventh audit ----------------------------------------------------------------------------------------------------
+
+_MON = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec"
+
+
+def _year_row(y, k):
+    return ",".join([str(y), *(f"{k + i / 10:.1f}%" for i in range(12))])
+
+
+def _tables():
+    r, head = _year_row, "Year," + _MON
+    side = ["Gross" + "," * 13 + "Net" + "," * 12, f"{head},{head}", r(2020, 1) + "," + r(2020, 2),
+            r(2021, 3) + "," + r(2021, 4)]
+    down = [f"{m},1.{i}%,2.{i}%" for i, m in enumerate(_MON.split(","))]
+    kinds = [f"{y},{n},{r(y, k)[5:]}" for y, n, k in
+             [(2020, "Gross", 1), (2020, "Net", 2), (2021, "Gross", 3), (2021, "Net", 4)]]
+    return {
+        "stacked": ["Gross of fees", head, r(2020, 1), r(2021, 2), "Net of fees", head, r(2020, 3), r(2021, 4)],
+        "one heading": ["Fund X", head, r(2020, 1), r(2021, 2), "Net of fees", r(2020, 3), r(2021, 4)],
+        "newest first": [head, r(2021, 1), r(2020, 2), r(2021, 3), r(2020, 4)],
+        "a label": ["Year,Series," + _MON, *kinds],
+        "row by row": [head, r(2020, 1), r(2020, 2), r(2021, 3), r(2021, 4)],
+        "two pages": ["Net of fees,", head, r(2018, 1), r(2019, 1), "Net of fees (continued),", head, r(2020, 2)],
+        "other years": ["Gross,", head, r(2018, 1), r(2019, 1), "Net,", head, r(2020, 2), r(2021, 2)],
+        "side by side": side,
+        "named in the corner": ["Gross," + _MON, r(2020, 1), "Net," + _MON, r(2020, 2)],
+        "turned": ["Gross of fees,,", "Month,2020,2021", *down, "Net of fees,,", "Month,2020,2021", *down[::-1]],
+        "turned once": ["Month,2020,2021", *down],
+        "with a benchmark": ["Fund,", head, r(2020, 1), "S&P 500," + r(2020, 2)[5:], r(2021, 3)],
+        "with totals": [head + ",YTD", r(2020, 1) + ",9%", r(2021, 1) + ",8%", "Total,1,2"],
+    }
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_several_year_by_month_tables_are_told_apart_as_on_the_website(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log("
+          "JSON.stringify(f.map(t=>{const r=I.parseInput(t);return r.choices.map(c=>[c.name,"
+          "I.parseInput(t,c.col).values,I.parseInput(t,c.col).from])})))")
+    files = {k: "\n".join(v) for k, v in _tables().items()}
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(list(files.values())), capture_output=True,
+                         text=True, check=True)
+    several = set()
+    for (kind, text), choices in zip(files.items(), json.loads(out.stdout)):
+        path = tmp_path / "t.csv"
+        path.write_text(text)
+        if len(choices) > 1:
+            several.add(kind)
+            with pytest.raises(SystemExit) as said:
+                read_table(str(path))
+            assert f"has {len(choices)} tables of monthly returns" in str(said.value) and "--column" in str(said.value)
+            assert all(repr(name.replace("Table", "table")) in str(said.value) for name, *_ in choices), kind
+        for name, values, start in choices:
+            table = read_table(str(path), name if len(choices) > 1 else None)
+            np.testing.assert_allclose(table.frame.iloc[:, 0].to_numpy(), values, atol=1e-9, err_msg=kind)
+            assert f"{table.dates[0]:%Y-%m}" == start[:7], kind
+    assert set(files) - several == {"two pages", "turned once", "with a benchmark", "with totals"}
+
+
+def test_the_table_is_chosen_by_name_on_the_command_line(tmp_path, capsys):
+    path = tmp_path / "t.csv"
+    head, years = "Year," + _MON, range(2014, 2022)
+    path.write_text("\n".join(["Gross of fees", head, *(_year_row(y, 1) for y in years), "Net of fees", head,
+                               *(_year_row(y, 0.2) for y in years)]))
+    with pytest.raises(SystemExit, match="'Gross of fees', 2014 to 2021, first entry 1.0%"):
+        main(["validate", str(path), "--trials", "1"])
+    assert main(["validate", str(path), "--trials", "1", "--column", "net of fees"]) == 0
+    assert "Read 96 monthly returns from 'Net of fees', 2014-01-01 to 2021-12-31" in capsys.readouterr().out
+
+
+def test_a_workbook_is_named_as_one(tmp_path):
+    path = tmp_path / "table.xlsx"
+    path.write_bytes(b"PK\x03\x04" + bytes(200))
+    with pytest.raises(SystemExit, match="is a workbook, and this reads CSV files"):
+        read_table(str(path))
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_a_period_that_has_not_ended_is_left_out_as_on_the_website(tmp_path):
+    days = [date(2026, 1, 20) + timedelta(days=i) for i in range(0, 400, 3)]
+    cases = [(d, ppy, t) for d in days[::7] for ppy in (252, 52, 12, 4) for t in days[::2]]
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(f.map(([d,p,t])=>I.stillOpen(Date.parse(d),p,Date.parse(t)))))")
+    out = subprocess.run(["node", "-e", js, str(READER)], capture_output=True, text=True, check=True,
+                         input=json.dumps([[str(d), ppy, str(t)] for d, ppy, t in cases]))
+    assert [_still_open(*c) for c in cases] == json.loads(out.stdout)
+    this = pd.Timestamp.now().to_period("M") + 1
+    months = pd.period_range(end=this, periods=70, freq="M")
+    path = tmp_path / "m.csv"
+    path.write_text("Month,Return\n" + "\n".join(f"{m},0.0{i % 9 + 1}" for i, m in enumerate(months[:-1])))
+    table = read_table(str(path))
+    closed = not _still_open(months[-2].end_time.date(), 12)
+    assert len(table.frame) == 69 - (not closed)
+    assert closed or "because it hasn't ended yet" in " ".join(table.notes)
+    path.write_text("Month,Return\n" + "\n".join(f"{m + 3},0.0{i % 9 + 1}" for i, m in enumerate(months)))
+    assert "in the future" in " ".join(check_dates(read_table(str(path)).dates)[1])

@@ -48,7 +48,7 @@
     if (Array.isArray(as.days)) as.days.forEach(function (t) { assertedRows += row('Days without trading', esc(t) + tag); });
     // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
     var sent = as.submitted && Array.isArray(as.submitted.text) ? '<div class="sent"><h2>What was submitted</h2>' + as.submitted.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('')
-      + '<p class="q">Months or days can be left out before a file is submitted, and we can\u2019t see that. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p></div>' : '';
+      + '<p class="q">Returns can be changed or left out before a file is submitted, and we can\u2019t always see it. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p></div>' : '';
     var disc = a.scope
       ? esc(a.scope)
       : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';

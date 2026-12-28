@@ -31,6 +31,20 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.6.1] — not yet on PyPI
+
+### Changed
+- **Numbers without dates need `--periods`**, in `validate` and `screen`. They were taken as daily, with a note, and
+  monthly returns then showed a Sharpe ratio 4.6 times too high.
+
+### Fixed
+- **A file with several year-by-month tables**, such as gross above net, was read from the first one, with a note. It
+  now stops and lists the tables with their titles; choose with `--column "Net of fees"`. A table that goes on under a
+  repeated heading is read as one.
+- **`--capital`** says that profits were converted, and that money added or taken out makes the result wrong.
+- A month, week or quarter that hasn't ended is left out, and a note says so.
+- An Excel file is called a workbook, with what to do, instead of "No numeric return column found".
+
 ## [0.6.0] — 2026-12-28
 
 If you use 0.5.1 or older, update: those versions misread some files. A file with several columns of numbers now needs

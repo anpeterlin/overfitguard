@@ -97,7 +97,7 @@ test('checkSubmission: days left out, copied days and years with too few days ar
 test('checkSubmission: an answer belongs to exactly the days that were asked about', () => {
   const extra = span('2020-01-02', '2024-12-31', (d) => open(d) || wd(d) === 6 && Math.floor(d / DAY / 7) % 5 === 0), no = /has a return on (\d+) days when its market looks closed, such as Saturday, /; assert.throws(submit(extra), no);
   let n = 0; try { submit(extra)(); } catch (e) { n = Number(no.exec(e.message)[1]); }
-  const first = iso(extra.find((d) => !open(d))), said = { open: { n, first } }, ok = submit(extra, { said })(); assert.equal(ok.returns_on_closed_days, n); assert.match(ok.text.at(-1), new RegExp(`^The file has a return on ${n} days when its market looks closed: Sat, .*; and ${n - 10} more\\. The issuer says the account was open then\\.$`));
+  const first = iso(extra.find((d) => !open(d))), said = { open: { n, first } }, ok = submit(extra, { said })(); assert.equal(ok.returns_on_closed_days, n); assert.match(ok.text.at(-1), new RegExp(`^The file has a return on ${n} days when its market looks closed: (Sat, [^;]+(; |(?=\\. The))){${n}}\\. The issuer says the account was open then\\.$`));
   for (const o of [true, { n: n - 1, first }, { n, first: '2020-01-05' }, { n: String(n), first }, 'yes', [n, first]]) assert.throws(submit(extra, { said: { open: o } }), /has a return on|doesn\u2019t belong/, JSON.stringify(o));
   assert.throws(submit(ny, { said }), /answer about days without trading doesn\u2019t belong to these returns/);      // nothing was asked
   // The best 40 days kept, the worst left out: no answer covers more days than any market was ever closed.
@@ -108,18 +108,20 @@ test('checkSubmission: an answer belongs to exactly the days that were asked abo
 test('checkSubmission: how the returns were worked out is stated, and balances need the issuer\u2019s word that no money moved', () => {
   const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read });
   assert.deepEqual(at({ column: 'Net return', from: 'returns', text: ['We are the best.'], start: 5 })(), { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed \u201cNet return\u201d.', 'They were submitted as returns.'] });
-  for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ from: 'balances', no_flows }), /tick the box/); assert.match(at({ column: 'NAV', from: 'balances', no_flows: true })().text[1], /worked out from account balances or prices.*The issuer says that no money was added or taken out/);
-  for (const start of [undefined, 0, -5, 'x', Infinity]) assert.throws(at({ from: 'profits', start }), /account value you started with/); assert.match(at({ column: 'P&L', from: 'profits', start: 50000 })().text[1], /starting account value of 50,000 that the issuer gave/);
-  assert.equal(at({ from: 'returns' })().text[0], 'The column of returns had no heading.'); assert.match(at({ from: 'returns', hidden_rows: 3 })().text[2], /^3 rows were hidden in the issuer/);
-  for (const read of [undefined, null, 'x', {}, { from: 'magic' }]) assert.throws(at(read), /page is out of date/);
+  for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ column: null, from: 'balances', no_flows }), /needs your statement/); assert.match(at({ column: 'NAV', from: 'balances', flows: 'none' })().text[1], /worked out from them, so a deposit would look like a gain\. The issuer says that no money was added or taken out/);
+  assert.deepEqual(at({ column: 'NAV', from: 'balances', no_flows: true })().flows, 'none'); assert.doesNotMatch(at({ column: null, from: 'balances', flows: 'unit' })().text.join(), /deposit/); assert.throws(at({ column: null, from: 'profits', start: 5e4 }), /needs your statement/); assert.throws(at({ column: null, from: 'returns', trades: true }), /list of trades/);
+  assert.match(at({ layout: 'table', title: 'Net \u201cx\u201d', column: 'Jan', from: 'returns' })().text[0], /^The returns come from a table with a row for each year and a column for each month, titled \u201cNet x\u201d\.$/); assert.equal(at({ layout: 'magic', column: null, from: 'returns' })().text[0], 'The column of returns had no heading.');
+  for (const start of [undefined, 0, -5, 'x', Infinity]) assert.throws(at({ column: null, from: 'profits', start, flows: 'none' }), /account value you started with/); assert.match(at({ column: 'P&L', from: 'profits', start: 50000, flows: 'none' })().text[1], /starting account value of 50,000 that the issuer gave/);
+  assert.equal(at({ column: null, from: 'returns' })().text[0], 'The column of returns had no heading.'); assert.match(at({ column: null, from: 'returns', hidden_rows: 3 })().text[2], /^3 rows were hidden in the issuer/);
+  for (const read of [undefined, null, 'x', {}, { from: 'magic' }, { from: 'returns' }]) assert.throws(at(read), /page is out of date/);
   // The only words of the issuer's are the heading, and it can't look like ours.
   const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 80); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
 });
 
 test('checkSubmission: no request keeps the server busy', () => {
-  const t = Date.now(), wide = ['0001-01-01', '9999-12-31'], many = Array.from({ length: 50000 }, (_, i) => iso(Date.UTC(1900, 0, 1) + i * DAY));
+  const t = process.cpuUsage(), wide = ['0001-01-01', '9999-12-31'], many = Array.from({ length: 50000 }, (_, i) => iso(Date.UTC(1900, 0, 1) + i * DAY));
   for (const f of [submit(Array(60000).fill('2020-01-01')), submit(wide), submit(['1900-01-01', '2026-11-30']), submit(many), submit(Array.from({ length: 1000 }, (_, i) => iso(Date.UTC(1900, 0, 1) + i * 46 * DAY))), submit(span('1900-01-01', '2026-11-30', (d) => wd(d) % 6))]) try { f(); } catch (e) { assert.equal(e.constructor.name, 'IssueError', e.stack); }
-  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
+  const used = process.cpuUsage(t).user / 1000; assert.ok(used < 3000, `${used} ms`);      // processor time: a busy machine doesn't change it
 });
 
 test('recompute: balances, running totals and blanks are refused, smoothed fund returns are not', () => {
