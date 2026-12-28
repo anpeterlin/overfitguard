@@ -69,6 +69,7 @@
     <fieldset><legend>2. How you bill</legend><div class="grid">
       <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
       <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
+      <div class="fld wide" id="againBox" hidden><p class="hint no" id="againWhat" role="status"></p></div>
       <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
       <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
       <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option><option value="actual">Days in the period, out of the days in the year (actual/actual)</option><option value="30/360">Months of 30 days, out of 360 (30/360)</option></select></div>

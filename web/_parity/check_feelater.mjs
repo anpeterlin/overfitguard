@@ -50,3 +50,10 @@ test("a note in a column that was confirmed as \u201cNot used\u201d is named, an
   const j = F.join("values", [{ name: "a", csv, map }, { name: "b", csv: "Account,Value\n2001,100000\n", map: { ok: "*|", account: 0, value: 1 } }], "end"); assert.equal(fees(bill(j.csv, null, { maps: { billing: j.map } }))[1002], 2500); assert.deepEqual(said(bill(j.csv, null, { maps: { billing: j.map } })).length, 1);
   const r = F.check({ ...base, terms: null, billing: "Account,Value,Fee,Notes\n1,400000,1000,do not bill\n", maps: { billing: { ok: "*|", account: 0, value: 1, fee: 2 } } }); assert.equal(r.loose.length, 0); assert.ok(r.notes.some((n) => /notes about billing in columns you chose not to use, so we tested this fee as usual: 1, /.test(n)));
 });
+
+test("fee check: the last record moves the dates on, and the page says so when they are the record's own days again", async () => {
+  const FEE = (v) => `Account,Value,Fee\n1,${v},${v / 400}\n`, r = F.check({ ...base, terms: null, billing: FEE(400000) }), rec1 = F.reportHtml(r, M), w = await open("/fee-check"); await w.add("last", ["r.html", rec1]); await w.settle(30); assert.deepEqual([w.$("from").value, w.$("to").value], ["2026-10-01", "2026-12-31"]); assert.ok(!w.shown("againBox"));
+  await w.add("bill", ["q4.csv", FEE(410000)]); await w.submit(); assert.match(w.$("out").textContent, /2026-10-01 to 2026-12-31.*All 1 fee match/s); assert.doesNotMatch(w.$("out").textContent, /The last record you added is for/);
+  w.type("from", "2026-07-01"); w.type("to", "2026-09-30"); await w.settle(); assert.ok(w.shown("againBox")); assert.equal(w.$("againWhat").textContent, "Your last record is for the same days, Jul 1, 2026 to Sep 30, 2026. If the fees you add are for a later period, correct the dates."); w.type("from", "2026-08-01"); w.type("to", "2026-10-31"); await w.settle(); assert.match(w.$("againWhat").textContent, /for some of the same days/); assert.deepEqual(w.errors, []);
+  assert.ok(F.check({ ...base, terms: null, billing: FEE(400000), previous: F.readSnapshot(rec1) }).notes.some((n) => /^The last record you added is for the same days, Jul 1, 2026 to Sep 30, 2026\.$/.test(n)));
+});
