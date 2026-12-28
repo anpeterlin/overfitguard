@@ -345,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         returns = pd.Series(mu + 0.009 * rng.standard_normal(n))
         print("Demo: auditing a backtest that looks great in-sample, then decays out-of-sample "
               f"(as if you tried {args.trials} configurations)…\n")
-        _emit(validate(returns, n_trials=args.trials), None)
+        _emit(validate(returns, n_trials=args.trials, periods_per_year=252), None)
     else:
         table = _load(args.csv)
         skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]

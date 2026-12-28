@@ -116,7 +116,8 @@
     <h3>2 · The Deflated Sharpe Ratio — pay for every key you tried</h3>
     <p>You tried 300 configurations. The Deflated Sharpe (Bailey &amp; López de Prado) asks how good the <em>best of 300 worthless</em> strategies would look by luck, and makes your winner clear <em>that</em> bar, not zero. A grid of 20 parameters × 15 thresholds is <strong>300 trials, not one</strong> — under-report it and you've disabled your own smoke detector.</p>
     <pre class="code" tabindex="0" role="group" aria-label="Example: an honest trial count"><span class="c"># honest trial count matters</span>
-validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># 0.95 or more: luck alone gives this about 1 time in 20</span></pre>
+validate(my_returns, n_trials=300).deflated_sharpe   <span class="c"># 0.95 or more: luck alone gives this about 1 time in 20</span>
+<span class="c"># returns without dates also need periods_per_year: 252 daily, 52 weekly, 12 monthly</span></pre>
     <h3>3 · White's Reality Check — judge the whole search at once</h3>
     <p>When you have 500 candidate strategies rather than one, the Reality Check bootstraps the whole family under the null that none has an edge, and asks whether your champion beats what that many random tries throw up. It counts the trials <em>for</em> you, so it can't be fooled by an optimistic count.</p>
     <h3>4 · Costs — subtract the friction</h3>

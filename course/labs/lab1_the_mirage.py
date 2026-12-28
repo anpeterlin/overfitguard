@@ -28,9 +28,9 @@ print(f"Best of 2,000 noise strategies — in-sample Sharpe: {insample_sharpe:.2
 # Now the truth. If you (dishonestly) claim you only tried 1 strategy, deflation can't save you — but
 # the sealed holdout still catches the decay. If you're honest (2000 trials), deflation buries it too.
 print("### If you LIE and say you tried 1 strategy ###")
-print(validate(pd.Series(winner), n_trials=1).report())
+print(validate(pd.Series(winner), n_trials=1, periods_per_year=252).report())
 print("\n### If you're HONEST that you tried 2,000 ###")
-print(validate(pd.Series(winner), n_trials=2000).report())
+print(validate(pd.Series(winner), n_trials=2000, periods_per_year=252).report())
 
 print("\nLesson: the in-sample Sharpe was never evidence. It is what a search PRODUCES. Only the "
       "holdout and the deflation tell you the truth.")

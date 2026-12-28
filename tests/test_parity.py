@@ -80,6 +80,6 @@ def test_screeners_agree_within_resampling_error():
 
 def test_screen_is_not_fooled_by_luck_on_short_records():
     rng = np.random.default_rng(4)
-    fooled = sum(screen({j: rng.normal(0, 0.01, 84) for j in range(10)}, n_bootstrap=200, seed=t).verdict
-                 == "BEST_IS_SIGNIFICANT" for t in range(300))
+    fooled = sum(screen({j: rng.normal(0, 0.01, 84) for j in range(10)}, n_bootstrap=200, seed=t,
+                        periods_per_year=12).verdict == "BEST_IS_SIGNIFICANT" for t in range(300))
     assert fooled <= 24  # 8% of 300: the fixed 20-period block gave 10-13%

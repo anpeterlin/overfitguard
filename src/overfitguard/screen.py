@@ -15,9 +15,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from overfitguard.core import autocorrelation_inflation
+from overfitguard.core import autocorrelation_inflation, frequency_of, often
 
-_TRADING_DAYS = 252
 RARE_LOSS = 0.1
 RARE_LOSS_NOTE = ("It lost money in very few periods. Strategies that win small and rarely lose big look like this "
                   "until the first large loss, and no test can see a loss that hasn't happened yet.")
@@ -35,6 +34,8 @@ class ScreenResult:
     n_bootstrap: int
     block: int
     best_loss_share: float = 0.0     # share of the winner's periods that lost money
+    periods_per_year: int | None = None      # what the yearly figures use
+    note: str = ""
 
     def report(self) -> str:
         ok = self.reality_check_p_value < 0.05
@@ -47,13 +48,16 @@ class ScreenResult:
             f"Sharpe {self.best_sharpe_annual:.2f})",
             f"Reality-Check p-value: {p:.3f}  "
             f"{'PASS' if ok else 'FAIL'} (bar 0.05)",
-            f"Searched {self.n_candidates} candidates over {self.n_periods} periods "
+            f"Searched {self.n_candidates} candidates over {self.n_periods} periods"
+            f"{often(self.periods_per_year)} "
             f"({self.n_bootstrap} bootstraps, block {self.block}).",
             "  - " + ("The best strategy beats what a search this wide throws up by luck."
                      if ok else
                      "The best strategy is NOT distinguishable from the luckiest of this many random tries. That is "
                      "not proof that none of them works: a small edge can hide in a short record."),
         ]
+        if self.note:
+            lines.append(f"  - {self.note}")
         if ok and self.best_loss_share < RARE_LOSS:
             lines.append(f"  - {RARE_LOSS_NOTE}")
         return "\n".join(lines)
@@ -76,7 +80,7 @@ def screen(
     *,
     n_bootstrap: int = 1000,
     block: int | None = None,
-    periods_per_year: int = _TRADING_DAYS,
+    periods_per_year: int | None = None,
     seed: int = 0,
 ) -> ScreenResult:
     """Was the BEST strategy in a search real, or the luckiest of many? (White's Reality Check.)
@@ -87,7 +91,8 @@ def screen(
         n_bootstrap: bootstrap resamples for the null distribution of the best statistic.
         block: moving-block length (periods) to preserve autocorrelation. Default: the cube root of the
             number of periods (4 for 84 months, 14 for ten years of days).
-        periods_per_year: annualisation factor.
+        periods_per_year: 252 daily, 52 weekly, 12 monthly, 4 quarterly. Read from the dates in the index; needed
+            without them, because there is no safe default.
         seed: RNG seed for reproducibility.
 
     Returns:
@@ -101,6 +106,7 @@ def screen(
     if n < 60 or k < 1:
         return ScreenResult("INSUFFICIENT_DATA", "", 1.0, 0.0, 0.0, int(k), int(n), n_bootstrap, block)
 
+    periods_per_year, odd = frequency_of(df, periods_per_year)
     means = F.mean(axis=0)                      # per-candidate mean per period
     stds = F.std(axis=0, ddof=1)
     flat = (np.ptp(F, axis=0) == 0.0) | (stds <= 0)      # float noise in a constant column must not become a Sharpe
@@ -129,4 +135,4 @@ def screen(
     verdict = "BEST_IS_SIGNIFICANT" if p_value < 0.05 else "NO_STRATEGY_BEATS_LUCK"
     return ScreenResult(verdict, best_name, float(p_value), float(means[best] * periods_per_year),
                         best_sharpe, int(k), int(n), int(n_bootstrap), int(block),
-                        float((F[:, best] < 0).mean()))
+                        float((F[:, best] < 0).mean()), periods_per_year, odd)

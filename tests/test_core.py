@@ -8,24 +8,28 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from overfitguard import (
     annualized_sharpe,
     deflated_sharpe_ratio,
+    html_report,
     kfold_oos_sharpe,
     probabilistic_sharpe_ratio,
+    screen,
     validate,
 )
 
 
 def _series(seed: int, mean: float, vol: float, n: int = 2600) -> pd.Series:
-    return pd.Series(np.random.default_rng(seed).normal(mean, vol, n))
+    return pd.Series(np.random.default_rng(seed).normal(mean, vol, n), index=pd.bdate_range("2010-01-04", periods=n))
 
 
 def _best_of_noise(seed: int, n_trials: int, n: int = 2600, train_frac: float = 0.65) -> pd.Series:
     noise = np.random.default_rng(seed).normal(0.0, 0.01, (n_trials, n))
     cut = int(n * train_frac)
-    return pd.Series(noise[np.argmax(noise[:, :cut].mean(axis=1))])  # chosen on TRAIN only
+    return pd.Series(noise[np.argmax(noise[:, :cut].mean(axis=1))],  # chosen on TRAIN only
+                     index=pd.bdate_range("2010-01-04", periods=n))
 
 
 def test_strong_real_edge_is_likely_real():
@@ -99,7 +103,7 @@ def test_benchmark_longer_is_matched_by_date_or_ignored():
     v = validate(strat, benchmark=bench)
     assert v.beats_benchmark_oos is True
     assert v.benchmark_sharpe == validate(strat, benchmark=bench.iloc[1300:]).benchmark_sharpe
-    v = validate(strat.to_numpy(), benchmark=bench.to_numpy())
+    v = validate(strat.to_numpy(), benchmark=bench.to_numpy(), periods_per_year=252)
     assert v.benchmark_sharpe is None and any("Benchmark ignored" in n for n in v.notes)
 
 
@@ -122,8 +126,8 @@ def test_constant_series_is_zero_sharpe_not_infinite():
     for c in (0.001, 0.0007, 0.0035, -0.002, -0.0078, 0.0, 1234.5):  # values that leak WITHOUT the guard
         for n in (199, 200, 250):
             r = np.full(n, c)
-            assert annualized_sharpe(r) == 0.0
-            v = validate(r)
+            assert annualized_sharpe(r, 252) == 0.0
+            v = validate(r, periods_per_year=252)
             assert v.full_sharpe == 0.0 and v.in_sample_sharpe == 0.0 and v.out_of_sample_sharpe == 0.0
             assert v.verdict == "FAILS_OUT_OF_SAMPLE"
 
@@ -155,7 +159,7 @@ def test_kfold_flags_front_loaded_mirage_as_inconsistent():
     x = np.empty(n)
     x[:cut] = rng.normal(0.0015, 0.008, cut)
     x[cut:] = rng.normal(-0.0012, 0.008, n - cut)
-    kr = kfold_oos_sharpe(pd.Series(x), k=5)
+    kr = kfold_oos_sharpe(pd.Series(x), k=5, periods_per_year=252)
     assert not kr.consistent
     assert kr.min_sharpe < 0
     assert kr.frac_folds_positive < 1.0
@@ -182,7 +186,7 @@ def test_a_score_below_a_bar_is_never_printed_as_the_bar():
 def test_no_retention_when_the_earlier_part_had_no_edge():
     rng = np.random.default_rng(0)
     r = np.r_[rng.normal(-0.0004, 0.01, 488), rng.normal(0.0035, 0.01, 262)]
-    v = validate(r)
+    v = validate(r, periods_per_year=252)
     assert v.in_sample_sharpe < 0 < v.out_of_sample_sharpe and np.isnan(v.oos_retention)
     assert "(retained \u2014)" in v.report() and any("earlier part of the record shows no edge" in n for n in v.notes)
 
@@ -190,4 +194,46 @@ def test_no_retention_when_the_earlier_part_had_no_edge():
 def test_a_holdout_that_sums_to_zero_is_not_alive():
     r = np.r_[np.tile([0.003, -0.001], 65), np.tile([0.1, 0.2, -0.3], 24)[:70]]
     r[-1] -= r[130:].sum()
-    assert validate(r).verdict == "FAILS_OUT_OF_SAMPLE"
+    assert validate(r, periods_per_year=252).verdict == "FAILS_OUT_OF_SAMPLE"
+
+
+def test_the_frequency_comes_from_the_dates_or_is_asked_for():
+    x = np.random.default_rng(2).normal(0.008, 0.035, 96)
+    ends = pd.date_range("2018-01-01", periods=96, freq="MS") + pd.offsets.MonthEnd(0)
+    want = float(np.mean(x) / np.std(x, ddof=1) * np.sqrt(12))
+    for index in (ends, ends.to_period("M"), pd.period_range("2018-01", periods=96, freq="M")):
+        s = pd.Series(x, index=index)
+        v = validate(s)
+        assert (v.periods_per_year, round(v.full_sharpe, 9)) == (12, round(want, 9))
+        assert annualized_sharpe(s) == pytest.approx(want)
+        assert kfold_oos_sharpe(s) == kfold_oos_sharpe(x, periods_per_year=12)
+        assert "96 periods (monthly), the last 34 of them" in v.report()
+        s = screen(pd.DataFrame({"a": s, "b": -s}), n_bootstrap=50)
+        assert (s.periods_per_year, round(s.best_sharpe_annual, 9)) == (12, round(want, 9))
+        assert "96 periods (monthly)" in s.report() and "96 periods (monthly)" in html_report(s)
+    for freq, ppy in (("B", 252), ("W-FRI", 52), ("D", 252)):
+        assert validate(pd.Series(x, index=pd.date_range("2020-01-03", periods=96, freq=freq))).periods_per_year == ppy
+    for run in (validate, kfold_oos_sharpe, annualized_sharpe, lambda r: screen({"a": r})):
+        for bare in (x, pd.Series(x)):
+            with pytest.raises(ValueError, match="no dates.*periods_per_year: 252 for daily"):
+                run(bare)
+        with pytest.raises(ValueError, match="don't show how often"):
+            run(pd.Series(x, index=pd.date_range("1950-01-01", periods=96, freq="10D")))
+    with pytest.raises(ValueError, match="periods_per_year"):
+        probabilistic_sharpe_ratio(x, sr_star=1.0)
+    assert probabilistic_sharpe_ratio(x) == probabilistic_sharpe_ratio(x, periods_per_year=12)
+    assert validate(x[:40]).verdict == "INSUFFICIENT_DATA"
+    odd = validate(pd.Series(x, index=ends), periods_per_year=252)
+    assert any("look monthly, but periods_per_year is 252" in n for n in odd.notes)
+    assert "look monthly" in screen(pd.DataFrame({"a": x}, index=ends), n_bootstrap=50, periods_per_year=252).report()
+    assert not any("look daily" in n for n in validate(
+        pd.Series(x, index=pd.date_range("2020-01-03", periods=96)), periods_per_year=365).notes)
+
+
+def test_dated_returns_are_put_in_order_first():
+    up = _series(3, 0.0009, 0.008, 600)
+    down = up.iloc[::-1]
+    a, b = validate(up, benchmark=_series(4, 0.0, 0.01, 600)), validate(down, benchmark=_series(4, 0.0, 0.01, 600))
+    assert (a.out_of_sample_sharpe, a.benchmark_sharpe) == (b.out_of_sample_sharpe, b.benchmark_sharpe)
+    assert any("put in date order" in n for n in b.notes) and not any("date order" in n for n in a.notes)
+    assert kfold_oos_sharpe(down) == kfold_oos_sharpe(up)

@@ -105,7 +105,7 @@ def test_nothing_flattering_is_assumed_in_silence(tmp_path, capsys):
     with pytest.raises(SystemExit):
         main(["validate", _write(tmp_path, "bare numbers"), "--trials", "0"])
     with pytest.raises(ValueError, match="n_trials"):
-        validate(X, n_trials=0)
+        validate(X, n_trials=0, periods_per_year=252)
 
 
 @pytest.mark.parametrize("dates", [{"ts": UNIX}, {"Date": 45292 + np.arange(N)}, {"id": np.arange(N) * 3},
@@ -229,7 +229,7 @@ def test_a_return_since_the_start_is_converted_or_refused(tmp_path, capsys):
         pd.DataFrame({"Date": LONG, **RUNNING[name]}).to_csv(p, index=False)
         return ["validate", str(p), "--trials", "1"]
 
-    truth = f"full {validate(STEPS).full_sharpe:.2f}"
+    truth = f"full {validate(STEPS, periods_per_year=252).full_sharpe:.2f}"
     for name in ("cumulative", "since inception", "unnamed total", "percent numbers"):
         with pytest.raises(SystemExit, match="running total"):
             main(write(name))
@@ -247,8 +247,8 @@ def test_a_return_since_the_start_is_converted_or_refused(tmp_path, capsys):
         main(write("total first"))
     for name, more in (("total first", ["--column", "Daily Change %"]), ("month to date first", [])):
         main([*write(name), *more])
-        assert f"full {validate(STEPS).full_sharpe:.2f}" in capsys.readouterr().out
-    assert any("running total" in n for n in validate(SINCE).notes)               # the library says so too
+        assert f"full {validate(STEPS, periods_per_year=252).full_sharpe:.2f}" in capsys.readouterr().out
+    assert any("running total" in n for n in validate(SINCE, periods_per_year=252).notes)  # the library too
 
 
 def test_smoothed_fund_returns_are_not_taken_for_a_curve():
@@ -464,7 +464,7 @@ def test_basis_points_and_the_first_period_of_a_total(tmp_path, capsys):
     pd.DataFrame({"Date": LONG, "Return (bps)": STEPS * 1e4}).to_csv(p, index=False)
     main(["validate", str(p), "--trials", "1"])
     out, err = capsys.readouterr()
-    assert f"full {validate(STEPS).full_sharpe:.2f}" in out and "as basis points" in err
+    assert f"full {validate(STEPS, periods_per_year=252).full_sharpe:.2f}" in out and "as basis points" in err
     pd.DataFrame({"Date": LONG, "Cumulative return": SINCE}).to_csv(p, index=False)
     main(["validate", str(p), "--trials", "1", "--cumulative"])
     assert "Read 300 daily returns" in capsys.readouterr().out

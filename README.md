@@ -60,11 +60,12 @@ overfitguard demo
 import numpy as np, pandas as pd
 from overfitguard import validate, screen
 
-# Example data — swap in your own returns (one per period):
+# Example data — swap in your own returns (one per period), with their dates as the index:
 rng = np.random.default_rng(0)
-my_returns = pd.Series(0.0004 + 0.01 * rng.standard_normal(1000))
-spy_returns = pd.Series(0.0003 + 0.009 * rng.standard_normal(1000))
-all_candidate_returns = pd.DataFrame({f"cfg_{i}": 0.01 * rng.standard_normal(1000) for i in range(20)})
+days = pd.bdate_range("2021-01-04", periods=1000)
+my_returns = pd.Series(0.0004 + 0.01 * rng.standard_normal(1000), index=days)
+spy_returns = pd.Series(0.0003 + 0.009 * rng.standard_normal(1000), index=days)
+all_candidate_returns = pd.DataFrame({f"cfg_{i}": 0.01 * rng.standard_normal(1000) for i in range(20)}, index=days)
 
 # One strategy — be honest about how many configs you tried:
 result = validate(my_returns, n_trials=250, benchmark=spy_returns)
@@ -75,6 +76,17 @@ print(result.report())
 print(screen(all_candidate_returns).report())   # candidates = DataFrame, one column each
 ```
 
+The dates say how often your returns come: daily, weekly, monthly or quarterly. Returns without dates need
+`periods_per_year`, and there is no default. Monthly returns read as daily would show a Sharpe ratio 4.6 times too high.
+
+```python
+import numpy as np
+from overfitguard import validate
+
+monthly = np.random.default_rng(1).normal(0.01, 0.03, 84)          # seven years of months, no dates
+print(validate(monthly, n_trials=1, periods_per_year=12).report())  # 252 daily, 52 weekly, 12 monthly, 4 quarterly
+```
+
 ## Command line
 
 ```bash
@@ -83,7 +95,9 @@ overfitguard validate examples/mirage_returns.csv --trials 500 --html report.htm
 overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
-`validate` reads your return column and the frequency from the dates, and prints what it read. If the file has several columns of numbers and
+`validate` reads your return column and the frequency from the dates, and prints what it read. A file without dates
+needs `--periods 12` (monthly; 252 daily, 52 weekly, 4 quarterly). If part of the file looks like a return and can't be
+read, such as a cell with text, it names the cell and stops; `--allow-unread` goes on without it. If the file has several columns of numbers and
 none is plainly the net return, it lists them and asks for `--column`. If your file has account balances or prices add `--balances`; if it has the
 return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
 started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.

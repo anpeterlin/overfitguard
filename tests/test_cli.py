@@ -158,6 +158,9 @@ def test_the_course_capstone_and_chapter_two_do_what_they_say(tmp_path, capsys, 
     mine = tmp_path / "mine.csv"
     pd.DataFrame({"returns": _returns()}).to_csv(mine, index=False)
     monkeypatch.setattr("sys.argv", ["capstone.py", str(mine), "1"])
+    with pytest.raises(ValueError, match="no dates.*periods_per_year"):
+        lab.main()
+    monkeypatch.setattr("sys.argv", ["capstone.py", str(mine), "1", "252"])
     lab.main()
     out = capsys.readouterr().out
     assert "LIKELY_REAL" in out and "Benchmark Sharpe" not in out and "It has not beaten a benchmark yet" in out
@@ -179,8 +182,19 @@ def test_the_last_part_is_given_in_numbers():
     for n, last in ((60, 30), (83, 30), (90, 32), (100, 35)):
         result = validate(x[:n], periods_per_year=12)
         assert result.n_holdout == last
-        assert f"Track record: {n} periods, the last {last} of them scored separately" in result.report()
+        assert f"Track record: {n} periods (monthly), the last {last} of them scored separately" in result.report()
         assert "measured against zero" in result.report()
         page = html_report(result)
         assert f"the last {last} scored separately" in page and "measured against zero" in page
     assert "scored separately" not in validate(x[:40], periods_per_year=12).report()
+
+
+def test_the_readme_examples_run_as_written(capsys):
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
+    for code in re.findall(r"```python\n(.*?)```", text, re.DOTALL):
+        exec(code, {})
+    out = capsys.readouterr().out
+    assert "1000 periods (daily)" in out and "Track record: 84 periods (monthly), the last 30 of them" in out

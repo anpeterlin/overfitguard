@@ -22,6 +22,9 @@ result = validate(my_returns, n_trials=1)
 print(result.out_of_sample_sharpe)   # the number that matters
 ```
 
+The dates in the index of `my_returns` say how often the returns come. Without dates, say it yourself:
+`periods_per_year=252` for daily returns, `52` for weekly, `12` for monthly.
+
 The catch: a single holdout is *noisy*, and if you peek at it — even once, even by re-running "just to
 check" — it stops being sealed. Discipline is the whole game.
 
@@ -70,7 +73,7 @@ from overfitguard import validate
 noise = np.random.default_rng(3).normal(0, 0.01, (300, 2600))   # 300 strategies with no edge at all
 train = int(2600 * 0.65)                                        # choose the best on the first 65% only
 winner = noise[noise[:, :train].mean(axis=1).argmax()]
-print(validate(winner, n_trials=300).report())
+print(validate(winner, n_trials=300, periods_per_year=252).report())   # daily returns
 ```
 
 ```
