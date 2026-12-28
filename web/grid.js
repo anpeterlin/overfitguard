@@ -61,7 +61,10 @@
     h = head.toLowerCase(); var s = 10; (role.prefer || []).forEach(function (re, i) { if (re.test(h)) s = Math.max(s, 30 - i); }); (role.avoid || []).forEach(function (re) { if (re.test(h)) s -= 6; }); return Math.max(1, s);
   }
 
-  /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess
+  /** The headings on row i. "Q2 2026" and "Q3 2026" on the row above tell two columns called "Value" apart. */
+  function headings(R, i) { var head = R[i].c, up = i ? R[i - 1].c : [], twin = function (h) { return h && head.filter(function (x) { return x.toLowerCase() === h.toLowerCase(); }).length > 1; }, was = ''; return up.filter(Boolean).length < 2 ? head.slice() : head.map(function (h, j) { if (up[j]) was = up[j]; else if (!h) was = ''; return twin(h) && was && !isNum(was) ? was + ' ' + h : h; }); }
+
+  /** @param map {role key: column index, or -1 for "not in the file"} overrides the guess. map.alt = {role key: [[column, day]]}: columns that hold it for several dates
    *  -> {head, rows:[{c, line}], map, doubts:[{key, label, picked, other:[index]}], skipped:[{line, why}], at} */
   function read(text, roles, what, map) {
     var R = records(text), mark = R.mark, shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
@@ -72,8 +75,7 @@
     });
     if (!best.n) fail('We couldn\u2019t find the row of headings in the ' + what + ' file. It needs columns such as ' + roles.filter(function (r) { return r.need || r.show; }).map(function (r) { return r.label; }).join(', ') + '.');
     var head = R[best.i].c.slice(), W = head.length, body = R.slice(best.i + 1), skipped = [], same = R[best.i].c.join('|').toLowerCase();
-    // "Q2 2026" and "Q3 2026" on the row above tell two columns called "Value" apart
-    var up = best.i ? R[best.i - 1].c : [], twin = function (h) { return h && head.filter(function (x) { return x.toLowerCase() === h.toLowerCase(); }).length > 1; }, was = ''; if (up.filter(Boolean).length > 1) head = head.map(function (h, j) { if (up[j]) was = up[j]; else if (!h) was = ''; return twin(h) && was && !isNum(was) ? was + ' ' + h : h; });
+    head = headings(R, best.i);
     var cells = function (j) { return body.map(function (r) { return r.c[j] || ''; }); }, score = {}, M = {}, taken = {}, doubts = [];
     roles.forEach(function (role) { score[role.key] = head.map(function (h, j) { return suits(role, h, cells(j)); }); });
     if (map) roles.forEach(function (role) { var v = map[role.key]; if (v != null) { M[role.key] = v < W ? v : -1; if (v >= 0) taken[v] = 1; } });
@@ -82,7 +84,7 @@
       var top = null; todo.forEach(function (role) { score[role.key].forEach(function (s, j) { if (s && !taken[j]) { var v = s + (role.first || 0); if (!top || v > top.v) top = { v: v, role: role, j: j }; } }); });
       if (!top) break; M[top.role.key] = top.j; taken[top.j] = 1; todo = todo.filter(function (r) { return r !== top.role; });
     }
-    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from; if (map && map.per) M.per = map.per; if (map && map.types) M.types = map.types;
+    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from; if (map && map.per) M.per = map.per; if (map && map.types) M.types = map.types; ['alt', 'told', 'late', 'open'].forEach(function (k) { if (map && map[k]) M[k] = map[k]; });
     // a heading that names a role we couldn't fill, because its entries don't fit
     var ignored = []; roles.forEach(function (role) { if (M[role.key] >= 0 || role.quiet || map && map[role.key] === -1) return; head.forEach(function (h, j) { var t = asRole(role, h); if (h && !taken[j] && role.re.test(t) && !(role.not && role.not.test(t)) && !score[role.key][j] && cells(j).some(function (x) { return !blank(x); }) && !ignored.some(function (q) { return q.j === j; })) ignored.push({ j: j, head: h, label: role.label, key: role.key }); }); });
     roles.forEach(function (role) { if (map && map[role.key] != null || M[role.key] < 0 || role.sure) return; var s = score[role.key], p = s[M[role.key]], o = s.map(function (x, j) { return x && j !== M[role.key] && !roles.some(function (q) { return q !== role && M[q.key] === j; }) ? j : -1; }).filter(function (j) { return j >= 0; }); if (o.length) doubts.push({ key: role.key, label: role.label, picked: M[role.key], other: o, close: o.some(function (j) { return s[j] >= p; }) }); });
@@ -99,7 +101,8 @@
       if (mark === ',' && cut(c)) fail('Line ' + r.line + ' of the ' + what + ' file, for ' + (id || 'an account') + ', has more entries than it should. A comma inside a number or a name, such as 1,250,000.50, splits it into pieces when there are no quote marks around it. Export the file again, or take those commas out.', part);
       rows.push(r);
     });
-    roles.forEach(function (r) { var j = M[r.key]; if (r.kind !== 'money' || j < 0) return; var col = rows.map(function (q) { return q.c[j] || ''; }), fits; if (!european(col, mark)) return; fits = commas(col, mark); rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!fits(q.c[j] || '') && /,/.test(q.c[j])) { c = q.c.slice(); c[j] += ' (?)'; return { c: c, line: q.line, o: q.o || q.c }; } if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line, o: q.o || q.c }; }); });
+    var each = function (r) { return [M[r.key]].concat((M.alt && M.alt[r.key] || []).map(function (q) { return q[0]; }), r.dated ? head.map(function (h, j) { return r.dated(h) ? j : -1; }) : []).filter(function (j, i, l) { return j >= 0 && l.indexOf(j) === i && !roles.some(function (q) { return q !== r && M[q.key] === j; }); }); };
+    roles.forEach(function (r) { if (r.kind === 'money') each(r).forEach(function (j) { var col = rows.map(function (q) { return q.c[j] || ''; }), fits; if (!european(col, mark)) return; fits = commas(col, mark); rows = rows.map(function (q) { var v = I.cleanNum(q.c[j], true), c; if (!fits(q.c[j] || '') && /,/.test(q.c[j])) { c = q.c.slice(); c[j] += ' (?)'; return { c: c, line: q.line, o: q.o || q.c }; } if (!isFinite(v) || /%/.test(q.c[j])) return q; c = q.c.slice(); c[j] = (/[\u00A3\u20AC\u00A5]/.exec(q.c[j]) || [''])[0] + v; return { c: c, line: q.line, o: q.o || q.c }; }); }); });
     if (!rows.length) fail('The ' + what + ' file has headings but no rows of data under them.');
     return { above: R.slice(0, best.i).map(function (r) { return r.c.filter(Boolean).join(' '); }).join(' | '), head: head, rows: rows, map: M, doubts: doubts, skipped: skipped, ignored: ignored, line: R[best.i].line, roles: roles, what: what, source: shaped.source || (/Fidelity Brokerage Services/.test(text) ? 'Fidelity' : head.some(function (x) { return /^(clientaccountid|basecurrency)$/i.test(x); }) ? 'Interactive Brokers' : '') };
   }
@@ -159,5 +162,5 @@
     el.hidden = false; if (v.sample) Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.disabled = true; });
     el.onchange = function (e) { e.stopPropagation(); var d = e.target.dataset; if (d.j != null) on.use(+d.j, e.target.value, e.target.id); else if (d.e != null) e.target.value !== '?' && on.often(+d.e, e.target.value === 'col' ? 'col' : +e.target.value, e.target.id); }; var b = document.getElementById(id + '-ok'); if (b) b.onclick = function () { on.right(); };
   }
-  return { table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
+  return { table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, headings: headings, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
 });
