@@ -92,7 +92,7 @@ jobs:
       - name: Fee tools against each other (a year billed, checked and tested; second review's findings)
         run: node --test web/_parity/check_feeaudit.mjs
       - name: Fee headings (what each of 400 ordinary columns means) and a year of runs against a separate calculator
-        run: node --test web/_parity/check_feeheadings.mjs web/_parity/check_feechain.mjs web/_parity/check_feereads.mjs web/_parity/check_feeshown.mjs web/_parity/check_feewide.mjs
+        run: node --test web/_parity/check_feeheadings.mjs web/_parity/check_feechain.mjs web/_parity/check_feereads.mjs web/_parity/check_feeshown.mjs web/_parity/check_feewide.mjs web/_parity/check_feesaid.mjs
       - name: Yearly fee test tests (sorting files, following accounts across the year, corrections, detection rate)
         run: node --test web/_parity/check_feeyear.mjs web/_parity/check_feetypes.mjs
       - name: The adviser pages as a person uses them (buttons, files, sign-in, saving)
