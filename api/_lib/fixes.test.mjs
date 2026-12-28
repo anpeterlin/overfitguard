@@ -241,7 +241,7 @@ test('a name can\u2019t hide characters that turn it around or make two names lo
 test('the server\u2019s own files are not on the website, and nothing in the build runs from a tag that can move', () => {
   const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'), ignored = read('.vercelignore').split('\n'); for (const f of ['/db', '/tools', '/LICENSE']) assert.ok(ignored.includes(f), f);
   for (const f of ['ci', 'publish']) { const y = read(`.github/workflows/${f}.yml`); for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /@[0-9a-f]{40}$/, u); assert.match(y, /^permissions:\n {2}contents: read/m); }
-  const p = read('.github/workflows/publish.yml').split(/^ {2}(?=[a-z-]+:\n)/m), mint = p.filter((j) => /id-token: write/.test(j)); assert.equal(mint.length, 1); assert.doesNotMatch(mint[0], /run:|checkout@/); assert.match(mint[0], /if: startsWith\(github\.ref, 'refs\/tags\/v'\)/); assert.doesNotMatch(read('.github/workflows/publish.yml'), /pip install (build|twine)( |$)/m);
+  const p = read('.github/workflows/publish.yml').split(/^ {2}(?=[a-z-]+:\n)/m), mint = p.filter((j) => /id-token: write/.test(j)); assert.equal(mint.length, 1); assert.doesNotMatch(mint[0], /run:|checkout@/); assert.ok(mint[0].includes("if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && inputs.version != '')\n")); assert.doesNotMatch(read('.github/workflows/publish.yml'), /pip install (build|twine)( |$)/m);
 });
 
 test('Pro that is paid for and missing here is switched on by the daily job, but not for someone who deleted their account', async () => {

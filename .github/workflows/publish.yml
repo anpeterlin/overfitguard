@@ -4,7 +4,11 @@ on:
   push:
     tags:
       - "v*.*.*"
-  workflow_dispatch:          # tests and builds only; nothing is published without a version tag
+  workflow_dispatch:          # tests and builds; publishes only from main, and only the version typed here
+    inputs:
+      version:
+        description: "To publish, type the version in pyproject.toml. Leave empty to test and build only."
+        default: ""
 
 # Actions are named by commit, because a tag can be moved to other code.
 permissions:
@@ -43,6 +47,11 @@ jobs:
           pip install build==1.5.0 twine==6.2.0
           python -m build
           twine check dist/*
+      - name: The version asked for is the one that was built
+        env:
+          ASKED: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version }}
+        run: |
+          if [ -n "$ASKED" ]; then test -f "dist/overfitguard-${ASKED#v}.tar.gz"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: dist
@@ -53,7 +62,7 @@ jobs:
   pypi-publish:
     name: Publish
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && inputs.version != '')
     runs-on: ubuntu-latest
     permissions:
       id-token: write
