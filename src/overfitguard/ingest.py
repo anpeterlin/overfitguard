@@ -11,7 +11,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -340,59 +340,203 @@ def _month_of(s: str) -> int:
     return int(s) if re.fullmatch(r"0?[1-9]|1[0-2]", s.strip()) else 0
 
 
-def _upright(rows: list[list[str]]) -> list[list[str]] | None:
-    """A year-by-month table turned on its side (years across the top, months down), put the usual way round."""
-    for h, row in enumerate(rows[:-2][:25]):
-        years = [c for c in row[1:] if c]
-        below = [r for r in rows[h + 1:] if _month_of(r[0])]
-        if len(years) < 2 or not all(re.fullmatch(r"(19|20)\d{2}", y) for y in years) or not 2 <= len(below) <= 12:
-            continue
-        at = {_month_of(r[0]): r for r in reversed(below)}
-        return [["Year", *_MONTHS]] + [[y] + [(at[m][c] if m in at and c < len(at[m]) else "") for m in range(1, 13)]
-                                       for c, y in enumerate(row) if c and y]
-    return None
+_YEAR = re.compile(r"((?:19|20)\d{2})\b")
 
 
-def _fund_table(rows: list[list[str]], split: bool) -> Table | None:
-    """Fund-style performance table: Year | Jan ... Dec | YTD."""
-    turned = _upright(rows)
-    if turned:
-        rows, split = turned, True
-    for h, row in enumerate(rows[:25]):
-        numbered = bool(re.fullmatch(r"(year|yr)?", row[0], re.IGNORECASE))
-        cols = [next((c for c, v in enumerate(row) if _month_of(v) == m and (numbered or not v[0].isdigit())), -1)
-                for m in range(1, 13)]
-        if -1 in cols:
-            continue
-        by_year: dict[int, list[str]] = {}
-        notes = []
-        for r in rows[h + 1:]:
-            ym = re.match(r"((?:19|20)\d{2})\b", r[0])
-            if not ym:
-                continue
-            if int(ym[1]) in by_year:
-                notes = ["some years appear more than once; the first row for each was used."]
-                continue
-            if not split and len(r) < len(row):                # pasted with spaces: blank months collapsed
-                cells = r[1:]
-                cells = cells[:len(cells) - max(0, len(row) - 13)]
-            else:
-                cells = [r[c] if c < len(r) else "" for c in cols]
-            by_year[int(ym[1])] = cells
+def _title_above(rows: list[list[str]], i: int, start: int, a: int = 0, b: int | None = None, two: bool = False) -> str:
+    """The text just above row `i`, back to row `start`: what a table is called. `a` to `b`: only those columns."""
+    lines: list[str] = []
+    for r in range(i - 1, start - 1, -1):
+        cells = [c for c in rows[r][a:b] if c]
+        if len(lines) == (2 if two else 1) or any(_is_number(c) or _YEAR.match(c) or _month_of(c) for c in cells):
+            break
+        if cells:
+            lines.insert(0, " ".join(cells))
+    return ", ".join(lines)
+
+
+def _apart(found: list[tuple], title) -> list[tuple[str, dict[int, list[str]]]]:
+    """The rows under one heading as one or more tables: a year that comes twice starts another. `found`: (year, cells,
+    label, row number)."""
+    twice = len({y for y, *_ in found}) < len(found)
+    if twice and len({label for _, _, label, _ in found}) > 1:      # 2020 Gross, 2020 Net, 2021 Gross
+        by: dict[str, dict[int, list[str]]] = {}
+        for y, cells, label, _ in found:
+            by.setdefault(label, {})[y] = cells
+        return [(label or title(found[0][3], True), years) for label, years in by.items()]
+    if twice and any(a[0] == b[0] for a, b in zip(found, found[1:])):
+        rounds: dict[int, dict[int, list[str]]] = {}
+        seen: dict[int, int] = {}
+        for y, cells, _, _ in found:
+            seen[y] = seen.get(y, 0) + 1
+            rounds.setdefault(seen[y], {})[y] = cells
+        return [("", years) for years in rounds.values()]
+    out: list[tuple[str, dict[int, list[str]]]] = []
+    up = len(found) > 1 and found[1][0] > found[0][0]
+    for i, (y, cells, _, at) in enumerate(found):
+        if not i or twice and (y > found[i - 1][0]) != up:
+            if i and i + 1 < len(found):
+                up = found[i + 1][0] > y
+            out.append((title(at, not i), {}))
+        out[-1][1][y] = cells
+    return out
+
+
+def _year_tables(rows: list[list[str]], split: bool) -> list[tuple[str, dict[int, list[str]]]]:
+    """Every table with a row for each year and a column for each month, or turned on its side: (title, {year: twelve
+    cells}). A file may hold several, gross above net. The website reads them the same way (yearTables in ingest.js)."""
+    heads: list[tuple[int, list[list[int]], bool]] = []
+    for h, row in enumerate(rows):
+        numbered, sets = bool(re.fullmatch(r"(year|yr)?", row[0], re.IGNORECASE)), []
+        for i, c in enumerate(row):
+            m = _month_of(c)
+            if m and (numbered or not c[0].isdigit()):
+                at = next((s for s in sets if m not in s), None)
+                if at is None:
+                    sets.append(at := {})
+                at[m] = i
+        full = [[s[m] for m in range(1, 13)] for s in sets if len(s) == 12]
+        if full:
+            heads.append((h, full, False))
+    if not heads:
+        for h, row in enumerate(rows[:-1]):
+            cols = [i for i, c in enumerate(row) if i and c]
+            if len(cols) > 1 and all(re.fullmatch(r"(19|20)\d{2}", row[i]) for i in cols) \
+                    and any(_month_of(r[0]) for r in rows[h + 1:h + 4]):
+                heads.append((h, [cols], True))
+    if not heads or heads[0][0] > 24:
+        return []
+    out: list[tuple[str, dict[int, list[str]], bool, int, int]] = []
+    start = 0
+    for n, (h, sets, turned) in enumerate(heads):
+        end = heads[n + 1][0] if n + 1 < len(heads) else len(rows)
+        own, last, blocks = rows[h][0], h, []
+        named = "" if re.fullmatch(r"((year|yr|month|mon|period|date)s?)?", own, re.IGNORECASE) else own
+        if turned:
+            parts: list[dict[int, int]] = [{}]
+            for r in range(h + 1, end):
+                m = _month_of(rows[r][0])
+                if m:
+                    if m in parts[-1]:
+                        parts.append({})
+                    parts[-1][m] = last = r
+            for k, p in enumerate(parts):
+                name = _title_above(rows, min(p.values()), h + 1) if k else named or _title_above(rows, h, start)
+                blocks.append((name, {int(rows[h][c]): [rows[p[m]][c] if m in p and c < len(rows[p[m]]) else ""
+                                                        for m in range(1, 13)] for c in sets[0]}))
+        else:
+            many = len(sets) > 1
+            for s, cols in enumerate(sets):
+                lo, hi = min(cols), max(cols)
+                yc = lo - 1 if s and any(len(r) >= lo and _YEAR.match(r[lo - 1]) for r in rows[h + 1:end]) else 0
+                found = []
+                for r in range(h + 1, end):
+                    row = rows[r]
+                    year = _YEAR.match(row[yc]) if yc < len(row) else None
+                    if not year:
+                        continue
+                    last = r
+                    if not split and len(row) < len(rows[h]):      # pasted with spaces: blank months collapsed
+                        cells = row[1:]
+                        cells = cells[:len(cells) - max(0, len(rows[h]) - 13)]
+                    else:
+                        cells = [row[c] if c < len(row) else "" for c in cols]
+                    label = [re.sub(r"^[^A-Za-z]+", "", row[yc][4:])] + [
+                        c for c in (row[yc + 1:lo] if split else []) if not _is_number(c) and not _BLANK.match(c)]
+                    found.append((int(year[1]), cells, " ".join(filter(None, label)), r))
+
+                def title(i, first, a=yc if many else 0, b=hi + 1 if many else None, h=h, start=start, own=named,
+                          many=many):
+                    if first or many:
+                        return own if own and not many else _title_above(rows, h, start, a, b)
+                    return _title_above(rows, i, h + 1)
+
+                if found:
+                    blocks += _apart(found, title)
+
+        def plain(t):
+            t = re.sub(r"\(?\bcont(inued|'d|d|\.)?\)?", "", t.lower())
+            return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+        # The same table going on under a repeated heading, on the next page of a statement.
+        if out and len(blocks) == 1 and out[-1][2] == turned and not set(blocks[0][1]) & set(out[-1][1]) and (
+                not blocks[0][0] or plain(blocks[0][0]) == plain(out[-1][0])):
+            out[-1][1].update(blocks[0][1])
+        else:
+            out += [(name, years, turned, h, start) for name, years in blocks]
+        start = last + 1
+    # Two with one name: the line above it may tell them apart ("Fund A", then "Monthly returns").
+    names = [t[0] for t in out]
+    return [(_title_above(rows, h, begin, two=True) if name and names.count(name) > 1 else name, years)
+            for name, years, _, h, begin in out]
+
+
+def _fund_table(rows: list[list[str]], split: bool, path: str, column: str | None = None) -> Table | None:
+    """Fund-style performance table: Year | Jan ... Dec | YTD. With several in one file, `column` is the title of the
+    one to read."""
+    found: list[tuple[str, Table, str]] = []
+    for title, by_year in _year_tables(rows, split):
         every = [c for y in sorted(by_year) for c in by_year[y]]
         euro = _is_euro(every)
         values = {y: [_clean_number(c, euro) for c in by_year[y]] for y in sorted(by_year)}
         flat = [(y, m, v) for y, vs in values.items() for m, v in enumerate(vs, 1) if not math.isnan(v)]
         if len(flat) < 2:
             continue
-        name = "year-by-month table"
+        name = title or f"table {len(found) + 1}"
+        if any(name == other for other, *_ in found):
+            name += f" ({len(found) + 1})"
         frame = pd.DataFrame({name: [v for _, _, v in flat]})
         signed = frozenset([name]) if _has_pct(every) else frozenset()
         if any(len(vs) != 12 for vs in values.values()):       # blanks collapsed: can't tell which months
-            return Table(frame, None, 0, notes, signed, "asc")
-        dates = pd.DatetimeIndex([f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}" for y, m, _ in flat])
-        return Table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, "asc", no_day=True)
-    return None
+            table = Table(frame, None, 0, [], signed, "asc")
+        else:
+            dates = pd.DatetimeIndex([f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]}" for y, m, _ in flat])
+            table = _ended(Table(frame.set_axis(dates, axis=0), dates, 0, [], signed, "asc", no_day=True), 12)
+        first = next(c for c in every if not math.isnan(_clean_number(c, euro)))
+        found.append((name, table, f"{name!r}, {min(by_year)} to {max(by_year)}, first entry {first}"))
+    if not found:
+        return None
+    if len(found) == 1:
+        name, table, _ = found[0]
+        if column is None or column.strip().lower() != name.lower():
+            plain = "year-by-month table"
+            table.frame = table.frame.rename(columns={name: plain})
+            table.signed = frozenset([plain]) if table.signed else table.signed
+        return table
+    for name, table, _ in found:
+        if column is not None and column.strip().lower() == name.lower():
+            return table
+    raise SystemExit(f"{path} has {len(found)} tables of monthly returns:\n  " + "\n  ".join(t for *_, t in found)
+                     + "\nChoose your own returns after fees with --column and the name of the table, such as "
+                     f"--column {found[-1][0]!r}.")
+
+
+def _still_open(day: date, ppy: int, today: date | None = None) -> bool:
+    """Is the period this date stands for still running? A month or quarter has ended on its last weekday. A week dated
+    Sunday or Monday runs to its Friday. The website and the server use the same rule."""
+    today = today or datetime.now(timezone.utc).date()
+    if ppy == 252:
+        return day > today + timedelta(days=1)
+    if ppy == 52:
+        end = day + timedelta(days={0: 4, 6: 5, 5: -1}.get(day.weekday(), 0))
+    else:
+        m = day.month + (2 if ppy == 4 and day.day == 1 and day.month % 3 == 1 else 0)
+        end = date(day.year, m, calendar.monthrange(day.year, m)[1])
+        while end.weekday() > 4:
+            end -= timedelta(days=1)
+    return today < end
+
+
+def _ended(table: Table, ppy: int | None) -> Table:
+    """Without the last row if its month, week or quarter hasn't ended, and a note that says so."""
+    if table.dates is None or ppy not in (52, 12, 4) or len(table.dates) < 3:
+        return table
+    before, last = table.dates[-2].date(), table.dates[-1].date()
+    if _still_open(last, ppy) and not _still_open(before, ppy):
+        table.frame, table.dates = table.frame.iloc[:-1], table.dates[:-1]
+        name = f"the week of {last:%Y-%m-%d}" if ppy == 52 else f"{'the quarter of ' * (ppy == 4)}{last:%B %Y}"
+        table.notes.append(f"left out {name}, because it hasn't ended yet.")
+    return table
 
 
 def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[int], list[str]] | None:
@@ -696,13 +840,17 @@ def strategy_column(names: list[str], trades: bool = False) -> Guess:
     return Guess(names[at], len(names) > 1, clear, len(names) == 1 or clear and _says_net_return(it))
 
 
-def read_table(path: str) -> Table:
-    """Read a CSV: numeric columns only, dates taken out, oldest row first."""
+def read_table(path: str, column: str | None = None) -> Table:
+    """Read a CSV: numeric columns only, dates taken out, oldest row first. `column`: the table to read, when
+    the file has several year-by-month tables."""
     try:
         with open(path, "rb") as fh:
             blob = fh.read()
     except FileNotFoundError:
         raise SystemExit(f"File not found: {path}") from None
+    if blob[:4] in (b"PK\x03\x04", b"\xd0\xcf\x11\xe0"):
+        raise SystemExit(f"{path} is a workbook, and this reads CSV files. Open it, choose Save As and CSV, and run it "
+                         "on that file. Or use https://www.overfitguard.com/web/, which reads workbooks.")
     if blob[:2] in (b"\xff\xfe", b"\xfe\xff"):
         text = blob.decode("utf-16", errors="replace")
     else:
@@ -718,7 +866,7 @@ def read_table(path: str) -> Table:
     rows, split = _rows(text)
     if not rows:
         raise SystemExit(f"No rows found in {path}.")
-    fund = _fund_table(rows, split)
+    fund = _fund_table(rows, split, path, column)
     if fund:
         return fund
     names, data = _head_and_data(rows, split)
@@ -812,8 +960,8 @@ def read_table(path: str) -> Table:
     if down:
         frame, dates, order = frame.iloc[::-1], dates[::-1], "reversed"
         notes.append(f"{path} lists the newest date first; reading it oldest first.")
-    return table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
-                 no_day=all(map(_NO_DAY.match, raw)))
+    return _ended(table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
+                        no_day=all(map(_NO_DAY.match, raw))), spacing_of(days)[0])
 
 
 def spacing_of(days: list[int | None]) -> tuple[int | None, int]:
@@ -893,7 +1041,7 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
     old = sum(d < _day(1900, 1, 1) for d in days)
     if old:
         problems.append(f"{old} date{'s are' if old > 1 else ' is'} before 1900. Correct the dates.")
-    ahead = int((dates > soon).sum())
+    ahead = sum(_still_open(d.date(), ppy) for d in dates)
     if ahead:
         problems.append(f"{ahead} date{'s are' if ahead > 1 else ' is'} in the future. "
                         "Leave out any projected returns.")
@@ -912,6 +1060,9 @@ def pick_column(frame: pd.DataFrame, column: str | None = None, trades: bool = F
     """The column to audit: the one named, or the one that is plainly the strategy's own return. Otherwise stop: a guess
     could audit the benchmark."""
     if column is not None:
+        alike = [c for c in frame.columns if str(c).strip().lower() == column.strip().lower()]
+        if column not in frame.columns and len(alike) == 1:
+            return alike[0]
         if column not in frame.columns:
             raise SystemExit(f"Column {column!r} not found; available: {list(frame.columns)}")
         return column

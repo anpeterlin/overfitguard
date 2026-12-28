@@ -104,7 +104,7 @@
       <ul>
         <li>That the manager hadn't seen this result before asking for the report, or <strong>picked the dates</strong> that looked best. Anyone can run the same audit free, as often as they like. In our simulations, trimming the start or end of a record turned about 1 in 5 failing strategies with no edge into a pass. Check that the report's dates cover the whole track record.</li>
         <li>That the manager hadn't already seen or tuned on the <strong>final 35%</strong>. We can't know, so ask. When a lucky strategy was picked using the full record, the holdout stops only about a third of them in our simulations.</li>
-        <li>That <strong>nothing was left out or changed</strong> before the returns were submitted. We refuse a file with missing days or months, but a manager can enter other numbers, or start the record later. Compare the dated returns file with statements from the administrator or broker.</li>
+        <li>That <strong>nothing was left out or changed</strong> before the returns were submitted. We refuse a file with a missing month or week, or with missing days in a New York calendar. Elsewhere, a manager can answer that the market was closed on those days, and the report then lists them. A manager can also enter other numbers, or start the record later. Compare the dated returns file with statements from the administrator or broker.</li>
         <li>That the returns came from <strong>real trading</strong> — the manager supplies the series; a signature can't vouch for data it never witnessed.</li>
         <li>That <span class="mono">strategies tried</span> (which drives the penalty) was <strong>honestly reported</strong>, unless derived from a disclosed search grid.</li>
         <li>That the strategy is <strong>live</strong>, capacity-adequate, or will keep working.</li>
@@ -120,7 +120,7 @@
     <li><h3>Confirm the key wasn't swapped</h3><p>The page shows the signing key's SHA-256 fingerprint. Confirm it matches the copy in our <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">public GitHub repository</a>. A mismatch means a substituted key — don't trust the report.</p></li>
     <li><h3>Check the outside timestamp, if there is one</h3><p>It is an RFC&nbsp;3161 token from a timestamping company such as DigiCert. You can verify it offline with <code>openssl</code>. It shows that the report existed by the time it states.</p></li>
     <li><h3>Close the data loop</h3><p>Ask the manager for the <strong>returns file</strong> they saved when the report was issued. Choose it under <strong>Check the returns behind it</strong> on the report's page. The page confirms that it is the same data and works the verdict out again on your computer. The file has the date of each return, so compare it line by line with statements from the administrator or broker: a missing month or a changed number shows up there, and nowhere else. (Files of older reports have no dates, and some hold only the final 35%. Ask the manager for the dates too.)</p></li>
-    <li><h3>Read “What was submitted”</h3><p>The report says which column the returns came from, and whether they were given as returns or worked out from balances or profit amounts. If days are missing or unusual, it lists them, with what the manager said about them. We can’t check those answers, so ask about anything you don’t expect.</p></li>
+    <li><h3>Read “What was submitted”</h3><p>The report says which column the returns came from, and whether they were given as returns or worked out from balances, values per share or profit amounts. If days are missing or unusual, it gives their number and lists up to 60 of them, with what the manager said about them. It also says when the number is high. We can’t check those answers, so ask about anything you don’t expect.</p></li>
   </ol>
   <p>None of this requires an account. The downloaded report holds the signed text, the key and any timestamp, so it can be checked with open tools even without our website. <a href="/methods">The methodology</a> spells out exactly what the verdict means.</p>
   <p>Every Verified Report we sign is in our public <a href="/transparency">list of reports</a>, and this one's <span class="mono">id</span> should appear there.</p>
@@ -137,12 +137,13 @@
     <a class="btn btn-primary" href="/verify/og_1c75f6fa30229ec24aef07b73f31c17f">See a live sample report →</a>
     <a class="btn btn-ghost" href="/methods">Read the methodology</a>
   </div>
+  <p style="font-size:13px;color:var(--muted)">The live sample was issued by an earlier version, so it doesn’t show the part “What was submitted”.</p>
   <div id="allocTalk" style="margin:22px 0 0;padding:16px 18px;border:1px solid var(--line-strong,#d0d7de);border-radius:12px;background:var(--surface,#fff)">
     <p style="margin:0 0 6px;font-weight:700">Evaluate emerging managers? We'd value your view.</p>
     <p style="margin:0 0 10px;font-size:14.5px">Tell us what would make an overfitting attestation useful in your diligence, and what would make you ignore it. A few lines by email is plenty. Allocator feedback shapes what we build.</p>
     <a class="btn btn-primary" id="allocFeedback" href="mailto:support@overfitguard.com?subject=Allocator%20feedback">Email your view →</a>
   </div>
-  <p style="color:var(--muted); font-size:14px; margin-top:16px">Evaluate managers and wish they'd all show their overfitting diligence this way? Point them to <a href="/for-managers">OverfitGuard for managers</a> — issuing a Verified Report takes one click on a passing audit. Managers raising without GIPS: see <a href="/prove-track-record-without-gips">how to prove a track record without GIPS</a>.</p>
+  <p style="color:var(--muted); font-size:14px; margin-top:16px">Evaluate managers and wish they'd all show their overfitting diligence this way? Point them to <a href="/for-managers">OverfitGuard for managers</a> — issuing a Verified Report takes one click when the audit passes and the file has the date of each return. Managers raising without GIPS: see <a href="/prove-track-record-without-gips">how to prove a track record without GIPS</a>.</p>
 </main>
 
 <footer><div class="wrap">

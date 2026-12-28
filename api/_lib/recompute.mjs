@@ -37,19 +37,21 @@ const monthName = (m) => new Date(Date.UTC(0, m, 1)).toLocaleDateString('en-US',
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
  * request can keep the server busy. Throws IssueError if not.
  * @param {{returns:number[], dates:string[], ppy:number, period_start:string, period_end:string, said?:object, read?:object}} body  what the page sent.
- *   `read` is how the page read the file: { column, from: 'returns'|'balances'|'profits'|'totals', start, hidden_rows, no_flows }.
+ *   `read` is how the page read the file: { layout: 'table'|'table-turned' (years by months) with title and tables (how many), or column,
+ *   sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
  *   `said` holds the answers about days without trading, { closed, open }, each exactly what was asked: { n, first }.
- * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the column heading.
+ * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the heading of the
+ *   column, or the title of the table, and the name of the sheet.
  */
 export function checkSubmission(body, now = Date.now()) {
   const { returns, dates, period_start: start, period_end: end, said } = body, ppy = Number(body.ppy), n = Array.isArray(returns) ? returns.length : 0;
   if (n < 2) throw new IssueError('A valid return series is required to issue a Verified Report.');
   if (n > MAX_POINTS) throw new IssueError(`A Verified Report can cover ${many(MAX_POINTS)} returns at most.`);
-  if (!FREQUENCIES[ppy]) throw new IssueError('Choose daily, weekly or monthly as the return frequency.');
-  if (dates == null || (Array.isArray(dates) && !dates.length)) throw new IssueError('A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.');
+  const read = body.read && typeof body.read === 'object' ? body.read : {}, refuse = (why) => { if (why) throw new IssueError(why); };
+  refuse(OGIngest.reportProblem({ trades: read.trades === true, ppy, dated: !(dates == null || (Array.isArray(dates) && !dates.length)) }));
   if (!Array.isArray(dates) || dates.length !== n) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
-  const days = dates.map(realDay), last = days[n - 1], bad = days.findIndex((d) => !(d >= OLDEST && d <= now + DAY));
-  if (bad >= 0) throw new IssueError(Number.isNaN(days[bad]) ? `\u201c${String(dates[bad]).slice(0, 20)}\u201d is not a date we can read. Write each date as 2024-01-31.` : `The date ${iso(days[bad])} is ${days[bad] < OLDEST ? 'before 1900' : 'in the future'}. Check the dates.`);
+  const days = dates.map(realDay), last = days[n - 1], bad = days.findIndex((d) => !(d >= OLDEST && !OGIngest.stillOpen(d, ppy, now)));
+  if (bad >= 0) throw new IssueError(Number.isNaN(days[bad]) ? `\u201c${String(dates[bad]).slice(0, 20)}\u201d is not a date we can read. Write each date as 2024-01-31.` : `The date ${iso(days[bad])} is ${days[bad] < OLDEST ? 'before 1900. Check the dates.' : days[bad] > now + DAY ? 'in the future. Check the dates.' : `in a ${ppy === 12 ? 'month' : 'week'} that hasn\u2019t ended. Leave out its return.`}`);
   const back = days.findIndex((d, i) => i && d <= days[i - 1]);
   if (back > 0) throw new IssueError(days[back] === days[back - 1] ? `Two returns have the date ${iso(days[back])}. Keep one return for each date.` : 'The dates are not in order. Sort your file by date and run the audit again.');
 
@@ -70,25 +72,35 @@ export function checkSubmission(body, now = Date.now()) {
   // Before looking at each day: far too few returns for the time they span.
   if (ppy === 252 && n < 0.6 * ((last - days[0]) / DAY / 7) * 5) throw new IssueError(`Those dates span about ${((last - days[0]) / (365.25 * DAY)).toFixed(1)} years, which doesn\u2019t fit ${many(n)} daily returns. Include every trading day, and enter 0 for a day with no trading.`);
   if (returns.some((x) => typeof x !== 'number' || !Number.isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
-  if (returns.some((x) => x <= -1)) throw new IssueError('A return of \u2212100% or worse means that nothing was left. If your numbers are percentages, such as \u22121.5 for a loss of 1.5%, write them with a percent sign and run the audit again. Otherwise check that they are the return of each period.');
+  refuse(OGIngest.numbersProblem(returns));
 
   // Day by day, and before 1986, where we don't know each holiday, by count.
   const answers = said && typeof said === 'object' ? said : {}, { problem, stated, asked, said: ok } = OGIngest.checkDays(days, returns, answers);
-  if (problem) throw new IssueError(problem);
+  refuse(problem);
   if ((answers.closed && !ok.closed) || (answers.open && !ok.open)) throw new IssueError('Your answer about days without trading doesn\u2019t belong to these returns. Run the audit again and answer the question that appears.');
 
-  const read = body.read && typeof body.read === 'object' ? body.read : {}, from = read.from;
-  if (!['returns', 'balances', 'profits', 'totals'].includes(from)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
-  if (from === 'balances' && read.no_flows !== true) throw new IssueError('These returns were worked out from balances, where a deposit looks like a gain. If no money was added or taken out during this period, tick the box that says so. Otherwise use a file with the return of each period.');
-  const value = Number(read.start), hidden = Number(read.hidden_rows); if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
-  const column = typeof read.column === 'string' ? cleanText(read.column.replace(/["\u201c\u201d]/g, ''), 80) || null : null, out = { column, from };
-  const text = [column ? `The returns come from a column that the issuer headed \u201c${column}\u201d.` : 'The column of returns had no heading.', {
+  // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
+  const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
+  if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || !table && read.column === undefined) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+  // What the issuer says about money added or taken out. Pages loaded before that question had two answers send no_flows.
+  const flows = read.flows === 'none' || read.flows === 'unit' && from === 'balances' ? read.flows : read.no_flows === true && from === 'balances' ? 'none' : null;
+  refuse(OGIngest.flowsProblem(from, flows));
+  const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables), words = (s, max = 80) => (typeof s === 'string' ? cleanText(s.replace(/["\u201c\u201d]/g, ''), max) || null : null);
+  if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
+  const column = table ? null : words(read.column), title = table ? words(read.title) : null, sheet = words(read.sheet), out = { ...(table ? { layout: read.layout, title } : { column }), from }, text = [], what = { returns: 'returns', balances: flows === 'unit' ? 'values' : 'balances', profits: 'profit amounts', totals: 'running totals', factors: 'growth factors' }[from];
+  if (table) text.push(`The ${what} come from a table with a ${read.layout === 'table' ? 'row for each year and a column for each month' : 'column for each year and a row for each month'}${title ? `, titled \u201c${title}\u201d` : ''}.`
+    + (tables > 1 && tables < 1000 && Number.isSafeInteger(tables) ? ` The file has ${tables} such tables, and the issuer chose this one.` : ''));
+  else text.push(column ? `The ${what} come from a column that the issuer headed \u201c${column}\u201d.` : `The column of ${what} had no heading.`);
+  if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
+  text.push({
     returns: 'They were submitted as returns.',
-    balances: 'They were worked out from account balances or prices, where a deposit would look like a gain. The issuer says that no money was added or taken out during this period.',
-    profits: `They were worked out from profit amounts, on a starting account value of ${value.toLocaleString('en-US')} that the issuer gave.`,
-    totals: 'They were worked out from a running total of returns.' }[from]];
-  if (from === 'profits') out.start = value;
-  if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The returns in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+    balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them.'
+      : 'The returns were worked out from them, so a deposit would look like a gain. The issuer says that no money was added or taken out during this period.',
+    profits: `The returns were worked out from them, on a starting account value of ${value.toLocaleString('en-US')} that the issuer gave. Money added or taken out would make them wrong. The issuer says that no money was added or taken out during this period.`,
+    totals: 'The returns were worked out from them.',
+    factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
+  if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
+  if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };
 }
@@ -107,9 +119,7 @@ export function recomputeForAttestation(returns, opts = {}) {
   if (returns.some((x) => typeof x !== 'number' || !isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
   const nums = returns.slice();
   // The page asks before it audits these. Never sign them, whoever sends them: a balance scores like a perfect strategy.
-  if (['levels', 'cumulative', 'total'].includes(OGIngest.analyzeInput(nums).kind)) throw new IssueError('These numbers look like account balances, prices or a running total, not the return of each period. Convert them to returns and run the audit again before issuing.');
-
-  if (OGIngest.analyzeInput(nums).kind === 'factor') throw new IssueError('These numbers look like growth factors, such as 1.004 for a gain of 0.4%. Subtract 1 from each (if they are near 100, divide by 100 first), and run the audit again. If 1.004 means 1.004%, divide each number by 100.');
+  const wrong = OGIngest.numbersProblem(nums); if (wrong) throw new IssueError(wrong);
 
   // The count is signed into the report. Never fill in 1 for a missing one: it is the most flattering value.
   const nTrials = Number(opts.nTrials);
@@ -119,7 +129,7 @@ export function recomputeForAttestation(returns, opts = {}) {
 
   const res = OG.validate(nums, { nTrials, periodsPerYear: ppy });
 
-  if (OG.tooGood(res)) throw new IssueError('These numbers give a Sharpe ratio far above almost any real record, so we can’t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.');
+  if (OG.tooGood(res)) throw new IssueError(OGIngest.reportProblem({ ppy, dated: true, tooGood: true }));
 
   // A fingerprint of everything the verdict depends on, so whoever is shown this file can work the verdict out again.
   const n = nums.length;

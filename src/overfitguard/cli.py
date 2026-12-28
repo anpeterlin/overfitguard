@@ -43,8 +43,8 @@ def _note(text: str) -> None:
     print(f"note: {text}", file=sys.stderr)
 
 
-def _load(path: str) -> Table:
-    table = read_table(path)
+def _load(path: str, column: str | None = None) -> Table:
+    table = read_table(path, column)
     for n in table.notes:
         _note(n)
     return table
@@ -62,7 +62,7 @@ def _one_series(df: pd.DataFrame, column: str | None, trades: bool = False, opti
 _UNIT_MEANS = {"level": ("growth", "an account value or growth of $1"),
                "decimal": ("decimal", "up {0:.6g}% since the start"),
                "percent": ("percent", "up {1:.6g}% since the start")}
-_FLOWS = " Deposits and withdrawals count as gains and losses."
+_FLOWS = " If it is an account value, deposits and withdrawals count as gains and losses."
 _TO_DATE = {"cumpnl": "a running total of profit", "ytd": "the year so far", "qtd": "the quarter so far",
             "mtd": "the month so far"}
 
@@ -83,6 +83,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
             raise SystemExit(f"The losses are larger than --capital {args.capital:,.0f}: nothing would be left {when}. "
                              "Use the account value you really started with. If money was added later, use a file "
                              "with the return of each period.")
+        _note(f"converted {name} from profit amounts, on a starting value of {args.capital:,.0f}. If money was "
+              "added or taken out after that, the result is wrong: use a file with the return of each period.")
         return (values / account.where(values != 0, 1.0)).where(values != 0, 0.0)
     if not benchmark and args.as_is:
         return values
@@ -93,7 +95,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
         raise SystemExit(f"Column {name} is {_TO_DATE[kind]}, not each period's own result. Add --column to read "
                          "another column, or use a file with one return per period.")
     if not benchmark and args.balances and "level" in (units or ["level"]):
-        _note(f"converted {name} from balances or prices, so deposits and withdrawals count as gains and losses.")
+        _note(f"converted {name} from balances or values. If they are account balances, deposits and withdrawals count "
+              "as gains and losses.")
         return total_to_returns(values, "level")
     if kind == "total" or units:
         given = None if benchmark else {"growth": "level"}.get(args.cumulative, args.cumulative)
@@ -120,14 +123,15 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
             return total_to_returns(values, "level")
         raise SystemExit(f"Column {name} looks like account balances, prices or a growth curve, "
                          "not returns.\n"
-                         "Add --balances to convert it to returns (deposits and withdrawals would count as gains and "
-                         "losses), --column to read another column, or --as-is to use it unchanged.")
+                         "Add --balances to convert it to returns (in account balances, deposits and withdrawals would "
+                         "count as gains and losses), --column to read another column, or --as-is to use it unchanged.")
     if kind == "money":
         raise SystemExit(f"Column {name} looks like profit and loss in money, not returns.\n"
                          + ("Use a benchmark file of returns or prices." if benchmark else
-                            "Add --capital 100000 (the account value you started with) to convert it, --column to read "
-                            "another column, or --as-is to use it unchanged.\nIf they are percents (4.2 means 4.2%), "
-                            "write % in the heading, such as 'Return %'."))
+                            "Add --capital 100000 (the account value you started with) to convert it, if no money was "
+                            "added or taken out after that, --column to read another column, or --as-is to use it "
+                            "unchanged.\nIf they are percents (4.2 means 4.2%), write % in the heading, such as "
+                            "'Return %'."))
     if ready.scaled:
         points = _BPS.search(name.lower())
         _note(f"read {name} as " + ("basis points (40 means 0.4%)." if points else "percents (0.4 means 0.4%)."))
@@ -141,7 +145,7 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
 
 def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: bool, periods: int) -> pd.Series:
     """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
-    table = _load(path)
+    table = _load(path, args.benchmark_column)
     raw = _one_series(table.frame, args.benchmark_column, option="--benchmark-column")
     bench = _as_returns(raw, args, table, benchmark=True)
     if not (dated and table.dates is not None):
@@ -171,7 +175,8 @@ def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: b
 
 
 def _frequency(table: Table, given: int | None, values: pd.Series | None = None) -> int:
-    """Periods per year: what the user says, else what the dates say, else daily, and never silently."""
+    """Periods per year: what the user says, else what the dates say. Never a guess: monthly returns read as daily
+    would show a Sharpe 4.6 times too high."""
     if table.order == "unread":
         if given is None:
             raise SystemExit(f"{table.unread} Correct them and run it again. Or, if the oldest row is first, add "
@@ -196,8 +201,8 @@ def _frequency(table: Table, given: int | None, values: pd.Series | None = None)
                   "that never closes the Sharpe shown is about 17% too low. Add --periods 365 for such a market. The "
                   "verdict is the same.")
         return found
-    _note("assuming daily returns (252 a year). For weekly add --periods 52, for monthly --periods 12.")
-    return 252
+    raise SystemExit("Your numbers have no dates. Add how often they are measured: --periods 252 for daily, 52 for "
+                     "weekly, 12 for monthly or 4 for quarterly returns.")
 
 
 def _emit(result, html_path: str | None, kfold=None) -> None:
@@ -224,7 +229,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--trials", type=int, default=None,
                    help="how many configurations you TRIED (be honest; assumes 1, the most flattering, if left out)")
     v.add_argument("--column", default=None,
-                   help="name of the returns column (default: the one that looks like returns)")
+                   help="name of the returns column, or of the table if the file has several year-by-month tables "
+                        "(default: the one that looks like returns)")
     v.add_argument("--balances", action="store_true", help="the column holds balances or prices: convert to returns")
     v.add_argument("--cumulative", nargs="?", const="auto", choices=["auto", "decimal", "percent", "growth"],
                    help="the column holds the return since the start: convert to each period's own return. 0.44 is up "
@@ -237,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
     v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
     v.add_argument("--periods", type=int, default=None,
-                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates)")
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates; "
+                   "needed without them)")
     v.add_argument("--kfold", type=int, default=0,
                    help="also print the Sharpe of this many sub-periods, for information (0 = off)")
     v.add_argument("--embargo", type=int, default=0, help="periods trimmed from each fold end in --kfold")
@@ -250,7 +257,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--block", type=int, default=None,
                    help="moving-block length in periods (default: from record length)")
     s.add_argument("--periods", type=int, default=None,
-                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates)")
+                   help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates; "
+                   "needed without them)")
     s.add_argument("--html", default=None, help="also write a self-contained HTML report here")
 
     d = sub.add_parser("demo", help="run a built-in example on synthetic data — a real verdict, no files needed")
@@ -264,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--periods must be 1 or more")
 
     if args.cmd == "validate":
-        table = _load(args.csv)
+        table = _load(args.csv, args.column)
         raw = _one_series(table.frame, args.column, table.trades > 0)
         if table.dates is not None and not table.trades:
             table.dates = pd.DatetimeIndex(raw.index)         # a row without a number is a missing period
