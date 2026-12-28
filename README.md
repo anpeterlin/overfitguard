@@ -45,8 +45,8 @@ pip install overfitguard
 pip install -e ".[test]"
 ```
 
-PyPI still has 0.5.1. It misreads some files, for example losses written `(0.40%)`, and those fixes are in 0.5.3 (see the
-[changelog](CHANGELOG.md)). Until that is on PyPI, install it from here: `pip install git+https://github.com/anpeterlin/overfitguard`.
+Use 0.6.0 or newer. Older versions misread some files, for example losses written `(0.40%)` (see the
+[changelog](https://github.com/anpeterlin/overfitguard/blob/main/CHANGELOG.md)). To update: `pip install --upgrade overfitguard`.
 
 Then see a real verdict in one command — no data or setup required:
 

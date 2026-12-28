@@ -31,7 +31,10 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.5.3] — not yet on PyPI (0.5.1 is the newest there)
+## [0.6.0] — 2026-12-28
+
+If you use 0.5.1 or older, update: those versions misread some files. A file with several columns of numbers now needs
+`--column`. 0.5.2 and 0.5.3 were never published.
 
 ### Fixed
 - **Files are read the way the website reads them.** Losses written `(0.40%)` were read as -40%. Total rows and title
