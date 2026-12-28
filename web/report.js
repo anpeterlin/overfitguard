@@ -44,7 +44,7 @@
     var tag = ' <span style="color:#946511">· issuer-asserted</span>';
     var assertedRows = '';
     if (as.subject) assertedRows += row('Strategy / fund', esc(as.subject) + tag);
-    if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
+    if (as.period_start || as.period_end) assertedRows += row('Track record', period(as, m) + tag);
     if (Array.isArray(as.days)) as.days.forEach(function (t) { assertedRows += row('Days without trading', esc(t) + tag); });
     // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
     var sent = as.submitted && Array.isArray(as.submitted.text) ? '<div class="sent"><h2>What was submitted</h2>' + as.submitted.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('')
@@ -75,6 +75,7 @@
       + '.cell{flex:1 1 130px;border:1px solid #e6e9ed;border-radius:10px;padding:11px 13px}'
       + '.cell .k{font:600 10px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:#8a94a0}'
       + '.cell .v{font-size:18px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}'
+      + '.cell small{display:block;font-size:10.5px;font-weight:400;line-height:1.4;color:#5b6773;margin-top:3px}'
       + '.split{display:flex;gap:22px;margin:18px 0;flex-wrap:wrap}'
       + '.kv{flex:1 1 320px;min-width:0}'
       + '.kv .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f4}'
@@ -98,7 +99,7 @@
       + '</div></div>'
       + '<div class="metrics">'
       + cell('Verdict', '<span class="pill">' + esc(a.verdict || '—') + '</span>')
-      + cell('Deflated Sharpe', dsrPct(m.dsr))
+      + cell('Deflated Sharpe', dsrPct(m.dsr) + '<small>Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</small>')
       + cell('Out-of-sample Sharpe, annualized', num(m.oos_sharpe))
       + cell('In-sample Sharpe, annualized', num(m.in_sharpe))
       + cell('Returns', int(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : ''))
@@ -134,6 +135,11 @@
       + pre('Signed text', d.canonical) + pre('Public key', d.public_key) + (d.timestamp ? pre('Timestamp token (base64)', d.timestamp) : '') + '</div>';
   }
 
+  // "March 2018" for a monthly record, whether the file dated the month the 1st or the 31st. Dates that fall elsewhere are given in full.
+  function period(as, m) {
+    var ok = function (s) { var d = new Date(s), k = d.getUTCDate(); return /^\d{4}-\d{2}-\d{2}$/.test(s || '') && (k === 1 || k > new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - 4); }, months = m.periods_per_year === 12 && !(as.submitted || {}).moved_dates && ok(as.period_start) && ok(as.period_end);
+    var say = function (s) { return months ? new Date(s).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }) : esc(s || '—'); }; return say(as.period_start) + ' &rarr; ' + say(as.period_end);
+  }
   function cell(k, v) { return '<div class="cell"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
   function row(k, v) { return '<div class="row"><div class="rk">' + k + '</div><div class="rv">' + v + '</div></div>'; }
 

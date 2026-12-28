@@ -17,6 +17,7 @@
 
   // Tolerates %, currency, thousands separators, (accounting) and trailing-minus negatives, unicode
   // dashes. `euro` says the column uses a decimal comma, which settles cells like "1,234".
+  function hundredth(v) { return Number((v / 100).toPrecision(15)); }      // 2.01% is 0.0201, not 0.020099999999999996
   function cleanNum(s, euro) {
     if (s == null) return NaN;
     s = String(s).replace(/^[\uFEFF\u200B]+/, '').trim();
@@ -41,7 +42,7 @@
     var v = Number(s);
     if (!isFinite(v)) return NaN;
     if (neg) v = -Math.abs(v);
-    return pct ? v / 100 : v;
+    return pct ? hundredth(v) : v;
   }
 
   // Does this column use a decimal comma? Only when a cell can't be read any other way and none disagrees.
@@ -897,6 +898,11 @@
       list.push({ i: c, name: header && header[c] || '' });
       choices.push({ col: c, name: header && rows[head][c] || 'Column ' + (c + 1), eg: column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); })[0] });
     }
+    // Months across the top, in a form we can't place: say how to write the table instead of asking which month is the strategy.
+    var heads = choices.map(function (x) { return x.name; }), across = header ? heads.filter(function (n) { return !/^\d{1,2}$/.test(n) && (monthOf(n) || looksLikeDate(n) && isFinite(parseDay(n, false))); }).length : 0, hint = '', AGAIN = ' and add it again.';
+    if (across > 13) hint = 'Your file has a column for each month. Put the dates in one column and the returns beside them, one row for each month,' + AGAIN;
+    else if (across > 9) hint = 'This looks like a table with a row for each year and a column for each month, but we can\u2019t read which years or months they are. Write each year as 2019, head the columns Jan to Dec,' + AGAIN;
+    else if (header && heads.length > 1 && heads.every(function (n) { return /^\W*(fy|cy|ye|(fiscal|calendar) year|year)\W*(19|20)?\d{2}\W*$/i.test(n); }) && column(0).filter(monthOf).length > 9) hint = 'This looks like a table with a column for each year and a row for each month, but we can\u2019t read which years they are. Write each year as 2019' + AGAIN;
     var guess = strategyColumn(list, !!(pairs || listed)), ask = list.length > 1; choices.sort(function (a, b) { return guess.order.indexOf(a.col) - guess.order.indexOf(b.col); });
     var best = guess.rank, col = guess.col, chosen = choices.some(function (x) { return x.col === pick; });
     if (chosen) { col = pick; best = header ? columnRank(header[col]) : 9; }
@@ -913,7 +919,7 @@
     }
     // Rows with a date and a number above the headings.
     if (dates) rows.slice(0, Math.max(0, head)).forEach(function (r) { if (r.length > col && numeric(r[col]) && found.cols.some(function (c) { return looksLikeDate(r[c] || ''); })) unused.push({ line: r.line, text: rowText(r), why: 'above the headings', stop: true }); });
-    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, unused: unused, marked: [], spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: ask, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
+    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, unused: unused, marked: [], spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, hint: hint, col: col, ask: ask, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
       signed: cells.some(hasPct), percent: !!header && /%|percent|\bpct\b/.test(header[col] || '') && !cells.some(hasPct), points: !!header && BPS.test(header[col] || '') && !cells.some(hasPct) };
     info.markedRows = pts.filter(function (p) { return p.mark; }).map(function (p) { return p.line; });
     if (!dates || pts.length < 2) return info;
@@ -1117,7 +1123,7 @@
   // percent sign ("Return %") become decimals, unless that would leave less than 1% of movement a year.
   function prepare(info, ppy) {
     var v = info.values, b = info.basis, sizes = v.filter(Boolean).map(Math.abs).sort(function (x, y) { return x - y; }), mid = sizes[Math.floor(sizes.length / 2)] || 0;      // days without a trade say nothing about the unit
-    var by = info.points ? 10000 : info.percent && (b === 'cum' || mid * (ppy || 252) >= 1) ? 100 : 1, scale = by > 1; if (scale) v = v.map(function (x) { return x / by; });
+    var by = info.points ? 10000 : info.percent && (b === 'cum' || mid * (ppy || 252) >= 1) ? 100 : 1, scale = by > 1; if (scale) v = v.map(function (x) { return Number((x / by).toPrecision(15)); });
     var kind = info.money && !info.converted ? 'dollar' : b === 'cum' ? 'total' : b || analyzeInput(v).kind;
     var curve = (kind === 'cumulative' || kind === 'levels') && !/close|price|equity|balance|\bnav\b|value|index/i.test(info.column || '') && v.reduce(function (a, x) { return Math.max(a, x); }, 0) < 1000;      // nothing says it is a balance
     if ((kind === 'ok' || kind === 'bigpct') && !b) kind = info.signed || scale || info.converted ? 'ok' : looksPercent(v, ppy || 252) ? 'bigpct' : 'ok';

@@ -827,6 +827,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var text = $('data').value, known = box.at(text), read = box.read(text), returns = read.values;
     lastRead = read; $('otherSheet').style.display = known.file && known.file.sheets ? '' : 'none';
     if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(read.hint && !read.converted){ $('result').style.display='none'; showErr(read.hint); return; }
     if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     var ppy = box.frequency(text, read, $('freq').value);
@@ -1523,6 +1524,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     track('checkout_started', { path: email ? 'payfirst' : 'account', plan: plan });
     return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
+      if(/taking you to checkout/.test($('topBanner').textContent)) showBanner('');      // it isn't: what went wrong is said below
       if(err && err.message==='not-signed-in'){
         // Token expired / no session and no email yet — reveal the pay box to collect it.
         var pb=$('payBox'); if(pb){ pb.style.display='block'; }

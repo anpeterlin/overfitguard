@@ -153,7 +153,7 @@ test('what a reader should know is worked out here: the last part in numbers, in
 
 test('checkSubmission: a month dated on the next working day, or before a first that was a weekend, is there; a month left out still isn\u2019t', () => {
   const work = (d, step) => { while (wd(d) % 6 === 0) d += step * DAY; return d; }, after = monthEnds(80).map((d) => work(d, 1)), before = Array.from({ length: 80 }, (_, i) => work(Date.UTC(2020, i, 1), -1)), firsts = Array.from({ length: 80 }, (_, i) => Date.UTC(2020, i, 1)), m = { ppy: 12 };
-  assert.equal(iso(after[1]), '2020-03-02'); for (const l of [after, before]) { const out = submit(l, m)(); assert.match(out.text.at(-1), /^The dates are the file\u2019s own\. Some fall just before or after the end of a month, such as 2020-0\d-0\d\.$/); }
+  assert.equal(iso(after[1]), '2020-03-02'); for (const l of [after, before]) { const out = submit(l, m)(); assert.equal(out.moved_dates, true); assert.match(out.text.at(-1), /^The dates are the file\u2019s own\. Some fall just before or after the end of a month, such as 2020-0\d-0\d\.$/); }
   for (const l of [monthEnds(80), firsts, monthEnds(80).map((d) => work(d, -1)), firsts.map((d) => d + 14 * DAY)]) assert.ok(!submit(l, m)().text.some((s) => /file\u2019s own/.test(s)));
   for (const l of [after, before, firsts]) assert.throws(submit(l.filter((_, i) => i !== 30), m), /no return for .* 2022: it goes from/);
   assert.throws(submit([...after.slice(0, 30), after[30] - 2 * DAY, ...after.slice(30)].filter((d, i, l) => !i || d > l[i - 1]), m), /two returns for/);

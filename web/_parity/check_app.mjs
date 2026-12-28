@@ -371,3 +371,8 @@ test("a line of what we read from a workbook is a row of the sheet, also after b
   const a = await member(), book = (hide) => { const s = X.utils.aoa_to_sheet([["Acme"], ["Internal: draft"], ["Date", "Net return"], ...DAYS.map((d, i) => [d, +up(i)])]), w = X.utils.book_new(); s["!rows"] = []; hide.forEach((r) => (s["!rows"][r - 1] = { hidden: true })); X.utils.book_append_sheet(w, s, "R"); return new Uint8Array(X.write(w, { type: "array", bookType: "xlsx", cellStyles: true })); };
   a.add(book([2, 10, 11]), "h.xlsx"); assert.deepEqual(a.sign().slice(2), ["2 rows were hidden in the issuer’s spreadsheet. The numbers in them are included."]); a.add(book([2]), "h.xlsx"); assert.equal(a.sign().length, 2); delete globalThis.OGAuth;
 });
+
+test("a table whose years we can't place says how to write it; a failed checkout doesn't go on saying that it is opening", async () => {
+  const a = app(); a.file(yearTable(2016, 8).map((l) => l.replace(/^(\d)/, "FY$1")).join("\n")); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /Write each year as 2019, head the columns Jan to Dec/); assert.doesNotMatch(a.$("inputNotice").innerHTML, /Which column/);
+  const banner = /if\(\/taking you to checkout\/\.test\(\$\('topBanner'\)\.textContent\)\) showBanner\(''\);/; assert.match(HTML.slice(HTML.indexOf("function startProCheckout")), banner); assert.match(HTML, /'✓ Signed in — taking you to checkout…'/);
+});

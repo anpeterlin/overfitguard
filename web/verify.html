@@ -215,6 +215,11 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
   }
   function fmtNum(x, dp){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(dp==null?2:dp); }
   function day(s){ var d = /^\d{4}-\d{2}-\d{2}$/.test(s||'') ? new Date(s) : NaN; return isNaN(d) ? s || '—' : d.toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }); }
+  // A month's record runs from one month to another: "March 2018", whether the file dated it the 1st or the 31st. Dates that fall elsewhere are given in full.
+  function span(a, b, monthly){
+    var ok = function(s){ var d = new Date(s), k = d.getUTCDate(), last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 0)).getUTCDate(); return /^\d{4}-\d{2}-\d{2}$/.test(s||'') && (k > last-4 || k === 1); }, m = function(s){ return new Date(s).toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long' }); };
+    return monthly && ok(a) && ok(b) ? m(a) + ' to ' + m(b) : day(a) + ' to ' + day(b);
+  }
   function moment(s){ return new Date(s).toLocaleString('en-US', { timeZone:'UTC', dateStyle:'long', timeStyle:'medium' }) + ' UTC'; }
   function fmtInt(x){ return (x==null || !isFinite(x)) ? '—' : Math.trunc(x).toLocaleString(); }
 
@@ -241,7 +246,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     var know = Array.isArray(a.notes) ? a.notes : []; $('knowBody').innerHTML = know.map(function(t){ return '<div style="margin-top:4px">' + esc(t) + '</div>'; }).join(''); $('knowBox').classList.toggle('hide', !know.length);
     var dsrPct = (m.dsr==null || !isFinite(m.dsr)) ? null : Math.min(99.9, m.dsr*100);
     $('metrics').innerHTML =
-      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%') +
+      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%<div style="font:400 11.5px/1.45 inherit;font-family:inherit;color:var(--muted);margin-top:3px">Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</div>') +
       cell('Out-of-sample Sharpe, annualized', fmtNum(m.oos_sharpe)) +
       cell('In-sample Sharpe, annualized', fmtNum(m.in_sharpe)) +
       cell('Returns', fmtInt(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : '')) +
@@ -283,7 +288,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     if (as.subject || as.period_start || as.period_end) {
       var parts = [];
       if (as.subject) parts.push('<div><span style="color:var(--muted)">Strategy / fund:</span> <strong>' + esc(as.subject) + '</strong></div>');
-      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(day(as.period_start)) + ' to ' + esc(day(as.period_end)) + '</div>');
+      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(span(as.period_start, as.period_end, m.periods_per_year === 12 && !(as.submitted||{}).moved_dates)) + '</div>');
       if (Array.isArray(as.days)) as.days.forEach(function(t){ parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Stated by the issuer:</span> ' + esc(t) + '</div>'); });
       $('assertedBody').innerHTML = parts.join('');
       asBox.classList.remove('hide');

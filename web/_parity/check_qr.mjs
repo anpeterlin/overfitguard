@@ -132,3 +132,11 @@ test('report: the last part is given in numbers, in old records too, and what to
   for (const [v, n] of [[5, 86], [4, 2600], [6, 60]]) assert.doesNotMatch(show(v, n), /fewer than 86/);
   const six = show(6, 60, { metrics: { ...SAMPLE.attestation.metrics, n_periods: 60, n_last: 30 }, notes: ['Sharpe ratios are measured against zero.', '<b>x</b>'] }); assert.match(six, /What to know about the result<\/h2><p>Sharpe ratios are measured against zero\.<\/p><p>&lt;b&gt;x/); assert.doesNotMatch(show(5, 60), /What to know/);
 });
+
+test('report and verify page: a monthly record runs from month to month, however the file dated it; the Deflated Sharpe is not called a chance', () => {
+  const verify = readFileSync(new URL('../verify.html', import.meta.url), 'utf8'), cut = (n) => new RegExp(` {2}function ${n}\\([\\s\\S]*?\\n {2}\\}|  function ${n}\\(.*\\}\\n`).exec(verify)[0], span = new Function(/ {2}function day\(s\).*/.exec(verify)[0] + '\n' + cut('span') + 'return span;')();
+  const show = (a, b, ppy, submitted) => /Track record<\/div><div class="rv">([^<]*)/.exec(OGReport.verifiedReportHtml({ ...SAMPLE, attestation: { ...SAMPLE.attestation, metrics: { ...SAMPLE.attestation.metrics, periods_per_year: ppy }, asserted: { period_start: a, period_end: b, submitted } } }))[1];
+  for (const a of ['2018-03-01', '2018-03-31', '2018-03-30', '2018-03-29']) { assert.equal(show(a, '2026-11-30', 12), 'March 2018 &rarr; November 2026 '); assert.equal(span(a, '2026-11-30', true), 'March 2018 to November 2026'); }
+  assert.equal(show('2018-03-15', '2026-11-15', 12), '2018-03-15 &rarr; 2026-11-15 '); assert.equal(show('2018-03-01', '2026-11-30', 252), '2018-03-01 &rarr; 2026-11-30 '); assert.equal(show('2019-12-31', '2027-02-01', 12, { moved_dates: true, text: [] }), '2019-12-31 &rarr; 2027-02-01 '); assert.equal(span('2018-03-01', '2026-11-30', false), 'March 1, 2018 to November 30, 2026');
+  assert.match(verify, /as\.submitted\|\|\{\}\)\.moved_dates/); for (const x of [verify, OGReport.verifiedReportHtml(SAMPLE)]) assert.match(x, /Not the chance that the edge is real\. A strategy with no edge would reach 95% about 1 time in 20\./);
+});

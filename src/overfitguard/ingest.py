@@ -134,7 +134,7 @@ def _clean_number(s: str, euro: bool = False) -> float:
     if not math.isfinite(v):
         return math.nan
     v = -abs(v) if neg else v
-    return v / 100 if pct else v
+    return float(f"{v / 100:.15g}") if pct else v          # 2.01% is 0.0201, not 0.020099999999999996
 
 
 def _is_euro(cells: list[str]) -> bool:
@@ -1220,6 +1220,24 @@ def strategy_column(names: list[str], trades: bool = False) -> Guess:
     return Guess(names[at], len(names) > 1, clear, len(names) == 1 or clear and _says_net_return(it))
 
 
+def _table_hint(names: list[str], first: list[str]) -> str:
+    """Months across the top, in a form we can't place: how to write the table."""
+    across = sum(not re.fullmatch(r"\d{1,2}", n) and bool(_month_of(n) or _looks_like_date(n) and
+                                                          _parse_day(n, False) is not None) for n in names)
+    if across > 13:
+        return ("the file has a column for each month. Put the dates in one column and the returns beside them, one "
+                "row for each month.")
+    if across > 9:
+        return ("this looks like a table with a row for each year and a column for each month, but there is no telling "
+                "which years or months they are. Write each year as 2019 and head the columns Jan to Dec.")
+    years = r"\W*(fy|cy|ye|(fiscal|calendar) year|year)\W*(19|20)?\d{2}\W*"
+    if len(names) > 1 and all(re.fullmatch(years, n, re.IGNORECASE) for n in names) and sum(map(bool, map(
+            _month_of, first))) > 9:
+        return ("this looks like a table with a column for each year and a row for each month, but there is no telling "
+                "which years they are. Write each year as 2019.")
+    return ""
+
+
 def read_table(path: str, column: str | None = None) -> Table:
     """Read a CSV: numeric columns only, dates taken out, oldest row first. `column`: the table to read, when
     the file has several year-by-month tables."""
@@ -1317,6 +1335,9 @@ def read_table(path: str, column: str | None = None) -> Table:
                        if len(r) > i and _numeric(r[i]) and any(c < len(r) and _looks_like_date(r[c]) for c in used)]
     if not out:
         raise SystemExit(f"No numeric return column found in {path}.")
+    hint = _table_hint([n for n in out if header], cols[0])
+    if hint:
+        raise SystemExit(f"{path}: {hint}")
     frame, signed = pd.DataFrame(out), frozenset(signed)
 
     if raw is None:
@@ -1568,7 +1589,7 @@ def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
     scaled = points or (bool(_PERCENT_NAME.search(heading)) and not signed
                         and (basis == "cum" or mid * (ppy or 252) >= 1))
     if scaled:
-        values = values / (10_000 if points else 100)
+        values = (values / (10_000 if points else 100)).map(lambda x: float(f"{x:.15g}"))
     kind = "total" if basis == "cum" else basis or kind_of(values.to_numpy())
     if kind in ("percent", "returns"):
         big = not signed and not scaled and looks_percent(values.to_numpy(), ppy or 252)

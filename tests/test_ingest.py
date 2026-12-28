@@ -845,3 +845,28 @@ def test_the_month_a_date_stands_for_is_the_same_on_the_website():
                          input=json.dumps([[str(d) for d in x] for x in lists]))
     assert [[str(d) for d in _closing(x, 12)] for x in lists] == json.loads(out.stdout)
     assert _closing(lists[2], 12) == ends
+
+
+def test_months_we_cannot_place_say_how_to_write_the_table(tmp_path):
+    path = tmp_path / "t.csv"
+    years = [f"FY{y}," + ",".join(["1.5%"] * 12) for y in range(2019, 2025)]
+    turned = [f"{m},1%,2%" for m in _MON.split(",")]
+    wide = "Fund," + ",".join(f"{2024 + m // 12}-{m % 12 + 1:02d}" for m in range(24))
+    wide += "\nA" + ",1%" * 24 + "\nB" + ",1%" * 24
+    for text, said in (("\n".join(["Year," + _MON, *years]), "head the columns Jan to Dec"),
+                       ("\n".join(["Month,FY2023,FY2024", *turned]), "Write each year as 2019"),
+                       (wide, "Put the dates in one column")):
+        path.write_text(text)
+        with pytest.raises(SystemExit, match=said):
+            read_table(str(path))
+
+
+def test_the_name_suggested_for_a_table_is_one_that_says_net(tmp_path):
+    path = tmp_path / "t.csv"
+    for names, said in ((("Gross", "Net", "S&P 500"), "such as --column 'Net'."),
+                        (("Fund", "S&P 500"), "name of the table.")):
+        rows = [f"{y},{n}{_year_row(y, 1)[4:]}" for y in (2020, 2021) for n in names]
+        path.write_text(_month_table(rows))
+        with pytest.raises(SystemExit) as stop:
+            read_table(str(path))
+        assert str(stop.value).endswith(said)

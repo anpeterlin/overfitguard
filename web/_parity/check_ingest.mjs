@@ -515,3 +515,11 @@ test("the last month counts as ended by the month it stands for, and a week date
   assert.deepEqual(["2026-12-26", "2026-12-27", "2026-12-28"].map((t) => I.stillOpen(on("2026-12-27"), 52, on(t))), [true, false, false]);
   const firsts = Array.from({ length: 24 }, (_, i) => Date.UTC(2020, i, 1)); assert.deepEqual(I.closing(firsts, 12).slice(0, 2).map(iso), ["2020-01-31", "2020-02-29"], "a file of firsts names its own months");
 });
+
+test("months or years we can't place: how to write the table, not a question about twelve columns; percents come out clean", () => {
+  const rows = (f) => YEARS.map((y) => `${f(y)},${twelve(1)}`).join("\n"), hint = (t) => I.parseInput(t).hint;
+  assert.match(hint(`Year,${MON}\n` + rows((y) => "FY" + y)), /a row for each year and a column for each month, .*Write each year as 2019, head the columns Jan to Dec/); assert.match(hint("Year," + Array.from({ length: 12 }, (_, m) => `2026-${String(m + 1).padStart(2, "0")}-01`).join(",") + "\n" + rows((y) => y)), /head the columns Jan to Dec/);
+  assert.match(hint("Fund," + Array.from({ length: 24 }, (_, m) => `${2024 + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, "0")}`).join(",") + "\n" + ["A", "B", "C"].map((n) => n + ",1%".repeat(24)).join("\n")), /Put the dates in one column/); assert.match(hint("Month,FY2023,FY2024\n" + MON.split(",").map((m) => m + ",1%,2%").join("\n")), /a column for each year/);
+  for (const t of [`Year,${MON}\n` + rows((y) => y), "Date,Net,Gross\n2024-01-31,1%,2%\n2024-02-29,1%,2%", "Date,1 Year,3 Year\n2024-01-31,1%,2%\n2024-02-29,1%,2%"]) assert.ok(!hint(t));
+  assert.deepEqual([I.cleanNum("2.01%"), I.cleanNum("-14.80%"), I.cleanNum("0.75%"), I.cleanNum("(0.07%)")], [0.0201, -0.148, 0.0075, -0.0007]); assert.equal(I.prepare(I.parseInput("Date,Return %\n2024-01-31,2.01\n2024-02-29,-3.03\n2024-03-31,4.07"), 12).values.join(), "0.0201,-0.0303,0.0407");
+});
