@@ -163,7 +163,7 @@ _BARE_YEAR = re.compile(r"(19|20)\d{2}$")
 
 def _unmark(c: str) -> str | None:
     """The cell without its mark, or None when it has none or is neither a number nor a date."""
-    if not _MARK_END.search(c) or not re.search(r"\d", c):
+    if len(c) > 80 or not _MARK_END.search(c) or not re.search(r"\d", c):
         return None
     before = t = c.strip()
     while True:

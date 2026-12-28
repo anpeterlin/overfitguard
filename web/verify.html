@@ -246,7 +246,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     var know = Array.isArray(a.notes) ? a.notes : []; $('knowBody').innerHTML = know.map(function(t){ return '<div style="margin-top:4px">' + esc(t) + '</div>'; }).join(''); $('knowBox').classList.toggle('hide', !know.length);
     var dsrPct = (m.dsr==null || !isFinite(m.dsr)) ? null : Math.min(99.9, m.dsr*100);
     $('metrics').innerHTML =
-      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%<div style="font:400 11.5px/1.45 inherit;font-family:inherit;color:var(--muted);margin-top:3px">Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</div>') +
+      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%<div style="font-size:11.5px;font-weight:400;line-height:1.45;color:var(--muted);margin-top:3px">Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</div>') +
       cell('Out-of-sample Sharpe, annualized', fmtNum(m.oos_sharpe)) +
       cell('In-sample Sharpe, annualized', fmtNum(m.in_sharpe)) +
       cell('Returns', fmtInt(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : '')) +

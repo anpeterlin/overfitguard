@@ -69,7 +69,7 @@
   var MARK = /\s*(\*+|[\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3\u2070-\u207f\u1d43-\u1d6a\u1d9c-\u1dbf]+|[(\[](?:est\.?|estimated?|prelim\.?|preliminary|[a-z]|\d{1,2})[)\]])$/i, WORD_MARK = /\s*\b(est\.?|estimated?|prelim\.?|preliminary)$/i, LETTER_MARK = /^(.*[.,]\d+%?|.*%\)?)\s*(e)$/i;
   /** The cell without its mark, or null when it has none or is neither a number nor a date. */
   function unmark(c) {
-    if (!/\d/.test(c) || !/[^\d%.,\-]$/.test(c) && !/est\.$|prelim\.$/i.test(c)) return null;
+    if (c.length > 80 || !/\d/.test(c) || !/[^\d%.,\-]$/.test(c) && !/est\.$|prelim\.$/i.test(c)) return null;
     var t = c.trim(), m, before = t; while ((m = MARK.exec(t)) && m.index) t = t.slice(0, m.index);
     if (t === before && (m = WORD_MARK.exec(t)) && m.index) t = t.slice(0, m.index); else if (t === before && (m = LETTER_MARK.exec(t))) t = m[1];
     if (t === before && (m = /^\((.*\d%?)[*\u2020\u2021]+\)$/.exec(t))) t = '(' + m[1] + ')';
