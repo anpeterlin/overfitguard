@@ -499,21 +499,41 @@
     if (gone.length && !certain) { info.missing = gone.length; info.missingDays = gone; after(days.filter(function (d) { return d < gone[0]; }).pop()); }
     else info.missing += gone.length;
     info.years = (days[days.length - 1] - days[0]) / (365.25 * DAY); info.extra = check.extra.length; info.extraDays = check.extra; info.unsure = !check.sure && !certain;
-    info.old = days.filter(function (d) { return d < OLD; }).length; info.future = days.filter(function (d) { return stillOpen(d, info.ppy); }).length;
+    info.old = days.filter(function (d) { return d < OLD; }).length; info.future = closing(days, info.ppy).filter(function (d) { return stillOpen(d, info.ppy); }).length;
   }
 
   // ---- Which period hasn't ended yet, and which audits can become a Verified Report: one rule each for the page and the server ----
-  /** Is the period this date stands for still running? A month or quarter has ended on its last weekday. A week dated Sunday or Monday runs to its Friday. */
+  /** Which month each date stands for, counted from year 0. A month's return may be dated a day or three late, or before the first of the next month,
+   *  because that day was a weekend: the file's other dates show the habit. */
+  function monthsOf(days) {
+    var starts = 0, ends = 0, at = days.map(function (d) { var x = new Date(d), y = x.getUTCFullYear(), m = x.getUTCMonth(), k = x.getUTCDate(), o = { m: y * 12 + m, b: y * 12 + m + (k > 3 ? 1 : 0), near: k < 4 || k > new Date(Date.UTC(y, m + 1, 0)).getUTCDate() - 3 }; if (o.near) { if (k < 4) starts++; else ends++; } return o; });
+    if (!starts || !ends || starts + ends < 0.8 * days.length) return at.map(function (o) { return o.m; });
+    var closes = ends >= 0.1 * (starts + ends); return at.map(function (o) { return o.near ? o.b - (closes ? 1 : 0) : o.m; });
+  }
+  /** The day that says whether each period has ended: for months, the end of the month the date stands for. */
+  function closing(days, ppy) { return ppy === 12 ? monthsOf(days).map(function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); }) : days; }
+  function monthText(m) { return new Date(Date.UTC(Math.floor(m / 12), m % 12, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }); }
+  /** Every month or week once, or what is wrong. One rule for the page and the server. */
+  function periodProblem(days, ppy) {
+    var iso = function (d) { return new Date(d).toISOString().slice(0, 10); }, i;
+    if (ppy === 12) for (var m = monthsOf(days), k = 1; k < m.length; k++) {
+      if (m[k] === m[k - 1]) return 'Your file has two returns for ' + monthText(m[k]) + ', dated ' + iso(days[k - 1]) + ' and ' + iso(days[k]) + '. Keep one for each month.';
+      if (m[k] !== m[k - 1] + 1) return 'Your file has no return for ' + monthText(m[k - 1] + 1) + ': it goes from ' + iso(days[k - 1]) + ' to ' + iso(days[k]) + '. Include every month, and enter 0 for a month with no trading.';
+    }
+    if (ppy === 52) for (i = 1; i < days.length; i++) if (!(days[i] - days[i - 1] >= 4 * DAY && days[i] - days[i - 1] <= 10 * DAY)) return 'Your weekly returns go from ' + iso(days[i - 1]) + ' to ' + iso(days[i]) + '. Include every week once, and enter 0 for a week with no trading.';
+    return '';
+  }
+  /** Is the period this date stands for still running? A month or quarter has ended on its last weekday. A week dated Monday runs to its Friday, and one dated Sunday ends that day. */
   function stillOpen(day, ppy, now) {
     var today = Math.floor((now || Date.now()) / DAY) * DAY, x = new Date(day), end = day, m = x.getUTCMonth(), w = x.getUTCDay();
     if (ppy === 252) return day > today + DAY;
-    if (ppy === 52) end += (w === 1 ? 4 : w === 0 ? 5 : w === 6 ? -1 : 0) * DAY;
+    if (ppy === 52) end += (w === 1 ? 4 : w === 6 ? -1 : 0) * DAY;
     else for (end = Date.UTC(x.getUTCFullYear(), m + (ppy === 4 && x.getUTCDate() === 1 && m % 3 === 0 ? 3 : 1), 0); new Date(end).getUTCDay() % 6 === 0;) end -= DAY;
     return today < end;
   }
   /** Leaves out the last row when its month, week or quarter hasn't ended, and says so in `left`. `days` ascends beside info.values. */
   function leaveOpen(info, days) {
-    var n = days.length, d = days[n - 1]; if (n < 3 || !(info.ppy < 252) || !stillOpen(d, info.ppy) || stillOpen(days[n - 2], info.ppy)) return days;
+    var n = days.length, ends = closing(days, info.ppy), d = ends[n - 1]; if (n < 3 || !(info.ppy < 252) || !stillOpen(d, info.ppy) || stillOpen(ends[n - 2], info.ppy)) return days;
     info.values = info.values.slice(0, -1); if (info.lines) info.lines = info.order === 'reversed' ? info.lines.slice(1) : info.lines.slice(0, -1);
     info.left = info.ppy === 52 ? 'the week of ' + new Date(d).toISOString().slice(0, 10) : (info.ppy === 4 ? 'the quarter of ' : '') + new Date(d).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
     return days.slice(0, -1);
@@ -532,7 +552,7 @@
     return from === 'profits' ? 'Your returns were worked out from profit amounts, and money added or taken out would make them wrong. A Verified Report needs your statement that there was none. If there was, use a file with the return of each period.'
       : 'Your returns were worked out from balances or values. A Verified Report needs your statement that they are values per share or an index, or that no money was added or taken out. If neither is true, use a file with the return of each period.';
   }
-  /** Can this audit become a Verified Report? '' if it can, or why not and what would make it possible. o: { trades, several, ppy, dated, order, often, values, tooGood, days, from, flows, unused, units }.
+  /** Can this audit become a Verified Report? '' if it can, or why not and what would make it possible. o: { trades, several, ppy, dated, order, often, values, tooGood, days, from, flows, unused, units, list: the days }.
    *  often: how often the dates come. days: what is wrong with them (dateProblem). The page asks before it offers anything, the server before it signs. */
   function reportProblem(o) {
     var left = (o.unused || []).filter(function (u) { return u.stop; });
@@ -543,7 +563,7 @@
     if (!o.dated) return 'A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.';
     if (o.often && o.often !== o.ppy) return 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.';
     if (left.length) return 'We didn\u2019t use everything in your file that looks like a return: ' + nameUnused(left) + '. A Verified Report can\u2019t leave that out. Correct your file, or remove what doesn\u2019t belong, and add it again.';
-    return unitsProblem(o) || o.values && numbersProblem(o.values) || (o.tooGood ? 'These numbers give a Sharpe ratio far above almost any real record, so we can\u2019t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.' : '') || o.days || flowsProblem(o.from, o.flows);
+    return unitsProblem(o) || o.values && numbersProblem(o.values) || (o.tooGood ? 'These numbers give a Sharpe ratio far above almost any real record, so we can\u2019t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.' : '') || o.days || o.list && periodProblem(o.list, o.ppy) || flowsProblem(o.from, o.flows);
   }
 
   // Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none.
@@ -1272,7 +1292,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, unmark: unmark, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });

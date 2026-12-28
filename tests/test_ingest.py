@@ -12,6 +12,7 @@ import pytest
 from overfitguard import validate
 from overfitguard.cli import main
 from overfitguard.ingest import (
+    _closing,
     _index,
     _still_open,
     benchmarks,
@@ -824,3 +825,23 @@ def test_percents_without_a_sign_are_a_question(tmp_path, capsys):
         assert main(["validate", str(path), "--trials", "1", "--as-is"]) == 0
     pd.DataFrame({"Date": MONTHS, "Net": X + 0.01}).to_csv(path, index=False)
     assert main(["validate", str(path), "--trials", "1"]) == 0
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
+def test_the_month_a_date_stands_for_is_the_same_on_the_website():
+    ends = [d.date() for d in pd.date_range("2020-01-01", periods=60, freq="MS") + pd.offsets.MonthEnd(0)]
+    firsts = [d.date() for d in pd.date_range("2020-01-01", periods=60, freq="MS")]
+
+    def moved(days, step):
+        return [d + timedelta(days=step * (({5: 2, 6: 1} if step > 0 else {5: 1, 6: 2}).get(d.weekday(), 0)))
+                for d in days]
+
+    lists = [ends, firsts, moved(ends, 1), moved(ends, -1), moved(firsts, 1), moved(firsts, -1),
+             [d + timedelta(days=14) for d in firsts], [*ends[:30], date(2022, 7, 1), *ends[31:]]]
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+          "console.log(JSON.stringify(f.map(l=>I.closing(l.map(d=>Date.parse(d)),12)"
+          ".map(d=>new Date(d).toISOString().slice(0,10)))))")
+    out = subprocess.run(["node", "-e", js, str(READER)], capture_output=True, text=True, check=True,
+                         input=json.dumps([[str(d) for d in x] for x in lists]))
+    assert [[str(d) for d in _closing(x, 12)] for x in lists] == json.loads(out.stdout)
+    assert _closing(lists[2], 12) == ends

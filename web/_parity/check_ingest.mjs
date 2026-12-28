@@ -508,3 +508,10 @@ test("what stands beside a record: figures and notes are no alarm, a month or a 
   const col = (more) => I.parseInput(["Date,Net", ...Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2019, i + 1, 0)).toISOString().slice(0, 10) + ",1.0%"), ...more].join("\n"));
   for (const more of [["Total,99%"], ["Sharpe ratio,1.2", "Volatility,7%", "Source: Lakeside."], ["* Preliminary"]]) { const r = col(more); assert.equal(r.values.length, 70, more.join()); assert.equal(why(r), "", more.join()); }
 });
+
+test("the last month counts as ended by the month it stands for, and a week dated Sunday ended that day", () => {
+  const iso = (d) => new Date(d).toISOString().slice(0, 10), on = Date.parse, end = (y, m) => { let d = Date.UTC(y, m + 1, 0); while (new Date(d).getUTCDay() % 6 === 0) d += 864e5; return d; };      // the next working day
+  const late = Array.from({ length: 73 }, (_, i) => end(2021, i)); assert.equal(iso(late.at(-1)), "2027-02-01"); assert.equal(iso(I.closing(late, 12).at(-1)), "2027-01-31"); assert.equal(I.stillOpen(I.closing(late, 12).at(-1), 12, on("2027-02-01")), false); assert.equal(I.stillOpen(late.at(-1), 12, on("2027-02-01")), true, "the date alone would be February");
+  assert.deepEqual(["2026-12-26", "2026-12-27", "2026-12-28"].map((t) => I.stillOpen(on("2026-12-27"), 52, on(t))), [true, false, false]);
+  const firsts = Array.from({ length: 24 }, (_, i) => Date.UTC(2020, i, 1)); assert.deepEqual(I.closing(firsts, 12).slice(0, 2).map(iso), ["2020-01-31", "2020-02-29"], "a file of firsts names its own months");
+});

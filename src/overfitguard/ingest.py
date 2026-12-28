@@ -876,14 +876,29 @@ def _example(names: list[str]) -> str:
     return f", such as --column {net[0]!r}" if len(net) == 1 else ""
 
 
+def _closing(days: list[date], ppy: int | None) -> list[date]:
+    """The day that says whether each period has ended: for months, the end of the month the date stands for. A return may
+    be dated a day or three late, or before the first of the next month, because that day was a weekend: the file's
+    other dates show the habit. The website and the server use the same rule (monthsOf in web/ingest.js)."""
+    if ppy != 12:
+        return days
+    month = [12 * d.year + d.month - 1 for d in days]
+    start = [d.day < 4 for d in days]
+    end = [d.day > calendar.monthrange(d.year, d.month)[1] - 3 for d in days]
+    if any(start) and any(end) and sum(start) + sum(end) >= 0.8 * len(days):
+        closes = sum(end) >= 0.1 * (sum(start) + sum(end))
+        month = [m - closes if s else m + 1 - closes if e else m for m, s, e in zip(month, start, end)]
+    return [date(m // 12, m % 12 + 1, calendar.monthrange(m // 12, m % 12 + 1)[1]) for m in month]
+
+
 def _still_open(day: date, ppy: int, today: date | None = None) -> bool:
     """Is the period this date stands for still running? A month or quarter has ended on its last weekday. A week dated
-    Sunday or Monday runs to its Friday. The website and the server use the same rule."""
+    Monday runs to its Friday, and one dated Sunday ends that day. The website and the server use the same rule."""
     today = today or datetime.now(timezone.utc).date()
     if ppy == 252:
         return day > today + timedelta(days=1)
     if ppy == 52:
-        end = day + timedelta(days={0: 4, 6: 5, 5: -1}.get(day.weekday(), 0))
+        end = day + timedelta(days={0: 4, 5: -1}.get(day.weekday(), 0))
     else:
         m = day.month + (2 if ppy == 4 and day.day == 1 and day.month % 3 == 1 else 0)
         end = date(day.year, m, calendar.monthrange(day.year, m)[1])
@@ -896,7 +911,7 @@ def _ended(table: Table, ppy: int | None) -> Table:
     """Without the last row if its month, week or quarter hasn't ended, and a note that says so."""
     if table.dates is None or ppy not in (52, 12, 4) or len(table.dates) < 3:
         return table
-    before, last = table.dates[-2].date(), table.dates[-1].date()
+    before, last = _closing([d.date() for d in table.dates], ppy)[-2:]
     if _still_open(last, ppy) and not _still_open(before, ppy):
         table.frame, table.dates = table.frame.iloc[:-1], table.dates[:-1]
         name = f"the week of {last:%Y-%m-%d}" if ppy == 52 else f"{'the quarter of ' * (ppy == 4)}{last:%B %Y}"
@@ -1428,7 +1443,7 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
     old = sum(d < _day(1900, 1, 1) for d in days)
     if old:
         problems.append(f"{old} date{'s are' if old > 1 else ' is'} before 1900. Correct the dates.")
-    ahead = sum(_still_open(d.date(), ppy) for d in dates)
+    ahead = sum(_still_open(d, ppy) for d in _closing([d.date() for d in dates], ppy))
     if ahead:
         problems.append(f"{ahead} date{'s are' if ahead > 1 else ' is'} in the future. "
                         "Leave out any projected returns.")

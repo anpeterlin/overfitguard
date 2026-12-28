@@ -79,7 +79,7 @@ test('checkSubmission: other dates, another frequency, missing months and weeks 
   assert.throws(submit(ny, { period_end: undefined }), /first and last date/); assert.throws(submit(ny, { period_end: '2024-02-31' }), /Enter those dates/);
   const months = monthEnds(60), m = { ppy: 12 }; assert.doesNotThrow(submit(months, m)); assert.throws(submit(months), /frequency don\u2019t match/); assert.throws(submit(ny, m), /frequency don\u2019t match/);
   assert.doesNotThrow(submit(months, { ...m, period_start: '2020-01-01' }));                                                          // the same month
-  assert.throws(submit(months.filter((_, i) => i !== 26), m), /no return for March 2022\. Include every month/); assert.throws(submit([...months.slice(0, 5), months[5] - 20 * DAY, ...months.slice(5)], m), /two returns for June 2020/);
+  assert.throws(submit(months.filter((_, i) => i !== 26), m), /no return for March 2022: it goes from 2022-02-28 to 2022-04-30\. Include every month/); assert.throws(submit([...months.slice(0, 5), months[5] - 20 * DAY, ...months.slice(5)], m), /two returns for June 2020/);
   assert.doesNotThrow(submit(fridays, { ppy: 52 })); assert.throws(submit(fridays.filter((_, i) => i !== 40), { ppy: 52 }), /Include every week once/);
   // One made-up month of daily dates, repeated, or 84 dates in a row for seven years of monthly returns.
   assert.throws(submit(span('2024-01-02', '2024-06-28', open).slice(0, 84), { period_start: '2018-01-31', period_end: '2024-12-31' }), /Your file runs from/);
@@ -149,4 +149,14 @@ test('what a reader should know is worked out here: the last part in numbers, in
   let s = 0; const smooth = run(gen(3, 120, 0, 0.004).map((x) => 0.01 + (s = 0.6 * s + x))); assert.ok(smooth.notes.some((t) => /^Each return partly repeats the one before it \(a correlation of 0\.\d\d\)\./.test(t)), smooth.notes.join('|')); assert.ok(!strong.notes.some((t) => /repeats/.test(t)));
   const held = /^This result holds for up to ([\d,]+) strateg(y|ies) tried\. With more, it would no longer pass\.$/, tried = [1, 3, 9, 27, 81, 243].find((n) => run(flat, n).notes.some((t) => held.test(t))), up = Number(held.exec(run(flat, tried).notes.at(-1))[1].replace(/,/g, '')); assert.ok(up >= tried && up < 10 * tried, `${tried} ${up}`); assert.equal(run(flat, up).verdict, 'LIKELY_REAL'); assert.notEqual(run(flat, up + 1).verdict, 'LIKELY_REAL');
   assert.deepEqual(run(gen(42, 84, 0, 0.02)).notes, []);
+});
+
+test('checkSubmission: a month dated on the next working day, or before a first that was a weekend, is there; a month left out still isn\u2019t', () => {
+  const work = (d, step) => { while (wd(d) % 6 === 0) d += step * DAY; return d; }, after = monthEnds(80).map((d) => work(d, 1)), before = Array.from({ length: 80 }, (_, i) => work(Date.UTC(2020, i, 1), -1)), firsts = Array.from({ length: 80 }, (_, i) => Date.UTC(2020, i, 1)), m = { ppy: 12 };
+  assert.equal(iso(after[1]), '2020-03-02'); for (const l of [after, before]) { const out = submit(l, m)(); assert.match(out.text.at(-1), /^The dates are the file\u2019s own\. Some fall just before or after the end of a month, such as 2020-0\d-0\d\.$/); }
+  for (const l of [monthEnds(80), firsts, monthEnds(80).map((d) => work(d, -1)), firsts.map((d) => d + 14 * DAY)]) assert.ok(!submit(l, m)().text.some((s) => /file\u2019s own/.test(s)));
+  for (const l of [after, before, firsts]) assert.throws(submit(l.filter((_, i) => i !== 30), m), /no return for .* 2022: it goes from/);
+  assert.throws(submit([...after.slice(0, 30), after[30] - 2 * DAY, ...after.slice(30)].filter((d, i, l) => !i || d > l[i - 1]), m), /two returns for/);
+  // the page finds the same before it offers anything
+  const day11 = fridays.map((d, i) => (i === 50 ? d + 4 * DAY : d)).filter((_, i) => i !== 51); for (const [l, ppy] of [[day11, 52], [after.filter((_, i) => i !== 9), 12]]) { let said = ''; try { submit(l, { ppy })(); } catch (e) { said = e.message; } assert.ok(said); assert.equal(OGIngest.periodProblem(l, ppy), said); assert.equal(OGIngest.reportProblem({ ppy, dated: true, often: ppy, list: l, from: 'returns' }), said); }
 });

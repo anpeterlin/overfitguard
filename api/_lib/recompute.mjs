@@ -22,7 +22,6 @@ export class IssueError extends Error {}
 const DAY = 86400000, OLDEST = Date.UTC(1900, 0, 1), iso = (d) => new Date(d).toISOString().slice(0, 10), many = (k) => k.toLocaleString('en-US');
 /** A real calendar date written 2024-01-31, in ms; NaN for anything else, February 31 included. */
 const realDay = (s) => { const d = typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(d) && iso(d) === s ? d : NaN; };
-const monthName = (m) => new Date(Date.UTC(0, m, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long' });
 
 /**
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
@@ -41,7 +40,7 @@ export function checkSubmission(body, now = Date.now()) {
   const read = body.read && typeof body.read === 'object' ? body.read : {}, refuse = (why) => { if (why) throw new IssueError(why); };
   refuse(OGIngest.reportProblem({ trades: read.trades === true, ppy, dated: !(dates == null || (Array.isArray(dates) && !dates.length)) }));
   if (!Array.isArray(dates) || dates.length !== n) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
-  const days = dates.map(realDay), last = days[n - 1], bad = days.findIndex((d) => !(d >= OLDEST && !OGIngest.stillOpen(d, ppy, now)));
+  const days = dates.map(realDay), last = days[n - 1], ends = days.every((d) => d >= OLDEST) ? OGIngest.closing(days, ppy) : days, bad = days.findIndex((d, i) => !(d >= OLDEST && !OGIngest.stillOpen(ends[i], ppy, now)));
   if (bad >= 0) throw new IssueError(Number.isNaN(days[bad]) ? `\u201c${String(dates[bad]).slice(0, 20)}\u201d is not a date we can read. Write each date as 2024-01-31.` : `The date ${iso(days[bad])} is ${days[bad] < OLDEST ? 'before 1900. Check the dates.' : days[bad] > now + DAY ? 'in the future. Check the dates.' : `in a ${ppy === 12 ? 'month' : 'week'} that hasn\u2019t ended. Leave out its return.`}`);
   const back = days.findIndex((d, i) => i && d <= days[i - 1]);
   if (back > 0) throw new IssueError(days[back] === days[back - 1] ? `Two returns have the date ${iso(days[back])}. Keep one return for each date.` : 'The dates are not in order. Sort your file by date and run the audit again.');
@@ -51,15 +50,7 @@ export function checkSubmission(body, now = Date.now()) {
   if (Number.isNaN(a) || Number.isNaN(b) || !OGIngest.fitsPeriod(start, days[0], ppy) || !OGIngest.fitsPeriod(end, last, ppy)) throw new IssueError(`Your file runs from ${iso(days[0])} to ${iso(last)}. Enter those dates, or add the file the report should cover.`);
 
   if (OGIngest.spacingOf(days).ppy !== ppy) throw new IssueError('Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.');
-  if (ppy === 12) {
-    const month = days.map((d) => new Date(d).getUTCFullYear() * 12 + new Date(d).getUTCMonth()), i = month.findIndex((m, k) => k && m !== month[k - 1] + 1);
-    if (i > 0) throw new IssueError(month[i] === month[i - 1] ? `Your file has two returns for ${monthName(month[i] % 12)} ${Math.floor(month[i] / 12)}. Keep one for each month.`
-      : `Your file has no return for ${monthName((month[i - 1] + 1) % 12)} ${Math.floor((month[i - 1] + 1) / 12)}. Include every month, and enter 0 for a month with no trading.`);
-  }
-  if (ppy === 52) {
-    const i = days.findIndex((d, k) => k && !(d - days[k - 1] >= 4 * DAY && d - days[k - 1] <= 10 * DAY));
-    if (i > 0) throw new IssueError(`Your weekly returns go from ${iso(days[i - 1])} to ${iso(days[i])}. Include every week once, and enter 0 for a week with no trading.`);
-  }
+  refuse(OGIngest.periodProblem(days, ppy));
   // Before looking at each day: far too few returns for the time they span.
   if (ppy === 252 && n < 0.6 * ((last - days[0]) / DAY / 7) * 5) throw new IssueError(`Those dates span about ${((last - days[0]) / (365.25 * DAY)).toFixed(1)} years, which doesn\u2019t fit ${many(n)} daily returns. Include every trading day, and enter 0 for a day with no trading.`);
   if (returns.some((x) => typeof x !== 'number' || !Number.isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
@@ -97,6 +88,8 @@ export function checkSubmission(body, now = Date.now()) {
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
+  if (moved >= 0) text.push(`The dates are the file\u2019s own. Some fall just before or after the end of a month, such as ${dates[moved]}.`);
   if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
   if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
