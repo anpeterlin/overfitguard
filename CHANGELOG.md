@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.7.0] — not yet on PyPI
+## [0.7.0] — 2026-12-28
 
 ### Changed
 - **`validate()`, `screen()`, `kfold_oos_sharpe()` and `annualized_sharpe()` take the frequency from the dates** in a
@@ -53,7 +53,7 @@ All notable changes to this project are documented here. The format is based on
 - A month whose date is the next working day (March 2 for February) counts for the month it closes. A week dated Sunday
   has ended that day.
 
-## [0.6.1] — not yet on PyPI
+## [0.6.1] — 2026-12-28
 
 ### Changed
 - **Numbers without dates need `--periods`**, in `validate` and `screen`. They were taken as daily, with a note, and
