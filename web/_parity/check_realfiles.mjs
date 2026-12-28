@@ -190,8 +190,10 @@ test("35. rows hidden in Excel are read, and the person is told", async () => {
   assert.equal(await r([]), ""); assert.equal(await r([4]), "", "an empty hidden row is nothing"); assert.equal(await r([2]), " We also read 1 row that is hidden in Excel. Delete it from the file if it doesn\u2019t belong."); assert.match(await r([2, 3]), /2 rows that are hidden in Excel\. Delete them/);
 });
 
-test("36. a relative that opened during the period counts for all of it, and the bill says so when it matters", () => {
-  const t = "Account,Household,Opened\nA,Lee,\nB,Lee,2026-08-15\nC,,2026-08-15\n", v = (a, b) => `Account,Value\nA,${a}\nB,${b}\nC,500000\n`;
-  assert.match(says(bill(v(900000, 900000), t)), /B: It was open for only part of the period\. We counted its value in its family\u2019s total/); assert.doesNotMatch(says(bill(v(900000, 900000), t)), /C: It was open/);
-  assert.doesNotMatch(says(bill(v(100000, 100000), t)), /only part of the period/, "below the first step it changes nothing"); assert.doesNotMatch(says(bill(v(900000, 900000), t, { schedules: [ONE] })), /only part of the period/);
+test("36. a relative that opened during the period counts on the days it is open, or for all of it if the agreements say so, and the record says which", () => {
+  const t = "Account,Household,Opened\nA,Lee,\nB,Lee,2026-08-15\nC,,2026-08-15\n", v = (a, b) => `Account,Value\nA,${a}\nB,${b}\nC,500000\n`, all = { openDays: "all" }, notes = (b) => b.r.notes.join("\n");
+  // A: 45 days alone, 2,250.00 x 45/92 = 1,100.54, and 47 days with B, 2,050.00 x 47/92 = 1,047.28
+  const d = bill(v(900000, 900000), t); assert.deepEqual(fees(d), { A: 2147.83, B: 1047.28, C: 638.59 }); assert.match(notes(d), /only on the days it is open: B\. That changes 1 fee: A, \$2,147\.83 and not \$2,050\.00/); assert.equal(says(d), "");
+  const w = bill(v(900000, 900000), t, all); assert.deepEqual(fees(w), { A: 2050, B: 1047.28, C: 638.59 }); assert.match(says(w), /B: It was open for only part of the period\. We counted its value in its family\u2019s total/); assert.doesNotMatch(says(w), /C: It was open/);
+  for (const x of [{}, all]) { const low = bill(v(100000, 100000), t, x), one = bill(v(900000, 900000), t, { ...x, schedules: [ONE] }); for (const b of [low, one]) { assert.doesNotMatch(says(b), /only part of the period/, "it changes nothing"); assert.doesNotMatch(notes(b), /counts toward its family/); } }
 });
