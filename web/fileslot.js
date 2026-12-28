@@ -50,14 +50,16 @@
     /** The first table that isn't confirmed yet. */
     T.open = function () { return T.list.filter(function (t) { return !t.ok; })[0] || null; };
     /** What to put the focus on for it. */
-    T.at = function () { var t = T.open(); return t && t.el ? t.el.querySelector('tr.ask select') || t.el.querySelector('.right .btn') : null; };
+    T.at = function () { var t = T.open(); return t && t.el ? asked1(t.el) || t.el.querySelector('.right .btn') : null; };
+    /** The first question of a table: which use, or how often when the use is known. */
+    function asked1(el) { var r = el.querySelector('tr.ask'), s = r && r.querySelector('select'); return s && s.value !== '?' && r.querySelector('select[data-e]') || s; }
     /** look(t) -> the grid of its first file as read with the choices so far, or null. */
     T.draw = function (id, look) {
       T.list.forEach(function (t, n) {
         var d = t.el = document.createElement('div'); d.className = 'map'; d.id = id + '-t' + n; el.appendChild(d); var g = C.every ? null : look(t.files[0], C.mapOf(t.l)), l = C.every ? t.l : t.l = g ? C.columns(g, t.l) : t.l, again = function (at, msg) { redo(); var x = at && document.getElementById(at); if (x) x.focus({ preventScroll: true }); void msg; };
         OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, ok: t.ok, sample: T.sample, plain: t.plain, skipped: g ? g.skipped : t.skipped || [], how: t.ok && t.by ? 'Read the way you confirmed on ' + long(lastOn(t.by)) + ': ' : '', said: t.l.gone ? 'Last time there was also ' + t.l.gone.map(function (x) { return '\u201c' + x + '\u201d'; }).join(', ') + '. It isn\u2019t in this file.' : '', rest: t.rest, msg: t.msg }, {
           use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); },
-          right: function () { t.msg = C.unsaid(t.l) || t.bad || ''; if (t.msg) { redo(); var x = t.el.querySelector('tr.ask select') || t.el.querySelector('.right .btn'); if (x) x.focus(); return; } t.ok = true; t.by = null; var k = C.confirmed(t.l, t.auto); t.l.forEach(function (q) { delete q.fresh; }); delete t.l.gone; t.on = day(); k.forEach(function (q) { q.on = t.on; }); var h = k.map(function (q) { return q.h; }).join('\n'); T.kept = T.kept.filter(function (o) { return C.every || o.map(function (q) { return q.h; }).join('\n') !== h; }).concat([k]).slice(-12); T.touched = true; redo(); var y = T.at() || t.el.querySelector('summary'); if (y) y.focus({ preventScroll: true }); } });
+          right: function () { t.msg = C.unsaid(t.l) || t.bad || ''; if (t.msg) { redo(); var x = asked1(t.el) || t.el.querySelector('.right .btn'); if (x) x.focus(); return; } t.ok = true; t.by = null; var k = C.confirmed(t.l, t.auto); t.l.forEach(function (q) { delete q.fresh; }); delete t.l.gone; t.on = day(); k.forEach(function (q) { q.on = t.on; }); var h = k.map(function (q) { return q.h; }).join('\n'); T.kept = T.kept.filter(function (o) { return C.every || o.map(function (q) { return q.h; }).join('\n') !== h; }).concat([k]).slice(-12); T.touched = true; redo(); var y = T.at() || t.el.querySelector('summary'); if (y) y.focus({ preventScroll: true }); } });
       });
     };
     /** For the record: [{name, cols}]. */
