@@ -315,6 +315,12 @@ test("numbers that look like percents without a sign are a question before any r
   delete globalThis.OGAuth;
 });
 
+test("a year-by-month table of values becomes returns from its second month, with a report", async () => {
+  const a = await member(); let v = 100; const nav = ["NAV per share", ...yearTable(2016, 8).slice(1).map((l) => { const [y, ...m] = l.split(","); return [y, ...m.map((x) => (v *= 1.004 + parseFloat(x) / 100).toFixed(3))].join(","); })]; nav[0] = "Lakeside NAV per share\nYear," + MON;
+  a.add(nav.join("\n")); assert.match(a.$("inputNotice").innerHTML, /account balances or prices|running total/); (a.$("noticeConvert").onclick ? a.$("noticeConvert") : a.$("noticeUnit")).fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /We read 95 monthly returns from your year-by-month table “Lakeside NAV per share” \(2016-02-01 to 2023-12-31; yearly totals ignored\)\. They were converted from the balances or values in your file/);
+  assert.doesNotMatch(a.offer().why, /needs the date/); a.$("flowsUnit").fire("click"); const s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(s[0], "The values come from a table with a row for each year and a column for each month, titled “Lakeside NAV per share”."); assert.equal(a.sent[0].dates[0], "2016-02-29"); assert.equal(a.sent[0].dates.length, 95); assert.equal(a.$("attStart").value, "2016-02-01"); delete globalThis.OGAuth;
+});
+
 test("the name on the report belongs to one record: another column, table, file or text clears it, and the same record keeps it", async () => {
   const a = await member(), name = () => a.$("attSubject").value, set = () => { a.$("attSubject").value = "Fund B"; }, two = "Date,Fund A,Fund B\n" + DAYS.map((d, i) => [d, up(i), up(i + 3)].join(",")).join("\n");
   a.add(two); a.pick("2"); set(); a.sign(); assert.equal(a.sent[0].subject, "Fund B"); a.$("trials").set(2); a.$("run").fire("click"); assert.equal(name(), "Fund B", "the same record"); a.$("otherColumn").fire("click"); a.pick("1"); assert.equal(name(), ""); a.sign(); assert.equal(a.sent[0].subject, undefined);
