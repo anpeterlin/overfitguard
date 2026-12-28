@@ -46,6 +46,9 @@
     if (as.subject) assertedRows += row('Strategy / fund', esc(as.subject) + tag);
     if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
     if (Array.isArray(as.days)) as.days.forEach(function (t) { assertedRows += row('Days without trading', esc(t) + tag); });
+    // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
+    var sent = as.submitted && Array.isArray(as.submitted.text) ? '<div class="sent"><h2>What was submitted</h2>' + as.submitted.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('')
+      + '<p class="q">Months or days can be left out before a file is submitted, and we can\u2019t see that. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p></div>' : '';
     var disc = a.scope
       ? esc(a.scope)
       : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
@@ -79,7 +82,8 @@
       + '.verify{flex:0 0 auto;text-align:center;border:1px solid #e6e9ed;border-radius:12px;padding:12px}'
       + '.verify .lbl{font:700 11px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:#5b6773;margin-bottom:8px}'
       + '.verify .u{font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;color:#1f6feb;word-break:break-all;margin-top:8px;max-width:160px}'
-      + '.sig{margin-top:6px}.sig .rk{color:#5b6773;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace}'
+      + '.sent{margin-top:14px;border:1px solid #e6e9ed;border-radius:10px;padding:11px 14px;overflow-wrap:anywhere}.sent h2{font-size:14px;margin:0 0 5px}.sent p{margin:3px 0;font-size:12.5px}.sent .q{color:#5b6773;margin-top:7px}'
+      + '.sig{margin-top:6px}.sig .rk{overflow-wrap:anywhere;color:#5b6773;font:11px/1.5 ui-monospace,Menlo,Consolas,monospace}'
       + '.sig pre{white-space:pre-wrap;word-break:break-all;background:#f6f8fa;border:1px solid #e6e9ed;border-radius:8px;padding:9px 11px;font:10.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:5px 0 0}'
       + '.disc{margin-top:18px;color:#5b6773;font-size:11.5px;line-height:1.5;border-left:3px solid #946511;padding:8px 0 8px 12px}'
       + '.foot{margin-top:18px;padding-top:12px;border-top:1px solid #e6e9ed;display:flex;justify-content:space-between;color:#8a94a0;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;flex-wrap:wrap;gap:8px}'
@@ -111,6 +115,7 @@
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
       + '</div>'
+      + sent
       + '<div class="disc">' + disc + '</div>'
       + offline(data)
       + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'

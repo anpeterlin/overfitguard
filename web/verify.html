@@ -94,6 +94,11 @@
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--accent);margin-bottom:6px">Issuer-asserted — not verified by OverfitGuard</div>
       <div id="assertedBody" style="font-size:14.5px;color:var(--ink);line-height:1.5"></div>
     </div>
+    <div id="submittedBox" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:11px 14px;margin:0 0 16px">
+      <h2 style="font-size:15px;margin:0 0 6px">What was submitted</h2>
+      <div id="submittedBody" style="font-size:14px;color:var(--ink);line-height:1.55;overflow-wrap:anywhere"></div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:8px 0 0">Months or days can be left out before a file is submitted, and we can’t see that. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p>
+    </div>
 
     <div class="grid" id="metrics"></div>
 
@@ -114,10 +119,10 @@
     <div style="border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 14px;margin:0 0 14px">
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">What this does — and doesn't — prove</div>
       <div style="font-size:13px;line-height:1.55;color:var(--ink);margin-bottom:6px"><strong style="color:var(--ok)">Proven:</strong> the audit ran on our server, the verdict wasn’t edited by hand, the data was fingerprinted so it can’t be swapped now, and the record hasn’t changed since it was signed.<span id="tsProven"></span></div>
-      <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that the manager hadn't already seen or tuned on the final 35%, hadn't seen this result before asking for the report, or hadn't picked the dates that looked best, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer to reveal the sealed series and recompute the <span class="mono">holdout commitment</span> — it must match the value above.</div>
+      <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that the manager hadn't already seen or tuned on the final 35%, hadn't seen this result before asking for the report, or hadn't picked the dates that looked best, that no returns were changed or left out before they were submitted, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer for the returns file, check it below, and compare it with statements from the administrator or broker.</div>
     </div>
 
-    <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The <span class="mono">holdout commitment</span> is a SHA-256 fingerprint of the sealed out-of-sample data; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
+    <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The fingerprint above is the SHA-256 of the data behind the report; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
 
     <section id="sealedCheck" aria-labelledby="sealedH" style="border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:15px 18px;margin:18px 0">
       <h2 id="sealedH" style="font-size:16px;margin:0 0 6px">Check the returns behind it</h2>
@@ -272,6 +277,10 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
       $('assertedBody').innerHTML = parts.join('');
       asBox.classList.remove('hide');
     } else { asBox.classList.add('hide'); }
+    // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
+    var sub = as.submitted && Array.isArray(as.submitted.text) ? as.submitted.text : [];
+    $('submittedBody').innerHTML = sub.map(function(t){ return '<div style="margin-top:4px">' + esc(t) + '</div>'; }).join('');
+    $('submittedBox').classList.toggle('hide', !sub.length);
 
     // The signature's scope, exactly as bound into the signed bytes (textContent = XSS-safe).
     var scBox = $('scopeBox');
@@ -297,7 +306,13 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
         if(d.returns){
           var v = OverfitGuard.validate(d.returns, { nTrials:d.trials, periodsPerYear:d.ppy }), m = shown.metrics || {}, near = function(x, y){ return Math.abs(x - y) < 1e-6; };
           if(v.verdict !== shown.verdict || !near(v.deflatedSharpe, m.dsr) || !near(v.outOfSampleSharpe, m.oos_sharpe)){ say(false, '✗ The data matches, but your browser got a different result: ' + v.verdict + '. Please tell us at support@overfitguard.com.'); return; }
-          say(true, '✓ Match. These ' + d.returns.length.toLocaleString() + ' ' + (FREQ[d.ppy] ? FREQ[d.ppy] + ' ' : '') + 'returns are exactly the data behind this report, and your browser worked out the same verdict from them. Next, check that the dates cover the whole track record, and compare the returns with statements from the fund’s administrator or broker.');
+          var dated = Array.isArray(d.dates) && d.dates.length === d.returns.length;
+          say(true, '✓ Match. These ' + d.returns.length.toLocaleString() + ' ' + (FREQ[d.ppy] ? FREQ[d.ppy] + ' ' : '') + 'returns' + (dated ? ', from ' + day(d.dates[0]) + ' to ' + day(d.dates[d.dates.length-1]) + ',' : '') + ' are exactly the data behind this report, and your browser worked out the same verdict from them. Next, check that the dates cover the whole track record, and compare the returns with statements from the fund’s administrator or broker.'
+            + (dated ? ' The file has the date of each return.' : ' This older kind of file has no dates, so ask for the date of each return too.'));
+          if(dated){      // to lay beside the statements
+            var link = document.createElement('a'); link.className = 'btn btn-ghost'; link.style.cssText = 'display:table;margin-top:10px'; link.textContent = 'Save the dates and returns as a spreadsheet file';
+            link.href = URL.createObjectURL(new Blob(['Date,Return\n' + d.dates.map(function(t, i){ return t + ',' + d.returns[i]; }).join('\n') + '\n'], { type:'text/csv' })); link.download = 'returns-' + String(shown.id || '').slice(0, 11) + '.csv'; out.appendChild(link);
+          }
           return;
         }
         var r = d.oos || [];

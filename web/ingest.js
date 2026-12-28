@@ -197,7 +197,7 @@
     var fit = fits[best], ny = best === 'ny' || best === 'bond', named = !every && best !== 'none' && best !== 'xmas' && fit.on <= fit.shut / 3;
     // Only the United States closes for these. A record without a return on any of them is from there, so a day it leaves out is missing, not a holiday.
     var own = []; if (ny && named) for (y = y0; y <= y1; y++) Object.keys(holidays(y)).forEach(function (t) { var x = new Date(+t), m = x.getUTCMonth(); if (+t >= start && +t <= b && trades(+t) && (m === 0 && x.getUTCDate() > 10 || m === 5 || m === 6 || m === 10)) own.push(+t); });
-    var us = own.length > 1 && !own.some(function (d) { return d in live; });
+    var kept = own.filter(function (d) { return !(d in live); }).length, us = kept > 1 && own.length - kept <= Math.max(1, own.length / 10);      // one stray return doesn't make it another country
     // a day that never has a row on the same date, the same Monday of the month or the same day after Easter in other years is a holiday there
     var known = {}, never = function (d) {
       if (d in known) return known[d]; var x = new Date(d), y = x.getUTCFullYear(), w = x.getUTCDay(), n = Math.floor((x.getUTCDate() - 1) / 7) + 1, tail = x.getUTCDate() + 7 > new Date(Date.UTC(y, x.getUTCMonth() + 1, 0)).getUTCDate();
@@ -227,6 +227,14 @@
   function dayCheck(D, R) {
     var cal = calendar(D, R), first = Math.max(D[0], Date.UTC(1986, 0, 1));      // New York's older holidays aren't in our calendar
     return { missing: cal.missed(D[0], D[D.length - 1]).filter(function (d) { return d >= first; }), extra: cal.extra(D[0], D[D.length - 1]), sure: cal.sure };
+  }
+  /** How many days a daily record leaves out before 1986, where we don't know each holiday and can only count: every weekday if it has rows on
+   *  nearly all of today's holidays, else New York's days, give or take the old ones. 0: none that we can tell. */
+  function earlyGap(D) {
+    var end = Math.min(D[D.length - 1], Date.UTC(1985, 11, 31)), has = {}, rows = 0, week = 0, open = 0, held = 0; if (!(D[0] < end)) return 0;
+    D.forEach(function (d) { if (d <= end && new Date(d).getUTCDay() % 6 && !has[d]) { has[d] = 1; rows++; } });
+    for (var d = D[0]; d <= end; d += DAY) if (new Date(d).getUTCDay() % 6) { week++; if (tradingDay(d)) open++; else if (has[d]) held++; }
+    var years = (end - D[0]) / (365.25 * DAY), every = held > (week - open) * 0.85, due = every ? week : open; return due - rows > (every ? 1 + years / 2 : 3 + 4.5 * years) ? due - rows : 0;
   }
 
   /** What a file really is, whatever its name says: 'pdf', 'book' (Excel), 'html', 'image', 'word' or 'text'. */
@@ -431,17 +439,21 @@
   function checkDates(info, days) {
     var gaps = [], i;
     for (i = 1; i < days.length; i++) gaps.push(Math.round((days[i] - days[i - 1]) / DAY));
-    var kinds = ['levels', 'cumulative', 'total'], v = info.values, step = { 252: [0.5, 12, 1.4], 52: [4, 11, 7], 12: [15, 45, 30.44], 4: [60, 115, 91.3] }[info.ppy], check = info.ppy === 252 ? dayCheck(days, info.basis === 'cum' || info.basis === 'cumpnl' || kinds.indexOf(analyzeInput(v).kind) >= 0 ? v.map(function (x, i) { return i ? x - v[i - 1] : 0; }) : v) : { missing: [], extra: [], sure: true }, gone = check.missing, after = function (t) { info.gapAfter = new Date(t).toISOString().slice(0, 10); };   // [repeat below, gap above, days per period]
+    // One wrong year: say so, instead of looking at every day in between.
+    var OLD = Date.UTC(1900, 0, 1), soon = Date.now() + 31 * DAY, wild = days[0] < OLD || days[days.length - 1] > soon || gaps.some(function (g) { return g > 400; }), cut = Date.UTC(1986, 0, 1);
+    var kinds = ['levels', 'cumulative', 'total'], v = info.values, step = { 252: [0.5, 12, 1.4], 52: [4, 11, 7], 12: [15, 45, 30.44], 4: [60, 115, 91.3] }[info.ppy], check = info.ppy === 252 && !wild ? dayCheck(days, info.basis === 'cum' || info.basis === 'cumpnl' || kinds.indexOf(analyzeInput(v).kind) >= 0 ? v.map(function (x, i) { return i ? x - v[i - 1] : 0; }) : v) : { missing: [], extra: [], sure: true }, gone = check.missing, certain = false, after = function (t) { info.gapAfter = new Date(t).toISOString().slice(0, 10); };   // [repeat below, gap above, days per period]
     if (step) gaps.forEach(function (g, j) {
       if (g < step[0]) info.repeats++;
-      else if (g > step[1] && !(info.ppy === 252 && days[j] >= Date.UTC(1986, 0, 1) && gone.length)) {
-        info.missing += Math.max(1, Math.round(g / step[2]) - 1);
+      else if (g > step[1] && !(info.ppy === 252 && !wild && days[j] >= cut)) {
+        info.missing += Math.max(1, Math.round(g / step[2]) - 1); certain = true;
         if (!info.gapAfter) after(days[j]);
       }
     });
-    if (gone.length) { info.missing += gone.length; if (!info.gapAfter) after(days.filter(function (d) { return d < gone[0]; }).pop()); }
-    info.extra = check.extra.length; info.extraDays = check.extra.slice(0, 3); info.unsure = !check.sure;
-    info.future = days.filter(function (d) { return d > Date.now() + 31 * DAY; }).length;   // a month-end label for the current month is fine
+    if (info.ppy === 252 && !wild && (i = earlyGap(days)) > info.missing) { info.missing = i; info.early = certain = true; }
+    if (gone.length && !certain) { info.missing = gone.length; info.missingDays = gone; after(days.filter(function (d) { return d < gone[0]; }).pop()); }
+    else info.missing += gone.length;
+    info.years = (days[days.length - 1] - days[0]) / (365.25 * DAY); info.extra = check.extra.length; info.extraDays = check.extra; info.unsure = !check.sure && !certain;
+    info.old = days.filter(function (d) { return d < OLD; }).length; info.future = days.filter(function (d) { return d > soon; }).length;   // a month-end label for the current month is fine
   }
 
   // Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none.
@@ -496,7 +508,8 @@
         missing += hi - lo - n;
       }
       var edge = function (y, end) { var l = byYear[y]; if (l.length < 12) return y; var on = l.map(function (v) { return isFinite(cleanNum(v, euro)); }), m = end ? on.lastIndexOf(true) + 1 : on.indexOf(true); return m < 0 || end && !m ? y : new Date(Date.UTC(+y, m, end ? 0 : 1)).toISOString().slice(0, 10); };
-      return { values: out, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: edge(years[0]), to: edge(years[years.length - 1], true), ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0, signed: all.some(hasPct) };
+      var ends = years.every(function (y) { return byYear[y].length === 12; }) ? [].concat.apply([], years.map(function (y) { return byYear[y].map(function (v, m) { return isFinite(cleanNum(v, euro)) ? Date.UTC(+y, m + 1, 0) : null; }).filter(function (d) { return d !== null; }); })) : undefined;
+      return { values: out, days: ends, layout: 'fund-table', column: null, order: 'asc', rank: 2, from: edge(years[0]), to: edge(years[years.length - 1], true), ppy: 12, repeated: repeated, tradeLog: false, skipped: 0, spacing: null, missing: missing, gapAfter: null, repeats: 0, future: 0, signed: all.some(hasPct) };
     }
     return null;
   }
@@ -695,7 +708,7 @@
     info.next = new Date(days[1]).toISOString().slice(0, 10); info.spacing = often.days; info.days = days;
     if ((info.ppy === 12 || info.ppy === 4) && pts.every(function (p) { return NO_DAY.test(String(p.raw).trim()); })) {      // "Nov 2026" is all of November
       var month = function (d, n, day) { var x = new Date(d); return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + n, day)).toISOString().slice(0, 10); }, back = info.ppy === 4 ? -2 : 0;
-      info.from = month(days[0], back, 1); info.next = month(days[1], back, 1); info.to = month(days[days.length - 1], 1, 0);
+      info.from = month(days[0], back, 1); info.next = month(days[1], back, 1); info.to = month(days[days.length - 1], 1, 0); info.days = days.map(function (d) { return Date.parse(month(d, 1, 0)); });
     }
     if (days.length > 4) {
       checkDates(info, days);
@@ -710,10 +723,18 @@
   /** The date of each of these returns (2024-01-31), or undefined when the file didn't have them. */
   function datesFor(read, returns) { return read && read.days && read.days.length === returns.length ? read.days.map(function (d) { return new Date(d).toISOString().slice(0, 10); }) : undefined; }
 
+  /** Is this typed date the first, or last, of the record? The day itself; for weekly returns within the week, for monthly ones within the month. */
+  function fitsPeriod(typed, day, ppy) { var t = Date.parse(typed); return ppy === 252 ? t === day : ppy === 52 ? Math.abs(t - day) < 7 * DAY : new Date(t).toISOString().slice(0, 7) === new Date(day).toISOString().slice(0, 7); }
+
   /** The same check for returns that come with their days (ms, ascending) and the person's answers: { ppy, problem, stated }. */
   function checkDays(days, values, said) {
     var often = spacingOf(days), info = { values: values, ppy: often.ppy, spacing: often.days, basis: null, missing: 0, repeats: 0, gapAfter: null };
-    checkDates(info, days); return { ppy: often.ppy, problem: dateProblem(info, said), stated: dayStatements(info, said) };
+    checkDates(info, days); return { ppy: often.ppy, problem: dateProblem(info, said), stated: dayStatements(info, said), asked: dayQuestions(info), said: answered(info, said) };
+  }
+  /** What was read, with the days judged on the returns that are audited, so that the page and the server count the same. */
+  function judged(read, returns) {
+    if (!datesFor(read, returns) || returns.length < 5 || read.layout === 'fund-table') return read;
+    var info = Object.assign({}, read, { values: returns, basis: null, missing: 0, repeats: 0, gapAfter: null, early: false, missingDays: null }); checkDates(info, read.days); return info;
   }
 
   // Screener: every numeric column is one candidate, except dates and a running row number. A repeated
@@ -747,17 +768,33 @@
   }
 
   // Only the person knows whether their market was closed on the days without a row, and their account open on the days that look closed.
-  function dayQuestions(info) { return { closed: !!info.missing && !!info.unsure && info.ppy === 252, open: !!info.extra }; }
+  // { closed, open }: what is asked, as { n: how many days, first: the first of them }, or null. An answer is that same thing, sent back. It counts
+  // only while the question is still exactly the same: another column or another file asks again.
+  function dayQuestions(info) {
+    var q = function (n, l) { return n && l && l.length ? { n: n, first: new Date(l[0]).toISOString().slice(0, 10) } : null; };
+    return { closed: info.unsure && info.ppy === 252 ? q(info.missing, info.missingDays) : null, open: q(info.extra, info.extraDays) };
+  }
+  function answered(info, said) {
+    var ask = dayQuestions(info), same = function (k) { var a = said && said[k]; return !!ask[k] && !!a && a.n === ask[k].n && a.first === ask[k].first; };
+    return { closed: same('closed') && !tooManyClosed(info), open: same('open') };
+  }
+  // More days than the holidays of any market could explain, on top of the ones its own calendar already allows. Of 71 exchanges the most were
+  // 32 in one year (Athens, shut for five weeks in 2015), 82 in five and 154 in ten (Tel Aviv).
+  function tooManyClosed(info) { return info.missing > 18 + 15 * (info.years || 0); }
   function longDay(d) { return new Date(d).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }); }
   function extraDays(info) {
     var one = info.extra === 1, n = info.extra.toLocaleString('en-US');
     return 'Your file has a return on ' + (one ? 'a day when its market looks closed: ' : n + ' days when its market looks closed, such as ') + longDay(info.extraDays[0]) + '. Was your account open ' + (one ? 'that day? If not, correct the date, or remove that row if it was copied.' : 'on those days? If not, correct the dates, or remove those rows if they were copied.');
   }
-  /** What the person's answers say, as sentences for the report. `said`: { closed, open } */
-  function dayStatements(info, said) {
-    var ask = dayQuestions(info), o = [], n = function (k, w) { return k.toLocaleString('en-US') + ' ' + w + (k === 1 ? '' : 's'); }; said = said || {};
-    if (ask.closed && said.closed) o.push('The market was closed on ' + n(info.missing, 'weekday') + ' without a return, ' + (info.missing === 1 ? '' : 'the first ') + 'after ' + info.gapAfter + '.');
-    if (ask.open && said.open) o.push('The account was open on ' + n(info.extra, 'day') + ' when its market looks closed, ' + (info.extra === 1 ? '' : 'such as ') + longDay(info.extraDays[0]) + '.');
+  /** What the file shows about its days, and what the person answered, for whoever reads the report. `you`: said to the person, not to a reader. */
+  function dayStatements(info, said, you) {
+    var ok = answered(info, said), o = [], n = function (k, w) { return k.toLocaleString('en-US') + ' ' + w + (k === 1 ? '' : 's'); };
+    var list = function (l, week) { return l.slice(0, 10).map(function (d) { return new Date(d).toLocaleDateString('en-US', { weekday: week ? 'short' : undefined, year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }); }).join('; ') + (l.length > 10 ? '; and ' + (l.length - 10).toLocaleString('en-US') + ' more' : ''); };
+    if (ok.closed) {
+      var ny = info.missingDays.filter(tradingDay).length;
+      o.push('The file has no return on ' + n(info.missing, 'weekday') + (ny === info.missing ? ' when New York was open' : ny ? ', ' + ny.toLocaleString('en-US') + ' of them when New York was open' : '') + ', besides its usual holidays: ' + list(info.missingDays) + '. ' + (you ? 'You told us that your' : 'The issuer says its') + ' market was closed then.');
+    }
+    if (ok.open) o.push('The file has a return on ' + n(info.extra, 'day') + ' when its market looks closed: ' + list(info.extraDays, true) + '. ' + (you ? 'You told us that your' : 'The issuer says the') + ' account was open then.');
     return o;
   }
   // The one thing to fix first in the dates, or ''. A signed report is refused while this says anything. `said`: the person's answers.
@@ -766,15 +803,18 @@
     if (info.unread && info.unread.why === 'shared') return 'Several rows have the same date (such as \u201c' + info.unread.eg + '\u201d), so the dates don\u2019t show how often your returns are measured. Give each row its full date. Until then, check that the oldest row is first.';
     if (info.unread) return 'We could not read ' + (info.unread.n === 1 ? 'one of your dates' : info.unread.n + ' of your dates') + (info.unread.eg ? ' (\u201c' + info.unread.eg + '\u201d)' : '') + '. Correct ' + (info.unread.n === 1 ? 'it' : 'them')
       + ' (2024-01-31 always works) and run it again. Until then, check that the return frequency is right and that the oldest row is first.';
-    var ask = dayQuestions(info), one = info.missing === 1; said = said || {};
-    if (ask.closed && !said.closed) return 'Your file has no row for ' + many(info.missing, 'weekday') + (one ? ', after ' : ', the first after ') + info.gapAfter + '. Was your market closed ' + (one ? 'that day' : 'on those days') + '? If not, add the missing return'
-      + (one ? '' : 's') + ': leaving days out can make a record look better than it was.' + (ask.open && !said.open ? ' ' + extraDays(info) : '');
+    if (info.old) return many(info.old, 'date') + (info.old === 1 ? ' is' : ' are') + ' before 1900. Correct the dates, and run it again.';
+    if (info.future) return many(info.future, 'date') + (info.future === 1 ? ' is' : ' are') + ' in the future. Check the dates, and leave out any projected returns.';
+    var ask = dayQuestions(info), ok = answered(info, said), one = info.missing === 1, more = ask.open && !ok.open ? ' ' + extraDays(info) : '', better = ' can make a record look better than it was.';
+    if (info.early) return 'About ' + many(info.missing, 'trading day') + (one ? ' is' : ' are') + ' missing, most of them before 1986. Add the missing returns, or enter 0 for any day with no trading. Leaving days out' + better + more;
+    if (ask.closed && tooManyClosed(info)) return 'Your file has no row for ' + many(info.missing, 'weekday') + ', the first after ' + info.gapAfter + '. That is more than the holidays of any market we know. Add the missing returns, or enter 0 for any day with no trading. Leaving days out' + better + more;
+    if (ask.closed && !ok.closed) return 'Your file has no row for ' + many(info.missing, 'weekday') + (one ? ', after ' : ', the first after ') + info.gapAfter + '. Was your market closed ' + (one ? 'that day' : 'on those days') + '? If not, add the missing return'
+      + (one ? '' : 's') + ': leaving days out' + better + more;
     if (info.missing && !ask.closed) return many(info.missing, unit) + (one ? ' is' : ' are') + ' missing'
       + (info.gapAfter ? (one ? ' after ' : ', starting after ') + info.gapAfter : ' from the middle of your record') + '. Add the missing returns, or enter 0 for any ' + unit
-      + ' with no trading. Leaving periods out can make a record look better than it was.' + (ask.open && !said.open ? ' ' + extraDays(info) : '');
-    if (ask.open && !said.open) return extraDays(info);
+      + ' with no trading. Leaving periods out' + better + more;
+    if (more) return more.slice(1);
     if (info.repeats) return many(info.repeats, unit) + (info.repeats === 1 ? ' appears' : ' appear') + ' more than once. Keep one return for each ' + unit + '.';
-    if (info.future) return many(info.future, 'date') + (info.future === 1 ? ' is' : ' are') + ' in the future. Check the dates, and leave out any projected returns.';
     if (info.spacing) return 'Your dates are ' + (info.spacing >= 360 && info.spacing <= 370 ? 'yearly' : 'about ' + many(info.spacing, 'day') + ' apart')
       + '. This test needs one return per day, week, month or quarter, so the yearly figures below will be wrong.';
     if (info.ppy === 4) return 'Your dates are quarterly. A Verified Report needs one return per day, week or month.';
@@ -846,12 +886,14 @@
     }
     return {
       at: at,
-      loaded: function (text, file) { next = Object.assign({}, file, { text: text }); return at(text); },
+      // A file starts afresh, also the same one again. So does another column: answers given for the old one say nothing about it.
+      loaded: function (text, file) { next = Object.assign({}, file, { text: text }); m.text = null; return at(text); },
+      column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; },
       read: function (text) { var k = at(text); return k.read ? Object.assign({}, k.read, { values: parseInput(text).values }) : parseInput(text, k.col); },
       // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.
-      // `how`: 'balances', or the account value that profits were put on.
+      // `how`: 'balances', 'totals' (a running total of returns), or the account value that profits were put on. Nothing: only written another way.
       replace: function (from, text, read, later, how) {
-        m = Object.assign({}, at(from), { source: at(from).source || from, text: text, sure: false, read: Object.assign({}, read, { basis: null, percent: false, points: false, signed: false, converted: how === 'balances' ? how : how ? 'profits' : read.converted || true, start: how > 0 ? how : read.start }, later && read.next ? { from: read.next, days: (read.days || []).slice(1) } : {}) });
+        m = Object.assign({}, at(from), { source: at(from).source || from, text: text, sure: false, read: Object.assign({}, read, { basis: null, percent: false, points: false, signed: false, converted: how > 0 ? 'profits' : how || read.converted || true, start: how > 0 ? how : read.start }, later && read.next ? { from: read.next, days: (read.days || []).slice(1) } : {}) });
       },
       choose: function (text, freq) { var k = at(text); k.freq = freq || null; k.instead = null; mine = !!freq; },
       // Did the person set the list? A value the page put there belongs to the numbers it was worked out from, not to the next ones.
@@ -991,7 +1033,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, checkDays: checkDays, datesFor: datesFor, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, dateCells: dateCells, dayCheck: dayCheck };
 });

@@ -21,7 +21,8 @@ import { lookupEntitlement } from './entitlements.mjs';
 import { toolkitEnding } from './letters.mjs';
 import { alerts } from './overview.mjs';
 import { allowVisitor, HOURLY, visitorCode } from './ratelimit.mjs';
-import { checkPeriod, recomputeForAttestation } from './recompute.mjs';
+import { checkPro } from './procheck.mjs';
+import { recomputeForAttestation } from './recompute.mjs';
 import { dueQuarterly, dueToolkit } from './reminders.mjs';
 import { reminderEmail, termsOf } from './renewals.mjs';
 import { deviceCode, inboxOf } from './signin.mjs';
@@ -272,8 +273,18 @@ test('the offline script and the page call the same files foreign', () => {
   const tag = /var TAG = (.*);/.exec(page)[1], body = /function foreign\(body\) \{([\s\S]*?)\n {2}\}/.exec(page)[1]; assert.ok(script.includes(`const TAG = ${tag};`)); assert.ok(flat(script).includes(flat(body)));
 });
 
+test('the daily job leaves on Pro that the owner gave by hand, and turns off what a refunded payment bought', async () => {
+  const now = Math.floor(Date.now() / 1000), D = 86400, at = (s) => new Date(s * 1000).toISOString(), bought = now - 200 * D;
+  const refunded = { id: 'cs_1', mode: 'payment', payment_status: 'paid', created: bought, amount_total: 75000, currency: 'usd', metadata: { plan: 'pro' }, customer_details: { email: PAT }, payment_intent: { id: 'pi_1', latest_charge: { refunded: true, amount_refunded: 75000 } } };
+  const run = async (row, sessions, ended) => {
+    const w = world({ sessions, customers: ended ? [{ id: 'cus_1', email: PAT, subscriptions: { data: [] }, past: [{ id: 'sub_1', status: 'canceled', ended_at: ended }] }] : [], tables: { entitlements: [{ email: PAT, pro: true, plan: 'pro', status: 'active', updated_at: at(now - D), ...row }] } }), db = dbFrom(ENV, w.fetch);
+    await checkPro({ env: ENV, db, store: new SupabaseStore({ url: ENV.SUPABASE_URL, serviceKey: ENV.SUPABASE_SERVICE_KEY, fetchImpl: w.fetch }), nowSec: now, active: [], fetchImpl: w.fetch }); return w.tables.entitlements[0].pro;
+  };
+  assert.equal(await run({ pro_until: at(now + 400 * D) }, [refunded]), true); assert.equal(await run({ pro_until: null }, [refunded]), true); assert.equal(await run({ pro_until: null }, [], now - 1.5 * D), true);
+  assert.equal(await run({ pro_until: at(lastDay(bought, 12)) }, [refunded]), false); assert.equal(await run({ pro_until: null }, [], now - D / 2), false);
+});
+
 test('a record of growth factors, or with a Sharpe ratio no strategy has, is never signed', () => {
   let a = 5; const r = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, x = Array.from({ length: 750 }, () => (r() - 0.5) * 0.03), sign = (v) => () => recomputeForAttestation(v, { nTrials: 1, ppy: 252 });
   assert.throws(sign(x.map((v) => 1 + v)), /growth factors/); assert.throws(sign(x.map((v) => 100 + 100 * v)), /growth factors/); assert.throws(sign(x.map((v) => 0.5 + v)), /Sharpe ratio far above/); assert.notEqual(sign(x)().verdict, 'LIKELY_REAL');
-  assert.throws(() => checkPeriod({ start: '1724-01-01', end: '1726-12-31', n: 750, ppy: 252 }), /before 1900/);
 });

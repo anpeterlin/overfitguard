@@ -16,7 +16,7 @@ from datetime import date, timedelta
 import numpy as np
 import pandas as pd
 
-from .market_days import _1986, day_check
+from .market_days import _1986, day_check, early_gap
 from .market_days import day as _day
 
 FREQUENCY = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly"}
@@ -256,7 +256,9 @@ _NO_DAY = re.compile(r"\d{4}[-/.\s]?\d{1,2}$|\d{1,2}[-/]\d{4}$|.*(\dq|q\d|\d{4}[
 
 
 def _index(days: list[int]) -> pd.DatetimeIndex:
-    return pd.DatetimeIndex(pd.to_datetime(np.asarray(days, dtype="int64"), unit="D", origin="unix"))
+    # pandas before 3 holds only the years 1678 to 2261. A year outside them is a typing error: check_dates says so.
+    near = np.clip(np.asarray(days, dtype="int64"), _day(1700, 1, 1), _day(2260, 1, 1))
+    return pd.DatetimeIndex(pd.to_datetime(near, unit="D", origin="unix"))
 
 
 # --- rows and headings ---------------------------------------------------------------------------------------------
@@ -771,6 +773,10 @@ def read_table(path: str) -> Table:
         return table(frame, None, 0, [], signed, "unread" if unread else None, unread)
 
     days, up, down, bad = _read_days(raw)
+    if bad:      # a row with neither a date nor a number, such as the headings of the next section, isn't a return
+        keep = [d is not None or some for d, some in zip(days, frame.notna().any(axis=1))]
+        frame, raw = frame[keep].reset_index(drop=True), [r for r, k in zip(raw, keep) if k]
+        days, up, down, bad = _read_days(raw)
     flat = len(days) - 1 - up - down - bad
     if bad:
         eg = raw[days.index(None)]
@@ -840,15 +846,29 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
     problems = []
     repeat, limit, per = {252: (0.5, 12, 1.4), 52: (4, 11, 7), 12: (15, 45, 30.44), 4: (60, 115, 91.3)}[ppy]
     unit = _UNIT[ppy]
-    gone, extra, sure = [], [], True
-    if ppy == 252:
+    gone, extra, sure, early = [], [], True, 0
+    # One wrong year: say so, instead of looking at every day in between.
+    soon = pd.Timestamp.now() + pd.Timedelta(days=31)
+    wild = days[0] < _day(1900, 1, 1) or dates[-1] > soon or gaps.max() > 400
+    if ppy == 252 and not wild:
         found = day_check(days, None if values is None else _steps(values))
         gone, extra, sure = found.missing, found.extra, found.sure
-    wide = [i for i in np.flatnonzero(gaps > limit) if not (gone and days[i] >= _1986)]
-    if len(wide) or gone:
-        n = int(sum(max(1, round(gaps[i] / per) - 1) for i in wide)) + len(gone)
-        after = dates[wide[0]] if len(wide) else dates[max(i for i, d in enumerate(days) if d < gone[0])]
-        if not sure:
+        early = early_gap(days)
+    wide = [i for i in np.flatnonzero(gaps > limit) if not (ppy == 252 and not wild and days[i] >= _1986)]
+    n = int(sum(max(1, round(gaps[i] / per) - 1) for i in wide))
+    if early > n:
+        problems.append(f"about {early + len(gone):,} trading days are missing, most of them before 1986. Add the "
+                        "missing returns, or enter 0 for any day with no trading. Leaving days out can make a record "
+                        "look better than it was.")
+    elif wide or gone:
+        n += len(gone)
+        after = dates[wide[0]] if wide else dates[max(i for i, d in enumerate(days) if d < gone[0])]
+        # More than the holidays of any market could explain: see tooManyClosed in web/ingest.js.
+        if not sure and not wide and n > 18 + 15 * (days[-1] - days[0]) / 365.25:
+            problems.append(f"your file has no row for {n:,} weekdays, the first after {after:%Y-%m-%d}. That is more "
+                            "than the holidays of any market we know. Add the missing returns, or enter 0 for any day "
+                            "with no trading. Leaving days out can make a record look better than it was.")
+        elif not sure and not wide:
             problems.append(f"your file has no row for {n:,} weekday{'s, the first' if n > 1 else ','} after "
                             f"{after:%Y-%m-%d}. Was your market closed {'on those days' if n > 1 else 'that day'}? If "
                             f"not, add the missing return{'s' if n > 1 else ''}: leaving days out can make a record "
@@ -870,7 +890,10 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
     if twice:
         problems.append(f"{twice} {unit}{'s appear' if twice > 1 else ' appears'} more than once. "
                         f"Keep one return for each {unit}.")
-    ahead = int((dates > pd.Timestamp.now() + pd.Timedelta(days=31)).sum())
+    old = sum(d < _day(1900, 1, 1) for d in days)
+    if old:
+        problems.append(f"{old} date{'s are' if old > 1 else ' is'} before 1900. Correct the dates.")
+    ahead = int((dates > soon).sum())
     if ahead:
         problems.append(f"{ahead} date{'s are' if ahead > 1 else ' is'} in the future. "
                         "Leave out any projected returns.")

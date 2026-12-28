@@ -54,7 +54,13 @@ All notable changes to this project are documented here. The format is based on
 - **Missing days are named.** A daily file is checked against the days New York, the US bond market, London, Toronto,
   Frankfurt or Tokyo was open since 1986, whichever fits, or every weekday or every day if the file has those. Leaving
   out the 40 worst days of five years turned a fail into a pass in silence. Days are called missing only when the
-  calendar is certainly American, or has a row every day. Otherwise the note asks whether your market was closed.
+  calendar is certainly American, or has a row every day. Otherwise the note asks whether your market was closed, or
+  says that no market we know has that many holidays. Before 1986 the days are counted, not named. A date before 1900
+  is pointed out.
+- **`--capital` stops when the losses reach the starting value**, and names the date. A loss divided by a negative
+  account value looked like a gain.
+- In a broker file with several sections, such as Interactive Brokers' performance report, the headings of the next
+  section are skipped. They used to stop the audit.
 - **Returns on closed days are asked about**: at weekends in a file without weekend rows, or on holidays when they are far
   better than ordinary days. Good days copied onto Saturdays or holidays passed in silence.
 - MetaTrader statements and other web pages are refused with what works instead. Totals and open trades could be read as

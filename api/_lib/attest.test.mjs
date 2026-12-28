@@ -14,6 +14,9 @@ import { recomputeForAttestation } from './recompute.mjs';
 import attestHandler from '../attest.mjs';
 
 const HEX64 = 'a'.repeat(64);
+// What the page sends for six monthly returns; tests that stub the recompute only need this to be in order.
+const monthEnds = (n, y = 2018) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, i + 1, 0)).toISOString().slice(0, 10));
+const SENT = { returns: [0.01, 0.02, 0.03, 0.01, -0.01, 0.02], dates: monthEnds(6, 2024), ppy: 12, n_trials: 1, period_start: '2024-01-31', period_end: '2024-06-30', read: { column: 'Net return', from: 'returns' } };
 
 const mockRes = () => ({
   statusCode: 0, body: null,
@@ -49,10 +52,10 @@ test('sign/verify round-trips; any tamper fails', () => {
 test('attestationRecord carries no email, a scope, and reconstructs from a row', () => {
   const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
   assert.equal(rec.v, ATTESTATION_VERSION);
-  assert.equal(ATTESTATION_VERSION, 4);
+  assert.equal(ATTESTATION_VERSION, 5);
   assert.equal('email' in rec, false);
-  assert.equal(rec.scope, scopeForVersion(4));                       // scope is bound into the record
-  assert.ok(/does not verify that the returns are genuine/.test(rec.scope));
+  assert.equal(rec.scope, scopeForVersion(5));                       // scope is bound into the record
+  assert.ok(/does not verify that the returns are genuine or complete, or that none were changed or left out before/.test(rec.scope));
   for (const s of ['had already seen this result', 'had chosen the dates to suit it', 'had audited other versions before', 'The issuer paid OverfitGuard']) assert.ok(rec.scope.includes(s), s);
   // Signed text is permanent: once any report carries a version's scope, change it only by adding a version.
   assert.equal(crypto.createHash('sha256').update(scopeForVersion(2)).digest('hex').slice(0, 16), '361ee4f8dc5d8152');
@@ -61,7 +64,7 @@ test('attestationRecord carries no email, a scope, and reconstructs from a row',
   assert.equal('asserted' in rec, false);                            // none supplied → omitted
   assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe', 'periods_per_year']);
   // A row reconstructs identically (used for display + as the verify fallback).
-  assert.deepEqual(recordFromRow({ v: 4, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+  assert.deepEqual(recordFromRow({ v: 5, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
 });
 
 test('legacy v1 rows reconstruct WITHOUT a scope (backward compatible)', () => {
@@ -96,7 +99,7 @@ test('asserted identity/dates are bound into the signature (tamper fails) and ar
   assert.equal(verifyRecord({ ...rec, asserted: { ...rec.asserted, period_end: '2025-06-30' } }, sig, pub), false);
   // A row with identity/date columns reconstructs the same signed record.
   assert.deepEqual(
-    recordFromRow({ v: 4, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
+    recordFromRow({ v: 5, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
     rec,
   );
 });
@@ -155,7 +158,7 @@ test('handler POST: recomputes server-side, ignores client claims, issues a veri
   const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.991, in_sharpe: 2.1, oos_sharpe: 1.8, n_periods: 2600, n_trials: 300, periods_per_year: 252 }, commitment: HEX64 });
   const res = mockRes();
   await attestHandler(
-    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [0.01, 0.02, 0.03], n_trials: 300, ppy: 252, period_start: '2015-01-01', period_end: '2025-05-01', verdict: 'FAILS_OUT_OF_SAMPLE', dsr: 0.1, commitment: 'f'.repeat(64) } },
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { ...SENT, n_trials: 300, verdict: 'FAILS_OUT_OF_SAMPLE', dsr: 0.1, commitment: 'f'.repeat(64) } },
     res,
     { env: { PUBLIC_BASE_URL: 'https://overfitguard.com' }, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null },
   );
@@ -183,29 +186,31 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   const res = mockRes();
   await attestHandler(
     { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' },
-      body: { returns: [0.01, 0.02, 0.03], n_trials: 150, ppy: 252,
-              subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' } },
+      body: { ...SENT, n_trials: 150, subject: 'Acme Capital — Momentum' } },
     res,
     { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null },
   );
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2019-01-01', period_end: '2024-12-31' });
+  assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2024-01-31', period_end: '2024-06-30', submitted: { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed “Net return”.', 'They were submitted as returns.'] } });
   assert.ok(res.body.attestation.scope.includes('not independently verified'));
-  assert.equal(res.body.attestation.v, 4);
+  assert.equal(res.body.attestation.v, 5);
   assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
   const stored = await store.getById(res.body.id);
   assert.equal(stored.subject, 'Acme Capital — Momentum');
-  assert.equal(stored.period_start, '2019-01-01');
-  assert.equal(stored.v, 4);
+  assert.equal(stored.period_start, '2024-01-31');
+  assert.equal(stored.v, 5);
 });
 
 test('handler POST: what the issuer says about days without trading is signed as their statement; what a client writes there is not', async () => {
   const { privateKeyPem, publicKeyPem } = generateSigningKeyPair(), signer = { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' }, store = new MemoryAttestationStore(), dates = [];
   for (let d = Date.UTC(2023, 0, 2); d <= Date.UTC(2023, 11, 29); d += 864e5) if (new Date(d).getUTCDay() % 6 || new Date(d).getUTCDate() === 8) dates.push(new Date(d).toISOString().slice(0, 10));
   const returns = dates.map((_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137)), recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, in_sharpe: 2.3, oos_sharpe: 1.8, n_periods: returns.length, n_trials: 1, periods_per_year: 252 }, commitment: HEX64 });
-  const post = async (more) => { const res = mockRes(); await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns, dates, n_trials: 1, ppy: 252, period_start: dates[0], period_end: dates.at(-1), days: ['We are the best.'], ...more } }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null }); return res; };
+  const post = async (more) => { const res = mockRes(); await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns, dates, n_trials: 1, ppy: 252, period_start: dates[0], period_end: dates.at(-1), days: ['We are the best.'], submitted: { text: ['We are the best.'] }, read: SENT.read, ...more } }, res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute, requestTimestamp: async () => null }); return res; };
   const no = await post({}); assert.equal(no.statusCode, 400); assert.match(no.body.error, /when its market looks closed/);
-  const yes = await post({ said: { open: true } }); assert.equal(yes.statusCode, 200); assert.equal(yes.body.attestation.asserted.days.length, 1); assert.match(yes.body.attestation.asserted.days[0], /^The account was open on \d+ days when its market looks closed, such as Sunday, January 8, 2023\.$/);
+  const n = Number(/has a return on (\d+) days/.exec(no.body.error)[1]);
+  for (const open of [true, { n: 1, first: '2023-01-08' }, { n, first: '2023-01-09' }]) assert.equal((await post({ said: { open } })).statusCode, 400, JSON.stringify(open));      // an answer to another question
+  const yes = await post({ said: { open: { n, first: '2023-01-08' } } }); assert.equal(yes.statusCode, 200, JSON.stringify(yes.body)); assert.ok(!('days' in yes.body.attestation.asserted));
+  const text = yes.body.attestation.asserted.submitted.text; assert.equal(text.length, 3); assert.match(text[2], /^The file has a return on \d+ days when its market looks closed: Sun, Jan 8, 2023; .* The issuer says the account was open then\.$/); assert.ok(!JSON.stringify(yes.body).includes('We are the best'));
   assert.ok(verifyRecord(yes.body.attestation, yes.body.signature, crypto.createPublicKey(publicKeyPem))); const again = recordFromRow(await store.getById(yes.body.id)); assert.deepEqual(again, yes.body.attestation); assert.ok(verifyRecord(again, yes.body.signature, crypto.createPublicKey(publicKeyPem)));
 });
 
@@ -213,7 +218,7 @@ test('handler POST: attaches an RFC 3161 timestamp when available, and is best-e
   const signer = { privateKey: crypto.createPrivateKey(generateSigningKeyPair().privateKeyPem), keyId: 'k1' };
   const recompute = () => ({ verdict: 'LIKELY_REAL', metrics: { dsr: 0.98, n_periods: 252, periods_per_year: 252 }, commitment: HEX64 });
   const base = { env: {}, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute };
-  const body = { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [1, 2, 3], n_trials: 1, period_start: '2024-01-01', period_end: '2024-12-31' } };
+  const body = { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: SENT };
 
   // (a) TSA returns a token → it's stored and returned, keyed to the signed bytes.
   let store = new MemoryAttestationStore();
@@ -250,7 +255,7 @@ test('handler POST: a forged pass is rejected — the server-recomputed verdict 
   const recompute = () => ({ verdict: 'FAILS_OUT_OF_SAMPLE', metrics: {}, commitment: HEX64 }); // server says FAIL
   const res = mockRes();
   await attestHandler(
-    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { returns: [1, 2, 3], verdict: 'LIKELY_REAL' } }, // client claims a pass
+    { method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { ...SENT, verdict: 'LIKELY_REAL' } }, // client claims a pass
     res, { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer, recompute });
   assert.equal(res.statusCode, 422);
   assert.equal((await store.listByEmail('pro@fund.com')).length, 0);
@@ -269,7 +274,7 @@ test('handler POST: gates — 401 no token, 403 free user, 400 no/invalid return
   assert.equal((await call({}, {})).statusCode, 401);                                                     // no token
   assert.equal((await call({ authorization: 'Bearer free@x.com' }, { returns: [1, 2, 3] })).statusCode, 403); // not paid
   assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, {}, { recompute: throwRecompute })).statusCode, 400); // no/invalid returns
-  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, { returns: [1, 2, 3] }, { signer: null })).statusCode, 503); // signing unconfigured
+  assert.equal((await call({ authorization: 'Bearer pro@fund.com' }, SENT, { signer: null })).statusCode, 503); // signing unconfigured
 });
 
 test('handler GET: lists the caller\'s attestations with verify_url + signature and no email', async () => {
@@ -309,7 +314,7 @@ const edgeSeries = (n) => { let a = 5; const u = () => (a = (a * 16807) % 214748
 async function issue(body) {
   const { privateKeyPem, publicKeyPem } = generateSigningKeyPair();
   const store = new MemoryAttestationStore(), res = mockRes();
-  await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { period_start: '2018-01-01', period_end: '2024-12-31', ...body } }, res,
+  await attestHandler({ method: 'POST', headers: { authorization: 'Bearer pro@fund.com' }, body: { dates: monthEnds(84), read: SENT.read, period_start: '2018-01-31', period_end: '2024-12-31', ...body } }, res,
     { env: {}, store, entitlements: entitlements(new Set(['pro@fund.com'])), verify, signer: { privateKey: crypto.createPrivateKey(privateKeyPem), keyId: 'k1' }, requestTimestamp: async () => null });
   return { res, store, pub: crypto.createPublicKey(publicKeyPem) };
 }
@@ -330,14 +335,14 @@ test('the signed Sharpe cannot be inflated through the return frequency, and the
 test('stated dates must fit the number of returns: seven years of monthly data cannot pass as daily', async () => {
   const dates = { period_start: '2018-01-31', period_end: '2024-12-31' }, returns = edgeSeries(84);
   const wrong = (await issue({ returns, n_trials: 1, ppy: 252, ...dates })).res;
-  assert.equal(wrong.statusCode, 400); assert.match(wrong.body.error, /6\.9 years.*84 daily returns/);
+  assert.equal(wrong.statusCode, 400); assert.match(wrong.body.error, /dates and the return frequency don\u2019t match/);
   assert.equal((await issue({ returns, n_trials: 1, ppy: 12, ...dates })).res.statusCode, 200);
 });
 
 test('the sealed data goes to the issuer once, hashes to the commitment, and is never stored', async () => {
   const { res, store } = await issue({ returns: edgeSeries(84), n_trials: 1, ppy: 12 });
   assert.equal(crypto.createHash('sha256').update(res.body.sealed_data).digest('hex'), res.body.attestation.commitment);
-  const d = JSON.parse(res.body.sealed_data); assert.equal(d.returns.length, 84);
+  const d = JSON.parse(res.body.sealed_data); assert.equal(d.returns.length, 84); assert.deepEqual(d.dates, monthEnds(84));
   assert.ok(!JSON.stringify(await store.getById(res.body.id)).includes(String(d.returns[70])));
   // Whoever is shown that file can work the whole result out again with the public engine.
   const again = OG.validate(d.returns, { nTrials: d.trials, periodsPerYear: d.ppy }), m = res.body.attestation.metrics;

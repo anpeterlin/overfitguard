@@ -21,7 +21,8 @@
 import crypto from 'node:crypto';
 import { timedFetch } from './net.mjs';
 
-export const ATTESTATION_VERSION = 4;   // 3 = states periods_per_year; 4 = the commitment covers the whole series, dates are required
+export const ATTESTATION_VERSION = 5;   // 3 = states periods_per_year; 4 = the commitment covers the whole series, dates are required;
+// 5 = every return has a date and the commitment covers the dates, and "asserted.submitted" says what the issuer sent in
 
 // The scope/disclaimer bound into the signed bytes, per version. APPEND-ONLY: never edit a published
 // version's text — if the wording must change, add a new version and leave old ones intact, so every
@@ -48,6 +49,19 @@ export const SCOPE_BY_VERSION = {
     + 'issuer submitted, and obtained the stated results. The commitment is a fingerprint of that whole '
     + 'series, its frequency and the number of strategies tried. Sharpe ratios are annualized at the stated '
     + 'periods per year. The signature does not verify that the returns are genuine, that any named strategy '
+    + 'or fund exists, or that the figures reflect real trading; the return frequency, the number of '
+    + 'strategies tried and fields under "asserted" are supplied by the issuer and are not independently '
+    + 'verified. It does not verify whether the issuer had already seen this result, had used the final 35% '
+    + 'when developing the strategy, had chosen the dates to suit it, or had audited other versions before '
+    + 'asking for this report. The issuer paid OverfitGuard for the service that produced it. OverfitGuard '
+    + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
+    + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
+  5: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation '
+    + '(Deflated Sharpe Ratio, with the final 35% of the record scored separately) on a return series the '
+    + 'issuer submitted, and obtained the stated results. The commitment is a fingerprint of that whole '
+    + 'series with the date of each return, its frequency and the number of strategies tried. Sharpe ratios are annualized at the stated '
+    + 'periods per year. The signature does not verify that the returns are genuine or complete, or that none were changed or left out '
+    + 'before the issuer submitted them, that any named strategy '
     + 'or fund exists, or that the figures reflect real trading; the return frequency, the number of '
     + 'strategies tried and fields under "asserted" are supplied by the issuer and are not independently '
     + 'verified. It does not verify whether the issuer had already seen this result, had used the final 35% '
@@ -138,9 +152,10 @@ function assertedBlock(asserted) {
   const subject = asserted.subject ?? null;
   const period_start = asserted.period_start ?? null;
   const period_end = asserted.period_end ?? null;
-  const days = Array.isArray(asserted.days) && asserted.days.length ? { days: asserted.days } : {};      // what the issuer said about days without trading; absent in most records
+  const days = Array.isArray(asserted.days) && asserted.days.length ? { days: asserted.days } : {};      // version 4: what the issuer said about days without trading
+  const submitted = asserted.submitted ? { submitted: asserted.submitted } : {};      // from version 5: see checkSubmission in recompute.mjs
   if (!subject && !period_start && !period_end) return null;
-  return { subject, period_start, period_end, ...days };
+  return { subject, period_start, period_end, ...days, ...submitted };
 }
 
 /** The canonical PUBLIC attestation record — what gets signed and what the verify page re-checks.

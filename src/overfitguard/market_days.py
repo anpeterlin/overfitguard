@@ -315,7 +315,8 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
     # leaves out is missing, not a holiday.
     own = [t for y in range(first, last + 1) for t in _holidays(y) if start <= t <= b and trades(t)
            and (_date(t).month in (6, 7, 11) or _date(t).month == 1 and _date(t).day > 10)]
-    us = named and best in ("ny", "bond") and len(own) > 1 and not any(t in live for t in own)
+    kept = sum(t not in live for t in own)                    # one stray return doesn't make it another country
+    us = named and best in ("ny", "bond") and kept > 1 and len(own) - kept <= max(1.0, len(own) / 10)
 
     @functools.cache
     def never(d):
@@ -389,6 +390,21 @@ def day_check(days: list[int], returns: list[float] | None = None) -> DayCheck:
     odd.update(d for d in rows if not trades(d) and not (monthly and off(d)))
     missing = [d for d in range(max(a + 1, start), b + 1) if d not in has and expected(d)]
     return DayCheck(missing, [d for d in days if d in odd], every or us or named and not missing)
+
+
+def early_gap(days: list[int]) -> int:
+    """Trading days missing before 1986. We don't know each holiday that far back, but we know how many days there were:
+    every weekday for a record with rows on nearly all of today's holidays, else New York's days, give or take the old
+    ones. 0: none that we can tell."""
+    end = min(days[-1], _1986 - 1)
+    if days[0] >= end:
+        return 0
+    has = {d for d in days if d <= end and weekday(d) < 5}
+    week = [d for d in range(days[0], end + 1) if weekday(d) < 5]
+    rest = [d for d in week if not trading_day(d)]
+    every, years = sum(d in has for d in rest) > len(rest) * 0.85, (end - days[0]) / 365.25
+    gap = len(week) - (0 if every else len(rest)) - len(has)
+    return gap if gap > (1 + years / 2 if every else 3 + 4.5 * years) else 0
 
 
 def _same_day(t: date, y: int) -> int:
