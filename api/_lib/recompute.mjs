@@ -23,6 +23,14 @@ const DAY = 86400000, OLDEST = Date.UTC(1900, 0, 1), iso = (d) => new Date(d).to
 /** A real calendar date written 2024-01-31, in ms; NaN for anything else, February 31 included. */
 const realDay = (s) => { const d = typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(d) && iso(d) === s ? d : NaN; };
 
+const FEES = /\b(gross|net)\b( of( all| advisory| management| incentive| performance)* fees?)?|\b(before|after)( all| advisory| management| incentive| performance)* fees?\b/gi;
+/** The issuer's own words, at most `max` characters. A cut shows, and what it says about fees is never cut away. */
+function words(s, max = 200) {
+  const t = typeof s === 'string' ? cleanText(s.replace(/["\u201c\u201d]/g, ''), 5000) : ''; if (t.length <= max) return t || null;
+  const short = (n) => `${cleanText(t, n - 1).trimEnd()}\u2026`, about = (x) => (x.match(FEES) || []).map((w) => w.toLowerCase()), kept = about(short(max).slice(0, -1)), lost = [...new Set(about(t).filter((w) => !kept.includes(w)))].slice(0, 3).join(', ');
+  return lost ? `${lost[0].toUpperCase()}${lost.slice(1)}: ${short(max - lost.length - 2)}` : short(max);
+}
+
 /**
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
  * request can keep the server busy. Throws IssueError if not.
@@ -72,7 +80,7 @@ export function checkSubmission(body, now = Date.now()) {
   // What the issuer says about money added or taken out. Pages loaded before that question had two answers send no_flows.
   const flows = read.flows === 'none' || read.flows === 'unit' && from === 'balances' ? read.flows : read.no_flows === true && from === 'balances' ? 'none' : null;
   refuse(OGIngest.flowsProblem(from, flows));
-  const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables), words = (s, max = 80) => (typeof s === 'string' ? cleanText(s.replace(/["\u201c\u201d]/g, ''), max) || null : null);
+  const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables);
   if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
   const column = table ? null : words(read.column), title = table ? words(read.title) : null, sheet = words(read.sheet), out = { ...(table ? { layout: read.layout, title } : { column }), from }, text = [], what = { returns: 'returns', balances: flows === 'unit' ? 'values' : 'balances', profits: 'profit amounts', totals: 'running totals', factors: 'growth factors' }[from];
   if (table) text.push(`The ${what} come from a table with a ${read.layout === 'table' ? 'row for each year and a column for each month' : 'column for each year and a row for each month'}${title ? `, titled \u201c${title}\u201d` : ''}.`

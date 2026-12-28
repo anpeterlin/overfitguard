@@ -115,7 +115,7 @@ test('checkSubmission: how the returns were worked out is stated, and balances n
   assert.equal(at({ column: null, from: 'returns' })().text[0], 'The column of returns had no heading.'); assert.match(at({ column: null, from: 'returns', hidden_rows: 3 })().text[2], /^3 rows were hidden in the issuer/);
   for (const read of [undefined, null, 'x', {}, { from: 'magic' }, { from: 'returns' }]) assert.throws(at(read), /page is out of date/);
   // The only words of the issuer's are the heading, and it can't look like ours.
-  const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 80); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
+  const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 200 && odd.column.endsWith('\u2026')); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
 });
 
 test('checkSubmission: no request keeps the server busy', () => {
@@ -159,4 +159,11 @@ test('checkSubmission: a month dated on the next working day, or before a first 
   assert.throws(submit([...after.slice(0, 30), after[30] - 2 * DAY, ...after.slice(30)].filter((d, i, l) => !i || d > l[i - 1]), m), /two returns for/);
   // the page finds the same before it offers anything
   const day11 = fridays.map((d, i) => (i === 50 ? d + 4 * DAY : d)).filter((_, i) => i !== 51); for (const [l, ppy] of [[day11, 52], [after.filter((_, i) => i !== 9), 12]]) { let said = ''; try { submit(l, { ppy })(); } catch (e) { said = e.message; } assert.ok(said); assert.equal(OGIngest.periodProblem(l, ppy), said); assert.equal(OGIngest.reportProblem({ ppy, dated: true, often: ppy, list: l, from: 'returns' }), said); }
+});
+
+test('a long title is cut with a sign that it was, and never loses what it says about fees', () => {
+  const title = (s, column) => submit(monthEnds(72), { ppy: 12, read: { ...(column ? { column: s } : { layout: 'table', title: s }), from: 'returns', unused: 0 } })()[column ? 'column' : 'title'];
+  const usual = 'Lakeside Global Long/Short Equity Master Fund, L.P. Class A Interests Monthly Returns Gross of Fees'; assert.equal(title(usual), usual); assert.equal(title(usual, true), usual);
+  for (const [end, start] of [['Gross of Fees', 'Gross of fees: '], ['(net of all fees)', 'Net of all fees: '], ['before advisory fees', 'Before advisory fees: '], ['After Fees', 'After fees: '], ['Net', 'Net: ']]) { const t = title('Lakeside '.repeat(30) + end); assert.ok(t.startsWith(start + 'Lakeside'), t); assert.ok(t.endsWith('\u2026') && t.length <= 200, t); }
+  const early = title('Net of fees ' + 'Lakeside '.repeat(30)); assert.ok(early.startsWith('Net of fees Lakeside') && early.endsWith('\u2026')); assert.match(title('Gross of fees ' + 'Lakeside '.repeat(30) + 'net of fees'), /^Net of fees: Gross of fees Lakeside/);
 });

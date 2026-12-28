@@ -877,8 +877,8 @@ def _example(names: list[str]) -> str:
 
 
 def _closing(days: list[date], ppy: int | None) -> list[date]:
-    """The day that says whether each period has ended: for months, the end of the month the date stands for. A return may
-    be dated a day or three late, or before the first of the next month, because that day was a weekend: the file's
+    """The day that says whether each period has ended: for months, the end of the month the date stands for. A return
+    may be dated a day or three late, or before the first of the next month, because that day was a weekend: the file's
     other dates show the habit. The website and the server use the same rule (monthsOf in web/ingest.js)."""
     if ppy != 12:
         return days
