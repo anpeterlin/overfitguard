@@ -252,6 +252,6 @@ test("the yearly totals are the sums of their printed lines, and the example is 
     const row = (t) => [...t.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1])), per = row(h.split("<h3>Each period</h3>")[1].split("</table>")[0]), all = per.pop(); assert.equal(all[0], "<b>All</b>");
     for (const j of [2, 3, 4, 5]) assert.equal(per.reduce((n, c) => n + money(c[j]), 0), money(all[j]), day + " column " + j);
     const who = row(h.split("<h3>Accounts charged the wrong fee</h3>")[1].split("</table>")[0]); for (const [j, v] of [[1, r.over], [2, r.under]]) assert.equal(who.reduce((n, c) => n + money(c[j]), 0), Math.round(v * 100));
-    const gap = /Charged less should be is (-?\$[\d,.]+)\. .*? and (-?\$[\d,.]+) in small/.exec(h); if (gap) assert.equal(money(gap[1].replace(/\.$/, "")), money(all[4]) - money(all[5]) + money(gap[2])); else assert.equal(money(all[2]) - money(all[3]), money(all[4]) - money(all[5]));
+    const gap = /Charged less should be is (-?\$[\d,.]+)\. It is made of:<\/p><ul class="m">(.*?)<\/ul>/.exec(h); assert.equal(money(all[2]) - money(all[3]), gap ? money(gap[1]) : money(all[4]) - money(all[5])); if (gap) assert.equal([...gap[2].matchAll(/(less )?(-?\$[\d,]+\.\d\d)/g)].reduce((n, m) => n + (m[1] ? -1 : 1) * money(m[2]), 0), money(gap[1]), "its parts add up");
   }
 });

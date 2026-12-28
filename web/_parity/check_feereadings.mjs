@@ -97,3 +97,20 @@ test("two columns of fees that aren't the same: the table asks which one the cli
     if (!first) { const same = table(csv.replace("1000,1500", "1000,1000").replace("1250,0", "1250,1250")); assert.deepEqual([same.stop, use(same)[b]], [undefined, "fee"], b); } }
   for (const h of ["Annual Fee", "Prior Fee", "Performance Fee", "Custody Fee", "Planning Fee"]) assert.equal(use(table(`Account,Value,${h},Fee\n1,400000,4000,1000\n2,500000,1,1250\n`)).Fee, "fee", h);
 });
+
+// ---- the yearly test ----
+const csv3 = (l) => "Account,Value,Fee\n" + l.map((x) => x.join()).join("\n") + "\n", plain = (h) => h.replace(/<\/(p|tr|h3|li)>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ");
+
+test("a period without a record goes by the first bill run after it: an old rate is a question for those periods too, with no letter", () => {
+  const T = (r) => `Account,Agreed rate\n1111,${r}\n2222,\n`, rec = (q, r) => F.readSnapshot(B.reportHtml(bill([["1111", 1000000 + q], ["2222", 500000 + q]], T(r), at(q)), M)), file = (q, r, bad = 0) => ({ name: `Q${q + 1} 2026.csv`, csv: csv3([["1111", 1000000 + q, ((1000000 + q) * r / 4).toFixed(2)], ["2222", 500000 + q, (1250 + bad).toFixed(2)]]), sha256: "f" + q });
+  const run = (files, recs, terms) => Y.run({ ...base, terms, periods: Y.gather(files.concat(recs.map((s, i) => ({ ...Y.fromRecord(s, "r" + i), sha256: "h" + i }))).map((f) => Y.sort(f, PS, "end", {})), PS, "end") }); let y = run([file(0, 0.0075), file(1, 0.0075)], [rec(2, "0.75%"), rec(3, "0.70%")], T("0.70%"));
+  assert.deepEqual([y.over, y.under, y.confirm.length], [0, 0, 1]); assert.match(y.confirm[0].text, /^The billing record for Q3 2026 has 0\.75%\. Your agreements list has 0\.70% now\. From when does 0\.70% apply\? We tested Q1 2026, Q2 2026 and Q3 2026 by that record\. If it applied then already, the fees were \$375\.00 too high\.$/); assert.equal(Y.letters(y, M, 0, "2027-01-10"), null); assert.ok(y.notes.some((n) => /Q1 2026 and Q2 2026 have no record, so they went by the next one after them, for Q3 2026\./.test(n)));
+  y = run([file(0, 0.0075, 100)], [rec(2, "0.75%"), rec(3, "0.70%")], T("0.70%")); assert.deepEqual([y.over, y.clients.map((c) => c.id)], [100, ["2222"]]); y = run([file(0, 0.007)], [rec(2, "0.75%")], T("0.70%")); assert.deepEqual([y.over, y.under, y.confirm.length], [0, 0, 1]);      // charged by today's list: a question, not a fee that was too low
+  // after the last record, today's list counts
+  y = run([file(3, 0.0075)], [rec(2, "0.75%")], T("0.70%")); assert.equal(y.over, 125);
+});
+
+test("fees in advance: a refund for a closed account and a new one's first days are named for what they are, not called small differences or a high rate", () => {
+  const F4 = [[["OLD1", 900000, 2250], ["B22", 800000, 2000]], [["OLD1", 900000, 2250], ["B22", 810000, 2025]], [["OLD1", 900000, 2250], ["B22", 820000, 2050]], [["OLD1", 0, -1125], ["NEW1", 900000, 3375], ["B22", 800000, 2000]]], y = Y.test({ ...base, basis: "start", first: "2026-01-01", terms: "Account,Household,Date opened,Date closed\nOLD1,Stone,,8/15/2026\nNEW1,Stone,8/16/2026,\nB22,none,,\n", files: F4.map((l, i) => ({ name: `Q${i + 1} 2026.csv`, csv: csv3(l) })) }), t = plain(Y.body(y, M));
+  assert.match(t, /No wrong fee is still open/); assert.deepEqual(y.rows.map((r) => r.over), [0, 0, 1125, 0]); assert.match(t, /Charged less should be is \$1,125\.00\. It is made of:\s+\$1,125\.00 too much\s+\$1,125\.00 that looks like the first days of accounts that had just opened, or a period that was skipped\s+less \$1,125\.00 given back to accounts that had closed/); assert.doesNotMatch(t, /small differences/); assert.equal(y.ways.find((w) => w[0] === "Highest yearly rate charged")[1], "1.00%, on account OLD1 in Q1 2026.");
+});
