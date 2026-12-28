@@ -256,7 +256,9 @@ _NO_DAY = re.compile(r"\d{4}[-/.\s]?\d{1,2}$|\d{1,2}[-/]\d{4}$|.*(\dq|q\d|\d{4}[
 
 
 def _index(days: list[int]) -> pd.DatetimeIndex:
-    return pd.DatetimeIndex(pd.to_datetime(np.asarray(days, dtype="int64"), unit="D", origin="unix"))
+    # pandas before 3 holds only the years 1678 to 2261. A year outside them is a typing error: check_dates says so.
+    near = np.clip(np.asarray(days, dtype="int64"), _day(1700, 1, 1), _day(2260, 1, 1))
+    return pd.DatetimeIndex(pd.to_datetime(near, unit="D", origin="unix"))
 
 
 # --- rows and headings ---------------------------------------------------------------------------------------------

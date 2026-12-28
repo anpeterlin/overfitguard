@@ -11,6 +11,7 @@ import pytest
 from overfitguard import validate
 from overfitguard.cli import main
 from overfitguard.ingest import (
+    _index,
     benchmarks,
     check_dates,
     kind_of,
@@ -521,7 +522,7 @@ def test_the_next_section_of_a_broker_file_is_not_a_return(tmp_path):
 
 
 def _said(days, keep=lambda i, d: True):
-    dates = pd.DatetimeIndex([pd.Timestamp(d, unit="D") for i, d in enumerate(days) if keep(i, d)])
+    dates = _index([d for i, d in enumerate(days) if keep(i, d)])
     return " ".join(check_dates(dates, pd.Series([0.01 * np.sin(i * 12.9) for i in range(len(dates))]))[1])
 
 
@@ -540,6 +541,17 @@ def test_days_left_out_before_1986_stray_returns_and_wild_years_are_named():
     assert "holidays of any market we know" in _said(london, lambda i, d: i % 11 != 5)
     assert "before 1900" in _said([market_day(1024, 1, 2), *new])
     assert "in the future" in _said([*new, market_day(9999, 12, 31)])
+
+
+def test_a_file_with_a_wild_year_is_read_with_any_pandas(tmp_path):
+    days = [d for d in range(market_day(2023, 1, 2), market_day(2023, 6, 30)) if trading_day(d)]
+    for year, said in ((1024, "before 1900"), (1650, "before 1900"), (2500, "in the future"), (9999, "in the future")):
+        rows = [f"{np.datetime64(d, 'D')},{0.01 * np.sin(i * 12.9):.4f}" for i, d in enumerate(days)]
+        rows[0 if year < 1900 else -1] = f"{year}-01-06,0.0012"
+        file = tmp_path / f"{year}.csv"
+        file.write_text("\n".join(["Date,Return", *rows]))
+        table = read_table(file)
+        assert said in " ".join(check_dates(table.dates)[1])
 
 
 # --- fourth audit -----------------------------------------------------------------------------------------------------
