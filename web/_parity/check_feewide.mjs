@@ -50,6 +50,7 @@ test("a column for another period is never used for this one: values, amounts le
   let l = list(read("values", "Account,6/30/2026 Value,9/30/2026 Value,Q2 Excluded,Q3 Excluded\n1,900000,100000,5000,50000\n2,1,2,3,1\n")); assert.deepEqual(uses(l), ["account", "", "value", "", "excluded"]); assert.equal(of(l, "6/30/2026 Value").note, "It is for Jun 30, 2026. We use \u201c9/30/2026 Value\u201d."); assert.equal(of(l, "Q2 Excluded").note, "It is for Q2 2026, not for this period."); assert.match(of(l, "Q3 Excluded").note, /^It counts for Sep 30, 2026\./);
   for (const [k, c] of [["Q2 Excluded", (h) => () => sum(h, "5000")], ["Q2 Rate", (h) => () => terms(h, "0.8%")], ["Q4 Discount", (h) => () => terms(h, "10%")], ["Jul flat fee,Aug flat fee", (h) => () => terms(h, "100,200")]]) assert.match(err(c(k)).message, /seems? to change what a client pays/, k); assert.equal(terms("Rate effective 1/1/2026", "0.8%"), 200);
   l = list(read("values", "Account,Value,Q2 Excluded\n1,100000,5000\n2,1,1\n")); assert.match(of(l, "Q2 Excluded").note, /It is for Q2 2026, and this period is Jul 1, 2026 to Sep 30, 2026/);
+  assert.equal(of(list(read("values", "Account,6/30/2026 Value\n1,100000\n")), "6/30/2026 Value").note, "It counts for Jun 30, 2026. This period needs the value for about Sep 30, 2026.");
   // a fee for each month isn't the fee for the quarter
   assert.match(err(() => F.check({ ...Q3, terms: null, billing: "Account,Value,Jul Fee,Aug Fee,Sep Fee\n1,100000,83,83,84\n" })).message, /has a fee for each month/);
 });
