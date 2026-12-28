@@ -22,7 +22,7 @@ test("the yearly test holds each bill run to the terms in its own record, and as
 });
 
 test("a closing date learned after the bill went out still counts, and an account that came later isn't missing from earlier runs", () => {
-  const y = year([rec(2, T("0.70%")), rec(3, T("0.70%"))], { terms: T("0.70%", "2026-08-15") }), c = y.clients.find((q) => q.id === "3333"); assert.deepEqual(c.open.map((e) => [e.p, e.cause]), [[2, "refund"], [3, "closed"]]); assert.deepEqual(asks(y), []);
+  const y = year([rec(2, T("0.70%")), rec(3, T("0.70%"))], { terms: T("0.70%", "2026-08-15") }), c = y.clients.find((q) => q.id === "3333"); assert.deepEqual(c.open.map((e) => [e.p, e.cause]), [[2, "refund"], [3, "closed"]]); assert.equal(asks(y).length, 1); assert.match(asks(y)[0], /^Your agreements: 1 fee matches if an account that opens or closes during the period counts toward its family for the whole period\..*2222 in Q3 2026/);      // the relative was billed before anyone knew
   const later = "Account,Agreed rate,Opened\n1,1%,\n2,1%,2026-10-05\n", z = year([record(bill("Account,Value\n1,500000\n", "Account,Agreed rate\n1,1%\n", at(2))), record(bill("Account,Value\n1,510000\n2,300000\n", later, at(3)))], { terms: later }); assert.deepEqual([...open0(z), z.confirm.length], [0, 0, 0, 0, 0]);
   // one that should have been billed and wasn't on the list then is still pointed out
   const missed = year([record(bill("Account,Value\n1,500000\n", "Account,Agreed rate\n1,1%\n", at(2))), record(bill("Account,Value\n1,510000\n2,300000\n", later.replace("2026-10-05", "2026-02-01"), at(3)))], { terms: later.replace("2026-10-05", "2026-02-01") }); assert.deepEqual(missed.confirm.map((q) => [q.c.id, q.cause]), [["2", "unbilled"]]);
