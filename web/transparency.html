@@ -139,7 +139,7 @@ curl -s https://www.overfitguard.com/api/transparency | node -e '
     var s = null; try{ s = (JSON.parse(e.canonical).asserted||{}).submitted; }catch(_){}
     if(!s) return '<span class="muted">—</span>';
     var n = function(k, one, many){ return s[k] > 0 ? [Number(s[k]).toLocaleString('en-US') + ' ' + (Number(s[k])===1 ? one : many)] : []; };
-    return [({ returns:'Returns', balances:s.flows==='unit' ? 'Worked out from values per share or an index' : 'Worked out from balances', profits:'Worked out from profit amounts', totals:'Worked out from a running total', factors:'Worked out from growth factors' })[s.from] || 'Returns'].concat(n('days_without_return','weekday without a return','weekdays without a return'), n('returns_on_closed_days','return on a closed day','returns on closed days'), n('hidden_rows','hidden row','hidden rows')).join('; ');
+    return [({ returns:'Returns', balances:s.flows==='unit' ? 'Worked out from values per share or an index' : 'Worked out from balances', profits:'Worked out from profit amounts', totals:'Worked out from a running total', factors:'Worked out from growth factors' })[s.from] || 'Returns'].concat(n('days_without_return','weekday without a return','weekdays without a return'), n('returns_on_closed_days','return on a closed day','returns on closed days'), n('hidden_rows','hidden row','hidden rows'), n('marked_returns','return marked as an estimate','returns marked as estimates')).join('; ');
   }
   function shortHex(h){ return h ? (h.slice(0,10) + '…' + h.slice(-6)) : '—'; }
   function fmtDate(s){ if(!s) return '—'; var d=new Date(s); return isNaN(d) ? esc(s) : d.toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }); }

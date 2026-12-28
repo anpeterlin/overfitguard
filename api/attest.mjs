@@ -89,7 +89,7 @@ export default async function handler(req, res, deps = {}) {
     const record = attestationRecord({
       v: ATTESTATION_VERSION,
       id, verdict: facts.verdict, metrics: facts.metrics,
-      commitment: facts.commitment, asserted, issued_at, key_id: signer.keyId,
+      commitment: facts.commitment, asserted, issued_at, key_id: signer.keyId, notes: facts.notes,
     });
     const canonical = canonicalJson(record);
     let signature;

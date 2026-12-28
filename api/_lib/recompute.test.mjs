@@ -59,7 +59,7 @@ test('a report is never signed with an assumed trial count', () => {
 const NOW = Date.UTC(2026, 11, 1), DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), wd = (d) => new Date(d).getUTCDay();
 const span = (a, b, keep = () => true) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (keep(d)) o.push(d); return o; };
 const some = (n) => Array.from({ length: n }, (_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137));
-const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns' }, ...more }; };
+const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns', unused: 0 }, ...more }; };
 const submit = (l, more) => () => checkSubmission(body(l, more), NOW);
 const open = (d) => OGIngest.tradingDay(d), ny = span('2020-01-02', '2024-12-31', open), monthEnds = (n) => Array.from({ length: n }, (_, i) => Date.UTC(2020, i + 1, 0)), fridays = span('2020-01-03', '2024-12-27', (d) => wd(d) === 5);
 
@@ -79,7 +79,7 @@ test('checkSubmission: other dates, another frequency, missing months and weeks 
   assert.throws(submit(ny, { period_end: undefined }), /first and last date/); assert.throws(submit(ny, { period_end: '2024-02-31' }), /Enter those dates/);
   const months = monthEnds(60), m = { ppy: 12 }; assert.doesNotThrow(submit(months, m)); assert.throws(submit(months), /frequency don\u2019t match/); assert.throws(submit(ny, m), /frequency don\u2019t match/);
   assert.doesNotThrow(submit(months, { ...m, period_start: '2020-01-01' }));                                                          // the same month
-  assert.throws(submit(months.filter((_, i) => i !== 26), m), /no return for March 2022\. Include every month/); assert.throws(submit([...months.slice(0, 5), months[5] - 20 * DAY, ...months.slice(5)], m), /two returns for June 2020/);
+  assert.throws(submit(months.filter((_, i) => i !== 26), m), /no return for March 2022: it goes from 2022-02-28 to 2022-04-30\. Include every month/); assert.throws(submit([...months.slice(0, 5), months[5] - 20 * DAY, ...months.slice(5)], m), /two returns for June 2020/);
   assert.doesNotThrow(submit(fridays, { ppy: 52 })); assert.throws(submit(fridays.filter((_, i) => i !== 40), { ppy: 52 }), /Include every week once/);
   // One made-up month of daily dates, repeated, or 84 dates in a row for seven years of monthly returns.
   assert.throws(submit(span('2024-01-02', '2024-06-28', open).slice(0, 84), { period_start: '2018-01-31', period_end: '2024-12-31' }), /Your file runs from/);
@@ -106,7 +106,7 @@ test('checkSubmission: an answer belongs to exactly the days that were asked abo
 });
 
 test('checkSubmission: how the returns were worked out is stated, and balances need the issuer\u2019s word that no money moved', () => {
-  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read });
+  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read: read && read.from ? { unused: 0, ...read } : read });
   assert.deepEqual(at({ column: 'Net return', from: 'returns', text: ['We are the best.'], start: 5 })(), { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed \u201cNet return\u201d.', 'They were submitted as returns.'] });
   for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ column: null, from: 'balances', no_flows }), /needs your statement/); assert.match(at({ column: 'NAV', from: 'balances', flows: 'none' })().text[1], /worked out from them, so a deposit would look like a gain\. The issuer says that no money was added or taken out/);
   assert.deepEqual(at({ column: 'NAV', from: 'balances', no_flows: true })().flows, 'none'); assert.doesNotMatch(at({ column: null, from: 'balances', flows: 'unit' })().text.join(), /deposit/); assert.throws(at({ column: null, from: 'profits', start: 5e4 }), /needs your statement/); assert.throws(at({ column: null, from: 'returns', trades: true }), /list of trades/);
@@ -115,7 +115,7 @@ test('checkSubmission: how the returns were worked out is stated, and balances n
   assert.equal(at({ column: null, from: 'returns' })().text[0], 'The column of returns had no heading.'); assert.match(at({ column: null, from: 'returns', hidden_rows: 3 })().text[2], /^3 rows were hidden in the issuer/);
   for (const read of [undefined, null, 'x', {}, { from: 'magic' }, { from: 'returns' }]) assert.throws(at(read), /page is out of date/);
   // The only words of the issuer's are the heading, and it can't look like ours.
-  const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 80); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
+  const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 200 && odd.column.endsWith('\u2026')); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
 });
 
 test('checkSubmission: no request keeps the server busy', () => {
@@ -132,4 +132,38 @@ test('recompute: balances, running totals and blanks are refused, smoothed fund 
   let s = 0; const credit = gen(3, 84, 0, 0.002).map((x) => 0.0085 + (s = 0.6 * s + x));
   assert.equal(recomputeForAttestation(credit, { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
   assert.equal(recomputeForAttestation(credit.map((x) => x * 100), { nTrials: 1, ppy: 12 }).verdict, 'LIKELY_REAL');
+});
+
+test('checkSubmission: a file with parts that look like returns and were not read gets no report; marked returns are stated', () => {
+  const months = monthEnds(72), at = (more) => submit(months, { ppy: 12, read: { column: 'Net', from: 'returns', unused: 0, ...more } });
+  assert.throws(at({ unused: 1 }), /Part of your file looks like returns and wasn\u2019t used/); for (const unused of [undefined, null, 'x', {}]) assert.throws(at({ unused }), /page is out of date/);
+  const one = at({ marked: ['2025-12-31', 'x', '2030-01-31'] })(); assert.equal(one.marked_returns, 1); assert.equal(one.text.at(-1), 'The issuer\u2019s file marks 1 return as an estimate or with a note: December 2025.');
+  assert.equal(at({ marked: ['2025-10-31', '2025-12-31'] })().text.at(-1), 'The issuer\u2019s file marks 2 returns as estimates or with a note: October 2025; December 2025.'); assert.equal(at({ marked: 'x' })().marked_returns, undefined);
+});
+
+test('what a reader should know is worked out here: the last part in numbers, interest on cash, returns that repeat, how many tries it holds for', () => {
+  const run = (v, nTrials = 1, ppy = 12) => recomputeForAttestation(v, { nTrials, ppy }), zero = 'Sharpe ratios are measured against zero. No interest rate or benchmark was taken off.';
+  for (const [n, last] of [[60, 30], [72, 30], [83, 30], [86, 30], [90, 32], [100, 35], [800, 280]]) { const o = run(gen(42, n, 0.02, 0.01)); assert.equal(o.metrics.n_last, last, String(n)); assert.equal(JSON.parse(o.sealed).n - JSON.parse(o.sealed).split, last); }
+  const strong = run(gen(42, 240, 0.02, 0.01)); assert.deepEqual(strong.notes, [zero]);
+  const flat = (() => { const x = gen(8, 84, 0, 0.0058), m = x.reduce((s, v) => s + v, 0) / 84; return x.map((v) => v - m + 0.045 / 12); })(), cash = run(flat); assert.equal(cash.verdict, 'LIKELY_REAL'); assert.equal(cash.notes[0], zero); assert.match(cash.notes[1], /^With 4% a year taken off for interest on cash, the result would be: (FAILS OUT-OF-SAMPLE|INCONCLUSIVE|LIKELY OVERFIT|SURVIVES, BUT DECAYS)\. [^.]+\.$/);
+  let s = 0; const smooth = run(gen(3, 120, 0, 0.004).map((x) => 0.01 + (s = 0.6 * s + x))); assert.ok(smooth.notes.some((t) => /^Each return partly repeats the one before it \(a correlation of 0\.\d\d\)\./.test(t)), smooth.notes.join('|')); assert.ok(!strong.notes.some((t) => /repeats/.test(t)));
+  const held = /^This result holds for up to ([\d,]+) strateg(y|ies) tried\. With more, it would no longer pass\.$/, tried = [1, 3, 9, 27, 81, 243].find((n) => run(flat, n).notes.some((t) => held.test(t))), up = Number(held.exec(run(flat, tried).notes.at(-1))[1].replace(/,/g, '')); assert.ok(up >= tried && up < 10 * tried, `${tried} ${up}`); assert.equal(run(flat, up).verdict, 'LIKELY_REAL'); assert.notEqual(run(flat, up + 1).verdict, 'LIKELY_REAL');
+  assert.deepEqual(run(gen(42, 84, 0, 0.02)).notes, []);
+});
+
+test('checkSubmission: a month dated on the next working day, or before a first that was a weekend, is there; a month left out still isn\u2019t', () => {
+  const work = (d, step) => { while (wd(d) % 6 === 0) d += step * DAY; return d; }, after = monthEnds(80).map((d) => work(d, 1)), before = Array.from({ length: 80 }, (_, i) => work(Date.UTC(2020, i, 1), -1)), firsts = Array.from({ length: 80 }, (_, i) => Date.UTC(2020, i, 1)), m = { ppy: 12 };
+  assert.equal(iso(after[1]), '2020-03-02'); for (const l of [after, before]) { const out = submit(l, m)(); assert.equal(out.moved_dates, true); assert.match(out.text.at(-1), /^The dates are the file\u2019s own\. Some fall just before or after the end of a month, such as 2020-0\d-0\d\.$/); }
+  for (const l of [monthEnds(80), firsts, monthEnds(80).map((d) => work(d, -1)), firsts.map((d) => d + 14 * DAY)]) assert.ok(!submit(l, m)().text.some((s) => /file\u2019s own/.test(s)));
+  for (const l of [after, before, firsts]) assert.throws(submit(l.filter((_, i) => i !== 30), m), /no return for .* 2022: it goes from/);
+  assert.throws(submit([...after.slice(0, 30), after[30] - 2 * DAY, ...after.slice(30)].filter((d, i, l) => !i || d > l[i - 1]), m), /two returns for/);
+  // the page finds the same before it offers anything
+  const day11 = fridays.map((d, i) => (i === 50 ? d + 4 * DAY : d)).filter((_, i) => i !== 51); for (const [l, ppy] of [[day11, 52], [after.filter((_, i) => i !== 9), 12]]) { let said = ''; try { submit(l, { ppy })(); } catch (e) { said = e.message; } assert.ok(said); assert.equal(OGIngest.periodProblem(l, ppy), said); assert.equal(OGIngest.reportProblem({ ppy, dated: true, often: ppy, list: l, from: 'returns' }), said); }
+});
+
+test('a long title is cut with a sign that it was, and never loses what it says about fees', () => {
+  const title = (s, column) => submit(monthEnds(72), { ppy: 12, read: { ...(column ? { column: s } : { layout: 'table', title: s }), from: 'returns', unused: 0 } })()[column ? 'column' : 'title'];
+  const usual = 'Lakeside Global Long/Short Equity Master Fund, L.P. Class A Interests Monthly Returns Gross of Fees'; assert.equal(title(usual), usual); assert.equal(title(usual, true), usual);
+  for (const [end, start] of [['Gross of Fees', 'Gross of fees: '], ['(net of all fees)', 'Net of all fees: '], ['before advisory fees', 'Before advisory fees: '], ['After Fees', 'After fees: '], ['Net', 'Net: ']]) { const t = title('Lakeside '.repeat(30) + end); assert.ok(t.startsWith(start + 'Lakeside'), t); assert.ok(t.endsWith('\u2026') && t.length <= 200, t); }
+  const early = title('Net of fees ' + 'Lakeside '.repeat(30)); assert.ok(early.startsWith('Net of fees Lakeside') && early.endsWith('\u2026')); assert.match(title('Gross of fees ' + 'Lakeside '.repeat(30) + 'net of fees'), /^Net of fees: Gross of fees Lakeside/);
 });

@@ -60,11 +60,12 @@ overfitguard demo
 import numpy as np, pandas as pd
 from overfitguard import validate, screen
 
-# Example data — swap in your own returns (one per period):
+# Example data — swap in your own returns (one per period), with their dates as the index:
 rng = np.random.default_rng(0)
-my_returns = pd.Series(0.0004 + 0.01 * rng.standard_normal(1000))
-spy_returns = pd.Series(0.0003 + 0.009 * rng.standard_normal(1000))
-all_candidate_returns = pd.DataFrame({f"cfg_{i}": 0.01 * rng.standard_normal(1000) for i in range(20)})
+days = pd.bdate_range("2021-01-04", periods=1000)
+my_returns = pd.Series(0.0004 + 0.01 * rng.standard_normal(1000), index=days)
+spy_returns = pd.Series(0.0003 + 0.009 * rng.standard_normal(1000), index=days)
+all_candidate_returns = pd.DataFrame({f"cfg_{i}": 0.01 * rng.standard_normal(1000) for i in range(20)}, index=days)
 
 # One strategy — be honest about how many configs you tried:
 result = validate(my_returns, n_trials=250, benchmark=spy_returns)
@@ -75,6 +76,17 @@ print(result.report())
 print(screen(all_candidate_returns).report())   # candidates = DataFrame, one column each
 ```
 
+The dates say how often your returns come: daily, weekly, monthly or quarterly. Returns without dates need
+`periods_per_year`, and there is no default. Monthly returns read as daily would show a Sharpe ratio 4.6 times too high.
+
+```python
+import numpy as np
+from overfitguard import validate
+
+monthly = np.random.default_rng(1).normal(0.01, 0.03, 84)          # seven years of months, no dates
+print(validate(monthly, n_trials=1, periods_per_year=12).report())  # 252 daily, 52 weekly, 12 monthly, 4 quarterly
+```
+
 ## Command line
 
 ```bash
@@ -83,7 +95,9 @@ overfitguard validate examples/mirage_returns.csv --trials 500 --html report.htm
 overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 ```
 
-`validate` reads your return column and the frequency from the dates, and prints what it read. If the file has several columns of numbers and
+`validate` reads your return column and the frequency from the dates, and prints what it read. A file without dates
+needs `--periods 12` (monthly; 252 daily, 52 weekly, 4 quarterly). If part of the file looks like a return and can't be
+read, such as a cell with text, it names the cell and stops; `--allow-unread` goes on without it. If the file has several columns of numbers and
 none is plainly the net return, it lists them and asks for `--column`. If your file has account balances or prices add `--balances`; if it has the
 return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
 started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.
@@ -108,8 +122,9 @@ matching `*_returns.csv` with `--kfold 5` and `--trials 500` (mirage) or `--tria
 ## Why it's honest
 
 The number that fools most people is the **in-sample Sharpe** — and OverfitGuard treats a high one as
-*expected*, not as evidence. If you tell it you tried one strategy when you really tried a thousand, the
-sealed holdout is there to catch the decay anyway.
+*expected*, not as evidence. Be honest about how many you tried: the last part of the record is scored separately,
+but that stops only about a fifth to a quarter of the strategies that were picked by luck on the whole record. Most of
+them still pass it.
 
 > It will not tell you that you found alpha. It will tell you whether you have *earned the right to
 > believe it* — which is rarer, and worth far more.
@@ -133,8 +148,8 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](https://github
   many trials — will often read `INCONCLUSIVE`. That is the honest answer ("promising, not proven"),
   not a rejection. More data is the cure.
 - **A `LIKELY_REAL` at `n_trials=1` is still a 5%-false-positive test.** If you under-report how many
-  configurations you tried, you are weakening the deflation — the sealed holdout is the backstop, but
-  be honest with `n_trials`.
+  configurations you tried, you are weakening the deflation — the sealed holdout is a weak backstop, and most
+  strategies picked by luck on the whole record pass it. Be honest with `n_trials`.
 - **`screen()` tests each candidate's mean return against zero (cash), not against a benchmark.** It
   compares them by return for the volatility they took, and
   answers "does the best of these have positive expected return beyond luck?" — not "does it beat

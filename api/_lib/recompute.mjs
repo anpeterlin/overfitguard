@@ -12,15 +12,6 @@ import OG from '../../web/overfitguard.js';
 import OGIngest from '../../web/ingest.js';
 import { cleanText } from './text.mjs';
 
-// Python-style round-half-to-even — matches the engine's internal holdout split exactly.
-function pyRound(x) {
-  const f = Math.floor(x), d = x - f;
-  if (d < 0.5) return f;
-  if (d > 0.5) return f + 1;
-  return (f % 2 === 0) ? f : f + 1;
-}
-
-const HOLDOUT_FRAC = 0.35;        // engine default (web/overfitguard.js validate())
 const MAX_POINTS = 50000;         // every day since 1900 is 46,000
 // The annualization factor multiplies every signed Sharpe, so it can't be whatever the caller sends.
 export const FREQUENCIES = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
@@ -31,14 +22,21 @@ export class IssueError extends Error {}
 const DAY = 86400000, OLDEST = Date.UTC(1900, 0, 1), iso = (d) => new Date(d).toISOString().slice(0, 10), many = (k) => k.toLocaleString('en-US');
 /** A real calendar date written 2024-01-31, in ms; NaN for anything else, February 31 included. */
 const realDay = (s) => { const d = typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(d) && iso(d) === s ? d : NaN; };
-const monthName = (m) => new Date(Date.UTC(0, m, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long' });
+
+const FEES = /\b(gross|net)\b( of( all| advisory| management| incentive| performance)* fees?)?|\b(before|after)( all| advisory| management| incentive| performance)* fees?\b/gi;
+/** The issuer's own words, at most `max` characters. A cut shows, and what it says about fees is never cut away. */
+function words(s, max = 200) {
+  const t = typeof s === 'string' ? cleanText(s.replace(/["\u201c\u201d]/g, ''), 5000) : ''; if (t.length <= max) return t || null;
+  const short = (n) => `${cleanText(t, n - 1).trimEnd()}\u2026`, about = (x) => (x.match(FEES) || []).map((w) => w.toLowerCase()), kept = about(short(max).slice(0, -1)), lost = [...new Set(about(t).filter((w) => !kept.includes(w)))].slice(0, 3).join(', ');
+  return lost ? `${lost[0].toUpperCase()}${lost.slice(1)}: ${short(max - lost.length - 2)}` : short(max);
+}
 
 /**
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
  * request can keep the server busy. Throws IssueError if not.
  * @param {{returns:number[], dates:string[], ppy:number, period_start:string, period_end:string, said?:object, read?:object}} body  what the page sent.
  *   `read` is how the page read the file: { layout: 'table'|'table-turned' (years by months) with title and tables (how many), or column,
- *   sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
+ *   units: 'percent' or 'decimal' (what the issuer said about numbers without a sign) or 'signed', unused (how many parts of the file that look like returns were not read), marked (the dates of the returns that the file marks as estimates), sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
  *   `said` holds the answers about days without trading, { closed, open }, each exactly what was asked: { n, first }.
  * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the heading of the
  *   column, or the title of the table, and the name of the sheet.
@@ -50,7 +48,7 @@ export function checkSubmission(body, now = Date.now()) {
   const read = body.read && typeof body.read === 'object' ? body.read : {}, refuse = (why) => { if (why) throw new IssueError(why); };
   refuse(OGIngest.reportProblem({ trades: read.trades === true, ppy, dated: !(dates == null || (Array.isArray(dates) && !dates.length)) }));
   if (!Array.isArray(dates) || dates.length !== n) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
-  const days = dates.map(realDay), last = days[n - 1], bad = days.findIndex((d) => !(d >= OLDEST && !OGIngest.stillOpen(d, ppy, now)));
+  const days = dates.map(realDay), last = days[n - 1], ends = days.every((d) => d >= OLDEST) ? OGIngest.closing(days, ppy) : days, bad = days.findIndex((d, i) => !(d >= OLDEST && !OGIngest.stillOpen(ends[i], ppy, now)));
   if (bad >= 0) throw new IssueError(Number.isNaN(days[bad]) ? `\u201c${String(dates[bad]).slice(0, 20)}\u201d is not a date we can read. Write each date as 2024-01-31.` : `The date ${iso(days[bad])} is ${days[bad] < OLDEST ? 'before 1900. Check the dates.' : days[bad] > now + DAY ? 'in the future. Check the dates.' : `in a ${ppy === 12 ? 'month' : 'week'} that hasn\u2019t ended. Leave out its return.`}`);
   const back = days.findIndex((d, i) => i && d <= days[i - 1]);
   if (back > 0) throw new IssueError(days[back] === days[back - 1] ? `Two returns have the date ${iso(days[back])}. Keep one return for each date.` : 'The dates are not in order. Sort your file by date and run the audit again.');
@@ -60,15 +58,7 @@ export function checkSubmission(body, now = Date.now()) {
   if (Number.isNaN(a) || Number.isNaN(b) || !OGIngest.fitsPeriod(start, days[0], ppy) || !OGIngest.fitsPeriod(end, last, ppy)) throw new IssueError(`Your file runs from ${iso(days[0])} to ${iso(last)}. Enter those dates, or add the file the report should cover.`);
 
   if (OGIngest.spacingOf(days).ppy !== ppy) throw new IssueError('Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.');
-  if (ppy === 12) {
-    const month = days.map((d) => new Date(d).getUTCFullYear() * 12 + new Date(d).getUTCMonth()), i = month.findIndex((m, k) => k && m !== month[k - 1] + 1);
-    if (i > 0) throw new IssueError(month[i] === month[i - 1] ? `Your file has two returns for ${monthName(month[i] % 12)} ${Math.floor(month[i] / 12)}. Keep one for each month.`
-      : `Your file has no return for ${monthName((month[i - 1] + 1) % 12)} ${Math.floor((month[i - 1] + 1) / 12)}. Include every month, and enter 0 for a month with no trading.`);
-  }
-  if (ppy === 52) {
-    const i = days.findIndex((d, k) => k && !(d - days[k - 1] >= 4 * DAY && d - days[k - 1] <= 10 * DAY));
-    if (i > 0) throw new IssueError(`Your weekly returns go from ${iso(days[i - 1])} to ${iso(days[i])}. Include every week once, and enter 0 for a week with no trading.`);
-  }
+  refuse(OGIngest.periodProblem(days, ppy));
   // Before looking at each day: far too few returns for the time they span.
   if (ppy === 252 && n < 0.6 * ((last - days[0]) / DAY / 7) * 5) throw new IssueError(`Those dates span about ${((last - days[0]) / (365.25 * DAY)).toFixed(1)} years, which doesn\u2019t fit ${many(n)} daily returns. Include every trading day, and enter 0 for a day with no trading.`);
   if (returns.some((x) => typeof x !== 'number' || !Number.isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
@@ -82,10 +72,15 @@ export function checkSubmission(body, now = Date.now()) {
   // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
   const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
   if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || !table && read.column === undefined) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+  if (!Number.isSafeInteger(read.unused)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+  if (read.unused > 0) throw new IssueError('Part of your file looks like returns and wasn\u2019t used. Correct the file, or remove what doesn\u2019t belong, and run the audit again.');
+  const units = ['percent', 'decimal', 'signed'].includes(read.units) ? read.units : undefined;
+  refuse(OGIngest.unitsProblem({ values: returns, ppy, from, units }));
+  const given = new Set(Array.isArray(read.marked) ? read.marked : []), marked = dates.filter((d) => given.has(d));
   // What the issuer says about money added or taken out. Pages loaded before that question had two answers send no_flows.
   const flows = read.flows === 'none' || read.flows === 'unit' && from === 'balances' ? read.flows : read.no_flows === true && from === 'balances' ? 'none' : null;
   refuse(OGIngest.flowsProblem(from, flows));
-  const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables), words = (s, max = 80) => (typeof s === 'string' ? cleanText(s.replace(/["\u201c\u201d]/g, ''), max) || null : null);
+  const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables);
   if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
   const column = table ? null : words(read.column), title = table ? words(read.title) : null, sheet = words(read.sheet), out = { ...(table ? { layout: read.layout, title } : { column }), from }, text = [], what = { returns: 'returns', balances: flows === 'unit' ? 'values' : 'balances', profits: 'profit amounts', totals: 'running totals', factors: 'growth factors' }[from];
   if (table) text.push(`The ${what} come from a table with a ${read.layout === 'table' ? 'row for each year and a column for each month' : 'column for each year and a row for each month'}${title ? `, titled \u201c${title}\u201d` : ''}.`
@@ -101,6 +96,11 @@ export function checkSubmission(body, now = Date.now()) {
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
+  if (moved >= 0) out.moved_dates = true;
+  if (moved >= 0) text.push(`The dates are the file\u2019s own. Some fall just before or after the end of a month, such as ${dates[moved]}.`);
+  if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
+  if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };
 }
@@ -109,7 +109,7 @@ export function checkSubmission(body, now = Date.now()) {
  * Re-run the audit and derive the signable facts from the raw returns.
  * @param {number[]} returns
  * @param {{nTrials?:number, ppy?:number, dates?:string[]}} opts
- * @returns {{verdict:string, metrics:object, commitment:string, sealed:string}} `sealed` is the exact text the
+ * @returns {{verdict:string, metrics:object, notes:string[], commitment:string, sealed:string}} `notes`: what a reader should know, in our words. `sealed` is the exact text the
  *          commitment is the SHA-256 of. It goes back to the issuer once, to reveal later; never store it.
  * @throws if the returns are missing/invalid/too large.
  */
@@ -132,9 +132,7 @@ export function recomputeForAttestation(returns, opts = {}) {
   if (OG.tooGood(res)) throw new IssueError(OGIngest.reportProblem({ ppy, dated: true, tooGood: true }));
 
   // A fingerprint of everything the verdict depends on, so whoever is shown this file can work the verdict out again.
-  const n = nums.length;
-  let split = pyRound(n * (1 - HOLDOUT_FRAC));
-  split = Math.min(Math.max(split, 30), n - 30);
+  const n = nums.length, split = n - OG.holdoutCount(n);
   // With the date of each return, so that a reader can lay it beside statements from the administrator or broker.
   const sealed = JSON.stringify({ dates: opts.dates, returns: nums, split, n, ppy, trials: nTrials });
   const commitment = crypto.createHash('sha256').update(sealed).digest('hex');
@@ -147,8 +145,10 @@ export function recomputeForAttestation(returns, opts = {}) {
       oos_sharpe: res.outOfSampleSharpe,
       n_periods: res.nPeriods,
       n_trials: res.nTrials,
+      n_last: res.nHoldout,
       periods_per_year: ppy,
     },
+    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy) : [],
     commitment,
     sealed,
   };

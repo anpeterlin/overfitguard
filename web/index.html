@@ -385,9 +385,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
         <p class="sub readnote" id="readNote" style="display:none"></p>
+        <div class="inote" id="unusedNote" role="status" style="display:none"></div>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
+        <button type="button" class="linklike" id="otherSheet" style="display:none">Choose another sheet</button>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
         <div id="kfold" class="kfold"></div>
@@ -434,7 +436,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <li><span>▸</span><div><b>Open-source and auditable.</b> The whole engine is public on <a href="https://github.com/anpeterlin/overfitguard" target="_blank" rel="noopener">GitHub</a> (MIT), with the full <a href="https://github.com/anpeterlin/overfitguard/blob/main/docs/METHODS.md" target="_blank" rel="noopener">methodology &amp; calibration evidence</a>. Read the math, run the tests, verify every number yourself.</div></li>
         <li><span>▸</span><div><b>The audit runs entirely on your machine.</b> Your returns are never uploaded or stored when you run an audit. (Issuing a Verified Report is opt-in and sends them once to be re-checked and signed — never stored.)</div></li>
       </ul>
-      <p class="sub">It treats a high in-sample Sharpe as <i>expected</i>, not as evidence — the sealed out-of-sample holdout catches decay even if you under-report how many configurations you tried. It will not tell you that you found alpha; it tells you whether you have <b>earned the right to believe it</b>.</p>
+      <p class="sub">It treats a high in-sample Sharpe as <i>expected</i>, not as evidence — and scores the last part of the record separately. That stops some lucky strategies, but most of those picked by luck on the whole record still pass it, so the number of configurations you tried matters. It will not tell you that you found alpha; it tells you whether you have <b>earned the right to believe it</b>.</p>
       <p class="sub" style="margin-top:14px;border-top:1px solid var(--line);padding-top:14px">Built and maintained by <b>Overfitguard, LLC</b>. We don't ask you to take our word for it — the entire engine is <a href="https://github.com/anpeterlin/overfitguard" target="_blank" rel="noopener">open source (MIT)</a>, the methods are peer-reviewed, and the calibration is reproducible from one command. Read the code, run the tests, verify every number yourself.</p>
     </div>
   </section>
@@ -658,7 +660,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function drawn(id){ ranOn[id] = inputsOf(id); $(id).classList.remove('stale'); $(id).style.display = 'block'; }
   function checkStale(){ Object.keys(FROM).forEach(function(id){ $(id).classList.toggle('stale', inputsOf(id) !== ranOn[id]); }); }
   Object.keys(FROM).forEach(function(id){ FROM[id].forEach(function(i){ ['input','change'].forEach(function(ev){ $(i).addEventListener(ev, checkStale); }); }); });
-  var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
+  var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastUnits, lastAttestation = null;
 
   function kfoldHtml(kf){
     if(!kf || !kf.foldSharpes || !kf.foldSharpes.length) return '';
@@ -685,7 +687,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       ['Deflated Sharpe — P(SR > deflated null)', pctOf(res.deflatedSharpe), res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
       ['Trials', String(res.nTrials), ''],
       ['In-sample Sharpe', fmt(res.inSampleSharpe), ''],
-      ['Out-of-sample Sharpe', fmt(res.outOfSampleSharpe), oosCls],
+      ['Out-of-sample Sharpe'+(res.nHoldout ? ' (last '+res.nHoldout.toLocaleString('en-US')+' of '+res.nPeriods.toLocaleString('en-US')+' returns)' : ''), fmt(res.outOfSampleSharpe), oosCls],
       ['Full-sample Sharpe', fmt(res.fullSharpe), ''],
       ['OOS retention', keptOf(res), '']
     ];
@@ -717,7 +719,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy; lastRead = parseInput($('data').value);
-      showRead('');
+      showRead(''); $('unusedNote').style.display='none';
       render(res, kf, true);                              // true = no scroll
       try{ sessionStorage.setItem('og-demoed','1'); }catch(e){}
     }catch(e){}
@@ -735,7 +737,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var el=$('inputNotice'); if(!el) return; var html;
     var MONEY=' If they are account balances, deposits and withdrawals would then count as gains and losses. If money went in or out, use a file or a column with returns instead.';
     var twoBtn='<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeConvert">Convert to returns &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
-    if(kind==='column'){
+    if(kind==='sheet'){
+      html='<b>Which sheet is your strategy?</b> Your file has several sheets with a record of returns. Choose your own returns after fees, not a benchmark or returns before fees.<div role="radiogroup" aria-label="Sheets in your file" style="margin:8px 0 0">'
+        +ready.map(function(s,i){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategySheet" value="'+i+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(s.name)+'</b> <span style="color:var(--muted)">'+(s.span ? s.span+', ' : '')+'first entry '+esc(s.eg)+'</span></span></label>'; }).join('')
+        +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeSheet">Use this sheet</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='column'){
       var tables=!!ready.table;
       html=(tables ? '<b>Which table is your strategy?</b> Your file has several tables of monthly returns. Choose your own returns after fees, not a benchmark or returns before fees.' : ready.perTrade ? '<b>Which column is the result?</b> Your file is a list of trades. Choose the profit of each trade.' : '<b>Which column is your strategy?</b> Your file has several columns of numbers. Choose your own returns after fees, not a benchmark or an amount of money.')+'<div role="radiogroup" aria-label="'+(tables ? 'Tables' : 'Columns')+' in your file" style="margin:8px 0 0">'
         +ready.choices.map(function(c){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyColumn" value="'+c.col+'"'+(ready.clear && c.col===ready.col ? ' checked' : '')+' style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(c.name)+'</b> <span style="color:var(--muted)">'+(c.span ? c.span+', ' : '')+'first entry '+esc(c.eg)+'</span></span></label>'; }).join('')
@@ -764,10 +770,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><input type="number" id="noticeCapital" value="'+((box.at($('data').value).file||{}).start||'')+'" placeholder="e.g. 10000" min="0" step="any" aria-label="Starting account value" style="width:140px;padding:7px 10px"><button type="button" class="btn btn-primary" id="noticeDollar">Convert &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>'
         + (!lastRead.money && raw.every(function(x){ return x > -100; }) ? '<div class="inote-act">Are they percents instead?<button type="button" class="linklike" id="noticePct">Yes, '+pctEg+' means '+pctEg+'%</button></div>' : '');
     } else {
-      html='<b>Heads up \u2014 these look large for per-period returns.</b> If they are percentages (e.g. <code>0.4</code> meaning 0.4%), convert them.'
-        +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
+      var some=raw.filter(function(x){ return x; }), eg=+(some.filter(function(x){ return x<0; })[0] || some[0]).toPrecision(3), said=String(eg).replace('-','\u2212'), all=raw.some(function(x){ return x<=-1; });
+      html='<b>Are these percents?</b> Your returns have no percent sign, and they are large. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticePct">Yes, '+said+' means '+said+'%</button>'+(all ? '' : '<button type="button" class="linklike" id="noticeDecimal">No, it means '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%</button>')+'</div>';
     }
     el.innerHTML=html; el.style.display='block';
+    if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
+      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
@@ -784,8 +793,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       $('err').style.display='none'; lastRead.moved=!!cash; convert(r.values, false, cap); };
     if($('noticeFactor')) $('noticeFactor').onclick=function(){ convert(OGIngest.factorToReturns(raw), false, 'factors'); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ box.at($('data').value).sure=true; hideNotice(); run(); };
-    if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; })); };
-    if($('noticeDismiss')) $('noticeDismiss').onclick=function(){ hideNotice(); };
+    if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; }), false, 'percents'); };
+    if($('noticeDecimal')) $('noticeDecimal').onclick=function(){ box.at($('data').value).units='decimal'; hideNotice(); run(); };
   }
   // What is known about the numbers in each box: see memory() in ingest.js.
   var box=OGIngest.memory(), screenBox=OGIngest.memory(), lastRead=null, sampleTrials=false;
@@ -816,8 +825,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     $('err').style.display = 'none'; hideNotice();
     if(statement($('data').value)){ if($('err').style.display==='block') return; }      // copied from a statement and pasted
     var text = $('data').value, known = box.at(text), read = box.read(text), returns = read.values;
-    lastRead = read;
+    lastRead = read; $('otherSheet').style.display = known.file && known.file.sheets ? '' : 'none';
     if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(read.hint && !read.converted){ $('result').style.display='none'; showErr(read.hint); return; }
+    if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     var ppy = box.frequency(text, read, $('freq').value);
     $('freq').value = ppy ? String(ppy) : '';
@@ -827,6 +838,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
     if(!known.sure && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', returns, info); return; }
     if(!known.sure && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
+    if(info.kind==='bigpct' && !known.units){ $('result').style.display='none'; showNotice('bigpct', returns); return; }      // 0.37 or 0.37%: a report would be 100 times off
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     try {
@@ -836,19 +848,20 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
       var dates = OGIngest.dateProblem(read, known.said); if(dates) res.notes.unshift('About your dates: ' + dates.trim()); OGIngest.dayStatements(read, known.said, true).forEach(function(t){ res.notes.push(t); });      // the downloaded report carries it too
+      showUnused(read).reverse().forEach(function(t){ res.notes.unshift(t); });
+      if(res.verdict!=='INSUFFICIENT_DATA') res.notes.push(OverfitGuard.ZERO_NOTE);
       addTrialsNote(res, returns, trials, ppy);
-      addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
+      addCashNote(res, returns, trials, ppy); lastUnits = read.converted==='percents' ? 'percent' : known.units || (info.scaled || read.signed ? 'signed' : undefined);
       res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
-      if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); }      // dates typed for another record
+      if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); $('attSubject').value=''; }      // typed for another record
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
       $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
       [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
       track('audit_run', { verdict: res.verdict });
-      if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
       if(window.OGReport) OGReport('audit', err);
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
@@ -891,6 +904,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     });
   }
   function showRead(msg, warn){ var e=$('readNote'); e.textContent=msg||''; e.className = warn ? 'inote' : 'sub readnote'; e.style.display = msg ? 'block' : 'none'; }
+  // Parts of the file that weren't used, and returns it marks: said in words beside the result.
+  function showUnused(read){
+    var n = OGIngest.unusedNote(read), e = $('unusedNote'), said = [n.stop, n.marks, n.rest].filter(Boolean);
+    e.innerHTML = said.map(function(t, i){ return '<p style="margin:' + (i ? '8px' : '0') + ' 0 0">' + (t===n.stop ? '<b>' + esc(t) + '</b>' : esc(t)) + '</p>'; }).join(''); e.style.display = said.length ? 'block' : 'none'; return said;
+  }
   function showErr(msg){ var e = $('err'); e.textContent = msg; e.style.display = 'block'; }
 
   // ---- deterministic sample: a mirage (great in-sample, dead out-of-sample) ----
@@ -948,7 +966,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           "<p style='color:#57606a;font-size:13px;margin:10px 0 0'>mean "+fmt(kf.meanSharpe)+" · min "+fmt(kf.minSharpe)+" · positive in "+Math.round(kf.fracFoldsPositive*100)+"% of folds — "+(kf.consistent?'CONSISTENT':'NOT consistent')+"</p>";
       })()+((res.notes||[]).length ? "<h2 style='font-size:14px;color:#57606a;margin:22px 0 6px'>Read this with the result</h2><ul style='margin:0;padding-left:18px;font-size:13.5px'>"+res.notes.map(function(n){ return "<li style='margin:5px 0'>"+esc(n)+"</li>"; }).join('')+"</ul>" : '')+"<p style='margin:20px 0 0;padding:12px 14px;border:1px solid #d0d7de;border-radius:8px;background:#f6f8fa;color:#57606a;font-size:12px;line-height:1.5'>"+
       "<b>Not financial advice.</b> A statistical estimate computed from the return series provided &mdash; not a prediction, recommendation, or guarantee of future results. A LIKELY_REAL verdict is not a signal to trade. All investment decisions and risk are the reader's own.</p>"+
-      "<p class='foot'>"+res.nPeriods+" "+({252:'daily',52:'weekly',12:'monthly',4:'quarterly'}[lastPpy]||'')+" returns · "+Math.round(res.holdoutFrac*100)+"% sealed as holdout · "+
+      "<p class='foot'>"+res.nPeriods+" "+({252:'daily',52:'weekly',12:'monthly',4:'quarterly'}[lastPpy]||'')+" returns · "+(res.nHoldout ? "the last "+res.nHoldout.toLocaleString('en-US')+" scored separately · " : '')+
       "Deflated Sharpe (Bailey &amp; López de Prado) + sealed out-of-sample holdout · generated by OverfitGuard on "+new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})+" · overfitguard.com</p>"+
       "<button class='pbtn' onclick='window.print()'>Print / Save as PDF</button></div></div></body></html>";
   }
@@ -967,7 +985,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readFrom(read){ return { balances:'balances', profits:'profits', totals:'totals', factors:'factors' }[read && read.converted] || 'returns'; }
   function reportWhy(){
     var r = lastRead || {}, known = box.at($('data').value), days = OGIngest.dateProblem(r, known.said);
-    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows });
+    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits, list:OGIngest.datesFor(r, lastReturns) && r.days });
   }
   // Said before any price or button: what stands in the way, and the statement that balances and profits need.
   var FLOWS = { unit:'This is a value per share or an index, so money in or out doesn\u2019t change it', none:'No money was added or taken out during this period' };
@@ -1029,6 +1047,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
       dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, title: lastRead.table && lastRead.table.title || undefined, tables: lastRead.table && lastRead.table.of,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
+        units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined },
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
@@ -1188,6 +1207,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
     var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
+  $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
   //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
@@ -1220,24 +1240,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   var hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
-  var fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  var leftCols = 0, sheetChoice = null, sheetRest = [], fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden;
+    hiddenRows = got.hidden; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; hiddenRows = [];
+    fromSheet = null; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){
@@ -1504,6 +1524,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     track('checkout_started', { path: email ? 'payfirst' : 'account', plan: plan });
     return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
       btn.textContent=old; btn.style.pointerEvents='';
+      if(/taking you to checkout/.test($('topBanner').textContent)) showBanner('');      // it isn't: what went wrong is said below
       if(err && err.message==='not-signed-in'){
         // Token expired / no session and no email yet — reveal the pay box to collect it.
         var pb=$('payBox'); if(pb){ pb.style.display='block'; }

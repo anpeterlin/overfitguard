@@ -28,6 +28,9 @@ HERE = Path(__file__).parent
 
 def _returns(path: Path, prefer: str) -> pd.Series:
     df = pd.read_csv(path)
+    dates = next((c for c in df.columns if c.strip().lower() in ("date", "month", "period")), None)
+    if dates:                                             # they say how often your returns come
+        df = df.set_index(pd.to_datetime(df.pop(dates)))
     if prefer in df.columns:
         return pd.to_numeric(df[prefer], errors="coerce").dropna()
     num = df.select_dtypes("number")
@@ -37,16 +40,17 @@ def _returns(path: Path, prefer: str) -> pd.Series:
 def main() -> None:
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE / "data" / "your_strategy.csv"
     n_trials = int(sys.argv[2]) if len(sys.argv) > 2 else 200
+    periods = int(sys.argv[3]) if len(sys.argv) > 3 else None      # without dates: 252 daily, 52 weekly, 12 monthly
 
     returns = _returns(path, "returns")
     # Benchmark: the bundled index (buy-and-hold). Beating cash is not the bar — beating this is. It is made-up data
     # for the sample's own dates, so your returns are never compared with it.
     benchmark = None
     if path == HERE / "data" / "your_strategy.csv":
-        benchmark = pd.read_csv(HERE / "data" / "prices.csv")["close"].pct_change().fillna(0.0)
+        benchmark = _returns(HERE / "data" / "prices.csv", "close").pct_change().fillna(0.0)
 
     print(f"Auditing: {path.name}   ({returns.size} periods, honest trial count = {n_trials})\n")
-    result = validate(returns, n_trials=n_trials, benchmark=benchmark)
+    result = validate(returns, n_trials=n_trials, benchmark=benchmark, periods_per_year=periods)
     print(result.report())
 
     out = HERE / "capstone_report.html"

@@ -37,7 +37,7 @@ test("accounts: totals, transfers, and every way of leaving an account out", () 
 });
 
 test("choosing columns: contents matter as well as names, close calls are reported, and a choice overrides the guess", () => {
-  const f = "Account,Fee,Total Fee,Value\nA,1250,1300,500000\nB,1000,1040,400000\n", g = F.billing(f); assert.equal(g.head[g.map.fee], "Fee"); assert.deepEqual(g.doubts.map((d) => [d.key, d.close]), [["fee", true]]); assert.equal(F.billing(f, { fee: 2 }).map.fee, 2); assert.equal(F.billing(f, { fee: 2 }).doubts.length, 0);
+  const f = "Account,Fee,Total Fee,Value\nA,1250,1300,500000\nB,1000,1040,400000\n", asked = (() => { try { F.billing(f); } catch (x) { return x; } })(); assert.ok(asked && asked.ask); assert.deepEqual(asked.grid.must, ["fee"]); assert.deepEqual(asked.grid.mustCols, [1, 2]); assert.equal(F.billing(f, { fee: 2 }).map.fee, 2); assert.equal(F.billing(f, { fee: 2 }).doubts.length, 0);
   assert.equal(F.billing("Account,Value,Fee,Custodian\nA,1,1,Schwab").map.cust, -1); assert.equal(F.billing("Account Owner,Account Number,Value,Fee\nPat,77,1,1").map.account, 1); assert.equal(F.billing("Account,Value,Fee,Household\nDay,1,1,Day\nB,1,1,Day").line, 1);
   let e; try { F.billing("Account,Value\nA,1"); } catch (x) { e = x; } assert.match(e.message, /Fee charged column .*Choose it below/); assert.equal(e.grid.rows.length, 1);
   const k = G.keyer([["00123", "7-1"], ["123", "71"]]); assert.equal(k("00123"), k("123")); assert.equal(k("7-1"), k("71")); const j = G.keyer([["0012", "12"]]); assert.notEqual(j("0012"), j("12"));

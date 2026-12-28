@@ -31,7 +31,29 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.6.1] — not yet on PyPI
+## [0.7.0] — 2026-12-28
+
+### Changed
+- **`validate()`, `screen()`, `kfold_oos_sharpe()` and `annualized_sharpe()` take the frequency from the dates** in a
+  DatetimeIndex or PeriodIndex. Without dates `periods_per_year` must be given; leaving it out is now an error. It was
+  taken as 252, so monthly returns showed a Sharpe ratio 4.6 times too high, also when they had monthly dates.
+- **Dated returns that are not in order** are put in order first, and a note says so.
+- **Numbers that look like percents without a sign** stop the command line, with what to add: `--percent` or `--as-is`.
+- The report says how many returns were scored separately ("the last 30 of them"), not "35%". Each part of a record
+  keeps at least 30 returns, so for 60 monthly returns it was never 35%.
+- The report says that Sharpe ratios are measured against zero.
+
+### Fixed
+- **Nothing that looks like a return is left out in silence.** In a year-by-month table with the year typed only once
+  for a fund and its benchmark, the second row was dropped, and the benchmark could be audited as the fund. Such tables
+  are now listed by name. A latest month marked as an estimate, `-14.80% (e)` or `-14.80%*`, was dropped; it is now read,
+  and a note says so. Other text where a return should be, a month below the table or a second record beside it is named,
+  and the command stops unless you add `--allow-unread`.
+- The name suggested for `--column` when a file has several tables was the last one, which could be the benchmark.
+- A month whose date is the next working day (March 2 for February) counts for the month it closes. A week dated Sunday
+  has ended that day.
+
+## [0.6.1] — 2026-12-28
 
 ### Changed
 - **Numbers without dates need `--periods`**, in `validate` and `screen`. They were taken as daily, with a note, and

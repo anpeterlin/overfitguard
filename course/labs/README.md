@@ -26,6 +26,7 @@ python make_data.py             # generates candidates.csv for Lab 3 (prices/you
 ```bash
 python capstone.py                          # audit the sample (a mirage — watch it fail)
 python capstone.py your_returns.csv 300     # audit YOUR returns, honest about how many configs you tried
+python capstone.py your_returns.csv 300 12  # the same for a file without dates: 12 a year, so monthly
 ```
 
 Your CSV needs a column of periodic net-of-cost returns, oldest first (a `date` column is optional). The bundled index

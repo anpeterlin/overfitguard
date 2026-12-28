@@ -79,7 +79,7 @@
   <div class="eyebrow">Verified Report</div>
   <h1>Attestation</h1>
   <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>This page checks a single OverfitGuard 'Verified Report.' If the report is genuine and hasn't been altered, the check confirms it and shows what was verified; if anyone tampered with it, the check fails.</p></aside>
-  <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — scored on the final 35% of the record. A fingerprint of the data is in the signed record, so it can't be swapped afterwards. This page re-checks the signature for you.</p>
+  <p class="lead">An OverfitGuard Verified Report is a cryptographically signed statement that a trading strategy <strong>passed a sealed out-of-sample audit</strong> — scored on the last part of the record, 35% but never fewer than 30 returns. A fingerprint of the data is in the signed record, so it can't be swapped afterwards. This page re-checks the signature for you.</p>
 
   <noscript><style>#status{display:none}</style><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again. Until then we can’t check this report. That says nothing about the report itself.</p></noscript>
   <div id="status" class="status pending" role="status" aria-live="polite">
@@ -100,6 +100,11 @@
       <p style="font-size:13px;color:var(--muted);line-height:1.55;margin:8px 0 0">Returns can be changed or left out before a file is submitted, and we can’t always see it. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p>
     </div>
 
+    <div id="knowBox" class="hide" style="border:1px solid var(--line);border-left:3px solid var(--warn);background:var(--card);border-radius:0 8px 8px 0;padding:11px 14px;margin:0 0 16px">
+      <h2 style="font-size:15px;margin:0 0 6px">What to know about the result</h2>
+      <div id="knowBody" style="font-size:14px;color:var(--ink);line-height:1.55;overflow-wrap:anywhere"></div>
+    </div>
+
     <div class="grid" id="metrics"></div>
 
     <div class="kv">
@@ -114,12 +119,13 @@
     <div id="scopeBox" class="hide" style="border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 14px;margin:0 0 14px">
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Scope of this signature — bound into the signed bytes</div>
       <div id="scopeText" style="font-size:13px;color:var(--muted);line-height:1.55"></div>
+      <p id="scopeEarly" class="hide" style="font-size:13px;margin:8px 0 0;line-height:1.55">For records of fewer than 86 returns this version scored the last 30.</p>
     </div>
 
     <div style="border:1px solid var(--line);border-radius:8px;background:var(--card);padding:11px 14px;margin:0 0 14px">
       <div style="font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">What this does — and doesn't — prove</div>
       <div style="font-size:13px;line-height:1.55;color:var(--ink);margin-bottom:6px"><strong style="color:var(--ok)">Proven:</strong> the audit ran on our server, the verdict wasn’t edited by hand, <span id="fpProven">the data</span> was fingerprinted so it can’t be swapped now, and the record hasn’t changed since it was signed.<span id="tsProven"></span></div>
-      <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that the manager hadn't already seen or tuned on the final 35%, hadn't seen this result before asking for the report, or hadn't picked the dates that looked best, that no returns were changed or left out before they were submitted, that <span class="mono">strategies tried</span> was honestly reported, or that the strategy is live. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer for the returns file, check it below, and compare it with statements from the administrator or broker.</div>
+      <div style="font-size:13px;line-height:1.55;color:var(--muted)"><strong>Not proven:</strong> that the returns came from real trading, that the manager hadn't already seen or tuned on <span id="lastPart">the last part of the record</span>, hadn't seen this result before asking for the report, or hadn't picked the dates that looked best, that no returns were changed or left out before they were submitted, that <span class="mono">strategies tried</span> was honestly reported, that the strategy is live, or that the returns came from skill: a fund that simply followed a rising market, or earned interest on cash, can pass. The return series is supplied by the issuer; a signature can't vouch for data it never witnessed. To close that gap, ask the issuer for the returns file, check it below, and compare it with statements from the administrator or broker.</div>
     </div>
 
     <div class="note">At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The fingerprint above is the SHA-256 of <span id="fpOf">the data behind the report</span>; the report's holder can send you that data, and you can check it below. <strong>Strategies tried</strong> — which drives the deflation penalty — is <strong>reported by the issuer</strong> in this version, not independently derived from the search; weigh it accordingly in diligence.</div>
@@ -209,6 +215,11 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
   }
   function fmtNum(x, dp){ return (x==null || !isFinite(x)) ? '—' : Number(x).toFixed(dp==null?2:dp); }
   function day(s){ var d = /^\d{4}-\d{2}-\d{2}$/.test(s||'') ? new Date(s) : NaN; return isNaN(d) ? s || '—' : d.toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long', day:'numeric' }); }
+  // A month's record runs from one month to another: "March 2018", whether the file dated it the 1st or the 31st. Dates that fall elsewhere are given in full.
+  function span(a, b, monthly){
+    var ok = function(s){ var d = new Date(s), k = d.getUTCDate(), last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 0)).getUTCDate(); return /^\d{4}-\d{2}-\d{2}$/.test(s||'') && (k > last-4 || k === 1); }, m = function(s){ return new Date(s).toLocaleDateString('en-US', { timeZone:'UTC', year:'numeric', month:'long' }); };
+    return monthly && ok(a) && ok(b) ? m(a) + ' to ' + m(b) : day(a) + ' to ' + day(b);
+  }
   function moment(s){ return new Date(s).toLocaleString('en-US', { timeZone:'UTC', dateStyle:'long', timeStyle:'medium' }) + ' UTC'; }
   function fmtInt(x){ return (x==null || !isFinite(x)) ? '—' : Math.trunc(x).toLocaleString(); }
 
@@ -229,12 +240,17 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     var a = data.attestation || {};
     var m = a.metrics || {};
     // headline metrics
+    var total = Number(m.n_periods) || 0, last = m.n_last || OverfitGuard.holdoutCount(total);      // older records don't state it: the rule was the same
+    $('lastPart').textContent = last ? 'the last ' + fmtInt(last) + ' of ' + fmtInt(total) + ' returns' : 'the last part of the record';
+    $('scopeEarly').classList.toggle('hide', !(a.v < 6 && last && total < 86));
+    var know = Array.isArray(a.notes) ? a.notes : []; $('knowBody').innerHTML = know.map(function(t){ return '<div style="margin-top:4px">' + esc(t) + '</div>'; }).join(''); $('knowBox').classList.toggle('hide', !know.length);
     var dsrPct = (m.dsr==null || !isFinite(m.dsr)) ? null : Math.min(99.9, m.dsr*100);
     $('metrics').innerHTML =
-      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%') +
+      cell('Deflated Sharpe', dsrPct==null?'—':fmtNum(dsrPct,1)+'%<div style="font-size:11.5px;font-weight:400;line-height:1.45;color:var(--muted);margin-top:3px">Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</div>') +
       cell('Out-of-sample Sharpe, annualized', fmtNum(m.oos_sharpe)) +
       cell('In-sample Sharpe, annualized', fmtNum(m.in_sharpe)) +
       cell('Returns', fmtInt(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : '')) +
+      (last ? cell('Scored separately', 'last ' + fmtInt(last) + ' of ' + fmtInt(total)) : '') +
       cell('Strategies tried', fmtInt(m.n_trials));
 
     var vp = $('verdictPill');
@@ -272,7 +288,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     if (as.subject || as.period_start || as.period_end) {
       var parts = [];
       if (as.subject) parts.push('<div><span style="color:var(--muted)">Strategy / fund:</span> <strong>' + esc(as.subject) + '</strong></div>');
-      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(day(as.period_start)) + ' to ' + esc(day(as.period_end)) + '</div>');
+      if (as.period_start || as.period_end) parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Track record:</span> ' + esc(span(as.period_start, as.period_end, m.periods_per_year === 12 && !(as.submitted||{}).moved_dates)) + '</div>');
       if (Array.isArray(as.days)) as.days.forEach(function(t){ parts.push('<div style="margin-top:3px"><span style="color:var(--muted)">Stated by the issuer:</span> ' + esc(t) + '</div>'); });
       $('assertedBody').innerHTML = parts.join('');
       asBox.classList.remove('hide');

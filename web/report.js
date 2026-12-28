@@ -7,11 +7,11 @@
 // client-error logging; these must not collide.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./qr.js'));
+    module.exports = factory(require('./qr.js'), require('./overfitguard.js'));
   } else {
-    root.OGVReport = factory(root.OGQR);
+    root.OGVReport = factory(root.OGQR, root.OverfitGuard);
   }
-})(typeof self !== 'undefined' ? self : this, function (OGQR) {
+})(typeof self !== 'undefined' ? self : this, function (OGQR, OG) {
   'use strict';
 
   function esc(s) {
@@ -44,11 +44,13 @@
     var tag = ' <span style="color:#946511">· issuer-asserted</span>';
     var assertedRows = '';
     if (as.subject) assertedRows += row('Strategy / fund', esc(as.subject) + tag);
-    if (as.period_start || as.period_end) assertedRows += row('Track record', esc(as.period_start || '—') + ' &rarr; ' + esc(as.period_end || '—') + tag);
+    if (as.period_start || as.period_end) assertedRows += row('Track record', period(as, m) + tag);
     if (Array.isArray(as.days)) as.days.forEach(function (t) { assertedRows += row('Days without trading', esc(t) + tag); });
     // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
     var sent = as.submitted && Array.isArray(as.submitted.text) ? '<div class="sent"><h2>What was submitted</h2>' + as.submitted.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('')
       + '<p class="q">Returns can be changed or left out before a file is submitted, and we can\u2019t always see it. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p></div>' : '';
+    var last = m.n_last || OG.holdoutCount(Number(m.n_periods) || 0), know = Array.isArray(a.notes) && a.notes.length ? '<div class="sent"><h2>What to know about the result</h2>' + a.notes.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</div>' : '';
+    var early = (a.v || 1) < 6 && last && m.n_periods < 86 ? '<div class="disc">For records of fewer than 86 returns this version scored the last 30.</div>' : '';
     var disc = a.scope
       ? esc(a.scope)
       : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
@@ -73,6 +75,7 @@
       + '.cell{flex:1 1 130px;border:1px solid #e6e9ed;border-radius:10px;padding:11px 13px}'
       + '.cell .k{font:600 10px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;color:#8a94a0}'
       + '.cell .v{font-size:18px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}'
+      + '.cell small{display:block;font-size:10.5px;font-weight:400;line-height:1.4;color:#5b6773;margin-top:3px}'
       + '.split{display:flex;gap:22px;margin:18px 0;flex-wrap:wrap}'
       + '.kv{flex:1 1 320px;min-width:0}'
       + '.kv .row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid #eef1f4}'
@@ -96,10 +99,11 @@
       + '</div></div>'
       + '<div class="metrics">'
       + cell('Verdict', '<span class="pill">' + esc(a.verdict || '—') + '</span>')
-      + cell('Deflated Sharpe', dsrPct(m.dsr))
+      + cell('Deflated Sharpe', dsrPct(m.dsr) + '<small>Not the chance that the edge is real. A strategy with no edge would reach 95% about 1 time in 20.</small>')
       + cell('Out-of-sample Sharpe, annualized', num(m.oos_sharpe))
       + cell('In-sample Sharpe, annualized', num(m.in_sharpe))
       + cell('Returns', int(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : ''))
+      + (last ? cell('Scored separately', 'last ' + int(last) + ' of ' + int(m.n_periods)) : '')
       + cell('Strategies tried', int(m.n_trials))
       + '</div>'
       + '<div class="split">'
@@ -115,8 +119,8 @@
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
       + '</div>'
-      + sent
-      + '<div class="disc">' + disc + '</div>'
+      + sent + know
+      + '<div class="disc">' + disc + '</div>' + early
       + offline(data)
       + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'
       + '</div></body></html>';
@@ -131,6 +135,11 @@
       + pre('Signed text', d.canonical) + pre('Public key', d.public_key) + (d.timestamp ? pre('Timestamp token (base64)', d.timestamp) : '') + '</div>';
   }
 
+  // "March 2018" for a monthly record, whether the file dated the month the 1st or the 31st. Dates that fall elsewhere are given in full.
+  function period(as, m) {
+    var ok = function (s) { var d = new Date(s), k = d.getUTCDate(); return /^\d{4}-\d{2}-\d{2}$/.test(s || '') && (k === 1 || k > new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() - 4); }, months = m.periods_per_year === 12 && !(as.submitted || {}).moved_dates && ok(as.period_start) && ok(as.period_end);
+    var say = function (s) { return months ? new Date(s).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }) : esc(s || '—'); }; return say(as.period_start) + ' &rarr; ' + say(as.period_end);
+  }
   function cell(k, v) { return '<div class="cell"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
   function row(k, v) { return '<div class="row"><div class="rk">' + k + '</div><div class="rv">' + v + '</div></div>'; }
 

@@ -59,7 +59,7 @@ uses their real cross-correlation.
 ## Sealed out-of-sample holdout
 
 Deflation addresses multiplicity but not regime-fitting, so `validate()` also splits the series
-chronologically (default: last 35% sealed as holdout, each side clamped to ≥30 periods) and reports the
+chronologically (default: the last 35% of the record, never fewer than 30 returns, sealed as holdout; of 60 monthly returns, the last 30) and reports the
 in-sample vs out-of-sample Sharpe and the retention ratio. The caller is responsible for having chosen
 the strategy on the training portion only.
 
@@ -135,10 +135,12 @@ Monte-Carlo over 20,000 pure-noise (zero-edge) series, $n=2000$:
   power: a genuine but modest edge over a short record will often read `INCONCLUSIVE`. More data is the
   cure, not a lower bar.
 - **Under-reporting `n_trials` weakens deflation.** If a strategy was mined from many configs but you
-  pass `n_trials=1`, the holdout is the only backstop. In simulation (best of 50 noise strategies, 500 days)
-  it stopped about 80% of such mirages when the search never touched the final 35%, but only about a third
-  when the winner was picked on the full record — the
-  residual `LIKELY_REAL` rate is well above the nominal 5%. Be honest with `n_trials`.
+  pass `n_trials=1`, the holdout is the only backstop. In simulation
+  (strategies with no edge, the best of 10 to 1,000 kept and reported as one try, 84 to 1,250 returns), take the
+  winners that beat the 95% bar. When the search never touched the last part, the holdout stopped about two thirds of
+  them with 50 tries and about 80% with 200. When the winner was picked on the full record, it stopped only 16% to 33%,
+  usually about a fifth to a quarter: most still passed. The number tried is what matters. State it honestly, or use
+  `screen()` when you have the candidates' returns.
 - **The multiplicity proxy** (above) can be too strict for near-copies and too lenient for very different trials; use
   `screen()` when you have the candidates' returns.
 - **Interest on cash counts as return.** The Sharpe is measured against zero: audit returns in excess of cash.

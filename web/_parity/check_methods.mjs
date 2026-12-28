@@ -684,3 +684,10 @@ test("app messages stay in view, and the promised sign-in link is sent after pay
   assert.match(h, /setItem\('og-pay-email', email\)/);
   assert.match(h, /if\(paid\)\{ \$\('email'\)\.value = paid; \$\('sendLink'\)\.click\(\); \}/);
 });
+
+test("what the held-out part stops is told as the simulation shows it: a fifth to a quarter of strategies picked by luck on the whole record", async () => {
+  const OG = (await import("../overfitguard.js")).default; let s = 20261228; const u = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, g = () => Math.sqrt(-2 * Math.log(u() || 1e-9)) * Math.cos(2 * Math.PI * u());
+  let beat = 0, passed = 0; for (let t = 0; t < 700; t++) { let best = null, top = -Infinity; for (let j = 0; j < 60; j++) { const r = Array.from({ length: 84 }, () => 0.01 * g()), x = OG.annualizedSharpe(r, 12); if (x > top) { top = x; best = r; } } const v = OG.validate(best, { nTrials: 1, periodsPerYear: 12 }); if (v.deflatedSharpe >= 0.95) { beat++; if (v.verdict === "LIKELY_REAL") passed++; } }
+  const stopped = 1 - passed / beat; assert.ok(beat > 500 && stopped > 0.16 && stopped < 0.31, `${beat} ${stopped}`);
+  for (const f of ["README.md", "docs/METHODS.md", "web/index.html", "web/methods.html", "web/faq.html", "web/for-allocators.html"]) { const t = read(f).replace(/\s+/g, " "); assert.doesNotMatch(t, /stop(s|ped)? only about a third|only about a third|catches decay even if|catch the decay anyway/, f); if (f !== "web/index.html") assert.match(t, /about a fifth to a quarter/, f); assert.match(t, /[Mm]ost( of (them|those))?[^.]{0,60} still pass/, f); }
+});

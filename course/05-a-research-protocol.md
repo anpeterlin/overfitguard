@@ -49,6 +49,8 @@ print(validate(net_returns, n_trials=my_honest_trial_count,
                benchmark=buy_and_hold, holdout_frac=0.35).report())
 ```
 
+(Returns without dates also need `periods_per_year`: 252 daily, 52 weekly, 12 monthly.)
+
 It will not tell you that you found alpha. Almost always, it will tell you that you didn't — and *that*
 is the service. The rare time it comes back `LIKELY_REAL`, you'll have earned the right to believe it,
 which is the only kind of belief worth having with your own money.

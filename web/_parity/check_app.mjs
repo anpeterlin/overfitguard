@@ -117,8 +117,8 @@ test("converted numbers keep the file's frequency, dates and warnings through ev
   const a = app(), again = (t) => { if (t) a.$("trials").set(t); a.$("run").fire("click"); assert.ok(a.shown(), a.$("err").textContent); return a.$("readNote").textContent; };
   a.file(MONTHLY, "fund.csv"); a.$("run").fire("click"); assert.ok(!a.shown()); a.$("noticeConvert").fire("click"); const first = a.$("readNote").textContent;
   assert.match(first, /^We read 99 monthly returns from the column “Account Value”, 2015-02-28 to 2023-04-30\. They were converted.*From the file “fund\.csv”/); assert.equal(again(20), first); assert.equal(again(300), first); assert.equal(a.$("freq").value, "12");
-  // five days left out, percents without a sign: the warning outlives "Divide by 100"
-  const cut = "Date,Return\n" + NYSE.map((d, i) => d + "," + (wave(i) * 100).toFixed(3)).filter((_, i) => i % 140 !== 70).join("\n"); a.file(cut, "d.csv"); assert.match(again(1), /5 trading days are missing/); a.$("noticePct").fire("click"); assert.match(again(), /5 trading days are missing/); assert.match(again(3), /2021-01-04 to 2023-12-29.*5 trading days are missing/);
+  // five days left out, percents without a sign: the warning outlives the answer
+  const cut = "Date,Return\n" + NYSE.map((d, i) => d + "," + (wave(i) * 100).toFixed(3)).filter((_, i) => i % 140 !== 70).join("\n"); a.file(cut, "d.csv"); a.$("trials").set(1); a.$("run").fire("click"); assert.ok(!a.shown()); a.$("noticePct").fire("click"); assert.match(again(), /5 trading days are missing/); assert.match(again(3), /2021-01-04 to 2023-12-29.*5 trading days are missing/);
   // bare numbers are not taken for daily after a monthly record, nor for monthly after a daily one
   a.file(MONTHLY); a.$("run").fire("click"); a.$("noticeConvert").fire("click"); a.$("data").set(a.$("data").value + "\n0.01"); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /have no dates\. Choose how often/);
   a.$("freq").set(12); assert.match(again(), /^We read 100 monthly returns\./); a.$("samplePass").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /^We read 1,200 daily returns/); a.$("clear").fire("click"); a.$("data").set(LOSING); a.$("run").fire("click"); assert.ok(!a.shown(), "never daily again without asking"); a.$("freq").set(252); assert.match(again(), /^We read 90 daily returns/);
@@ -146,7 +146,7 @@ test("a Verified Report is asked for with the date of each return, and never wit
   const good = (i) => (wave(i) + 0.0015).toFixed(5), levels = (() => { let v = 1000; return NYSE.map((d, i) => d + "," + (v *= 1 + +good(i)).toFixed(4)); })();
   a.file("Date,Return\n" + NYSE.map((d, i) => d + "," + good(i)).reverse().join("\n"), "r.csv"); a.$("trials").set(1); a.$("run").fire("click"); assert.equal(a.$("verdict").textContent, "LIKELY REAL"); assert.equal(a.$("attStart").value, NYSE[0]);
   assert.equal(go(), ""); assert.deepEqual([sent[0].dates, sent[0].returns.length, sent[0].period_end], [NYSE, NYSE.length, NYSE.at(-1)]);
-  a.$("attStart").set("2018-01-03"); assert.match(go(), /^Your file runs from 2021-01-04 to 2023-12-29\. Enter those dates/); assert.equal(sent.length, 0); a.$("attStart").set("2021-01-01"); assert.match(go(), /^Your file runs from 2021-01-04/, "one day off is another date"); a.$("attStart").set("2021-01-04"); assert.equal(go(), ""); assert.deepEqual(sent[0].read, { layout: undefined, title: undefined, tables: undefined, column: "Return", sheet: undefined, from: "returns", flows: undefined, start: undefined, hidden_rows: undefined });
+  a.$("attStart").set("2018-01-03"); assert.match(go(), /^Your file runs from 2021-01-04 to 2023-12-29\. Enter those dates/); assert.equal(sent.length, 0); a.$("attStart").set("2021-01-01"); assert.match(go(), /^Your file runs from 2021-01-04/, "one day off is another date"); a.$("attStart").set("2021-01-04"); assert.equal(go(), ""); assert.deepEqual(sent[0].read, { layout: undefined, title: undefined, tables: undefined, column: "Return", sheet: undefined, from: "returns", flows: undefined, start: undefined, hidden_rows: undefined, units: undefined, unused: 0, marked: undefined });
   // balances: only with the issuer's word that no money moved
   a.file("Date,NAV\n" + levels.join("\n"), "n.csv"); a.$("run").fire("click"); a.$("noticeConvert").fire("click"); a.$("run").fire("click"); assert.equal(a.$("flowsNone").style.display, ""); assert.equal(a.$("flowsUnit").style.display, ""); assert.equal(a.$("issueReport").style.display, "none"); assert.match(go(), /worked out from balances or values.*needs your statement/); assert.equal(sent.length, 0);
   a.$("flowsUnit").fire("click"); assert.equal(a.$("issueReport").style.display, ""); assert.match(a.$("reportWhyText").textContent, /value per share or an index/); assert.equal(go(), ""); assert.equal(sent[0].read.flows, "unit"); assert.equal(a.$("flowsUnit").textContent, "Take back"); a.$("flowsUnit").fire("click"); assert.match(go(), /needs your statement/); a.$("flowsNone").fire("click"); assert.equal(go(), "");
@@ -220,6 +220,7 @@ async function member(pro = true) {
   const sent = [], never = new Promise(() => {}); globalThis.OGAuth = new Proxy({ configured: () => true, getSession: () => (pro ? {} : null), currentEmail: () => "a@b.c", getEntitlement: () => Promise.resolve({ pro, plan: pro ? "pro" : "free" }), handleRedirect: () => Promise.resolve(null), attestIssue: (p) => (sent.push(p), never) }, { get: (o, k) => o[k] || (() => never) });
   const a = app({ OGAuth: globalThis.OGAuth, OGVReport: {} }); for (let i = 0; i < 9; i++) await null;
   a.sent = sent; a.add = (file, name = "r.csv") => { a.file(file, name); a.$("trials").set(1); a.$("run").fire("click"); };
+  a.sheet = (i) => { chosen.col = i; a.$("noticeSheet").fire("click"); chosen.col = null; };
   a.pick = (c) => { chosen.col = c; a.$("noticeColumn").fire("click"); chosen.col = null; };
   a.sign = () => { sent.length = 0; a.$("topBanner").textContent = ""; a.$("issueReport").fire("click"); return sent.length ? checkSubmission(JSON.parse(JSON.stringify(sent[0]))).text : a.$("topBanner").textContent; };
   a.offer = () => ({ button: a.$("issueReport").style.display !== "none", price: a.$("issueUpsell").style.display === "block", why: a.$("reportWhy").style.display === "none" ? "" : a.$("reportWhyText").textContent }); return a;
@@ -240,7 +241,18 @@ test("signed sentences: columns, tables and sheets are named as they are in the 
   assert.deepEqual(a.sign().slice(0, 1), ["The returns come from a table with a row for each year and a column for each month, titled “Net of fees”. The file has 2 such tables, and the issuer chose this one."]); assert.equal(a.sent[0].returns[0], mret(5));
   // a workbook with two sheets of numbers
   const X = require("../vendor/xlsx.full.min.js"), book = (names) => { const wb = X.utils.book_new(); names.forEach((n) => X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Date", "Return"], ...DAYS.map((d, i) => [d, +up(i)])]), n)); return new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" })); };
-  a.add(book(["Net", "Gross"]), "b.xlsx"); assert.equal(a.sign()[1], "The issuer’s file has several sheets with numbers. These come from the sheet named “Net”."); a.add(book(["Net"]), "b.xlsx"); assert.equal(a.sign().length, 2);
+  a.add(book(["Net", "Gross"]), "b.xlsx"); a.sheet("0"); assert.equal(a.sign()[1], "The issuer’s file has several sheets with numbers. These come from the sheet named “Net”."); a.add(book(["Net"]), "b.xlsx"); assert.equal(a.sign().length, 2);
+});
+
+test("parts of the file that look like returns and weren't used are named beside the result, and no report is offered or signed", async () => {
+  const a = await member(), seen = () => a.$("unusedNote").innerHTML.replace(/<[^>]+>/g, " "), t = yearTable(2018, 8), once = ["Year,," + MON, ...yearTable(2018, 8).slice(1).flatMap((l, i) => [l.replace(",", ",S&P 500,"), ",Fund," + yearTable(2018, 8, 5)[i + 1].slice(5)])].join("\n");
+  a.add(once); assert.ok(!a.shown()); assert.match(a.$("inputNotice").innerHTML, /Which table is your strategy\?[^]*<b>S&amp;P 500<\/b>[^]*<b>Fund<\/b>/); a.pick("1"); assert.ok(a.shown()); assert.match(a.sign()[0], /titled “Fund”\. The file has 2 such tables, and the issuer chose this one/); assert.equal(a.sent[0].returns[0], mret(5));
+  a.add([...t.slice(0, 8), t[8].replace(/[^,]*$/, "-1.80% (e)")].join("\n")); assert.match(seen(), /Your file marks 1 return as an estimate or with a note: December 2025\. We used the number as it is/); assert.equal(a.sign().at(-1), "The issuer’s file marks 1 return as an estimate or with a note: December 2025."); assert.ok(Math.abs(a.sent[0].returns.at(-1) + 0.018) < 1e-12); assert.match(a.$("notes").innerHTML, /marks 1 return/);
+  a.add([...t.slice(0, 8), t[8].replace(/[^,]*$/, "about -14.8")].join("\n")); assert.ok(a.shown()); assert.match(seen(), /We didn’t use everything in your file that looks like a return: cell M9 “about -14\.8”/); assert.deepEqual([a.offer().button, a.offer().price], [false, false]); assert.match(a.offer().why, /A Verified Report can’t leave that out/); assert.match(a.sign(), /cell M9/);
+  a.add([...t, "Average,1%,1%,1%", "* Net of a 1.5% fee"].join("\n")); assert.match(seen(), /Also in your file, and not used: row 10/); assert.ok(a.offer().button); a.add(t.join("\n")); assert.equal(a.$("unusedNote").style.display, "none");
+  // a sheet that starts in column C is named as Excel names it
+  const X = require("../vendor/xlsx.full.min.js"), wb = X.utils.book_new(), ws = X.utils.aoa_to_sheet([["Date", "Return"], ...DAYS.map((d, i) => [d, i === 9 ? "about 1" : +up(i)])], { origin: "C3" }); X.utils.book_append_sheet(wb, ws, "R"); a.add(new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" })), "r.xlsx"); assert.match(seen(), /cell D13 “about 1”/);
+  delete globalThis.OGAuth;
 });
 
 test("signed sentences: how the returns were worked out, and what the issuer says about money added or taken out", async () => {
@@ -276,6 +288,46 @@ test("a report is offered, with its price or its button, only for an audit that 
   delete globalThis.OGAuth;
 });
 
+test("the free audit says how many returns were scored separately, and that no interest rate was taken off", () => {
+  const a = app(), months = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2020, i + 1, 0)).toISOString().slice(0, 10) + "," + (0.01 + mret(i)).toFixed(4)); a.file("Date,Return\n" + months.join("\n")); a.$("trials").set(1); a.$("run").fire("click");
+  assert.match(a.$("metrics").innerHTML, /Out-of-sample Sharpe \(last 30 of 60 returns\)/); assert.match(a.$("notes").innerHTML, /measured against zero\. No interest rate or benchmark was taken off/); assert.doesNotMatch(HTML, /% sealed as holdout/);
+});
+
+test("a workbook with several records asks which sheet, and says which other sheets were not used", async () => {
+  const a = await member(), X = require("../vendor/xlsx.full.min.js"), sheet = (f, h = "Return") => [["Date", h], ...DAYS.map((d, i) => [d, f(i)])], book = (o, off = []) => { const wb = X.utils.book_new(); for (const n in o) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(o[n]), n); wb.Workbook = { Sheets: Object.keys(o).map((n) => ({ Hidden: off.includes(n) ? 1 : 0 })) }; return new Uint8Array(X.write(wb, { type: "array", bookType: "xlsx" })); };
+  a.add(book({ Gross: sheet((i) => +up(i) + 0.001), Net: sheet((i) => +up(i)) }), "b.xlsx"); assert.ok(!a.shown()); const ask = a.$("inputNotice").innerHTML; assert.match(ask, /Which sheet is your strategy\?[^]*<b>Gross<\/b> <span[^>]*>2021-01-04 to 2023-12-29, first entry [^]*<b>Net<\/b>/); assert.doesNotMatch(ask, / checked/); a.$("run").fire("click"); assert.ok(!a.shown(), "pressing Run again is not an answer");
+  a.$("noticeSheet").fire("click"); assert.equal(a.$("noticeNone").textContent, "Choose one first."); a.sheet("1"); assert.ok(a.shown()); assert.match(a.sign()[1], /sheet named “Net”/); assert.equal(a.sent[0].returns[0], +up(0)); assert.equal(a.$("otherSheet").style.display, ""); a.$("otherSheet").fire("click"); assert.ok(!a.shown()); a.sheet("0"); assert.match(a.sign()[1], /sheet named “Gross”/); assert.ok(Math.abs(a.sent[0].returns[0] - up(0) - 0.001) < 1e-9);
+  // no question: a cover sheet, the same record as balances, a benchmark, trades of the period, a hidden sheet
+  for (const [name, rows, off] of [["Cover", [["Fund", "A"], ["Fee", 1.5], ["Inception", 2021]]], ["NAV", sheet((i) => +curve[i], "NAV")], ["Index", sheet((i) => +up(i + 7), "S&P 500")], ["Old", sheet((i) => +up(i + 9)), ["Old"]]]) { a.add(book({ [name]: rows, Net: sheet((i) => +up(i)) }, off), "c.xlsx"); assert.ok(a.shown(), name); assert.match(a.sign()[0], /headed “Return”/, name); assert.equal(a.$("otherSheet").style.display, "none"); if (name !== "Cover") assert.match(a.$("unusedNote").innerHTML, new RegExp(`the sheet “${name}” \\(another sheet with numbers\\)`)); }
+  // a sheet with several columns asks that next
+  a.add(book({ A: DAYS.map((d, i) => [d, +up(i), +up(i + 2)]), B: sheet((i) => +up(i)) }), "d.xlsx"); a.sheet("0"); assert.match(a.$("inputNotice").innerHTML, /Which column is your strategy/); delete globalThis.OGAuth;
+});
+
+test("numbers that look like percents without a sign are a question before any result, and the answer is in the report", async () => {
+  const a = await member(), end = (i) => new Date(Date.UTC(2018, i + 1, 0)).toISOString().slice(0, 10), file = (k, h = "Net") => `Date,${h}\n` + Array.from({ length: 84 }, (_, i) => end(i) + "," + (k * (0.55 + 100 * mret(i) * 0.4)).toFixed(3)).join("\n");
+  a.add(file(1)); assert.ok(!a.shown()); const ask = a.$("inputNotice").innerHTML; assert.match(ask, /Are these percents\?[^]*Does −0\.01 in your file mean −0\.01%, or −1%\?/); assert.match(ask, /noticeDecimal/); a.$("run").fire("click"); assert.ok(!a.shown()); assert.equal(a.offer().button, false);
+  a.$("noticePct").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /read the numbers as percents, as you told us/); let s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(s[2], "The numbers had no percent sign. The issuer says that 0.5 means 0.5%."); assert.equal(s[1], "They were submitted as returns."); assert.ok(Math.abs(a.sent[0].returns[0] + 0.0001) < 1e-9);
+  a.add(file(1)); a.$("noticeDecimal").fire("click"); assert.ok(a.shown()); s = a.sign(); assert.equal(s[2], "The numbers had no percent sign. The issuer says that 0.5 means 50%."); const b = JSON.parse(JSON.stringify(a.sent[0])); for (const units of [undefined, "x"]) assert.throws(() => checkSubmission({ ...b, read: { ...b.read, units } }), /look like percents\. Say whether 0\.5 means/);
+  // a small typical size: 0.15 a month and 0.05 a day are percents too
+  a.add(file(0.27)); assert.ok(!a.shown()); a.add(col("Net", (i) => (100 * wave(i)).toFixed(3))); assert.ok(!a.shown());
+  // -1.5 can only be a percent; numbers with a sign or a heading that says so, and ordinary decimals, are no question
+  a.add(file(1).replace(/,-0\.010/, ",-1.500")); assert.match(a.$("inputNotice").innerHTML, /Read any other way, a return would be −100% or worse/); assert.doesNotMatch(a.$("inputNotice").innerHTML, /noticeDecimal/); a.add(file(1, "Net %")); assert.ok(a.shown()); assert.equal(a.sign().length, 2); a.add(col("Net", (i) => (100 * wave(i)).toFixed(3) + "%")); assert.ok(a.shown()); a.add(col("Net return", up)); assert.ok(a.shown());
+  delete globalThis.OGAuth;
+});
+
+test("a year-by-month table of values becomes returns from its second month, with a report", async () => {
+  const a = await member(); let v = 100; const nav = ["NAV per share", ...yearTable(2016, 8).slice(1).map((l) => { const [y, ...m] = l.split(","); return [y, ...m.map((x) => (v *= 1.004 + parseFloat(x) / 100).toFixed(3))].join(","); })]; nav[0] = "Lakeside NAV per share\nYear," + MON;
+  a.add(nav.join("\n")); assert.match(a.$("inputNotice").innerHTML, /account balances or prices|running total/); (a.$("noticeConvert").onclick ? a.$("noticeConvert") : a.$("noticeUnit")).fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /We read 95 monthly returns from your year-by-month table “Lakeside NAV per share” \(2016-02-01 to 2023-12-31; yearly totals ignored\)\. They were converted from the balances or values in your file/);
+  assert.doesNotMatch(a.offer().why, /needs the date/); a.$("flowsUnit").fire("click"); const s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(s[0], "The values come from a table with a row for each year and a column for each month, titled “Lakeside NAV per share”."); assert.equal(a.sent[0].dates[0], "2016-02-29"); assert.equal(a.sent[0].dates.length, 95); assert.equal(a.$("attStart").value, "2016-02-01"); delete globalThis.OGAuth;
+});
+
+test("the name on the report belongs to one record: another column, table, file or text clears it, and the same record keeps it", async () => {
+  const a = await member(), name = () => a.$("attSubject").value, set = () => { a.$("attSubject").value = "Fund B"; }, two = "Date,Fund A,Fund B\n" + DAYS.map((d, i) => [d, up(i), up(i + 3)].join(",")).join("\n");
+  a.add(two); a.pick("2"); set(); a.sign(); assert.equal(a.sent[0].subject, "Fund B"); a.$("trials").set(2); a.$("run").fire("click"); assert.equal(name(), "Fund B", "the same record"); a.$("otherColumn").fire("click"); a.pick("1"); assert.equal(name(), ""); a.sign(); assert.equal(a.sent[0].subject, undefined);
+  set(); a.add(col("Net return", up)); assert.equal(name(), "", "another file"); set(); a.$("data").set(a.$("data").value + "\n2024-01-02,0.001"); a.$("run").fire("click"); assert.equal(name(), "", "another text"); a.add(["Gross", ...yearTable(2016, 8), "Net", ...yearTable(2016, 8, 5)].join("\n")); a.pick("0"); set(); a.$("otherColumn").fire("click"); a.pick("1"); assert.equal(name(), "", "another table");
+  a.add(col("NAV per Share", (i) => curve[i])); a.$("noticeConvert").fire("click"); set(); a.$("run").fire("click"); assert.equal(name(), "Fund B"); delete globalThis.OGAuth;
+});
+
 test("a month that hasn't ended is left out, on the page as on the server", async () => {
   const a = await member(), now = new Date(), y = now.getUTCFullYear(), m = now.getUTCMonth(), end = (k) => new Date(Date.UTC(y, m - k + 1, 0)).toISOString().slice(0, 10), rows = Array.from({ length: 90 }, (_, i) => end(89 - i) + "," + (0.02 + 0.01 * Math.sin(i)).toFixed(4));
   const open = ING.stillOpen(Date.parse(end(0)), 12); a.add("Month,Return\n" + rows.map((l) => l.slice(0, 7) + l.slice(10)).join("\n")); const s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(a.sent[0].dates.at(-1), open ? end(1) : end(0)); if (open) assert.match(a.$("readNote").textContent, /We left out \w+ \d{4}, because it hasn’t ended yet\./);
@@ -287,14 +339,19 @@ test("a month that hasn't ended is left out, on the page as on the server", asyn
 
 test("the verify page says what each version's fingerprint covers, and links the sample's file only for the sample it belongs to", async () => {
   const html = read("web/verify.html"), submitted = { from: "returns", text: ["The returns come from a table.", "They were <b>submitted</b> as returns."] };
-  const show = async (v, id = "og_" + "a".repeat(32), subject = "Acme") => {
+  const show = async (v, id = "og_" + "a".repeat(32), subject = "Acme", more = {}) => {
     const { $, js, doc } = stage(html), asserted = { subject, period_start: "2020-01-31", period_end: "2024-12-31", ...(v === 5 ? { submitted } : {}) }; for (const k of ["submittedBox", "sampleNote", "sampleFile", "detail"]) $(k).classList.add("hide");
-    const data = { valid: true, key_id: "k1", signature: "s", canonical: "{}", public_key: "p", attestation: { v, id, verdict: "LIKELY_REAL", metrics: { dsr: 0.98 }, commitment: "c", issued_at: "2026-12-28T00:00:00Z", asserted } };
-    new Function("window", "document", "location", "fetch", "crypto", js("function render(data)"))({}, doc, { search: "?id=" + id, pathname: "/verify" }, async () => ({ ok: true, status: 200, json: async () => data }), {}); for (let i = 0; i < 9; i++) await null; assert.ok(!$("detail").classList.contains("hide")); return $;
+    const data = { valid: true, key_id: "k1", signature: "s", canonical: "{}", public_key: "p", attestation: { v, id, verdict: "LIKELY_REAL", metrics: { dsr: 0.98, ...more.metrics }, notes: more.notes, commitment: "c", issued_at: "2026-12-28T00:00:00Z", asserted } };
+    new Function("window", "document", "location", "fetch", "crypto", "OverfitGuard", js("function render(data)"))({}, doc, { search: "?id=" + id, pathname: "/verify" }, async () => ({ ok: true, status: 200, json: async () => data }), {}, OG); for (let i = 0; i < 9; i++) await null; assert.ok(!$("detail").classList.contains("hide")); return $;
   };
   for (const [v, name, of, proven] of [[1, /final 35%/, /^the final 35% of the returns, without dates$/, /^the final 35% of the data$/], [3, /final 35%/, /^the final 35%/, /final 35%/], [4, /of the returns$/, /^all the returns behind the report, without dates$/, /^the data$/], [5, /of the returns$/, /with their dates$/, /^the data$/]]) {
     const $ = await show(v); assert.match($("commitName").textContent, name); assert.match($("fpOf").textContent, of); assert.match($("fpProven").textContent, proven); assert.equal($("submittedBox").classList.contains("hide"), v !== 5); if (v === 5) assert.match($("submittedBody").innerHTML, /The returns come from a table\..*&lt;b&gt;submitted/);
   }
+  // how many returns were scored separately, for every version, and what to know about the result from version 6
+  for (const v of [1, 2, 3, 4, 5, 6]) { const $ = await show(v, undefined, undefined, { metrics: { n_periods: 60, ...(v === 6 ? { n_last: 30 } : {}) }, notes: v === 6 ? ["Measured against zero.", "<i>"] : undefined }); assert.equal($("lastPart").textContent, "the last 30 of 60 returns"); assert.match($("metrics").innerHTML, /Scored separately<\/div><div class="v">last 30 of 60/);
+    assert.equal($("scopeEarly").classList.contains("hide"), v === 6); assert.equal($("knowBox").classList.contains("hide"), v !== 6); if (v === 6) assert.match($("knowBody").innerHTML, /Measured against zero\.<\/div>.*&lt;i&gt;/); }
+  const long = await show(4, undefined, undefined, { metrics: { n_periods: 2600 } }); assert.equal(long("lastPart").textContent, "the last 910 of 2,600 returns"); assert.ok(long("scopeEarly").classList.contains("hide"));
+  assert.match(html, /a fund that simply followed a rising market, or earned interest on cash, can pass/);
   const old = await show(1, "og_" + "7".repeat(32), "Sample strategy"), own = await show(4, "og_1c75f6fa30229ec24aef07b73f31c17f", "Sample strategy"); assert.deepEqual([old("sampleNote"), old("sampleFile"), own("sampleNote"), own("sampleFile")].map((e) => e.classList.contains("hide")), [false, true, false, false]);
 });
 
@@ -313,4 +370,9 @@ test("a line of what we read from a workbook is a row of the sheet, also after b
   // hidden rows: only those whose return was used are signed
   const a = await member(), book = (hide) => { const s = X.utils.aoa_to_sheet([["Acme"], ["Internal: draft"], ["Date", "Net return"], ...DAYS.map((d, i) => [d, +up(i)])]), w = X.utils.book_new(); s["!rows"] = []; hide.forEach((r) => (s["!rows"][r - 1] = { hidden: true })); X.utils.book_append_sheet(w, s, "R"); return new Uint8Array(X.write(w, { type: "array", bookType: "xlsx", cellStyles: true })); };
   a.add(book([2, 10, 11]), "h.xlsx"); assert.deepEqual(a.sign().slice(2), ["2 rows were hidden in the issuer’s spreadsheet. The numbers in them are included."]); a.add(book([2]), "h.xlsx"); assert.equal(a.sign().length, 2); delete globalThis.OGAuth;
+});
+
+test("a table whose years we can't place says how to write it; a failed checkout doesn't go on saying that it is opening", async () => {
+  const a = app(); a.file(yearTable(2016, 8).map((l) => l.replace(/^(\d)/, "FY$1")).join("\n")); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /Write each year as 2019, head the columns Jan to Dec/); assert.doesNotMatch(a.$("inputNotice").innerHTML, /Which column/);
+  const banner = /if\(\/taking you to checkout\/\.test\(\$\('topBanner'\)\.textContent\)\) showBanner\(''\);/; assert.match(HTML.slice(HTML.indexOf("function startProCheckout")), banner); assert.match(HTML, /'✓ Signed in — taking you to checkout…'/);
 });

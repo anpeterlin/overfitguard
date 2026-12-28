@@ -120,7 +120,7 @@ test("closing and opening dates are never taken for the day a rate began", () =>
 test("a second row with only the new rate and its date changes nothing else", () => {
   const t = (h, a, b) => `Account,Agreed rate,${h},Effective date\nA,1%,${a},\nA,0.8%,${b},2026-07-01\nB,,,`;
   near(over(go(flat((i) => 8e5 * (i < 2 ? 0.01 * 0.75 : 0.008) / 4), t("Excluded", 200000, ""))), 800); near(over(go(flat((i) => (8e5 * (i < 2 ? 0.009 : 0.008)) / 4), t("Discount", "10%", ""))), 320); near(over(go(flat((i) => 8e5 * (i < 2 ? 0.01 : 0.008) / 4), t("Date closed", "2026-08-15", ""))), 1600 * 46 / 92 + 1600, "", 0.02);
-  const h = go(year((i) => q(["A", 1e6, i < 2 ? 2250 : 2000], ["B", 1e6, i < 2 ? 2250 : 2500])), "Account,Household,Agreed rate,Effective date\nA,Fam,,\nA,,0.8%,2026-07-01\nB,Fam,,"); near(over(h, "B"), 500);
+  const h = go(year((i) => q(["A", 1e6, i < 2 ? 2250 : 2000], ["B", 1e6, i < 2 ? 2250 : 2500])), "Account,Household,Agreed rate,Effective date\nA,Fam,,\nA,,0.8%,2026-07-01\nB,Fam,,", { notSaid: ["ownRate=no"] }); near(over(h, "B"), 500);
 });
 
 test("a rate that changes partway through a period is counted by the day, and old terms for the whole period are questioned", () => {
@@ -228,7 +228,7 @@ test("terms that end, start or change by the day: equal dates, dashes, lower-rat
 
 test("merged family cells beside a change row, or in a list where most families have one account; one payer while a relative joins", () => {
   const four = (fee) => year((i) => q(...["A", "C", "D", "E"].map((id) => [id, 1e6, fee(id, i)]), ["B", 3e5 + i * 400, 750 + i])), t = "Account,Household,Agreed rate,Effective date\nA,Smith,,\nC,,,\nD,Jones,,\nE,,,\nB,Roe,,\nA,Smith,0.5%,2026-07-01";
-  const good = go(four((id, i) => (id === "A" && i > 1 ? 1250 : 2250)), t); assert.deepEqual([good.over, good.under], [0, 0]); assert.equal(go(four((id, i) => (id === "A" && i > 1 ? 1250 : 2500)), t).over, 3500);
+  const good = go(four((id, i) => (id === "A" && i > 1 ? 1250 : 2250)), t); assert.deepEqual([good.over, good.under], [0, 0]); assert.equal(go(four((id, i) => (id === "A" && i > 1 ? 1250 : 2500)), t, { notSaid: ["ownRate=no"] }).over, 3500);
   const names = "Account,Household\n" + Array.from({ length: 8 }, (_, n) => `H${n},Fam${n}` + (n < 2 ? `\nX${n},` : "")).join("\n"), lone = go(year((i) => q(...["H0", "H1", "H2", "H3", "H4", "H5", "H6", "H7", "X0", "X1"].map((id) => [id, 1e6 - i * 400, 2500 - i]))), names); assert.ok(lone.notes.some((n) => /each family name appears only once, and some accounts have none/.test(n))); assert.ok(F.accounts(F.terms(names)).doubt); assert.ok(!F.accounts(F.terms("Account,Household\nA,Smith\nC,Smith\nD,Jones\nE,")).doubt);
   const alone = 2500, both = 2250, w = 45 / 91, pay = go(year((i) => q(["A", 1e6, i === 0 ? alone : i === 1 ? cents(alone * w + 2 * both * (1 - w)) : 2 * both], ["C", 1e6, i === 0 ? alone : i === 1 ? cents(alone * w) : 0], ["B", 3e5, 750])), "Account,Household,Effective date\nA,Smith,\nC,,\nC,Smith,2026-05-16\nB,Jones,", { carry: false }); assert.deepEqual([pay.over, pay.under], [0, 0]); assert.ok(pay.notes.some((n) => /seems to pay from one account: Smith/.test(n)));
   const un = { name: "w.csv", csv: "Account,Unmanaged assets," + PS.map((p, i) => `Q${i + 1} Value,Q${i + 1} Fee`).join(",") + "\n" + ids.map((id, n) => [id, n ? "" : 50000, ...year((i) => [3e5 + n * 1e4 + i * 400, cents((3e5 + n * 1e4 + i * 400 - (n ? 0 : 5e4)) * 0.0025)]).flat()].join(",")).join("\n") }; const r = Y.test({ ...base, files: [un] }); assert.deepEqual([r.over, r.under], [0, 0]);
@@ -252,6 +252,6 @@ test("the yearly totals are the sums of their printed lines, and the example is 
     const row = (t) => [...t.matchAll(/<tr>(.*?)<\/tr>/g)].slice(1).map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((c) => c[1])), per = row(h.split("<h3>Each period</h3>")[1].split("</table>")[0]), all = per.pop(); assert.equal(all[0], "<b>All</b>");
     for (const j of [2, 3, 4, 5]) assert.equal(per.reduce((n, c) => n + money(c[j]), 0), money(all[j]), day + " column " + j);
     const who = row(h.split("<h3>Accounts charged the wrong fee</h3>")[1].split("</table>")[0]); for (const [j, v] of [[1, r.over], [2, r.under]]) assert.equal(who.reduce((n, c) => n + money(c[j]), 0), Math.round(v * 100));
-    const gap = /Charged less should be is (-?\$[\d,.]+)\. .*? and (-?\$[\d,.]+) in small/.exec(h); if (gap) assert.equal(money(gap[1].replace(/\.$/, "")), money(all[4]) - money(all[5]) + money(gap[2])); else assert.equal(money(all[2]) - money(all[3]), money(all[4]) - money(all[5]));
+    const gap = /Charged less should be is (-?\$[\d,.]+)\. It is made of:<\/p><ul class="m">(.*?)<\/ul>/.exec(h); assert.equal(money(all[2]) - money(all[3]), gap ? money(gap[1]) : money(all[4]) - money(all[5])); if (gap) assert.equal([...gap[2].matchAll(/(less )?(-?\$[\d,]+\.\d\d)/g)].reduce((n, m) => n + (m[1] ? -1 : 1) * money(m[2]), 0), money(gap[1]), "its parts add up");
   }
 });

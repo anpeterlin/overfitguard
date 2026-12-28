@@ -24,6 +24,7 @@ from overfitguard.ingest import (
     Table,
     candidates_as_returns,
     check_dates,
+    name_unused,
     pick_column,
     prepare,
     read_table,
@@ -35,6 +36,7 @@ from overfitguard.screen import screen
 _ACTIVITY = re.compile(r"(volume|vol|qty|quantity|trades?|count|# ?trades)$", re.IGNORECASE)   # never a strategy
 
 
+_UNREAD = "go on when part of the file looks like a return and can't be read (it is named, and left out)"
 _said: list[str] = []            # this run's notes, so an HTML report can carry them too
 
 
@@ -53,6 +55,26 @@ def _load(path: str, column: str | None = None) -> Table:
 def _read_csv(path: str) -> pd.DataFrame:
     """The numeric columns of a CSV, oldest row first, indexed by date when it has one."""
     return _load(path).frame
+
+
+def _all_used(table: Table, columns: list[str], args: argparse.Namespace) -> None:
+    """Stop when part of the file looks like a return and wasn't read: a missing loss would make the result too good."""
+    left = table.left_out([str(c) for c in columns])
+    stop, rest = [u for u in left if u.stop], [u for u in left if not u.stop]
+    if stop and not args.allow_unread:
+        raise SystemExit(f"Not everything in the file that looks like a return was used:\n  {name_unused(stop)}.\n"
+                         "Correct the file or remove what doesn't belong. Or add --allow-unread to go on without it.")
+    if stop:
+        _note(f"left out, because of --allow-unread: {name_unused(stop)}.")
+    if rest:
+        _note(f"also in the file, and not used: {name_unused(rest)}.")
+    for name in columns:
+        when = table.marked.get(str(name), [])
+        if when:
+            what, used = (("returns as estimates", "numbers were used as they are") if len(when) > 1 else
+                          ("return as an estimate", "number was used as it is"))
+            more = f"; and {len(when) - 6:,} more" if len(when) > 6 else ""
+            _note(f"the file marks {len(when):,} {what} or with a note: {'; '.join(when[:6])}{more}. The {used}.")
 
 
 def _one_series(df: pd.DataFrame, column: str | None, trades: bool = False, option: str = "--column") -> pd.Series:
@@ -135,11 +157,16 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
     if ready.scaled:
         points = _BPS.search(name.lower())
         _note(f"read {name} as " + ("basis points (40 means 0.4%)." if points else "percents (0.4 means 0.4%)."))
-    if kind == "percent":
-        if benchmark:
+    if kind in ("percent", "returns") and not ready.scaled and str(values.name) not in table.signed:
+        if not benchmark and args.percent:
+            _note(f"read {name} as percents, because of --percent (0.4 means 0.4%).")
             return values / 100
-        _note("these look large for returns. If 0.4 means 0.4%, the verdict is the same, but write returns as "
-              "0.004 to be safe.")
+        if kind == "percent":
+            if benchmark:
+                return values / 100
+            eg = float(values[values != 0].iloc[0])
+            raise SystemExit(f"Are the numbers in column {name} percents? They have no percent sign and are large."
+                             f"\nAdd --percent if {eg:.6g} means {eg:.6g}%, or --as-is if it means {eg * 100:.6g}%.")
     return values
 
 
@@ -147,6 +174,7 @@ def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: b
     """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
     table = _load(path, args.benchmark_column)
     raw = _one_series(table.frame, args.benchmark_column, option="--benchmark-column")
+    _all_used(table, [raw.name], args)
     bench = _as_returns(raw, args, table, benchmark=True)
     if not (dated and table.dates is not None):
         if len(bench) == len(returns) - 1 == len(raw) - 1:      # prices: nothing before the first one
@@ -237,11 +265,14 @@ def main(argv: list[str] | None = None) -> int:
                         "44%% in decimal, 44 in percent, 1.44 in growth")
     v.add_argument("--capital", type=float, default=None,
                    help="the column holds profit and loss in money: convert to returns from this starting value")
+    v.add_argument("--percent", action="store_true", help="the numbers are percents without a sign: 0.4 means 0.4%%")
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
+    v.add_argument("--allow-unread", action="store_true", help=_UNREAD)
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
-    v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
+    v.add_argument("--holdout", type=float, default=0.35,
+                   help="tail fraction scored separately, never fewer than 30 returns")
     v.add_argument("--periods", type=int, default=None,
                    help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates; "
                    "needed without them)")
@@ -253,6 +284,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("screen", help="judge a WHOLE search (White's Reality Check)")
     s.add_argument("csv", help="CSV whose columns are the returns of every candidate you tried")
     s.add_argument("--as-is", action="store_true", help="use every column unchanged, whatever it looks like")
+    s.add_argument("--allow-unread", action="store_true", help=_UNREAD)
     s.add_argument("--bootstrap", type=int, default=1000, help="bootstrap resamples")
     s.add_argument("--block", type=int, default=None,
                    help="moving-block length in periods (default: from record length)")
@@ -274,6 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "validate":
         table = _load(args.csv, args.column)
         raw = _one_series(table.frame, args.column, table.trades > 0)
+        _all_used(table, [raw.name], args)
         if table.dates is not None and not table.trades:
             table.dates = pd.DatetimeIndex(raw.index)         # a row without a number is a missing period
         periods = _frequency(table, args.periods, raw)
@@ -312,7 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         returns = pd.Series(mu + 0.009 * rng.standard_normal(n))
         print("Demo: auditing a backtest that looks great in-sample, then decays out-of-sample "
               f"(as if you tried {args.trials} configurations)…\n")
-        _emit(validate(returns, n_trials=args.trials), None)
+        _emit(validate(returns, n_trials=args.trials, periods_per_year=252), None)
     else:
         table = _load(args.csv)
         skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]
@@ -323,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         if few and len(few) < len(frame.columns):
             frame = frame.drop(columns=few)
             _note(f"left out {' and '.join(repr(str(c)) for c in few)}: too many of its cells are not numbers.")
+        _all_used(table, list(frame.columns), args)
         if not args.as_is:
             frame, note = candidates_as_returns(frame, table)
             if note:

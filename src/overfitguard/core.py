@@ -16,11 +16,12 @@ from statistics import NormalDist
 import numpy as np
 import pandas as pd
 
-from overfitguard.ingest import kind_of
+from overfitguard.ingest import FREQUENCY, kind_of, spacing_of
 
 _NORM = NormalDist()
 _EULER_GAMMA = 0.5772156649015329
-_TRADING_DAYS = 252
+_NEED_PERIODS = ("Pass periods_per_year: 252 for daily returns, 52 for weekly, 12 for monthly or 4 for quarterly. Read "
+                 "as daily, monthly returns would show a Sharpe ratio 4.6 times too high.")
 
 
 # ---------------------------------------------------------------------------
@@ -46,9 +47,31 @@ def _per_period_sharpe(r: np.ndarray) -> float:
     return float(np.mean(r) / sd) if sd > 0 else 0.0
 
 
-def annualized_sharpe(returns: pd.Series | np.ndarray, periods_per_year: int = _TRADING_DAYS) -> float:
-    """Annualised Sharpe ratio of a periodic return series (zero risk-free; same convention throughout)."""
-    return _per_period_sharpe(_clean(returns)) * math.sqrt(periods_per_year)
+def frequency_of(returns: object, given: int | None = None) -> tuple[int, str]:
+    """(periods per year, a note when `given` doesn't fit the dates). `given` decides; without it the dates do, when
+    `returns` has a DatetimeIndex or a PeriodIndex. Never a guess: without either this raises ValueError."""
+    index = getattr(returns, "index", None)
+    if isinstance(index, pd.PeriodIndex):
+        index = index.to_timestamp()
+    if not isinstance(index, pd.DatetimeIndex):
+        if given is None:
+            raise ValueError(f"Your returns have no dates, so there is no telling how often they come. {_NEED_PERIODS}")
+        return given, ""
+    dates = index[~index.isna()]
+    found = spacing_of([d.toordinal() for d in dates])[0]
+    if given is None:
+        if found is None:
+            raise ValueError(f"The dates of your returns don't show how often they come. {_NEED_PERIODS}")
+        return found, ""
+    if found is None or found == given or found == 252 and given in (365, 360, 261, 260, 250):
+        return given, ""
+    return given, f"The dates look {FREQUENCY[found]}, but periods_per_year is {given}. The yearly figures use {given}."
+
+
+def annualized_sharpe(returns: pd.Series | np.ndarray, periods_per_year: int | None = None) -> float:
+    """Annualised Sharpe ratio of a periodic return series (zero risk-free; same convention throughout). The frequency
+    comes from the dates in the index; without dates, pass `periods_per_year`."""
+    return _per_period_sharpe(_clean(returns)) * math.sqrt(frequency_of(returns, periods_per_year)[0])
 
 
 def _sr_estimator_variance(sr: float, n: int, skew: float, kurt: float) -> float:
@@ -60,11 +83,12 @@ def _sr_estimator_variance(sr: float, n: int, skew: float, kurt: float) -> float
 
 
 def probabilistic_sharpe_ratio(
-    returns: pd.Series | np.ndarray, sr_star: float = 0.0, periods_per_year: int = _TRADING_DAYS
+    returns: pd.Series | np.ndarray, sr_star: float = 0.0, periods_per_year: int | None = None
 ) -> float:
     """P(true Sharpe > `sr_star`), accounting for track-record length, skew and kurtosis.
 
-    `sr_star` is an ANNUALISED threshold Sharpe (0 = "better than nothing"). Returns a probability in
+    `sr_star` is an ANNUALISED threshold Sharpe (0 = "better than nothing"); any other needs dates in the index or
+    `periods_per_year`. Returns a probability in
     [0, 1]; >= 0.95 is the usual bar.
     """
     r = _clean(returns)
@@ -77,7 +101,7 @@ def probabilistic_sharpe_ratio(
     var = _sr_estimator_variance(sr_pp, n, skew, kurt)
     if not math.isfinite(var) or var <= 0:
         return 0.0
-    sr_star_pp = sr_star / math.sqrt(periods_per_year)
+    sr_star_pp = sr_star / math.sqrt(frequency_of(returns, periods_per_year)[0]) if sr_star else 0.0
     return float(_NORM.cdf((sr_pp - sr_star_pp) / math.sqrt(var)))
 
 
@@ -129,7 +153,7 @@ def _expected_max_sharpe(n_trials: int, sr_estimator_sd: float) -> float:
 
 
 def deflated_sharpe_ratio(
-    returns: pd.Series | np.ndarray, n_trials: int, periods_per_year: int = _TRADING_DAYS,
+    returns: pd.Series | np.ndarray, n_trials: int, periods_per_year: int | None = None,
     *, variance_inflation: float = 1.0,
 ) -> float:
     """How far the Sharpe stands above luck AFTER penalising for `n_trials` configurations tried.
@@ -139,6 +163,7 @@ def deflated_sharpe_ratio(
     [0, 1]: a strategy with no edge would score 0.95 or more about 5% of the time. It is one minus a
     p-value, not the chance that the edge is real. `variance_inflation` widens
     the estimator variance for autocorrelated returns (`validate` sets it; see autocorrelation_inflation).
+    `periods_per_year` changes nothing here and is kept for older code.
     """
     r = _clean(returns)
     n = r.size
@@ -159,6 +184,14 @@ def deflated_sharpe_ratio(
 # ---------------------------------------------------------------------------
 
 
+def often(periods_per_year: int | None) -> str:
+    """" (monthly)", or nothing when it isn't known."""
+    return f" ({FREQUENCY.get(periods_per_year, f'{periods_per_year} a year')})" if periods_per_year else ""
+
+
+ZERO_NOTE = "Sharpe ratios are measured against zero. No interest rate or benchmark was taken off."
+
+
 @dataclass(frozen=True)
 class ValidationResult:
     verdict: str
@@ -173,6 +206,8 @@ class ValidationResult:
     benchmark_sharpe: float | None
     beats_benchmark_oos: bool | None
     notes: tuple[str, ...]
+    n_holdout: int = 0               # how many of the last returns were scored separately
+    periods_per_year: int | None = None      # what the yearly figures use
 
     def report(self) -> str:
         pct = show_pct(self.deflated_sharpe)
@@ -183,14 +218,25 @@ class ValidationResult:
             f"  {'PASS' if self.deflated_sharpe >= 0.95 else 'FAIL'} (bar 95%)",
             f"Sharpe — full {self.full_sharpe:.2f} | in-sample {self.in_sample_sharpe:.2f} "
             f"| out-of-sample {self.out_of_sample_sharpe:.2f} (retained {show_pct(self.oos_retention, 0, 0.5)})",
-            f"Track record: {self.n_periods} periods, {int(self.holdout_frac * 100)}% sealed as holdout",
+            f"Track record: {self.n_periods} periods{often(self.periods_per_year)}" + (
+                f", the last {self.n_holdout:,} of them scored separately" if self.n_holdout else ""),
         ]
         if self.benchmark_sharpe is not None:
             beats = "yes" if self.beats_benchmark_oos else "NO"
             lines.append(f"Benchmark Sharpe {self.benchmark_sharpe:.2f} | beats it out-of-sample: {beats}")
         lines.extend("  - " + n for n in self.notes)
+        if self.n_holdout:
+            lines.append(f"  - {ZERO_NOTE}")
         lines.append("Not financial advice — a statistical estimate, not a guarantee of future results.")
         return "\n".join(lines)
+
+
+def _in_order(returns: pd.Series | np.ndarray) -> pd.Series | np.ndarray:
+    """Oldest first, when there are dates to tell: the last part of the record is scored separately."""
+    dated = isinstance(returns, pd.Series) and isinstance(returns.index, (pd.DatetimeIndex, pd.PeriodIndex))
+    if not dated or returns.index.is_monotonic_increasing:
+        return returns
+    return returns.iloc[np.argsort(returns.index.asi8, kind="stable")]
 
 
 def _same_dates(returns: pd.Series | np.ndarray, benchmark: pd.Series | np.ndarray) -> pd.Series | np.ndarray:
@@ -209,20 +255,23 @@ def validate(
     *,
     holdout_frac: float = 0.35,
     benchmark: pd.Series | np.ndarray | None = None,
-    periods_per_year: int = _TRADING_DAYS,
+    periods_per_year: int | None = None,
 ) -> ValidationResult:
     """Honest reality-check of a strategy's periodic (already net-of-cost) return series.
 
     Args:
-        returns: the strategy's per-period returns, in chronological order (e.g. daily).
+        returns: the strategy's per-period returns, in chronological order. With a DatetimeIndex or PeriodIndex the
+            frequency is read from the dates.
         n_trials: how many strategy configurations you TRIED before choosing this one. Be honest — a
             grid of 500 parameter sets is 500 trials, and the deflation scales with it. Under-count
             this and you are lying to yourself.
-        holdout_frac: fraction of the tail sealed as out-of-sample. The search must never have touched
+        holdout_frac: fraction of the tail sealed as out-of-sample, though each part keeps at least 30 returns (of 60
+            monthly returns, the last 30 are scored separately, not 21). The search must never have touched
             it (that is your responsibility — pass the returns of the config chosen on the training part).
         benchmark: optional buy-and-hold (or any) benchmark returns. Two Series with dates are matched by date;
             otherwise it must cover exactly the same periods as `returns`, or it is ignored with a note.
-        periods_per_year: annualisation factor (252 daily, 52 weekly, 12 monthly).
+        periods_per_year: 252 daily, 52 weekly, 12 monthly, 4 quarterly. Needed when `returns` has no dates: there is
+            no default, because monthly returns read as daily would show a Sharpe 4.6 times too high.
 
     Returns:
         A ValidationResult whose `.verdict` is one of LIKELY_REAL / SURVIVES_DEFLATION_BUT_DECAYS_OOS /
@@ -230,10 +279,17 @@ def validate(
     """
     if not n_trials >= 1:  # 0 would quietly be treated as 1, the most flattering count
         raise ValueError("n_trials must be 1 or more: how many configurations you tried, counting this one")
+    notes: list[str] = []
+    ordered = _in_order(returns)
+    if ordered is not returns:
+        returns = ordered
+        notes.append("The dates were not in order. The returns were put in date order first, oldest to newest.")
     if benchmark is not None:
         benchmark = _same_dates(returns, benchmark)
     r = _clean(returns)
-    notes: list[str] = []
+    if r.size >= 60:                                  # with fewer there is no yearly figure
+        periods_per_year, odd = frequency_of(returns, periods_per_year)
+        notes += [odd] if odd else []
     if kind_of(r) in ("factor", "levels", "total"):
         notes.append("These numbers look like balances, prices, growth factors or a running total, not returns. If "
                      "they are, the result below means nothing: convert them to the change each period first.")
@@ -301,7 +357,8 @@ def validate(
         notes.append("Does NOT beat the benchmark out-of-sample — even if 'real', it isn't worth trading.")
 
     return ValidationResult(verdict, dsr, full_sr, is_sr, oos_sr, retention, int(n_trials), int(r.size),
-                            holdout_frac, bench_sr, beats_oos, tuple(notes))
+                            holdout_frac, bench_sr, beats_oos, tuple(notes), int(oos_r.size),
+                            periods_per_year)
 
 
 # ---------------------------------------------------------------------------
@@ -342,7 +399,7 @@ def kfold_oos_sharpe(
     k: int = 5,
     *,
     embargo: int = 0,
-    periods_per_year: int = _TRADING_DAYS,
+    periods_per_year: int | None = None,
 ) -> KFoldResult:
     """Cross-validate a strategy's out-of-sample Sharpe across ``k`` contiguous sub-periods.
 
@@ -356,19 +413,21 @@ def kfold_oos_sharpe(
         returns: the strategy's per-period returns, in chronological order.
         k: number of contiguous folds (coerced to >= 2).
         embargo: periods trimmed from each end of every fold before it is scored.
-        periods_per_year: annualisation factor (252 daily, 52 weekly, 12 monthly).
+        periods_per_year: 252 daily, 52 weekly, 12 monthly, 4 quarterly. Read from the dates in the index; needed
+            without them.
 
     Returns:
         A KFoldResult with per-fold Sharpes and summary stats (``mean/min/std``,
         ``frac_folds_positive``, and ``consistent`` = every fold positive), plus ``.report()``.
         Too little data for ``k`` scorable folds yields an empty result (``consistent`` False).
     """
-    r = _clean(returns)
+    r = _clean(_in_order(returns))
     k = max(int(k), 2)
     embargo = max(int(embargo), 0)
     min_per_fold = 2 * embargo + 2  # need at least a couple of scorable points per fold after trimming
     if r.size < k * min_per_fold:
         return KFoldResult(k, embargo, (), 0.0, 0.0, 0.0, 0.0, False, int(r.size))
+    periods_per_year = frequency_of(returns, periods_per_year)[0]
     bounds = np.linspace(0, r.size, k + 1).astype(int)
     sharpes: list[float] = []
     for i in range(k):
