@@ -519,13 +519,18 @@ HEADINGS = ["Gross|Net|60/40 Blend", "Composite Gross|Composite Net|Bloomberg US
             "Low Volatility|Market", "Dividend Growth Net|S&P 500", "Tax-Managed Equity Net|Account Value",
             "NAV per Share|Units", "Total Return incl. Dividends|Price Return", "Net Return|Account Value|S&P 500 TR",
             "Return|Balance", "Class A Net|Class I Net", "Net Return|Performance Fee", "Return|Win Rate",
-            "Return|Core Equity"]
+            "Return|Core Equity", "Lakeside Core Equity|Policy Portfolio Return", "Fund|Category Return",
+            "Fund|CPI + 3% Return", "NAV|Hurdle Return", "Portfolio|Target Return", "Value Equity|Reference Return",
+            "Core Equity Gross|Core Equity Net|S&P 500", "Low Volatility Return|Balance", "TWR|P&L",
+            "Net|Daily Balance", "Total Return|NAV", "Fund|Portfolio Return", "Excess Net Return|Net Return",
+            "Return|Net Exposure"]
 PLAIN = {"Gross|Net|60/40 Blend": False, "Net|Gross": True, "Return": True, "Assets": True, "Return|SPY": True,
          "Equity|Return": True, "Net Return|Account Value|S&P 500 TR": True, "Return|Balance": True,
          "Before fees|After fees": True, "Gross|Net|Accounts|Assets": True, "Account value|Deposits": False,
          "Time Weighted Return|Portfolio Value": True, "Dividend Growth Net|S&P 500": False,
          "Return|Core Equity": False,
-         "Return|Win Rate": False, "Cumulative return|Daily return": True, "Net P&L|Return %": False}
+         "Return|Win Rate": False, "Cumulative return|Daily return": True, "Net P&L|Return %": True,
+         "Lakeside Core Equity|Policy Portfolio Return": False, "Fund|Portfolio Return": False}
 
 
 @pytest.mark.skipif(shutil.which("node") is None or not READER.exists(), reason="needs node and the web/ reader")
@@ -549,6 +554,18 @@ def test_python_and_the_website_see_the_same_strategy_column(tmp_path):
         else:
             with pytest.raises(SystemExit, match="Say which one to read with --column"):
                 pick_column(frame)
+
+
+def test_losses_larger_than_the_capital_stop_the_audit(tmp_path, capsys):
+    p = tmp_path / "pl.csv"
+    pd.DataFrame({"Date": DAYS, "P&L": X * 9000 - 40}).to_csv(p, index=False)
+    with pytest.raises(SystemExit, match=r"larger than --capital 1,000: nothing would be left on 2023-0\d-\d\d"):
+        main(["validate", str(p), "--trials", "1", "--capital", "1000"])
+    main(["validate", str(p), "--trials", "1", "--capital", "100000"])
+    assert "Read 90 daily returns" in capsys.readouterr().out
+    pd.DataFrame({"P&L": X * 9000 - 40}).to_csv(p, index=False)
+    with pytest.raises(SystemExit, match=r"nothing would be left in row \d+"):
+        main(["validate", str(p), "--trials", "1", "--capital", "1000"])
 
 
 def test_a_trading_statement_is_refused_with_what_works_instead(tmp_path):

@@ -638,10 +638,16 @@ class Guess:
 _OF_RETURN = set("my the daily weekly monthly quarterly strategy portfolio fund composite model account time weighted "
                  "net of after all advisory management fee fees return returns ret rets performance twr twrr pct "
                  "percent %".split())
-_OF_VALUE = set("account portfolio fund strategy composite model starting beginning ending end closing opening total "
-                "market of number net value balance equity nav assets aum cash volume vol qty quantity open high low "
-                "close adj adjusted price drawdown dd accounts deposits withdrawals flows contributions $ usd".split())
+_OWNER = set("account portfolio fund strategy composite model starting beginning ending end closing opening total "
+             "market of net adj adjusted $ usd daily weekly monthly".split())
+_BALANCE = set("value balance equity nav".split())
+_AMOUNT = _BALANCE | set("assets aum cash volume vol qty quantity open high low close price drawdown dd accounts "
+                         "deposits withdrawals flows contributions number p l pnl profit loss exposure turnover "
+                         "sharpe positions holdings".split())
 _TO_DATE = set("cumulative cum ytd qtd mtd itd inception since to date year month quarter".split())
+_OF_TRADE = set("entry exit time commission commissions fee fees clearing exchange ip nfa swap tax taxes mae mfe etd "
+                "bars duration run up runup % trade trades no order id ticket deal position size lots contracts shares "
+                "stop take target s t p l tp sl cum cumulative net profit pnl".split())
 
 
 def _says_net_return(name: str) -> bool:
@@ -652,12 +658,26 @@ def _says_net_return(name: str) -> bool:
     return bool(re.search(r"return|\brets?\b|performance|\btwrr?\b|\bnet" + _END + "|after" + _FEES, name))
 
 
-def _no_strategy(name: str, net: bool) -> bool:
-    """Every word of this heading says that it isn't the strategy's net return. Any other word may be a strategy."""
+def _no_strategy(name: str, best: str, trades: bool) -> bool:
+    """Does every word of this heading say that it isn't a strategy's own return? One other word ("Lakeside Core
+    Equity") may be a strategy's name. `best`: the heading we would suggest. `trades`: a list of trades, where costs,
+    prices and running totals stand beside each result."""
     words = set(re.findall(r"[a-z$%]+", name))
-    return bool(words) and bool(
-        words <= _OF_VALUE or _BENCHMARK.fullmatch(name.strip()) or basis_of(name) and words <= _OF_RETURN | _TO_DATE
-        or net and {"gross", "before"} & words and words <= _OF_RETURN | {"gross", "before"})
+    if not words:
+        return False
+    if _BENCHMARK.fullmatch(name.strip()) or re.fullmatch(r"(excess|active|relative)( net| gross)? returns?", name):
+        return True
+    if basis_of(name) and words <= _OF_RETURN | _TO_DATE:
+        return True
+    if {"gross", "before"} & words and _is_net(best) and (
+            words <= _OF_RETURN | {"gross", "before"} or name.replace("gross", "net", 1) == best):
+        return True
+    if trades:
+        return words <= _OWNER | _AMOUNT | _OF_TRADE and (_column_rank(name) >= 5 or basis_of(name) is not None)
+    # "Policy Return" beside "NAV": the balance may be all the file has of the strategy
+    if words & _BALANCE and not set(re.findall(r"[a-z$%]+", best)) <= _OF_RETURN | {"total"}:
+        return False
+    return words <= _OWNER | _AMOUNT and bool(words & _AMOUNT) and not {"value", "equity"} <= words
 
 
 def strategy_column(names: list[str], trades: bool = False) -> Guess:
@@ -668,12 +688,10 @@ def strategy_column(names: list[str], trades: bool = False) -> Guess:
     best = min(rank)
     at = rank.index(best) if best < 9 else max(i for i, r in enumerate(rank) if r == best)
     it, once = low[at], rank.count(best) == 1
-    clear = once and bool(best < 8 and _IS_RETURN.search(it) and not _beside(it) and basis_of(it) != "cum"
-                          or best < 4 and _is_net(it) or trades and best < 5)
-    own = [i for i, n in enumerate(low) if _says_net_return(n)]
-    net = len(own) == 1 and bool(re.search(r"\bnet\b|after", low[own[0]]))
-    plain = len(own) == 1 and own[0] == at and all(_no_strategy(n, net) for i, n in enumerate(low) if i != at)
-    return Guess(names[at], len(names) > 1, clear, len(names) == 1 or plain)
+    alone = once and all(_no_strategy(n, it, trades) for i, n in enumerate(low) if i != at)
+    clear = alone and bool(best < 8 and _IS_RETURN.search(it) and not _beside(it) and basis_of(it) != "cum"
+                           or best < 4 and _is_net(it) or trades and best < 5)
+    return Guess(names[at], len(names) > 1, clear, len(names) == 1 or clear and _says_net_return(it))
 
 
 def read_table(path: str) -> Table:
