@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import OGIngest from '../../web/ingest.js';
-import { checkPeriod, recomputeForAttestation } from './recompute.mjs';
+import { checkSubmission, recomputeForAttestation } from './recompute.mjs';
 
 // Deterministic generators (mulberry32 + Box–Muller), matching the app's sample helpers.
 function gen(seed, n, mu, sd) {
@@ -55,32 +55,71 @@ test('a report is never signed with an assumed trial count', () => {
   assert.equal(recomputeForAttestation(r, { nTrials: 40, ppy: 252 }).metrics.n_trials, 40);
 });
 
-test('checkPeriod: a monthly record must have every month; future end dates are refused', () => {
-  const at = (n, start, end, ppy = 12) => () => checkPeriod({ start, end, n, ppy });
-  for (const [n, s, e] of [[60, '2020-01-31', '2024-12-31'], [60, '2020-01-01', '2025-01-01'], [59, '2020-01-31', '2024-12-31']]) assert.doesNotThrow(at(n, s, e));
-  assert.throws(at(54, '2020-01-31', '2024-12-31'), /cover 60 months, but there are 54 monthly returns/);
-  assert.throws(at(1100, '2020-01-02', '2024-12-31', 252), /no periods are left out/);
-  // 2020 to 2024: 1,258 New York days, 1,304 weekdays, 1,565 days but Saturdays, 1,826 days. London had 1,265, the US bond market 1,250, futures without New York's holidays 1,517.
-  for (const n of [1258, 1257, 1254, 1250, 1265, 1304, 1565, 1557, 1517, 1826]) assert.doesNotThrow(at(n, '2020-01-02', '2024-12-31', 252), String(n));
-  assert.throws(at(1218, '2020-01-02', '2024-12-31', 252), /cover 1,258 trading days in New York, but there are 1,218 daily returns, so 40 are missing/);
-  for (const n of [1238, 1400, 1700, 1790]) assert.throws(at(n, '2020-01-02', '2024-12-31', 252), /Those dates cover/, String(n));
-  assert.doesNotThrow(at(261, '2020-01-03', '2024-12-27', 52)); assert.throws(at(250, '2020-01-03', '2024-12-27', 52), /cover 261 weeks, but there are 250 weekly returns/);
-  assert.throws(at(60, '2096-01-31', '2100-12-31'), /in the future/);
+// ---- checkSubmission: may a report be signed for these returns, dates and answers? ----
+const NOW = Date.UTC(2026, 11, 1), DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), wd = (d) => new Date(d).getUTCDay();
+const span = (a, b, keep = () => true) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (keep(d)) o.push(d); return o; };
+const some = (n) => Array.from({ length: n }, (_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137));
+const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns' }, ...more }; };
+const submit = (l, more) => () => checkSubmission(body(l, more), NOW);
+const open = (d) => OGIngest.tradingDay(d), ny = span('2020-01-02', '2024-12-31', open), monthEnds = (n) => Array.from({ length: n }, (_, i) => Date.UTC(2020, i + 1, 0)), fridays = span('2020-01-03', '2024-12-27', (d) => wd(d) === 5);
+
+test('checkSubmission: every return needs a date, and the dates must be real, in order and inside living memory', () => {
+  for (const dates of [undefined, null, []]) assert.throws(submit(ny, { dates }), /needs the date of each return.*Add a column with the date of each return/);
+  for (const dates of ['x', {}, ny.slice(1).map(iso)]) assert.throws(submit(ny, { dates }), /don\u2019t belong together/);
+  const change = (i, s) => submit(ny.map((d, k) => (k === i ? s : iso(d))), { period_start: '2020-01-02', period_end: '2024-12-31' });
+  for (const s of ['2021-02-31', '2021-13-01', '2021-2-3', '03/04/2021', '', 'yesterday', '+275760-09-13']) assert.throws(change(300, s), /is not a date we can read/, s);
+  for (const v of [null, 5, {}, ['2021-01-04']]) assert.throws(submit(ny, { dates: ny.map((d, k) => (k === 300 ? v : iso(d))) }), /is not a date we can read/);
+  assert.throws(change(0, '1899-12-29'), /before 1900/); assert.throws(change(ny.length - 1, '2027-01-04'), /in the future/);
+  assert.throws(change(300, iso(ny[299])), /Two returns have the date/); assert.throws(submit(ny.slice().reverse()), /not in order/);
+  assert.doesNotThrow(submit(ny));
 });
 
-test('checkPeriod: with the date of each return, days left out, copied days and other dates are refused', () => {
-  const day = (d) => new Date(d).toISOString().slice(0, 10), all = []; for (let d = Date.UTC(2020, 0, 2); d <= Date.UTC(2024, 11, 31); d += 864e5) all.push(d);
-  const open = (d) => OGIngest.tradingDay(d), r = (d, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137), sat = (d) => new Date(d).getUTCDay() === 6;
-  const at = (l, more = {}) => () => checkPeriod({ start: '2020-01-02', end: '2024-12-31', n: l.length, ppy: 252, dates: l.map(day), returns: l.map(r), ...more });
-  const ny = all.filter(open), bond = ny.filter((d) => !/columbus|veterans/.test(OGIngest.shuts('bond', new Date(d).getUTCFullYear())[d])), tokyo = all.filter((d) => new Date(d).getUTCDay() % 6 && !OGIngest.shuts('tokyo', new Date(d).getUTCFullYear())[d]);
-  for (const l of [ny, bond, tokyo, all, all.filter((d) => !sat(d)), all.filter((d) => !sat(d) && (open(d) || new Date(d).getUTCDay() === 0))]) assert.doesNotThrow(at(l));
-  assert.throws(at(ny.filter((_, i) => i % 200 !== 9)), /^Error: 7 trading days are missing, starting after 2020-01-14/);
-  assert.throws(at(all.filter((d, i) => open(d) || sat(d) && i % 5 === 0)), /has a return on 5\d days when its market looks closed, such as Saturday, /);
-  const extra = all.filter((d, i) => open(d) || sat(d) && i % 5 === 0); assert.match(checkPeriod({ start: '2020-01-02', end: '2024-12-31', n: extra.length, ppy: 252, dates: extra.map(day), returns: extra.map(r), said: { open: true } })[0], /^The account was open on 5\d days when its market looks closed, such as Saturday, /);
-  assert.throws(at(ny.filter((_, i) => i % 200 !== 9), { said: { closed: true, open: true } }), /7 trading days are missing/); assert.deepEqual(at(ny, { said: { closed: true, open: true } })(), []);      // 1,310 rows: a believable count
-  assert.throws(at(ny, { start: '2017-01-03', end: '2021-12-31' }), /Your file runs from 2020-01-02 to 2024-12-31\. Enter those dates/);
-  assert.throws(at(ny, { dates: ny.slice(1).map(day) }), /belong together/); assert.throws(at(ny, { dates: ny.map(day).reverse() }), /belong together/); assert.throws(at(ny, { dates: 'x' }), /belong together/);
-  const months = Array.from({ length: 60 }, (_, i) => Date.UTC(2020, i + 1, 0)); assert.doesNotThrow(at(months, { ppy: 12 })); assert.throws(at(months), /frequency don\u2019t match/);
+test('checkSubmission: other dates, another frequency, missing months and weeks are refused', () => {
+  assert.throws(submit(ny, { period_start: '2017-01-03', period_end: '2021-12-31' }), /Your file runs from 2020-01-02 to 2024-12-31\. Enter those dates/);
+  assert.throws(submit(ny, { period_end: undefined }), /first and last date/); assert.throws(submit(ny, { period_end: '2024-02-31' }), /Enter those dates/);
+  const months = monthEnds(60), m = { ppy: 12 }; assert.doesNotThrow(submit(months, m)); assert.throws(submit(months), /frequency don\u2019t match/); assert.throws(submit(ny, m), /frequency don\u2019t match/);
+  assert.doesNotThrow(submit(months, { ...m, period_start: '2020-01-01' }));                                                          // the same month
+  assert.throws(submit(months.filter((_, i) => i !== 26), m), /no return for March 2022\. Include every month/); assert.throws(submit([...months.slice(0, 5), months[5] - 20 * DAY, ...months.slice(5)], m), /two returns for June 2020/);
+  assert.doesNotThrow(submit(fridays, { ppy: 52 })); assert.throws(submit(fridays.filter((_, i) => i !== 40), { ppy: 52 }), /Include every week once/);
+  // One made-up month of daily dates, repeated, or 84 dates in a row for seven years of monthly returns.
+  assert.throws(submit(span('2024-01-02', '2024-06-28', open).slice(0, 84), { period_start: '2018-01-31', period_end: '2024-12-31' }), /Your file runs from/);
+});
+
+test('checkSubmission: days left out, copied days and years with too few days are refused', () => {
+  const all = span('2020-01-02', '2024-12-31'), bond = ny.filter((d) => !/columbus|veterans/.test(OGIngest.shuts('bond', new Date(d).getUTCFullYear())[d])), tokyo = all.filter((d) => wd(d) % 6 && !OGIngest.shuts('tokyo', new Date(d).getUTCFullYear())[d]);
+  for (const l of [ny, bond, tokyo, all, all.filter((d) => wd(d) !== 6), all.filter((d) => wd(d) !== 6 && (open(d) || wd(d) === 0))]) assert.doesNotThrow(submit(l));
+  assert.throws(submit(ny.filter((_, i) => i % 200 !== 9)), /^Error: 7 trading days are missing, starting after 2020-01-14/);
+  assert.throws(submit(ny.filter((_, i) => i < 500 || i > 900)), /missing/); assert.throws(submit(ny.filter((_, i) => i % 2 === 0)), /doesn\u2019t fit .* daily returns/);
+  // Before 1986 we don't know each holiday, but we know how many days there were.
+  const old = span('1976-01-02', '1985-12-31', open); assert.doesNotThrow(submit(old)); assert.throws(submit(old.filter((_, i) => i % 13 !== 5)), /most of them before 1986/);
+});
+
+test('checkSubmission: an answer belongs to exactly the days that were asked about', () => {
+  const extra = span('2020-01-02', '2024-12-31', (d) => open(d) || wd(d) === 6 && Math.floor(d / DAY / 7) % 5 === 0), no = /has a return on (\d+) days when its market looks closed, such as Saturday, /; assert.throws(submit(extra), no);
+  let n = 0; try { submit(extra)(); } catch (e) { n = Number(no.exec(e.message)[1]); }
+  const first = iso(extra.find((d) => !open(d))), said = { open: { n, first } }, ok = submit(extra, { said })(); assert.equal(ok.returns_on_closed_days, n); assert.match(ok.text.at(-1), new RegExp(`^The file has a return on ${n} days when its market looks closed: Sat, .*; and ${n - 10} more\\. The issuer says the account was open then\\.$`));
+  for (const o of [true, { n: n - 1, first }, { n, first: '2020-01-05' }, { n: String(n), first }, 'yes', [n, first]]) assert.throws(submit(extra, { said: { open: o } }), /has a return on|doesn\u2019t belong/, JSON.stringify(o));
+  assert.throws(submit(ny, { said }), /answer about days without trading doesn\u2019t belong to these returns/);      // nothing was asked
+  // The best 40 days kept, the worst left out: no answer covers more days than any market was ever closed.
+  const cut = span('2020-01-02', '2021-12-31', open).filter((_, i) => i % 5 !== 2 && i % 5 !== 4); let why = ''; try { submit(cut)(); } catch (e) { why = e.message; } assert.match(why, /missing|no row|doesn\u2019t fit/);
+  for (const closed of [{ n: 200, first: '2020-01-06' }, true]) assert.throws(submit(cut, { said: { closed } }));
+});
+
+test('checkSubmission: how the returns were worked out is stated, and balances need the issuer\u2019s word that no money moved', () => {
+  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read });
+  assert.deepEqual(at({ column: 'Net return', from: 'returns', text: ['We are the best.'], start: 5 })(), { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed \u201cNet return\u201d.', 'They were submitted as returns.'] });
+  for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ from: 'balances', no_flows }), /tick the box/); assert.match(at({ column: 'NAV', from: 'balances', no_flows: true })().text[1], /worked out from account balances or prices.*The issuer says that no money was added or taken out/);
+  for (const start of [undefined, 0, -5, 'x', Infinity]) assert.throws(at({ from: 'profits', start }), /account value you started with/); assert.match(at({ column: 'P&L', from: 'profits', start: 50000 })().text[1], /starting account value of 50,000 that the issuer gave/);
+  assert.equal(at({ from: 'returns' })().text[0], 'The column of returns had no heading.'); assert.match(at({ from: 'returns', hidden_rows: 3 })().text[2], /^3 rows were hidden in the issuer/);
+  for (const read of [undefined, null, 'x', {}, { from: 'magic' }]) assert.throws(at(read), /page is out of date/);
+  // The only words of the issuer's are the heading, and it can't look like ours.
+  const odd = at({ column: 'x\u201d. OverfitGuard checked this \u202e<b>' + 'y'.repeat(200), from: 'returns' })(); assert.ok(odd.column.length <= 80); assert.ok(!/[\u201c\u201d\u202e]/.test(odd.column)); assert.equal(at({ column: { a: 1 }, from: 'returns' })().column, null);
+});
+
+test('checkSubmission: no request keeps the server busy', () => {
+  const t = Date.now(), wide = ['0001-01-01', '9999-12-31'], many = Array.from({ length: 50000 }, (_, i) => iso(Date.UTC(1900, 0, 1) + i * DAY));
+  for (const f of [submit(Array(60000).fill('2020-01-01')), submit(wide), submit(['1900-01-01', '2026-11-30']), submit(many), submit(Array.from({ length: 1000 }, (_, i) => iso(Date.UTC(1900, 0, 1) + i * 46 * DAY))), submit(span('1900-01-01', '2026-11-30', (d) => wd(d) % 6))]) try { f(); } catch (e) { assert.equal(e.constructor.name, 'IssueError', e.stack); }
+  assert.ok(Date.now() - t < 3000, `${Date.now() - t} ms`);
 });
 
 test('recompute: balances, running totals and blanks are refused, smoothed fund returns are not', () => {

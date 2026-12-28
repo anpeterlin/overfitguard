@@ -20,6 +20,7 @@ from overfitguard.ingest import (
     strategy_column,
 )
 from overfitguard.market_days import _MARKETS, DayCheck, _shuts, day_check, trading_day
+from overfitguard.market_days import day as market_day
 from overfitguard.market_days import weekday as _weekday
 
 READER = Path(__file__).resolve().parents[1] / "web" / "ingest.js"
@@ -504,6 +505,41 @@ def test_the_market_calendar_is_the_same_as_the_website():
         got = day_check(days, r)
         assert [got.missing, got.extra, got.sure] == want
     assert sum(bool(m) for m, _, _ in theirs) > 120 and sum(bool(e) for _, e, _ in theirs) > 90
+
+
+def test_the_next_section_of_a_broker_file_is_not_a_return(tmp_path):
+    part, days = "Time Period Benchmark Comparison", [d for d in range(market_day(2024, 1, 2), 19880) if trading_day(d)]
+    rows = [f"{part},Data,{pd.Timestamp(d, unit='D'):%m/%d/%y},SPXTR,0.3,U1234567,{0.5 - i % 3 / 2}"
+            for i, d in enumerate(days)]
+    path = tmp_path / "ib.csv"
+    path.write_text("\n".join([f"{part},Header,Date,BM1,BM1Return,U1234567,U1234567Return", *rows,
+                               "Allocation by Asset Class,Header,Date,Cash,Equities,NAV",
+                               "Allocation by Asset Class,Data,06/05/24,1000,139000,140000"]) + "\n")
+    table = read_table(str(path))
+    values = table.frame["U1234567Return"].dropna()
+    assert len(values) == len(days) and table.order == "asc" and check_dates(values.index) == (252, [])
+
+
+def _said(days, keep=lambda i, d: True):
+    dates = pd.DatetimeIndex([pd.Timestamp(d, unit="D") for i, d in enumerate(days) if keep(i, d)])
+    return " ".join(check_dates(dates, pd.Series([0.01 * np.sin(i * 12.9) for i in range(len(dates))]))[1])
+
+
+def test_days_left_out_before_1986_stray_returns_and_wild_years_are_named():
+    def span(a, b):
+        return [d for d in range(market_day(*a), market_day(*b) + 1) if trading_day(d)]
+
+    old, new = span((1976, 1, 2), (1985, 12, 31)), span((2020, 1, 2), (2023, 12, 29))
+    assert _said(old) == ""
+    assert "most of them before 1986" in _said(old, lambda i, d: i % 13 != 5)
+    # One stray return on Thanksgiving doesn't turn a New York record into another country's.
+    stray = sorted([*[d for i, d in enumerate(new) if i % 90 != 20], market_day(2021, 11, 25)])
+    assert "trading days are missing" in _said(stray)
+    assert "Was your market closed" not in _said(stray)
+    london = [d for d in range(new[0], new[-1] + 1) if _weekday(d) < 5 and d not in _shuts("london", 1970 + d // 365)]
+    assert "holidays of any market we know" in _said(london, lambda i, d: i % 11 != 5)
+    assert "before 1900" in _said([market_day(1024, 1, 2), *new])
+    assert "in the future" in _said([*new, market_day(9999, 12, 31)])
 
 
 # --- fourth audit -----------------------------------------------------------------------------------------------------

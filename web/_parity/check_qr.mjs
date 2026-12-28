@@ -4,6 +4,7 @@
 // Run: node --test web/_parity/check_qr.mjs
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 
@@ -91,6 +92,18 @@ test('report: binds issuer-asserted identity/dates + signed scope, labelled as i
   assert.ok(html.includes('2019-01-01') && html.includes('2024-12-31'), 'shows the track-record dates');
   assert.ok(html.includes('issuer-asserted'), 'labels the fields issuer-asserted');
   assert.ok(html.includes('not independently verified'), 'renders the signed scope statement');
+});
+
+test('report, verify page and log say what was submitted, from version 5; older reports don\u2019t', () => {
+  const submitted = { column: 'Net <b>', from: 'balances', days_without_return: 40, text: ['The returns come from a column that the issuer headed \u201cNet <b>\u201d.', 'They were worked out from account balances.'] };
+  const html = OGReport.verifiedReportHtml({ ...SAMPLE, attestation: { ...SAMPLE.attestation, v: 5, asserted: { subject: 'Acme', period_start: '2019-01-31', period_end: '2024-12-31', submitted } } });
+  for (const x of ['What was submitted', 'headed \u201cNet &lt;b&gt;\u201d', 'worked out from account balances', 'compare its dates and returns with statements']) assert.ok(html.includes(x), x);
+  assert.ok(!OGReport.verifiedReportHtml(SAMPLE).includes('What was submitted'));
+  const log = readFileSync(new URL('../transparency.html', import.meta.url), 'utf8'), sent = new Function(/ {2}function sent\(e\)\{[\s\S]*?\n {2}\}/.exec(log)[0] + 'return sent;')();
+  assert.equal(sent({ canonical: JSON.stringify({ asserted: { submitted } }) }), 'Worked out from balances; 40 weekdays without a return'); assert.match(sent({ canonical: '{"asserted":{"subject":"x"}}' }), /—/); assert.match(sent({}), /—/);
+  assert.equal(sent({ canonical: JSON.stringify({ asserted: { submitted: { from: '<i>', hidden_rows: '<b>' } } }) }), 'Returns');
+  assert.equal((log.match(/<th>/g) || []).length, Number(/colspan="(\d+)"/.exec(log)[1])); assert.equal(new Set(log.match(/colspan="\d+"/g)).size, 1);
+  const verify = readFileSync(new URL('../verify.html', import.meta.url), 'utf8'); assert.match(verify, /id="submittedBox" class="hide"/); assert.match(verify, /sub\.map\(function\(t\)\{ return '<div[^']*>' \+ esc\(t\)/);
 });
 
 test('report: shows an independent RFC 3161 timestamp row when present, omits it otherwise', () => {

@@ -11,7 +11,7 @@ import {
   ATTESTATION_VERSION, attestationRecord, attestationStoreFromEnv, canonicalJson, isAttestableVerdict,
   makeAttestationId, publicKeysFromEnv, recordFromRow, sanitizeAsserted, signRecord, signingKeyFromEnv, tokenTime,
 } from './_lib/attest.mjs';
-import { checkPeriod, IssueError, recomputeForAttestation } from './_lib/recompute.mjs';
+import { checkSubmission, IssueError, recomputeForAttestation } from './_lib/recompute.mjs';
 import { cleanText } from './_lib/text.mjs';
 import { requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 
@@ -63,9 +63,11 @@ export default async function handler(req, res, deps = {}) {
     // only here and never persisted (we store the summary + commitment only). This is what makes the
     // attestation trustworthy: the client cannot forge a passing verdict.
     const recompute = deps.recompute || recomputeForAttestation;
-    let facts;
+    let facts, submitted;
     try {
-      facts = recompute(body.returns, { nTrials: body.n_trials, ppy: body.ppy });
+      if (body.subject != null && typeof body.subject !== 'string') throw new IssueError('The name on the report must be plain text.');
+      submitted = checkSubmission(body, deps.now ? Date.parse(deps.now) : Date.now());      // rows, dates, gaps, days: before the audit, the quick checks first
+      facts = recompute(body.returns, { nTrials: body.n_trials, ppy: body.ppy, dates: body.dates });
     } catch (e) {
       if (e instanceof IssueError) return res.status(400).json({ error: e.message });
       return res.status(400).json({ error: 'a valid return series is required to issue a Verified Report' });
@@ -80,14 +82,7 @@ export default async function handler(req, res, deps = {}) {
     // Issuer-asserted identity/dates: bound into the signature (so they can't be altered after the
     // fact) but NOT verified by us — the record's `asserted` block + `scope` statement say exactly that.
     // Hidden characters come out here, not in sanitizeAsserted: that one also rebuilds old records, whose signatures must still match.
-    const asserted = sanitizeAsserted(body.subject == null ? body : { ...body, subject: cleanText(body.subject) });
-
-    try {
-      const stated = checkPeriod({ start: asserted?.period_start, end: asserted?.period_end, n: facts.metrics.n_periods, ppy: facts.metrics.periods_per_year, dates: body.dates, returns: body.returns, said: body.said });
-      if (stated.length) asserted.days = stated;      // the issuer's own statement, signed with the rest
-    } catch (e) {
-      return res.status(400).json({ error: e.message });
-    }
+    const asserted = { ...sanitizeAsserted(body.subject == null ? body : { ...body, subject: cleanText(body.subject) }), submitted };
 
     const id = makeAttestationId();
     const issued_at = (deps.now ? new Date(deps.now) : new Date()).toISOString();

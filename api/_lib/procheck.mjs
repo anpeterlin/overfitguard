@@ -13,8 +13,8 @@ export async function checkPro({ env, db, store, nowSec, active = [], fetchImpl,
   const failed = (e) => { notes.push({ failed: `Pro check: ${e && e.message}` }); return notes.filter((n) => n.failed).length >= 3; }, late = () => Date.now() > until;
   /** Proof that it ended since we last wrote it down. Without proof it stays on: the owner may have given it by hand, or it was bought under another address. */
   const ended = async (r, ent) => {
-    if (ent.lost && r.pro_until) return true;
-    for (const customer of ent.customers) if (((await stripeGet(secretKey, '/subscriptions', new URLSearchParams({ customer, status: 'all', limit: '100' }), fetchImpl)).data || []).some((s) => s.ended_at && s.ended_at * 1000 >= Date.parse(r.updated_at) - DAY)) return true;
+    if (ent.lost.some((until) => Math.abs(until * 1000 - Date.parse(r.pro_until)) < DAY)) return true;      // this is the Pro that payment bought, not one given since
+    for (const customer of ent.customers) if (((await stripeGet(secretKey, '/subscriptions', new URLSearchParams({ customer, status: 'all', limit: '100' }), fetchImpl)).data || []).some((s) => s.ended_at && s.ended_at * 1000 > Date.parse(r.updated_at))) return true;
     return false;
   };
   for (const r of rows.filter((x) => x.pro)) {

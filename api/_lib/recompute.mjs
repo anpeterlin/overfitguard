@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import OG from '../../web/overfitguard.js';
 import OGIngest from '../../web/ingest.js';
+import { cleanText } from './text.mjs';
 
 // Python-style round-half-to-even — matches the engine's internal holdout split exactly.
 function pyRound(x) {
@@ -20,67 +21,82 @@ function pyRound(x) {
 }
 
 const HOLDOUT_FRAC = 0.35;        // engine default (web/overfitguard.js validate())
-const MAX_POINTS = 200000;        // guard against oversized payloads
+const MAX_POINTS = 50000;         // every day since 1900 is 46,000
 // The annualization factor multiplies every signed Sharpe, so it can't be whatever the caller sends.
 export const FREQUENCIES = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
 
 /** An input problem the issuer can fix; its message is shown to them. */
 export class IssueError extends Error {}
 
-const PERIOD_DAYS = { 252: 4, 52: 7, 12: 31 };      // one period, weekends included
+const DAY = 86400000, OLDEST = Date.UTC(1900, 0, 1), iso = (d) => new Date(d).toISOString().slice(0, 10), many = (k) => k.toLocaleString('en-US');
+/** A real calendar date written 2024-01-31, in ms; NaN for anything else, February 31 included. */
+const realDay = (s) => { const d = typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(d) && iso(d) === s ? d : NaN; };
+const monthName = (m) => new Date(Date.UTC(0, m, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long' });
 
-/** Do the dates the issuer states fit the number of returns at this frequency, and the date of each return if the file had them? Throws IssueError if not.
- * `said`: the issuer's answers about days without trading, { closed, open }. -> those answers as sentences, for the signed record. */
-export function checkPeriod({ start, end, n, ppy, dates, returns, said }) {
-  let stated = [];
+/**
+ * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
+ * request can keep the server busy. Throws IssueError if not.
+ * @param {{returns:number[], dates:string[], ppy:number, period_start:string, period_end:string, said?:object, read?:object}} body  what the page sent.
+ *   `read` is how the page read the file: { column, from: 'returns'|'balances'|'profits'|'totals', start, hidden_rows, no_flows }.
+ *   `said` holds the answers about days without trading, { closed, open }, each exactly what was asked: { n, first }.
+ * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the column heading.
+ */
+export function checkSubmission(body, now = Date.now()) {
+  const { returns, dates, period_start: start, period_end: end, said } = body, ppy = Number(body.ppy), n = Array.isArray(returns) ? returns.length : 0;
+  if (n < 2) throw new IssueError('A valid return series is required to issue a Verified Report.');
+  if (n > MAX_POINTS) throw new IssueError(`A Verified Report can cover ${many(MAX_POINTS)} returns at most.`);
+  if (!FREQUENCIES[ppy]) throw new IssueError('Choose daily, weekly or monthly as the return frequency.');
+  if (dates == null || (Array.isArray(dates) && !dates.length)) throw new IssueError('A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.');
+  if (!Array.isArray(dates) || dates.length !== n) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
+  const days = dates.map(realDay), last = days[n - 1], bad = days.findIndex((d) => !(d >= OLDEST && d <= now + DAY));
+  if (bad >= 0) throw new IssueError(Number.isNaN(days[bad]) ? `\u201c${String(dates[bad]).slice(0, 20)}\u201d is not a date we can read. Write each date as 2024-01-31.` : `The date ${iso(days[bad])} is ${days[bad] < OLDEST ? 'before 1900' : 'in the future'}. Check the dates.`);
+  const back = days.findIndex((d, i) => i && d <= days[i - 1]);
+  if (back > 0) throw new IssueError(days[back] === days[back - 1] ? `Two returns have the date ${iso(days[back])}. Keep one return for each date.` : 'The dates are not in order. Sort your file by date and run the audit again.');
+
+  const [a, b] = [realDay(start), realDay(end)];
   if (!start || !end) throw new IssueError('Enter the first and last date of the returns. They are printed on the report, so a reader can see whether it covers the whole track record.');
-  if (!(Date.parse(start) >= Date.UTC(1900, 0, 1))) throw new IssueError('The first date is before 1900. Check the dates.');
-  if (Date.parse(end) > Date.now() + 31 * 86400000) throw new IssueError('The track record end date is in the future. Check the dates.');
-  if (dates != null) {
-    const days = Array.isArray(dates) ? dates.map((d) => (typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) ? Date.parse(d) : NaN)) : [];
-    if (days.length !== n || days.some((d, i) => !(d >= (i ? days[i - 1] : -Infinity)))) throw new IssueError('The dates and the returns don\u2019t belong together. Add your file again and run the audit before issuing.');
-    const answers = { closed: said?.closed === true, open: said?.open === true }, { ppy: found, problem, stated: told } = OGIngest.checkDays(days, returns, answers), day = (d) => new Date(d).toISOString().slice(0, 10);
-    if (found && found !== ppy) throw new IssueError('Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.');
-    if (problem) throw new IssueError(problem);
-    if ([[start, days[0]], [end, days[n - 1]]].some(([typed, d]) => Math.abs(Date.parse(typed) - d) > PERIOD_DAYS[ppy] * 86400000)) throw new IssueError(`Your file runs from ${day(days[0])} to ${day(days[n - 1])}. Enter those dates, or add the file the report should cover.`);
-    stated = told; if (ppy === 252) return stated;      // day by day says more than the count below
+  if (Number.isNaN(a) || Number.isNaN(b) || !OGIngest.fitsPeriod(start, days[0], ppy) || !OGIngest.fitsPeriod(end, last, ppy)) throw new IssueError(`Your file runs from ${iso(days[0])} to ${iso(last)}. Enter those dates, or add the file the report should cover.`);
+
+  if (OGIngest.spacingOf(days).ppy !== ppy) throw new IssueError('Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.');
+  if (ppy === 12) {
+    const month = days.map((d) => new Date(d).getUTCFullYear() * 12 + new Date(d).getUTCMonth()), i = month.findIndex((m, k) => k && m !== month[k - 1] + 1);
+    if (i > 0) throw new IssueError(month[i] === month[i - 1] ? `Your file has two returns for ${monthName(month[i] % 12)} ${Math.floor(month[i] / 12)}. Keep one for each month.`
+      : `Your file has no return for ${monthName((month[i - 1] + 1) % 12)} ${Math.floor((month[i - 1] + 1) / 12)}. Include every month, and enter 0 for a month with no trading.`);
   }
-  if (ppy === 12) {      // months can be counted exactly, so a record with months left out is refused
-    const [a, b] = [new Date(start), new Date(end)], months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
-    if (Math.abs(n - months) <= 1) return stated;                     // the first or last month may be partial
-    throw new IssueError(`Those dates cover ${months} months, but there are ${n} monthly returns. `
-      + 'Include every month (enter 0 for a month with no trading), or correct the return frequency or the dates.');
-  }
-  const [a, b] = [Date.parse(start), Date.parse(end)], DAY = 86400000, years = (b - a) / (365.25 * DAY), many = (k) => k.toLocaleString('en-US');
-  const ratio = n / Math.max(1, years * ppy);
-  if (!(ratio >= 0.9 && ratio <= 1.6)) throw new IssueError(`Those dates span about ${years.toFixed(1)} years, which doesn't fit ${n} ${FREQUENCIES[ppy]} returns. `
-    + 'Check the return frequency and the dates, and that no periods are left out.');
   if (ppy === 52) {
-    const weeks = Math.floor((b - a) / (7 * DAY)) + 1;
-    if (Math.abs(n - weeks) <= 2) return stated;
-    throw new IssueError(`Those dates cover ${many(weeks)} weeks, but there are ${many(n)} weekly returns. `
-      + 'Include every week (enter 0 for a week with no trading), or correct the return frequency or the dates.');
+    const i = days.findIndex((d, k) => k && !(d - days[k - 1] >= 4 * DAY && d - days[k - 1] <= 10 * DAY));
+    if (i > 0) throw new IssueError(`Your weekly returns go from ${iso(days[i - 1])} to ${iso(days[i])}. Include every week once, and enter 0 for a week with no trading.`);
   }
-  // Daily, and no dates to go by: a complete record has a row for every day New York or its bond market was open, every weekday, every
-  // day but Saturday (futures, with or without New York's holidays), or every day of the week. Between New York and every weekday lie
-  // the records of other countries, and those that count some holidays.
-  let ny = 0, weekdays = 0, six = 0, sixNy = 0, all = 0, bond = 0;
-  for (let d = a; d <= b; d += DAY) {
-    const w = new Date(d).getUTCDay(), traded = OGIngest.tradingDay(d); all++; if (w !== 6) six++; if (w === 0 || traded) sixNy++;
-    if (w % 6) { weekdays++; if (traded) ny++; if (traded && !/columbus|veterans/.test(OGIngest.shuts('bond', new Date(d).getUTCFullYear())[d])) bond++; }
-  }
-  const few = 3 + Math.round(years / 2) + 4 * Math.max(0, Math.round((Date.UTC(1986, 0, 1) - a) / (365.25 * DAY)));      // a few closures; New York's older holidays aren't known
-  if ((n >= ny - few && n <= weekdays + 1) || (n >= sixNy - few && n <= six + 1) || Math.abs(n - bond) <= 2 + years / 5 || (n >= all - few && n <= all + 1)) return stated;
-  if (n < ny) throw new IssueError(`Those dates cover ${many(ny)} trading days in New York, but there are ${many(n)} daily returns, so ${many(ny - n)} are missing. `
-    + 'Add the missing returns, or enter 0 for a day with no trading. If your market was closed on days when New York was open, add a file with the date of each return, or enter 0 for those days too. Leaving days out can make a record look better than it was.');
-  throw new IssueError(`Those dates cover ${many(weekdays)} weekdays, but there are ${many(n)} daily returns. `
-    + 'Check the return frequency and the dates, that no periods are left out, and that each day is listed once.');
+  // Before looking at each day: far too few returns for the time they span.
+  if (ppy === 252 && n < 0.6 * ((last - days[0]) / DAY / 7) * 5) throw new IssueError(`Those dates span about ${((last - days[0]) / (365.25 * DAY)).toFixed(1)} years, which doesn\u2019t fit ${many(n)} daily returns. Include every trading day, and enter 0 for a day with no trading.`);
+  if (returns.some((x) => typeof x !== 'number' || !Number.isFinite(x))) throw new IssueError('Every return must be a number. A blank is not a 0% return: enter 0 for a period with no trading.');
+  if (returns.some((x) => x <= -1)) throw new IssueError('A return of \u2212100% or worse means that nothing was left. If your numbers are percentages, such as \u22121.5 for a loss of 1.5%, write them with a percent sign and run the audit again. Otherwise check that they are the return of each period.');
+
+  // Day by day, and before 1986, where we don't know each holiday, by count.
+  const answers = said && typeof said === 'object' ? said : {}, { problem, stated, asked, said: ok } = OGIngest.checkDays(days, returns, answers);
+  if (problem) throw new IssueError(problem);
+  if ((answers.closed && !ok.closed) || (answers.open && !ok.open)) throw new IssueError('Your answer about days without trading doesn\u2019t belong to these returns. Run the audit again and answer the question that appears.');
+
+  const read = body.read && typeof body.read === 'object' ? body.read : {}, from = read.from;
+  if (!['returns', 'balances', 'profits', 'totals'].includes(from)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+  if (from === 'balances' && read.no_flows !== true) throw new IssueError('These returns were worked out from balances, where a deposit looks like a gain. If no money was added or taken out during this period, tick the box that says so. Otherwise use a file with the return of each period.');
+  const value = Number(read.start), hidden = Number(read.hidden_rows); if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
+  const column = typeof read.column === 'string' ? cleanText(read.column.replace(/["\u201c\u201d]/g, ''), 80) || null : null, out = { column, from };
+  const text = [column ? `The returns come from a column that the issuer headed \u201c${column}\u201d.` : 'The column of returns had no heading.', {
+    returns: 'They were submitted as returns.',
+    balances: 'They were worked out from account balances or prices, where a deposit would look like a gain. The issuer says that no money was added or taken out during this period.',
+    profits: `They were worked out from profit amounts, on a starting account value of ${value.toLocaleString('en-US')} that the issuer gave.`,
+    totals: 'They were worked out from a running total of returns.' }[from]];
+  if (from === 'profits') out.start = value;
+  if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The returns in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
+  return { ...out, text: text.concat(stated) };
 }
 
 /**
  * Re-run the audit and derive the signable facts from the raw returns.
  * @param {number[]} returns
- * @param {{nTrials?:number, ppy?:number}} opts
+ * @param {{nTrials?:number, ppy?:number, dates?:string[]}} opts
  * @returns {{verdict:string, metrics:object, commitment:string, sealed:string}} `sealed` is the exact text the
  *          commitment is the SHA-256 of. It goes back to the issuer once, to reveal later; never store it.
  * @throws if the returns are missing/invalid/too large.
@@ -109,7 +125,8 @@ export function recomputeForAttestation(returns, opts = {}) {
   const n = nums.length;
   let split = pyRound(n * (1 - HOLDOUT_FRAC));
   split = Math.min(Math.max(split, 30), n - 30);
-  const sealed = JSON.stringify({ returns: nums, split, n, ppy, trials: nTrials });
+  // With the date of each return, so that a reader can lay it beside statements from the administrator or broker.
+  const sealed = JSON.stringify({ dates: opts.dates, returns: nums, split, n, ppy, trials: nTrials });
   const commitment = crypto.createHash('sha256').update(sealed).digest('hex');
 
   return {

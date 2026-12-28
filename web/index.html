@@ -395,7 +395,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-ghost" id="download">Download report</button>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
-        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns and their dates to OverfitGuard <b>once</b> so we can re-run the audit and sign what we verified. They're used only to generate your signed report — <b>not stored</b>. The report prints both dates, so a reader can see whether it covers your whole track record, and what you told us about days without trading.</p>
+        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns and their dates to OverfitGuard <b>once</b> so we can re-run the audit and sign the result. They're used only to generate your signed report — <b>not stored</b>. The report prints both dates, so a reader can see whether it covers your whole track record. It also says which column your returns came from, how they were worked out, and what you told us about days without trading.</p>
         <div id="issueMeta" style="display:none;margin-top:12px">
           <label for="attSubject">Name on the report <span style="text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></label>
           <input type="text" id="attSubject" maxlength="120" placeholder="e.g. Acme Capital — Momentum" autocomplete="off">
@@ -403,6 +403,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
             <div class="field"><label for="attStart">First date of these returns</label><input type="date" id="attStart" required></div>
             <div class="field"><label for="attEnd">Last date</label><input type="date" id="attEnd" required></div>
           </div>
+          <label id="noFlowsRow" style="display:none;margin:10px 0 0;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink)"><input type="checkbox" id="attNoFlows" style="width:auto;margin-right:8px">No money was added or taken out during this period. (Your returns were worked out from balances, where a deposit would look like a gain. The report says that you stated this.)</label>
           <div class="hint">The dates are required. The name is optional. Both go into your signed report as <b>your own statement</b> — labelled “issuer-asserted, not verified by OverfitGuard.” It lets an allocator tie the report to a specific strategy and period. Leave the name blank if you don’t want one shown. <b>Reports are public and permanent.</b> The report, with the dates and any name you enter here, is listed in our <a href="/transparency" target="_blank" rel="noopener">public log</a> and can’t be removed. If your fund is privately offered, check with counsel before naming it.</div>
         </div>
         <div id="issueUpsell" class="attest-out" style="display:none;border-left-color:var(--accent)">
@@ -765,14 +766,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
     }
     el.innerHTML=html; el.style.display='block';
-    if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose a column first.'; return; } box.at($('data').value).col = Number(on.value); hideNotice(); run(); };
+    if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose a column first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
     el.querySelectorAll('.noticeUnit').forEach(function(b){ b.onclick=function(){
       var unit=b.getAttribute('data-unit'), out=OGIngest.totalToReturns(raw, unit, true); hideNotice();
       if(unit==='level' && gone(raw)){ showErr(EMPTY); return; }
       if(!out.every(function(x){ return isFinite(x) && x>-1; })){ showErr('This running total falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; }
-      convert(out, out.length<raw.length, unit==='level' ? 'balances' : null);
+      convert(out, out.length<raw.length, unit==='level' ? 'balances' : 'totals');
     }; });
     if($('noticeDollar')) $('noticeDollar').onclick=function(){ var cap=Number($('noticeCapital').value); if(!(cap>0)){ var ci=$('noticeCapital'); if(ci) ci.focus(); return; }
       // Below zero a loss divided by the account value would look like a gain.
@@ -827,21 +828,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     try {
+      read = lastRead = OGIngest.judged(read, returns);      // the days are judged on what is audited, as the server does
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       if(!known.sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
       lastReturns = returns; lastPpy = ppy;
-      var dates = OGIngest.dateProblem(read, known.said); if(dates) res.notes.unshift('About your dates: ' + dates.trim()); OGIngest.dayStatements(read, known.said).forEach(function(t){ res.notes.push('You told us: ' + t); });      // the downloaded report carries it too
+      var dates = OGIngest.dateProblem(read, known.said); if(dates) res.notes.unshift('About your dates: ' + dates.trim()); OGIngest.dayStatements(read, known.said, true).forEach(function(t){ res.notes.push(t); });      // the downloaded report carries it too
       addTrialsNote(res, returns, trials, ppy);
       addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
-      res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
+      res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
-      if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); }      // dates typed for another record
+      if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); $('attNoFlows').checked=false; }      // dates typed for another record
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
       $('otherColumn').style.display = read.ask ? '' : 'none';
-      var ask = OGIngest.dayQuestions(read); $('daysClosed').style.display = ask.closed && !known.said.closed ? '' : 'none'; $('daysOpen').style.display = ask.open && !known.said.open ? '' : 'none';
+      var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
+      [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
+      $('noFlowsRow').style.display = read.converted==='balances' ? '' : 'none';
       track('audit_run', { verdict: res.verdict });
       if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
@@ -996,9 +1000,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       : lastRead.tradeLog ? lastRead.trades ? 'A signed report needs your account\u2019s daily, weekly or monthly returns. This file is a list of trades, which hides losses on trades still open. Upload the account\u2019s returns or balance and run the audit again.' : 'Your file has several rows per day. Upload one return for each day, week or month, then run the audit again before issuing.'
       : (lastRead.ppy && lastRead.ppy!==lastPpy) ? 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.'
       : OGIngest.dateProblem(lastRead, box.at($('data').value).said));
-    if(!why && lastRead && lastRead.from){      // the file knows its dates, so others are never signed
-      var far = function(id, d){ var v = $(id).value; return v && Math.abs(Date.parse(v) - Date.parse(d)) > ({ 252:4, 52:7, 12:31 }[lastPpy] || 31) * 864e5; };
-      if(/-/.test(lastRead.from) && (far('attStart', lastRead.from) || far('attEnd', lastRead.to))) why = 'Your file runs from ' + lastRead.from + ' to ' + lastRead.to + '. Enter those dates, or add the file the report should cover.';
+    var dates = OGIngest.datesFor(lastRead, lastReturns), known = box.at($('data').value);
+    if(!why && !dates) why = 'A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.';
+    if(!why){      // the file knows its dates, so others are never signed
+      var far = function(id, d){ var v = $(id).value; return v && !OGIngest.fitsPeriod(v, d, lastPpy); };
+      if(far('attStart', lastRead.days[0]) || far('attEnd', lastRead.days[lastRead.days.length-1])) why = 'Your file runs from ' + lastRead.from + ' to ' + lastRead.to + '. Enter those dates, or add the file the report should cover.';
+      else if(lastRead.converted==='balances' && !$('attNoFlows').checked) why = 'Your returns were worked out from balances, where a deposit looks like a gain. If no money was added or taken out during this period, tick the box that says so. Otherwise use a file with the return of each period.';
     }
     if(why){ showBanner(why, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Issuing…';
@@ -1009,7 +1016,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
-      dates: OGIngest.datesFor(lastRead, lastReturns), said: box.at($('data').value).said,
+      dates: dates, said: known.said, read: { column: lastRead.column || undefined, from: { balances:'balances', profits:'profits', totals:'totals' }[lastRead.converted] || 'returns', start: lastRead.converted==='profits' ? lastRead.start : undefined,
+        hidden_rows: known.file && known.file.hidden || undefined, no_flows: lastRead.converted==='balances' ? $('attNoFlows').checked : undefined },
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';
@@ -1063,7 +1071,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + '<button class="linklike" id="copyVerify">copy link</button></div>'
       + '<div class="ao-actions"><button class="btn btn-primary" id="dlVerified">Download signed report</button>'
       + (resp.sealed_data ? '<button class="btn btn-ghost" id="dlSealed">Save the returns file</button>' : '') + '</div>'
-      + (resp.sealed_data ? '<p class="ao-sub" style="margin-top:10px"><b>Save the returns file now. We don\u2019t keep a copy.</b> If an allocator asks to see the returns behind this report, that file is how they confirm it. It contains all the returns you audited, so share it only with people you choose.</p>' : '');
+      + (resp.sealed_data ? '<p class="ao-sub" style="margin-top:10px"><b>Save the returns file now. We don\u2019t keep a copy.</b> If an allocator asks to see the returns behind this report, that file is how they confirm it. It contains all the returns you audited and their dates, so share it only with people you choose.</p>' : '');
     el.style.display = 'block';
     var dl = $('dlVerified'); if(dl) dl.addEventListener('click', function(){ downloadVerifiedReport(resp); });
     var ds = $('dlSealed'); if(ds) ds.addEventListener('click', function(){ downloadSealed(resp); ds.textContent='Saved \u2713'; });
@@ -1164,9 +1172,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // Load the genuine-edge sample AND run it, so the passing verdict + Verified Report upsell land in one click.
   $('samplePass').addEventListener('click', function(){ loadPassingSample(); run(); });
   $('clear').addEventListener('click', function(){ $('data').value=''; $('result').style.display='none'; $('err').style.display='none'; hideNotice(); otherNumbers(box, 'freq'); dropSampleTrials(); checkStale(); });
-  // An answer belongs to these numbers, and goes with them into a signed report.
-  [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){ var known=box.at($('data').value); known.said=Object.assign({}, known.said); known.said[q[1]]=true; run(); }); });
-  $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.at($('data').value).col=null; checkStale(); run(); });
+  // An answer is exactly what was asked: how many days, and the first. It goes with these numbers into a signed report. Pressing again takes it back.
+  [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
+    var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
+  $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
   //      entirely in the browser via SheetJS, which is fetched lazily from our own origin only when the first spreadsheet is uploaded. ----
@@ -1196,25 +1205,25 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(m.error){ hideNotice(); $('result').style.display='none'; showErr(m.error); return true; }
     $('err').style.display='none'; $('data').value = m.csv; box.loaded(m.csv, { name:name, statement:OGIngest.metaTraderNote(m), start:m.start, cash:m.cash }); checkStale(); return true;
   }
-  var hiddenRows = '';    // rows hidden in Excel are read like the others, and that is said
+  var hiddenRows = '', hiddenCount = 0;    // rows hidden in Excel are read like the others, and that is said
   var fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.tucked ? ' We also read ' + (got.tucked===1 ? '1 row that is' : got.tucked + ' rows that are') + ' hidden in Excel. Delete ' + (got.tucked===1 ? 'it' : 'them') + ' from the file if ' + (got.tucked===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : '';
+    hiddenCount = got.tucked || 0; hiddenRows = got.tucked ? ' We also read ' + (got.tucked===1 ? '1 row that is' : got.tucked + ' rows that are') + ' hidden in Excel. Delete ' + (got.tucked===1 ? 'it' : 'them') + ' from the file if ' + (got.tucked===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : '';
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; hiddenRows = '';
+    fromSheet = null; hiddenRows = ''; hiddenCount = 0;
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tucked:hiddenRows }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tucked:hiddenRows, hidden:hiddenCount }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){
