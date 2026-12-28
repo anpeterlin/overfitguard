@@ -168,3 +168,19 @@ def test_the_course_capstone_and_chapter_two_do_what_they_say(tmp_path, capsys, 
     printed = capsys.readouterr().out
     for line in re.search(r"```\n(VERDICT.*?)```", text, re.DOTALL)[1].strip().splitlines():
         assert line in printed
+
+
+def test_the_last_part_is_given_in_numbers():
+    import numpy as np
+
+    from overfitguard import html_report, validate
+
+    x = np.random.default_rng(4).normal(0.01, 0.01, 100)
+    for n, last in ((60, 30), (83, 30), (90, 32), (100, 35)):
+        result = validate(x[:n], periods_per_year=12)
+        assert result.n_holdout == last
+        assert f"Track record: {n} periods, the last {last} of them scored separately" in result.report()
+        assert "measured against zero" in result.report()
+        page = html_report(result)
+        assert f"the last {last} scored separately" in page and "measured against zero" in page
+    assert "scored separately" not in validate(x[:40], periods_per_year=12).report()

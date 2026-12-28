@@ -265,7 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
-    v.add_argument("--holdout", type=float, default=0.35, help="tail fraction sealed as out-of-sample")
+    v.add_argument("--holdout", type=float, default=0.35,
+                   help="tail fraction scored separately, never fewer than 30 returns")
     v.add_argument("--periods", type=int, default=None,
                    help="periods per year: 252 daily, 52 weekly, 12 monthly, 4 quarterly (default: from the dates; "
                    "needed without them)")

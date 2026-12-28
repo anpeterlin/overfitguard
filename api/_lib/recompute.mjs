@@ -12,15 +12,6 @@ import OG from '../../web/overfitguard.js';
 import OGIngest from '../../web/ingest.js';
 import { cleanText } from './text.mjs';
 
-// Python-style round-half-to-even — matches the engine's internal holdout split exactly.
-function pyRound(x) {
-  const f = Math.floor(x), d = x - f;
-  if (d < 0.5) return f;
-  if (d > 0.5) return f + 1;
-  return (f % 2 === 0) ? f : f + 1;
-}
-
-const HOLDOUT_FRAC = 0.35;        // engine default (web/overfitguard.js validate())
 const MAX_POINTS = 50000;         // every day since 1900 is 46,000
 // The annualization factor multiplies every signed Sharpe, so it can't be whatever the caller sends.
 export const FREQUENCIES = { 252: 'daily', 52: 'weekly', 12: 'monthly' };
@@ -113,7 +104,7 @@ export function checkSubmission(body, now = Date.now()) {
  * Re-run the audit and derive the signable facts from the raw returns.
  * @param {number[]} returns
  * @param {{nTrials?:number, ppy?:number, dates?:string[]}} opts
- * @returns {{verdict:string, metrics:object, commitment:string, sealed:string}} `sealed` is the exact text the
+ * @returns {{verdict:string, metrics:object, notes:string[], commitment:string, sealed:string}} `notes`: what a reader should know, in our words. `sealed` is the exact text the
  *          commitment is the SHA-256 of. It goes back to the issuer once, to reveal later; never store it.
  * @throws if the returns are missing/invalid/too large.
  */
@@ -136,9 +127,7 @@ export function recomputeForAttestation(returns, opts = {}) {
   if (OG.tooGood(res)) throw new IssueError(OGIngest.reportProblem({ ppy, dated: true, tooGood: true }));
 
   // A fingerprint of everything the verdict depends on, so whoever is shown this file can work the verdict out again.
-  const n = nums.length;
-  let split = pyRound(n * (1 - HOLDOUT_FRAC));
-  split = Math.min(Math.max(split, 30), n - 30);
+  const n = nums.length, split = n - OG.holdoutCount(n);
   // With the date of each return, so that a reader can lay it beside statements from the administrator or broker.
   const sealed = JSON.stringify({ dates: opts.dates, returns: nums, split, n, ppy, trials: nTrials });
   const commitment = crypto.createHash('sha256').update(sealed).digest('hex');
@@ -151,8 +140,10 @@ export function recomputeForAttestation(returns, opts = {}) {
       oos_sharpe: res.outOfSampleSharpe,
       n_periods: res.nPeriods,
       n_trials: res.nTrials,
+      n_last: res.nHoldout,
       periods_per_year: ppy,
     },
+    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy) : [],
     commitment,
     sealed,
   };

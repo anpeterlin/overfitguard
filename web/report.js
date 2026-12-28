@@ -7,11 +7,11 @@
 // client-error logging; these must not collide.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./qr.js'));
+    module.exports = factory(require('./qr.js'), require('./overfitguard.js'));
   } else {
-    root.OGVReport = factory(root.OGQR);
+    root.OGVReport = factory(root.OGQR, root.OverfitGuard);
   }
-})(typeof self !== 'undefined' ? self : this, function (OGQR) {
+})(typeof self !== 'undefined' ? self : this, function (OGQR, OG) {
   'use strict';
 
   function esc(s) {
@@ -49,6 +49,8 @@
     // From version 5: what the issuer sent in, in our words. The column heading and the answers are theirs.
     var sent = as.submitted && Array.isArray(as.submitted.text) ? '<div class="sent"><h2>What was submitted</h2>' + as.submitted.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('')
       + '<p class="q">Returns can be changed or left out before a file is submitted, and we can\u2019t always see it. Ask the issuer for the returns file, and compare its dates and returns with statements from the administrator or broker.</p></div>' : '';
+    var last = m.n_last || OG.holdoutCount(Number(m.n_periods) || 0), know = Array.isArray(a.notes) && a.notes.length ? '<div class="sent"><h2>What to know about the result</h2>' + a.notes.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</div>' : '';
+    var early = (a.v || 1) < 6 && last && m.n_periods < 86 ? '<div class="disc">For records of fewer than 86 returns this version scored the last 30.</div>' : '';
     var disc = a.scope
       ? esc(a.scope)
       : 'At the issue time above, OverfitGuard re-ran the audit on the returns the issuer submitted, and the strategy passed its sealed out-of-sample test. That makes overfitting less likely; it does not rule it out. It is <strong>not</strong> a prediction of future returns, an endorsement, or financial advice. The holdout commitment is a SHA-256 fingerprint of the sealed out-of-sample data; the holder can reveal that data so a counterparty can recompute the hash and confirm it matches.';
@@ -100,6 +102,7 @@
       + cell('Out-of-sample Sharpe, annualized', num(m.oos_sharpe))
       + cell('In-sample Sharpe, annualized', num(m.in_sharpe))
       + cell('Returns', int(m.n_periods) + (FREQ[m.periods_per_year] ? ' ' + FREQ[m.periods_per_year] : ''))
+      + (last ? cell('Scored separately', 'last ' + int(last) + ' of ' + int(m.n_periods)) : '')
       + cell('Strategies tried', int(m.n_trials))
       + '</div>'
       + '<div class="split">'
@@ -115,8 +118,8 @@
       + '</div>'
       + '<div class="verify"><div class="lbl">Verify</div>' + qr + '<div class="u">' + esc(verifyUrl) + '</div></div>'
       + '</div>'
-      + sent
-      + '<div class="disc">' + disc + '</div>'
+      + sent + know
+      + '<div class="disc">' + disc + '</div>' + early
       + offline(data)
       + '<div class="foot"><span>overfitguard.com</span><span>Generated ' + esc(utc(gen)) + '</span></div>'
       + '</div></body></html>';

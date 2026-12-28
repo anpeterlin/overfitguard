@@ -137,7 +137,7 @@
 
   <dl class="term" id="holdout">
     <dt>Holdout</dt>
-    <dd>A slice of the return series sealed away and not used for any searching or tuning, kept to test the strategy out-of-sample exactly once. OverfitGuard defaults to the last 35% of the series (each side clamped to ≥30 periods). The discipline is the point: if you peek at it even once while tuning, it stops being a holdout.</dd>
+    <dd>A slice of the return series sealed away and not used for any searching or tuning, kept to test the strategy out-of-sample exactly once. OverfitGuard defaults to the last 35% of the record (never fewer than 30 returns). The discipline is the point: if you peek at it even once while tuning, it stops being a holdout.</dd>
   </dl>
 
   <dl class="term" id="overfitting">
@@ -216,7 +216,7 @@
 
   <dl class="term" id="commitment">
     <dt>Commitment (hash commitment)</dt>
-    <dd>A SHA-256 hash of the returns, their frequency and the number of versions tried, signed into a Verified Report. It shows whether a file someone gives you later is the same data. It doesn’t show whether the issuer had tried other dates or versions first. Reports issued before December 27, 2026 cover only the final 35%.</dd>
+    <dd>A SHA-256 hash of the returns, their frequency and the number of versions tried, signed into a Verified Report. It shows whether a file someone gives you later is the same data. It doesn’t show whether the issuer had tried other dates or versions first. Reports issued before December 27, 2026 cover only the last part of the record.</dd>
   </dl>
 
   <dl class="term" id="timestamp">

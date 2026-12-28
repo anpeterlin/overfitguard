@@ -257,6 +257,9 @@
     return (bar == null ? Math.min(99.9, v) : v).toFixed(d) + "%";
   }
 
+  /** How many of `n` returns are scored separately: the last 35%, but each part keeps at least 30. */
+  function holdoutCount(n, frac) { return n < 60 ? 0 : n - Math.min(Math.max(pyRound(n * (1.0 - (frac == null ? 0.35 : frac))), 30), n - 30); }
+
   function validate(returns, opts) {
     opts = opts || {};
     if (!Array.isArray(returns)) returns = [];  // tolerate null/undefined/non-array (treated as no data)
@@ -270,13 +273,12 @@
       return {
         verdict: "INSUFFICIENT_DATA", deflatedSharpe: 0, fullSharpe: 0, inSampleSharpe: 0,
         outOfSampleSharpe: 0, oosRetention: NaN, nTrials: Math.trunc(nTrials), nPeriods: r.length,
-        holdoutFrac: holdoutFrac, benchmarkSharpe: null, beatsBenchmarkOos: null,
+        holdoutFrac: holdoutFrac, nHoldout: 0, benchmarkSharpe: null, beatsBenchmarkOos: null,
         notes: ["Need >= 60 periods to say anything honest."]
       };
     }
 
-    var split = pyRound(r.length * (1.0 - holdoutFrac));
-    split = Math.min(Math.max(split, 30), r.length - 30);
+    var split = r.length - holdoutCount(r.length, holdoutFrac);
     var isR = r.slice(0, split), oosR = r.slice(split);
 
     var ac = autocorrelationInflation(r);
@@ -337,7 +339,7 @@
     return {
       verdict: verdict, deflatedSharpe: dsr, fullSharpe: fullSr, inSampleSharpe: isSr,
       outOfSampleSharpe: oosSr, oosRetention: retention, nTrials: Math.trunc(nTrials),
-      nPeriods: r.length, holdoutFrac: holdoutFrac, benchmarkSharpe: benchSr,
+      nPeriods: r.length, holdoutFrac: holdoutFrac, nHoldout: r.length - split, benchmarkSharpe: benchSr,
       beatsBenchmarkOos: beatsOos, notes: notes
     };
   }
@@ -438,6 +440,23 @@
   // ---- K-fold cross-validation of the out-of-sample Sharpe (core.py: kfold_oos_sharpe) ----
   // Splits the series into k contiguous folds and scores each; a real edge is positive in EVERY fold,
   // a front-loaded mirage is not. Fold boundaries match numpy's linspace(0,n,k+1).astype(int) (trunc).
+  /** The most strategies tried for which this pass still holds, looking no further than `most`; null when it holds up to there. */
+  function holdsUpTo(returns, nTrials, ppy, most) {
+    var passes = function (n) { return validate(returns, { nTrials: n, periodsPerYear: ppy }).verdict === "LIKELY_REAL"; }, lo = nTrials, hi = most;
+    if (passes(hi)) return null; while (hi - lo > 1) { var mid = Math.floor((lo + hi) / 2); if (passes(mid)) lo = mid; else hi = mid; } return lo;
+  }
+  var ZERO_NOTE = "Sharpe ratios are measured against zero. No interest rate or benchmark was taken off.";
+  var WITHOUT_CASH = { FAILS_OUT_OF_SAMPLE: "FAILS OUT-OF-SAMPLE. Nothing would be left in the last part of the record", SURVIVES_DEFLATION_BUT_DECAYS_OOS: "SURVIVES, BUT DECAYS. The last part of the record would keep less than half of the earlier Sharpe ratio",
+    INCONCLUSIVE: "INCONCLUSIVE. Luck could not be ruled out", LIKELY_OVERFIT: "LIKELY OVERFIT. Returns this good would often come from luck" };
+  /** What a reader of a passed result should know, in words: signed into a report from version 6. */
+  function readerNotes(returns, nTrials, ppy) {
+    var out = [ZERO_NOTE], less = validate(returns.map(function (x) { return x - 0.04 / ppy; }), { nTrials: nTrials, periodsPerYear: ppy }).verdict, ac = autocorrelationInflation(clean(returns)), up = holdsUpTo(returns, nTrials, ppy, nTrials * 10);
+    if (less !== "LIKELY_REAL") out.push("With 4% a year taken off for interest on cash, the result would be: " + (WITHOUT_CASH[less] || less) + ".");
+    if (ac.factor > 1) out.push("Each return partly repeats the one before it (a correlation of " + ac.rho.toFixed(2) + "). That is common when holdings are hard to price, and it makes a record look steadier than it was. The Deflated Sharpe is lowered for this. The other Sharpe ratios are not.");
+    if (up !== null) out.push("This result holds for up to " + up.toLocaleString("en-US") + (up === 1 ? " strategy" : " strategies") + " tried. With more, it would no longer pass.");
+    return out;
+  }
+
   function kfoldOosSharpe(returns, k, opts) {
     opts = opts || {};
     var embargo = Math.max(Math.trunc(opts.embargo == null ? 0 : opts.embargo), 0);
@@ -477,6 +496,9 @@
     annualizedSharpe: annualizedSharpe,
     autocorrelationInflation: autocorrelationInflation,
     showPct: showPct,
+    holdoutCount: holdoutCount,
+    readerNotes: readerNotes,
+    ZERO_NOTE: ZERO_NOTE,
     possibleShape: possibleShape,
     normCdf: normCdf,
     normInvCdf: normInvCdf,

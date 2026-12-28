@@ -125,3 +125,10 @@ test('report: a subject with HTML is escaped (no injection)', () => {
   assert.ok(!html.includes('<script>x</script>'), 'raw script tag must not appear');
   assert.ok(html.includes('&lt;script&gt;'), 'subject is HTML-escaped');
 });
+
+test('report: the last part is given in numbers, in old records too, and what to know about the result stands beside it', () => {
+  const show = (v, n, more = {}) => OGReport.verifiedReportHtml({ ...SAMPLE, attestation: { ...SAMPLE.attestation, v, metrics: { ...SAMPLE.attestation.metrics, n_periods: n, ...more.metrics }, scope: 'x', ...more } });
+  assert.match(show(5, 60), /Scored separately<\/div><div class="v">last 30 of 60/); assert.match(show(4, 60), /For records of fewer than 86 returns this version scored the last 30\./); assert.match(show(1, 2600), /last 910 of 2,600/);
+  for (const [v, n] of [[5, 86], [4, 2600], [6, 60]]) assert.doesNotMatch(show(v, n), /fewer than 86/);
+  const six = show(6, 60, { metrics: { ...SAMPLE.attestation.metrics, n_periods: 60, n_last: 30 }, notes: ['Sharpe ratios are measured against zero.', '<b>x</b>'] }); assert.match(six, /What to know about the result<\/h2><p>Sharpe ratios are measured against zero\.<\/p><p>&lt;b&gt;x/); assert.doesNotMatch(show(5, 60), /What to know/);
+});

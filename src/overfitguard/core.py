@@ -159,6 +159,9 @@ def deflated_sharpe_ratio(
 # ---------------------------------------------------------------------------
 
 
+ZERO_NOTE = "Sharpe ratios are measured against zero. No interest rate or benchmark was taken off."
+
+
 @dataclass(frozen=True)
 class ValidationResult:
     verdict: str
@@ -173,6 +176,7 @@ class ValidationResult:
     benchmark_sharpe: float | None
     beats_benchmark_oos: bool | None
     notes: tuple[str, ...]
+    n_holdout: int = 0               # how many of the last returns were scored separately
 
     def report(self) -> str:
         pct = show_pct(self.deflated_sharpe)
@@ -183,12 +187,15 @@ class ValidationResult:
             f"  {'PASS' if self.deflated_sharpe >= 0.95 else 'FAIL'} (bar 95%)",
             f"Sharpe — full {self.full_sharpe:.2f} | in-sample {self.in_sample_sharpe:.2f} "
             f"| out-of-sample {self.out_of_sample_sharpe:.2f} (retained {show_pct(self.oos_retention, 0, 0.5)})",
-            f"Track record: {self.n_periods} periods, {int(self.holdout_frac * 100)}% sealed as holdout",
+            f"Track record: {self.n_periods} periods" + (
+                f", the last {self.n_holdout:,} of them scored separately" if self.n_holdout else ""),
         ]
         if self.benchmark_sharpe is not None:
             beats = "yes" if self.beats_benchmark_oos else "NO"
             lines.append(f"Benchmark Sharpe {self.benchmark_sharpe:.2f} | beats it out-of-sample: {beats}")
         lines.extend("  - " + n for n in self.notes)
+        if self.n_holdout:
+            lines.append(f"  - {ZERO_NOTE}")
         lines.append("Not financial advice — a statistical estimate, not a guarantee of future results.")
         return "\n".join(lines)
 
@@ -218,7 +225,8 @@ def validate(
         n_trials: how many strategy configurations you TRIED before choosing this one. Be honest — a
             grid of 500 parameter sets is 500 trials, and the deflation scales with it. Under-count
             this and you are lying to yourself.
-        holdout_frac: fraction of the tail sealed as out-of-sample. The search must never have touched
+        holdout_frac: fraction of the tail sealed as out-of-sample, though each part keeps at least 30 returns (of 60
+            monthly returns, the last 30 are scored separately, not 21). The search must never have touched
             it (that is your responsibility — pass the returns of the config chosen on the training part).
         benchmark: optional buy-and-hold (or any) benchmark returns. Two Series with dates are matched by date;
             otherwise it must cover exactly the same periods as `returns`, or it is ignored with a note.
@@ -301,7 +309,7 @@ def validate(
         notes.append("Does NOT beat the benchmark out-of-sample — even if 'real', it isn't worth trading.")
 
     return ValidationResult(verdict, dsr, full_sr, is_sr, oos_sr, retention, int(n_trials), int(r.size),
-                            holdout_frac, bench_sr, beats_oos, tuple(notes))
+                            holdout_frac, bench_sr, beats_oos, tuple(notes), int(oos_r.size))
 
 
 # ---------------------------------------------------------------------------

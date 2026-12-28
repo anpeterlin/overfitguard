@@ -5,7 +5,7 @@ import html
 from collections.abc import Iterable
 from typing import Any
 
-from overfitguard.core import show_pct
+from overfitguard.core import ZERO_NOTE, show_pct
 from overfitguard.screen import RARE_LOSS, RARE_LOSS_NOTE
 
 _VERDICT_COLOR = {
@@ -152,10 +152,12 @@ def html_report(result: Any, kfold: Any = None, notes: Iterable[str] = ()) -> st
         ] + ([_row("Benchmark Sharpe", f"{result.benchmark_sharpe:.2f}"),
               _row("Beats benchmark out-of-sample", "yes" if result.beats_benchmark_oos else "no")]
              if result.benchmark_sharpe is not None else []))
-        foot = (f"{result.n_periods:,} periods · {int(result.holdout_frac * 100)}% sealed as holdout · "
+        last = f"the last {result.n_holdout:,} scored separately · " if result.n_holdout else ""
+        foot = (f"{result.n_periods:,} periods · {last}"
                 "Deflated Sharpe (Bailey & López de Prado) + sealed out-of-sample holdout · overfitguard.com")
+        zero = [ZERO_NOTE] if result.n_holdout else []
         return _page("Single-strategy reality check", v, rows, foot,
-                     extra=_kfold_block(kfold) + _notes_block([*result.notes, *notes]))
+                     extra=_kfold_block(kfold) + _notes_block([*result.notes, *zero, *notes]))
 
     # ScreenResult
     ok = v == "BEST_IS_SIGNIFICANT"

@@ -1,6 +1,6 @@
 /* OverfitGuard input reader. Turns pasted text / CSV into an ordered series of numbers, in the browser.
  *
- * The audit seals the LAST 35% of the series as its holdout, so reading the wrong column, the wrong
+ * The audit scores the LAST part of the series separately, so reading the wrong column, the wrong
  * decimal mark or the wrong date order yields a confident verdict about the wrong thing. This module
  * therefore reports what it read (column, date span, order, frequency) so the page can show it.
  * Tests: web/_parity/check_ingest.mjs, check_parser.mjs, check_fuzz.mjs.

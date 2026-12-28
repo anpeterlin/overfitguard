@@ -52,19 +52,24 @@ test('sign/verify round-trips; any tamper fails', () => {
 test('attestationRecord carries no email, a scope, and reconstructs from a row', () => {
   const rec = attestationRecord({ id: 'og_1', verdict: 'LIKELY_REAL', metrics: { dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252 }, commitment: HEX64, issued_at: 't', key_id: 'k1' });
   assert.equal(rec.v, ATTESTATION_VERSION);
-  assert.equal(ATTESTATION_VERSION, 5);
+  assert.equal(ATTESTATION_VERSION, 6);
   assert.equal('email' in rec, false);
-  assert.equal(rec.scope, scopeForVersion(5));                       // scope is bound into the record
+  assert.equal(rec.scope, scopeForVersion(6));                       // scope is bound into the record
   assert.ok(/does not verify that the returns are genuine or complete, or that none were changed or left out before/.test(rec.scope));
   for (const s of ['had already seen this result', 'had chosen the dates to suit it', 'had audited other versions before', 'The issuer paid OverfitGuard']) assert.ok(rec.scope.includes(s), s);
   // Signed text is permanent: once any report carries a version's scope, change it only by adding a version.
   assert.equal(crypto.createHash('sha256').update(scopeForVersion(2)).digest('hex').slice(0, 16), '361ee4f8dc5d8152');
   assert.equal(crypto.createHash('sha256').update(scopeForVersion(3)).digest('hex').slice(0, 16), 'a877a1f2d1d6ac48');
   assert.equal(crypto.createHash('sha256').update(scopeForVersion(4)).digest('hex').slice(0, 16), '10939a3cbaa60319');
+  assert.equal(crypto.createHash('sha256').update(scopeForVersion(5)).digest('hex').slice(0, 16), '6c8e67e9693945e8');
+  // Version 6 is version 5 with these changes and nothing else.
+  assert.equal(scopeForVersion(6), scopeForVersion(5).replace('with the final 35% of the record scored separately)', 'with the last part of the record, 35% but never fewer than 30 returns, scored separately)').replace('had used the final 35% when', 'had used that last part when')
+    .replace('at the stated periods per year.', 'at the stated periods per year. They are measured against zero: no interest rate or benchmark was taken off.'));
+  assert.equal(crypto.createHash('sha256').update(scopeForVersion(6)).digest('hex').slice(0, 16), 'dc4df2803f7b00b9');
   assert.equal('asserted' in rec, false);                            // none supplied → omitted
-  assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_periods', 'n_trials', 'oos_sharpe', 'periods_per_year']);
+  assert.deepEqual(Object.keys(rec.metrics).sort(), ['dsr', 'in_sharpe', 'n_last', 'n_periods', 'n_trials', 'oos_sharpe', 'periods_per_year']);
   // A row reconstructs identically (used for display + as the verify fallback).
-  assert.deepEqual(recordFromRow({ v: 5, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
+  assert.deepEqual(recordFromRow({ v: 6, id: 'og_1', verdict: 'LIKELY_REAL', dsr: 1, in_sharpe: 2, oos_sharpe: 1.5, n_periods: 2600, n_trials: 300, periods_per_year: 252, commitment: HEX64, issued_at: 't', key_id: 'k1' }), rec);
 });
 
 test('legacy v1 rows reconstruct WITHOUT a scope (backward compatible)', () => {
@@ -99,7 +104,7 @@ test('asserted identity/dates are bound into the signature (tamper fails) and ar
   assert.equal(verifyRecord({ ...rec, asserted: { ...rec.asserted, period_end: '2025-06-30' } }, sig, pub), false);
   // A row with identity/date columns reconstructs the same signed record.
   assert.deepEqual(
-    recordFromRow({ v: 5, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
+    recordFromRow({ v: 6, id: 'og_a', verdict: 'LIKELY_REAL', dsr: 0.98, in_sharpe: null, oos_sharpe: null, n_periods: null, n_trials: null, commitment: HEX64, issued_at: 't', key_id: 'k1', subject: 'Acme Momentum', period_start: '2019-01-01', period_end: '2024-12-31' }),
     rec,
   );
 });
@@ -193,12 +198,12 @@ test('handler POST: binds issuer-asserted identity/dates into the signed record 
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body.attestation.asserted, { subject: 'Acme Capital — Momentum', period_start: '2024-01-31', period_end: '2024-06-30', submitted: { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed “Net return”.', 'They were submitted as returns.'] } });
   assert.ok(res.body.attestation.scope.includes('not independently verified'));
-  assert.equal(res.body.attestation.v, 5);
+  assert.equal(res.body.attestation.v, 6);
   assert.ok(verifyRecord(res.body.attestation, res.body.signature, crypto.createPublicKey(publicKeyPem)));
   const stored = await store.getById(res.body.id);
   assert.equal(stored.subject, 'Acme Capital — Momentum');
   assert.equal(stored.period_start, '2024-01-31');
-  assert.equal(stored.v, 5);
+  assert.equal(stored.v, 6);
 });
 
 test('handler POST: what the issuer says about days without trading is signed as their statement; what a client writes there is not', async () => {

@@ -287,6 +287,11 @@ test("a report is offered, with its price or its button, only for an audit that 
   delete globalThis.OGAuth;
 });
 
+test("the free audit says how many returns were scored separately, and that no interest rate was taken off", () => {
+  const a = app(), months = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2020, i + 1, 0)).toISOString().slice(0, 10) + "," + (0.01 + mret(i)).toFixed(4)); a.file("Date,Return\n" + months.join("\n")); a.$("trials").set(1); a.$("run").fire("click");
+  assert.match(a.$("metrics").innerHTML, /Out-of-sample Sharpe \(last 30 of 60 returns\)/); assert.match(a.$("notes").innerHTML, /measured against zero\. No interest rate or benchmark was taken off/); assert.doesNotMatch(HTML, /% sealed as holdout/);
+});
+
 test("a month that hasn't ended is left out, on the page as on the server", async () => {
   const a = await member(), now = new Date(), y = now.getUTCFullYear(), m = now.getUTCMonth(), end = (k) => new Date(Date.UTC(y, m - k + 1, 0)).toISOString().slice(0, 10), rows = Array.from({ length: 90 }, (_, i) => end(89 - i) + "," + (0.02 + 0.01 * Math.sin(i)).toFixed(4));
   const open = ING.stillOpen(Date.parse(end(0)), 12); a.add("Month,Return\n" + rows.map((l) => l.slice(0, 7) + l.slice(10)).join("\n")); const s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(a.sent[0].dates.at(-1), open ? end(1) : end(0)); if (open) assert.match(a.$("readNote").textContent, /We left out \w+ \d{4}, because it hasn’t ended yet\./);
@@ -298,14 +303,19 @@ test("a month that hasn't ended is left out, on the page as on the server", asyn
 
 test("the verify page says what each version's fingerprint covers, and links the sample's file only for the sample it belongs to", async () => {
   const html = read("web/verify.html"), submitted = { from: "returns", text: ["The returns come from a table.", "They were <b>submitted</b> as returns."] };
-  const show = async (v, id = "og_" + "a".repeat(32), subject = "Acme") => {
+  const show = async (v, id = "og_" + "a".repeat(32), subject = "Acme", more = {}) => {
     const { $, js, doc } = stage(html), asserted = { subject, period_start: "2020-01-31", period_end: "2024-12-31", ...(v === 5 ? { submitted } : {}) }; for (const k of ["submittedBox", "sampleNote", "sampleFile", "detail"]) $(k).classList.add("hide");
-    const data = { valid: true, key_id: "k1", signature: "s", canonical: "{}", public_key: "p", attestation: { v, id, verdict: "LIKELY_REAL", metrics: { dsr: 0.98 }, commitment: "c", issued_at: "2026-12-28T00:00:00Z", asserted } };
-    new Function("window", "document", "location", "fetch", "crypto", js("function render(data)"))({}, doc, { search: "?id=" + id, pathname: "/verify" }, async () => ({ ok: true, status: 200, json: async () => data }), {}); for (let i = 0; i < 9; i++) await null; assert.ok(!$("detail").classList.contains("hide")); return $;
+    const data = { valid: true, key_id: "k1", signature: "s", canonical: "{}", public_key: "p", attestation: { v, id, verdict: "LIKELY_REAL", metrics: { dsr: 0.98, ...more.metrics }, notes: more.notes, commitment: "c", issued_at: "2026-12-28T00:00:00Z", asserted } };
+    new Function("window", "document", "location", "fetch", "crypto", "OverfitGuard", js("function render(data)"))({}, doc, { search: "?id=" + id, pathname: "/verify" }, async () => ({ ok: true, status: 200, json: async () => data }), {}, OG); for (let i = 0; i < 9; i++) await null; assert.ok(!$("detail").classList.contains("hide")); return $;
   };
   for (const [v, name, of, proven] of [[1, /final 35%/, /^the final 35% of the returns, without dates$/, /^the final 35% of the data$/], [3, /final 35%/, /^the final 35%/, /final 35%/], [4, /of the returns$/, /^all the returns behind the report, without dates$/, /^the data$/], [5, /of the returns$/, /with their dates$/, /^the data$/]]) {
     const $ = await show(v); assert.match($("commitName").textContent, name); assert.match($("fpOf").textContent, of); assert.match($("fpProven").textContent, proven); assert.equal($("submittedBox").classList.contains("hide"), v !== 5); if (v === 5) assert.match($("submittedBody").innerHTML, /The returns come from a table\..*&lt;b&gt;submitted/);
   }
+  // how many returns were scored separately, for every version, and what to know about the result from version 6
+  for (const v of [1, 2, 3, 4, 5, 6]) { const $ = await show(v, undefined, undefined, { metrics: { n_periods: 60, ...(v === 6 ? { n_last: 30 } : {}) }, notes: v === 6 ? ["Measured against zero.", "<i>"] : undefined }); assert.equal($("lastPart").textContent, "the last 30 of 60 returns"); assert.match($("metrics").innerHTML, /Scored separately<\/div><div class="v">last 30 of 60/);
+    assert.equal($("scopeEarly").classList.contains("hide"), v === 6); assert.equal($("knowBox").classList.contains("hide"), v !== 6); if (v === 6) assert.match($("knowBody").innerHTML, /Measured against zero\.<\/div>.*&lt;i&gt;/); }
+  const long = await show(4, undefined, undefined, { metrics: { n_periods: 2600 } }); assert.equal(long("lastPart").textContent, "the last 910 of 2,600 returns"); assert.ok(long("scopeEarly").classList.contains("hide"));
+  assert.match(html, /a fund that simply followed a rising market, or earned interest on cash, can pass/);
   const old = await show(1, "og_" + "7".repeat(32), "Sample strategy"), own = await show(4, "og_1c75f6fa30229ec24aef07b73f31c17f", "Sample strategy"); assert.deepEqual([old("sampleNote"), old("sampleFile"), own("sampleNote"), own("sampleFile")].map((e) => e.classList.contains("hide")), [false, true, false, false]);
 });
 

@@ -1,6 +1,6 @@
 """Turn a CSV into the right series of returns, or say plainly why it can't.
 
-The audit seals the LAST 35% of the series, so reading the wrong column or the wrong date order gives a
+The audit scores the LAST part of the series separately, so reading the wrong column or the wrong date order gives a
 confident verdict about the wrong thing. This is the website's reader (web/ingest.js) in Python, rule for rule:
 the same separators, headings, dates, columns and units. tests/test_ingest.py compares the two on the same files.
 """

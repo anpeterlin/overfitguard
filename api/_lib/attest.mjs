@@ -21,8 +21,9 @@
 import crypto from 'node:crypto';
 import { timedFetch } from './net.mjs';
 
-export const ATTESTATION_VERSION = 5;   // 3 = states periods_per_year; 4 = the commitment covers the whole series, dates are required;
-// 5 = every return has a date and the commitment covers the dates, and "asserted.submitted" says what the issuer sent in
+export const ATTESTATION_VERSION = 6;   // 3 = states periods_per_year; 4 = the commitment covers the whole series, dates are required;
+// 5 = every return has a date and the commitment covers the dates, and "asserted.submitted" says what the issuer sent in;
+// 6 = the size of the last part is signed (metrics.n_last), and "notes" says in our words what a reader should know about the result
 
 // The scope/disclaimer bound into the signed bytes, per version. APPEND-ONLY: never edit a published
 // version's text — if the wording must change, add a new version and leave old ones intact, so every
@@ -65,6 +66,19 @@ export const SCOPE_BY_VERSION = {
     + 'or fund exists, or that the figures reflect real trading; the return frequency, the number of '
     + 'strategies tried and fields under "asserted" are supplied by the issuer and are not independently '
     + 'verified. It does not verify whether the issuer had already seen this result, had used the final 35% '
+    + 'when developing the strategy, had chosen the dates to suit it, or had audited other versions before '
+    + 'asking for this report. The issuer paid OverfitGuard for the service that produced it. OverfitGuard '
+    + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
+    + 'allocator, investor, or other third party, who must independently verify the underlying track record.',
+  6: 'This Ed25519 signature certifies only that OverfitGuard re-ran the stated computation '
+    + '(Deflated Sharpe Ratio, with the last part of the record, 35% but never fewer than 30 returns, scored separately) on a return series the '
+    + 'issuer submitted, and obtained the stated results. The commitment is a fingerprint of that whole '
+    + 'series with the date of each return, its frequency and the number of strategies tried. Sharpe ratios are annualized at the stated '
+    + 'periods per year. They are measured against zero: no interest rate or benchmark was taken off. The signature does not verify that the returns are genuine or complete, or that none were changed or left out '
+    + 'before the issuer submitted them, that any named strategy '
+    + 'or fund exists, or that the figures reflect real trading; the return frequency, the number of '
+    + 'strategies tried and fields under "asserted" are supplied by the issuer and are not independently '
+    + 'verified. It does not verify whether the issuer had already seen this result, had used that last part '
     + 'when developing the strategy, had chosen the dates to suit it, or had audited other versions before '
     + 'asking for this report. The issuer paid OverfitGuard for the service that produced it. OverfitGuard '
     + 'expresses no opinion, rating, endorsement, or investment advice, and intends no reliance by any '
@@ -161,7 +175,7 @@ function assertedBlock(asserted) {
 /** The canonical PUBLIC attestation record — what gets signed and what the verify page re-checks.
  *  Deliberately contains NO email / PII. From v2 it carries a signed `scope` statement and, when the
  *  issuer supplied them, an `asserted` block of their own (unverified) identity/date claims. */
-export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metrics = {}, commitment, asserted, issued_at, key_id }) {
+export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metrics = {}, commitment, asserted, issued_at, key_id, notes }) {
   const rec = {
     v,
     id,
@@ -178,6 +192,7 @@ export function attestationRecord({ v = ATTESTATION_VERSION, id, verdict, metric
     key_id,
   };
   if (v >= 3) rec.metrics.periods_per_year = metrics.periods_per_year ?? null;
+  if (v >= 6) { rec.metrics.n_last = metrics.n_last ?? null; if (Array.isArray(notes) && notes.length) rec.notes = notes; }
   const block = assertedBlock(asserted);
   if (block) rec.asserted = block;
   const scope = scopeForVersion(v);

@@ -140,3 +140,13 @@ test('checkSubmission: a file with parts that look like returns and were not rea
   const one = at({ marked: ['2025-12-31', 'x', '2030-01-31'] })(); assert.equal(one.marked_returns, 1); assert.equal(one.text.at(-1), 'The issuer\u2019s file marks 1 return as an estimate or with a note: December 2025.');
   assert.equal(at({ marked: ['2025-10-31', '2025-12-31'] })().text.at(-1), 'The issuer\u2019s file marks 2 returns as estimates or with a note: October 2025; December 2025.'); assert.equal(at({ marked: 'x' })().marked_returns, undefined);
 });
+
+test('what a reader should know is worked out here: the last part in numbers, interest on cash, returns that repeat, how many tries it holds for', () => {
+  const run = (v, nTrials = 1, ppy = 12) => recomputeForAttestation(v, { nTrials, ppy }), zero = 'Sharpe ratios are measured against zero. No interest rate or benchmark was taken off.';
+  for (const [n, last] of [[60, 30], [72, 30], [83, 30], [86, 30], [90, 32], [100, 35], [800, 280]]) { const o = run(gen(42, n, 0.02, 0.01)); assert.equal(o.metrics.n_last, last, String(n)); assert.equal(JSON.parse(o.sealed).n - JSON.parse(o.sealed).split, last); }
+  const strong = run(gen(42, 240, 0.02, 0.01)); assert.deepEqual(strong.notes, [zero]);
+  const flat = (() => { const x = gen(8, 84, 0, 0.0058), m = x.reduce((s, v) => s + v, 0) / 84; return x.map((v) => v - m + 0.045 / 12); })(), cash = run(flat); assert.equal(cash.verdict, 'LIKELY_REAL'); assert.equal(cash.notes[0], zero); assert.match(cash.notes[1], /^With 4% a year taken off for interest on cash, the result would be: (FAILS OUT-OF-SAMPLE|INCONCLUSIVE|LIKELY OVERFIT|SURVIVES, BUT DECAYS)\. [^.]+\.$/);
+  let s = 0; const smooth = run(gen(3, 120, 0, 0.004).map((x) => 0.01 + (s = 0.6 * s + x))); assert.ok(smooth.notes.some((t) => /^Each return partly repeats the one before it \(a correlation of 0\.\d\d\)\./.test(t)), smooth.notes.join('|')); assert.ok(!strong.notes.some((t) => /repeats/.test(t)));
+  const held = /^This result holds for up to ([\d,]+) strateg(y|ies) tried\. With more, it would no longer pass\.$/, tried = [1, 3, 9, 27, 81, 243].find((n) => run(flat, n).notes.some((t) => held.test(t))), up = Number(held.exec(run(flat, tried).notes.at(-1))[1].replace(/,/g, '')); assert.ok(up >= tried && up < 10 * tried, `${tried} ${up}`); assert.equal(run(flat, up).verdict, 'LIKELY_REAL'); assert.notEqual(run(flat, up + 1).verdict, 'LIKELY_REAL');
+  assert.deepEqual(run(gen(42, 84, 0, 0.02)).notes, []);
+});
