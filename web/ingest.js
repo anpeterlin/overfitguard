@@ -1107,7 +1107,7 @@
       at: at,
       // A file starts afresh, also the same one again. So does another column: answers given for the old one say nothing about it.
       loaded: function (text, file) { next = Object.assign({}, file, { text: text }); m.text = null; return at(text); },
-      column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.flows = null; },
+      column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.flows = null; k.seen = false; },
       // `left`: how many empty columns stand before the first one, so that a cell is named as the sheet names it.
       read: function (text) { var k = at(text); if (k.read) return Object.assign({}, k.read, { values: parseInput(text).values }); var r = parseInput(text, k.col), left = k.file && k.file.left || 0; if (left) r.unused.forEach(function (u) { if (u.col !== undefined) u.col += left; }); return r; },
       // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.

@@ -292,6 +292,13 @@ test("the free audit says how many returns were scored separately, and that no i
   assert.match(a.$("metrics").innerHTML, /Out-of-sample Sharpe \(last 30 of 60 returns\)/); assert.match(a.$("notes").innerHTML, /measured against zero\. No interest rate or benchmark was taken off/); assert.doesNotMatch(HTML, /% sealed as holdout/);
 });
 
+test("the name on the report belongs to one record: another column, table, file or text clears it, and the same record keeps it", async () => {
+  const a = await member(), name = () => a.$("attSubject").value, set = () => { a.$("attSubject").value = "Fund B"; }, two = "Date,Fund A,Fund B\n" + DAYS.map((d, i) => [d, up(i), up(i + 3)].join(",")).join("\n");
+  a.add(two); a.pick("2"); set(); a.sign(); assert.equal(a.sent[0].subject, "Fund B"); a.$("trials").set(2); a.$("run").fire("click"); assert.equal(name(), "Fund B", "the same record"); a.$("otherColumn").fire("click"); a.pick("1"); assert.equal(name(), ""); a.sign(); assert.equal(a.sent[0].subject, undefined);
+  set(); a.add(col("Net return", up)); assert.equal(name(), "", "another file"); set(); a.$("data").set(a.$("data").value + "\n2024-01-02,0.001"); a.$("run").fire("click"); assert.equal(name(), "", "another text"); a.add(["Gross", ...yearTable(2016, 8), "Net", ...yearTable(2016, 8, 5)].join("\n")); a.pick("0"); set(); a.$("otherColumn").fire("click"); a.pick("1"); assert.equal(name(), "", "another table");
+  a.add(col("NAV per Share", (i) => curve[i])); a.$("noticeConvert").fire("click"); set(); a.$("run").fire("click"); assert.equal(name(), "Fund B"); delete globalThis.OGAuth;
+});
+
 test("a month that hasn't ended is left out, on the page as on the server", async () => {
   const a = await member(), now = new Date(), y = now.getUTCFullYear(), m = now.getUTCMonth(), end = (k) => new Date(Date.UTC(y, m - k + 1, 0)).toISOString().slice(0, 10), rows = Array.from({ length: 90 }, (_, i) => end(89 - i) + "," + (0.02 + 0.01 * Math.sin(i)).toFixed(4));
   const open = ING.stillOpen(Date.parse(end(0)), 12); a.add("Month,Return\n" + rows.map((l) => l.slice(0, 7) + l.slice(10)).join("\n")); const s = a.sign(); assert.ok(Array.isArray(s), s); assert.equal(a.sent[0].dates.at(-1), open ? end(1) : end(0)); if (open) assert.match(a.$("readNote").textContent, /We left out \w+ \d{4}, because it hasn’t ended yet\./);
