@@ -35,11 +35,13 @@ Changelog = "https://github.com/anpeterlin/overfitguard/blob/main/CHANGELOG.md"
 Issues = "https://github.com/anpeterlin/overfitguard/issues"
 
 [tool.hatch.build.targets.wheel]
+core-metadata-version = "2.4"      # the newest that twine and PyPI both take; hatchling would move it up by itself
 packages = ["src/overfitguard"]
 
 # The published package is the library; the course/ is a repo asset, not part of
 # the pip artifact. Ship a focused sdist (source, tests, examples, license, readme).
 [tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 include = [
     "/src",
     "/tests",
