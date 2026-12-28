@@ -122,8 +122,9 @@ matching `*_returns.csv` with `--kfold 5` and `--trials 500` (mirage) or `--tria
 ## Why it's honest
 
 The number that fools most people is the **in-sample Sharpe** — and OverfitGuard treats a high one as
-*expected*, not as evidence. If you tell it you tried one strategy when you really tried a thousand, the
-sealed holdout is there to catch the decay anyway.
+*expected*, not as evidence. Be honest about how many you tried: the last part of the record is scored separately,
+but that stops only about a fifth to a quarter of the strategies that were picked by luck on the whole record. Most of
+them still pass it.
 
 > It will not tell you that you found alpha. It will tell you whether you have *earned the right to
 > believe it* — which is rarer, and worth far more.
@@ -147,8 +148,8 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](https://github
   many trials — will often read `INCONCLUSIVE`. That is the honest answer ("promising, not proven"),
   not a rejection. More data is the cure.
 - **A `LIKELY_REAL` at `n_trials=1` is still a 5%-false-positive test.** If you under-report how many
-  configurations you tried, you are weakening the deflation — the sealed holdout is the backstop, but
-  be honest with `n_trials`.
+  configurations you tried, you are weakening the deflation — the sealed holdout is a weak backstop, and most
+  strategies picked by luck on the whole record pass it. Be honest with `n_trials`.
 - **`screen()` tests each candidate's mean return against zero (cash), not against a benchmark.** It
   compares them by return for the volatility they took, and
   answers "does the best of these have positive expected return beyond luck?" — not "does it beat
