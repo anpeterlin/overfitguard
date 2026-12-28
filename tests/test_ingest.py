@@ -811,3 +811,16 @@ def test_a_benchmark_or_a_loss_is_never_left_out_in_silence(tmp_path, capsys):
     assert "row 10 'Average, 1%, 1%, 1%' (figures about the record)" in run("average")[1].err
     assert "Sharpe ratio" in run("column, notes")[1].err
     assert "not used" not in run("column, pending")[1].err
+
+
+def test_percents_without_a_sign_are_a_question(tmp_path, capsys):
+    path = tmp_path / "p.csv"
+    for scale, days in ((0.8, MONTHS), (0.15, MONTHS), (0.05, DAYS)):
+        pd.DataFrame({"Date": days, "Net": (X * 60 + 1).round(3) * scale}).to_csv(path, index=False)
+        with pytest.raises(SystemExit, match=r"Are the numbers in column 'Net' percents\?.*\n.*--percent if .*--as-is"):
+            main(["validate", str(path), "--trials", "1"])
+        assert main(["validate", str(path), "--trials", "1", "--percent"]) == 0
+        assert "as percents, because of --percent" in capsys.readouterr().err
+        assert main(["validate", str(path), "--trials", "1", "--as-is"]) == 0
+    pd.DataFrame({"Date": MONTHS, "Net": X + 0.01}).to_csv(path, index=False)
+    assert main(["validate", str(path), "--trials", "1"]) == 0

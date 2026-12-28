@@ -1493,6 +1493,14 @@ def kind_of(values: np.ndarray) -> str:
     return "money" if mid > 5 else "percent" if mid > 0.2 else "returns"
 
 
+def looks_percent(values: np.ndarray, ppy: int) -> bool:
+    """Could these be percents written without a sign? Typically above 20% a period, or more than 100% of gain or
+    movement a year."""
+    kind, v = kind_of(values), np.asarray(values, dtype=float)
+    return kind == "percent" or kind == "returns" and len(v) > 2 and (
+        v.mean() * ppy > 1 or v.std() * math.sqrt(ppy) > 1)
+
+
 def total_units(values: np.ndarray, signed: bool, always: bool = False) -> list[str]:
     """What a running total may mean: 'level' (1.05 times the start), 'decimal' (0.05 is up 5%), 'percent' (5 is up
     5%). More than one: the numbers alone can't settle it. `signed`: the cells carry percent signs."""
@@ -1538,7 +1546,8 @@ def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
     basis = basis_of(name)
     if (basis, ppy) in (("mtd", 12), ("qtd", 4)):
         basis = None                                       # the month so far, read at month end, is the month's return
-    mid = float(np.sort(values.abs().to_numpy())[len(values) // 2]) if len(values) else 0.0
+    sizes = np.sort(values[values != 0].abs().to_numpy())      # days without a trade say nothing about the unit
+    mid = float(sizes[len(sizes) // 2]) if len(sizes) else 0.0
     heading = name.lower().replace("_", " ")
     points = bool(_BPS.search(heading)) and not signed
     scaled = points or (bool(_PERCENT_NAME.search(heading)) and not signed
@@ -1546,6 +1555,9 @@ def prepare(values: pd.Series, signed: bool, ppy: int | None) -> Prepared:
     if scaled:
         values = values / (10_000 if points else 100)
     kind = "total" if basis == "cum" else basis or kind_of(values.to_numpy())
+    if kind in ("percent", "returns"):
+        big = not signed and not scaled and looks_percent(values.to_numpy(), ppy or 252)
+        kind = "percent" if big else "returns"
     curve = kind == "levels" and not _NAMED_BALANCE.search(name) and values.max() < 1000  # nothing says it is a balance
     units = total_units(values.to_numpy(), signed or scaled, curve) if kind == "total" or curve else []
     return Prepared("total" if curve else kind, values, scaled, units)

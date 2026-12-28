@@ -532,7 +532,7 @@
     return from === 'profits' ? 'Your returns were worked out from profit amounts, and money added or taken out would make them wrong. A Verified Report needs your statement that there was none. If there was, use a file with the return of each period.'
       : 'Your returns were worked out from balances or values. A Verified Report needs your statement that they are values per share or an index, or that no money was added or taken out. If neither is true, use a file with the return of each period.';
   }
-  /** Can this audit become a Verified Report? '' if it can, or why not and what would make it possible. o: { trades, several, ppy, dated, order, often, values, tooGood, days, from, flows }.
+  /** Can this audit become a Verified Report? '' if it can, or why not and what would make it possible. o: { trades, several, ppy, dated, order, often, values, tooGood, days, from, flows, unused, units }.
    *  often: how often the dates come. days: what is wrong with them (dateProblem). The page asks before it offers anything, the server before it signs. */
   function reportProblem(o) {
     var left = (o.unused || []).filter(function (u) { return u.stop; });
@@ -543,7 +543,7 @@
     if (!o.dated) return 'A Verified Report needs the date of each return, so that a reader can check that no period was left out. Add a column with the date of each return and run the audit again.';
     if (o.often && o.often !== o.ppy) return 'Your dates and the return frequency don\u2019t match. Correct the frequency and run the audit again before issuing.';
     if (left.length) return 'We didn\u2019t use everything in your file that looks like a return: ' + nameUnused(left) + '. A Verified Report can\u2019t leave that out. Correct your file, or remove what doesn\u2019t belong, and add it again.';
-    return o.values && numbersProblem(o.values) || (o.tooGood ? 'These numbers give a Sharpe ratio far above almost any real record, so we can\u2019t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.' : '') || o.days || flowsProblem(o.from, o.flows);
+    return unitsProblem(o) || o.values && numbersProblem(o.values) || (o.tooGood ? 'These numbers give a Sharpe ratio far above almost any real record, so we can\u2019t sign a report for them. Check that they are the return of each period, not a win rate, a price or a score.' : '') || o.days || flowsProblem(o.from, o.flows);
   }
 
   // Which month a heading names: 1 for "Jan", "January" or "1"; 0 for none.
@@ -1085,13 +1085,22 @@
     return whole && unit !== 'level' && first && Math.abs(first) <= 8 * size ? [Number(first.toPrecision(12))].concat(out) : out;
   }
 
+  /** Could these be percents written without a sign? Their size says so: typically above 20% a period, or more than 100% of gain or movement a year. */
+  function looksPercent(v, ppy) {
+    var kind = analyzeInput(v).kind, n = v.length, m = 0, s = 0; if (kind === 'bigpct') return true; if (kind !== 'ok' || n < 3) return false;
+    v.forEach(function (x) { m += x / n; }); v.forEach(function (x) { s += (x - m) * (x - m) / n; }); return m * ppy > 1 || Math.sqrt(s * ppy) > 1;
+  }
+  /** A question to settle before a report: '' when it is. `units`: 'percent' or 'decimal', the person's answer, or 'signed' when the file's own cells or heading say percent. */
+  function unitsProblem(o) { return (o.from || 'returns') !== 'returns' || o.units || !o.values || !looksPercent(o.values, o.ppy) ? '' : 'Your returns have no percent sign, and they look like percents. Say whether 0.5 means 0.5% or 50%, and run the audit again before issuing.'; }
+
   // What must happen before this file's column can be audited: { kind, values, units }. Values under a heading with a
   // percent sign ("Return %") become decimals, unless that would leave less than 1% of movement a year.
   function prepare(info, ppy) {
-    var v = info.values, b = info.basis, mid = v.map(Math.abs).sort(function (x, y) { return x - y; })[Math.floor(v.length / 2)];
+    var v = info.values, b = info.basis, sizes = v.filter(Boolean).map(Math.abs).sort(function (x, y) { return x - y; }), mid = sizes[Math.floor(sizes.length / 2)] || 0;      // days without a trade say nothing about the unit
     var by = info.points ? 10000 : info.percent && (b === 'cum' || mid * (ppy || 252) >= 1) ? 100 : 1, scale = by > 1; if (scale) v = v.map(function (x) { return x / by; });
     var kind = info.money && !info.converted ? 'dollar' : b === 'cum' ? 'total' : b || analyzeInput(v).kind;
     var curve = (kind === 'cumulative' || kind === 'levels') && !/close|price|equity|balance|\bnav\b|value|index/i.test(info.column || '') && v.reduce(function (a, x) { return Math.max(a, x); }, 0) < 1000;      // nothing says it is a balance
+    if ((kind === 'ok' || kind === 'bigpct') && !b) kind = info.signed || scale || info.converted ? 'ok' : looksPercent(v, ppy || 252) ? 'bigpct' : 'ok';
     return { kind: curve ? 'total' : kind, values: v, scaled: scale, by: by, units: kind === 'total' || curve ? totalUnits(v, info.signed || scale, curve) : [] };
   }
 
@@ -1246,7 +1255,7 @@
       if (info.from) s += ', ' + info.from + ' to ' + info.to;
     }
     s += '.';
-    if (converted || info.converted) s += info.converted === 'balances' ? ' They were converted from the balances or values in your file. If they are account balances, deposits and withdrawals count as gains and losses.' : info.converted === 'profits' ? ' They were worked out from the profit amounts in your file on a starting value of ' + Number(info.start).toLocaleString('en-US') + '.' + (info.moved ? '' : ' If money was added or taken out after that, the result is wrong.') : info.converted === 'totals' ? ' They were converted from the running total in your file.' : info.converted === 'factors' ? ' They were converted from the growth factors in your file.' : ' They were converted from the amounts in your file.';
+    if (converted || info.converted) s += info.converted === 'balances' ? ' They were converted from the balances or values in your file. If they are account balances, deposits and withdrawals count as gains and losses.' : info.converted === 'profits' ? ' They were worked out from the profit amounts in your file on a starting value of ' + Number(info.start).toLocaleString('en-US') + '.' + (info.moved ? '' : ' If money was added or taken out after that, the result is wrong.') : info.converted === 'totals' ? ' They were converted from the running total in your file.' : info.converted === 'percents' ? ' We read the numbers as percents, as you told us (0.4 means 0.4%).' : info.converted === 'factors' ? ' They were converted from the growth factors in your file.' : ' They were converted from the amounts in your file.';
     if (scaled) s += info.points ? ' We read the numbers as basis points (40 means 0.4%).' : ' We read the numbers as percents (0.4 means 0.4%).';
     if (info.left) s += ' We left out ' + info.left + ', because it hasn\u2019t ended yet.';
     if (info.order === 'reversed') s += ' Your file lists the newest first, so we put it in date order.';
@@ -1263,7 +1272,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, unmark: unmark, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, unmark: unmark, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });

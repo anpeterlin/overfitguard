@@ -660,7 +660,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function drawn(id){ ranOn[id] = inputsOf(id); $(id).classList.remove('stale'); $(id).style.display = 'block'; }
   function checkStale(){ Object.keys(FROM).forEach(function(id){ $(id).classList.toggle('stale', inputsOf(id) !== ranOn[id]); }); }
   Object.keys(FROM).forEach(function(id){ FROM[id].forEach(function(i){ ['input','change'].forEach(function(ev){ $(i).addEventListener(ev, checkStale); }); }); });
-  var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastAttestation = null;
+  var lastResult = null, lastKfold = null, lastReturns = null, lastPpy = 252, lastUnits, lastAttestation = null;
 
   function kfoldHtml(kf){
     if(!kf || !kf.foldSharpes || !kf.foldSharpes.length) return '';
@@ -770,8 +770,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'<div class="inote-act"><input type="number" id="noticeCapital" value="'+((box.at($('data').value).file||{}).start||'')+'" placeholder="e.g. 10000" min="0" step="any" aria-label="Starting account value" style="width:140px;padding:7px 10px"><button type="button" class="btn btn-primary" id="noticeDollar">Convert &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>'
         + (!lastRead.money && raw.every(function(x){ return x > -100; }) ? '<div class="inote-act">Are they percents instead?<button type="button" class="linklike" id="noticePct">Yes, '+pctEg+' means '+pctEg+'%</button></div>' : '');
     } else {
-      html='<b>Heads up \u2014 these look large for per-period returns.</b> If they are percentages (e.g. <code>0.4</code> meaning 0.4%), convert them.'
-        +'<div class="inote-act"><button type="button" class="linklike" id="noticePct">Divide by 100 &amp; re-run</button><button type="button" class="linklike" id="noticeDismiss">Dismiss</button></div>';
+      var some=raw.filter(function(x){ return x; }), eg=+(some.filter(function(x){ return x<0; })[0] || some[0]).toPrecision(3), said=String(eg).replace('-','\u2212'), all=raw.some(function(x){ return x<=-1; });
+      html='<b>Are these percents?</b> Your returns have no percent sign, and they are large. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticePct">Yes, '+said+' means '+said+'%</button>'+(all ? '' : '<button type="button" class="linklike" id="noticeDecimal">No, it means '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%</button>')+'</div>';
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
@@ -792,8 +793,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       $('err').style.display='none'; lastRead.moved=!!cash; convert(r.values, false, cap); };
     if($('noticeFactor')) $('noticeFactor').onclick=function(){ convert(OGIngest.factorToReturns(raw), false, 'factors'); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ box.at($('data').value).sure=true; hideNotice(); run(); };
-    if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; })); };
-    if($('noticeDismiss')) $('noticeDismiss').onclick=function(){ hideNotice(); };
+    if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; }), false, 'percents'); };
+    if($('noticeDecimal')) $('noticeDecimal').onclick=function(){ box.at($('data').value).units='decimal'; hideNotice(); run(); };
   }
   // What is known about the numbers in each box: see memory() in ingest.js.
   var box=OGIngest.memory(), screenBox=OGIngest.memory(), lastRead=null, sampleTrials=false;
@@ -836,6 +837,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
     if(!known.sure && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', returns, info); return; }
     if(!known.sure && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
+    if(info.kind==='bigpct' && !known.units){ $('result').style.display='none'; showNotice('bigpct', returns); return; }      // 0.37 or 0.37%: a report would be 100 times off
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     try {
@@ -848,7 +850,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       showUnused(read).reverse().forEach(function(t){ res.notes.unshift(t); });
       if(res.verdict!=='INSUFFICIENT_DATA') res.notes.push(OverfitGuard.ZERO_NOTE);
       addTrialsNote(res, returns, trials, ppy);
-      addCashNote(res, info.kind==='bigpct' ? returns.map(function(x){ return x/100; }) : returns, trials, ppy);
+      addCashNote(res, returns, trials, ppy); lastUnits = read.converted==='percents' ? 'percent' : known.units || (info.scaled || read.signed ? 'signed' : undefined);
       res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
@@ -859,7 +861,6 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
       [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
       track('audit_run', { verdict: res.verdict });
-      if(info.kind==='bigpct') showNotice('bigpct', returns);   // non-blocking hint alongside the result
     } catch(err) {
       if(window.OGReport) OGReport('audit', err);
       showErr('Something went wrong running the audit. Please try again — if it keeps happening, email support@overfitguard.com.');
@@ -983,7 +984,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readFrom(read){ return { balances:'balances', profits:'profits', totals:'totals', factors:'factors' }[read && read.converted] || 'returns'; }
   function reportWhy(){
     var r = lastRead || {}, known = box.at($('data').value), days = OGIngest.dateProblem(r, known.said);
-    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused });
+    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits });
   }
   // Said before any price or button: what stands in the way, and the statement that balances and profits need.
   var FLOWS = { unit:'This is a value per share or an index, so money in or out doesn\u2019t change it', none:'No money was added or taken out during this period' };
@@ -1045,7 +1046,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
       dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, title: lastRead.table && lastRead.table.title || undefined, tables: lastRead.table && lastRead.table.of,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
-        unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
+        units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined },
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){

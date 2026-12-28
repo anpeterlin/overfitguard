@@ -29,7 +29,7 @@ const monthName = (m) => new Date(Date.UTC(0, m, 1)).toLocaleDateString('en-US',
  * request can keep the server busy. Throws IssueError if not.
  * @param {{returns:number[], dates:string[], ppy:number, period_start:string, period_end:string, said?:object, read?:object}} body  what the page sent.
  *   `read` is how the page read the file: { layout: 'table'|'table-turned' (years by months) with title and tables (how many), or column,
- *   unused (how many parts of the file that look like returns were not read), marked (the dates of the returns that the file marks as estimates), sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
+ *   units: 'percent' or 'decimal' (what the issuer said about numbers without a sign) or 'signed', unused (how many parts of the file that look like returns were not read), marked (the dates of the returns that the file marks as estimates), sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
  *   `said` holds the answers about days without trading, { closed, open }, each exactly what was asked: { n, first }.
  * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the heading of the
  *   column, or the title of the table, and the name of the sheet.
@@ -75,6 +75,8 @@ export function checkSubmission(body, now = Date.now()) {
   if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || !table && read.column === undefined) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
   if (!Number.isSafeInteger(read.unused)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
   if (read.unused > 0) throw new IssueError('Part of your file looks like returns and wasn\u2019t used. Correct the file, or remove what doesn\u2019t belong, and run the audit again.');
+  const units = ['percent', 'decimal', 'signed'].includes(read.units) ? read.units : undefined;
+  refuse(OGIngest.unitsProblem({ values: returns, ppy, from, units }));
   const given = new Set(Array.isArray(read.marked) ? read.marked : []), marked = dates.filter((d) => given.has(d));
   // What the issuer says about money added or taken out. Pages loaded before that question had two answers send no_flows.
   const flows = read.flows === 'none' || read.flows === 'unit' && from === 'balances' ? read.flows : read.no_flows === true && from === 'balances' ? 'none' : null;
@@ -95,6 +97,7 @@ export function checkSubmission(body, now = Date.now()) {
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
   if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };

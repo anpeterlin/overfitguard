@@ -157,11 +157,16 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
     if ready.scaled:
         points = _BPS.search(name.lower())
         _note(f"read {name} as " + ("basis points (40 means 0.4%)." if points else "percents (0.4 means 0.4%)."))
-    if kind == "percent":
-        if benchmark:
+    if kind in ("percent", "returns") and not ready.scaled and str(values.name) not in table.signed:
+        if not benchmark and args.percent:
+            _note(f"read {name} as percents, because of --percent (0.4 means 0.4%).")
             return values / 100
-        _note("these look large for returns. If 0.4 means 0.4%, the verdict is the same, but write returns as "
-              "0.004 to be safe.")
+        if kind == "percent":
+            if benchmark:
+                return values / 100
+            eg = float(values[values != 0].iloc[0])
+            raise SystemExit(f"Are the numbers in column {name} percents? They have no percent sign and are large."
+                             f"\nAdd --percent if {eg:.6g} means {eg:.6g}%, or --as-is if it means {eg * 100:.6g}%.")
     return values
 
 
@@ -260,6 +265,7 @@ def main(argv: list[str] | None = None) -> int:
                         "44%% in decimal, 44 in percent, 1.44 in growth")
     v.add_argument("--capital", type=float, default=None,
                    help="the column holds profit and loss in money: convert to returns from this starting value")
+    v.add_argument("--percent", action="store_true", help="the numbers are percents without a sign: 0.4 means 0.4%%")
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
     v.add_argument("--allow-unread", action="store_true", help=_UNREAD)
     v.add_argument("--benchmark", default=None,
