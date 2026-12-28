@@ -245,8 +245,8 @@
     return o;
   }
   /** A MetaTrader statement, as a page, as text copied from one, or as rows of cells. -> null if it isn't one, { error } if its table of closed trades
-   *  isn't exactly the one we know, or { csv, n, costs: what was added to the profits, start: the money paid in before the first trade, later: how often
-   *  money moved after that }. Totals, open trades, orders and deposits are never results. */
+   *  isn't exactly the one we know, or { csv, n, costs: what was added to the profits, start: the money paid in before the first trade, cash: [day, amount]
+   *  for money that moved after that }. Totals, open trades, orders and deposits are never results. */
   function metaTrader(src) {
     var page = typeof src === 'string' && /<t[dr]\b/i.test(src), whole = typeof src === 'string' ? src : src.slice(0, 40).map(function (r) { return r.join(' '); }).join('\n');
     if (!/content="MetaQuotes|name="generator" content="(client terminal|strategy tester)"|<title>\s*Strategy Tester|^\W*(Closed Transactions:|Trade History Report|Strategy Tester Report)/im.test(page ? src + '\n' + htmlRows(src).slice(0, 40).map(function (r) { return r.join(' '); }).join('\n') : whole)) return null;
@@ -276,15 +276,29 @@
     } else return fail(/strategy tester/i.test(whole) || page && /strategy tester/i.test(src.slice(0, 3000)) ? 'a Strategy Tester report from MetaTrader 4 doesn\u2019t list its trades in a way we can read.' : 'we found no table of closed trades in it.');
     if (odd) return fail(odd === 1 ? 'we can\u2019t read one of its closed trades.' : 'we can\u2019t read ' + odd + ' of its closed trades.');
     trades = trades.filter(function (t) { return !t[2] || t[1]; }); var n = trades.filter(function (t) { return !t[2]; }).length; if (!n) return fail('it lists no closed trades.');
-    trades.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); var first = trades[0][0], sum = 0, later = 0; cash.forEach(function (m) { if (m[0].slice(0, 10) <= first.slice(0, 10)) sum += m[1]; else later++; });
-    return { csv: 'Close time,' + MT_PROFIT + '\n' + trades.map(function (t) { return t[0] + ',' + +t[1].toFixed(8); }).join('\n'), n: n, costs: costs, start: sum > 0 ? sum : null, later: later };
+    trades.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; }); var first = trades[0][0], sum = 0, later = []; cash.forEach(function (m) { if (m[0].slice(0, 10) <= first.slice(0, 10)) sum += m[1]; else later.push([Date.parse(m[0].slice(0, 10).replace(/\./g, '-')), m[1]]); });
+    return { csv: 'Close time,' + MT_PROFIT + '\n' + trades.map(function (t) { return t[0] + ',' + +t[1].toFixed(8); }).join('\n'), n: n, costs: costs, start: sum > 0 ? +sum.toFixed(2) : null, cash: later };
+  }
+  /** Profit amounts -> the return of each period on the account value at its start. `cash`: [day, amount] paid in (+) or out (-) later, when the profits
+   *  were added up by weekday from `from`. Money in counts from its day, money out from the next.
+   *  -> { values }, or { broke: the period in which the losses reach the whole account value, day }: no return can be worked out from there. */
+  function profitsToReturns(profits, start, cash, from) {
+    var put = {}, took = {}, value = start, out = [], day = from ? Date.parse(from) : NaN, i;
+    (cash || []).forEach(function (m) { var d = m[0]; while (new Date(d).getUTCDay() % 6 === 0) d += DAY; var t = m[1] > 0 ? put : took; t[d] = (t[d] || 0) + m[1]; });
+    for (i = 0; i < profits.length; i++) {
+      if (day) { while (i && new Date(day).getUTCDay() % 6 === 0) day += DAY; value += put[day] || 0; }
+      if (profits[i] && !(value > 0 && profits[i] / value > -1)) return { broke: i, day: day || null };
+      out.push(profits[i] ? profits[i] / value : 0); value += profits[i];
+      if (day) { value += took[day] || 0; day += DAY; }
+    }
+    return { values: out };
   }
   var MT_PROFIT = 'Profit after costs';
   /** What was done with a statement, in words. */
   function metaTraderNote(m) {
     var o = [], k, money = function (x) { return x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }; for (k in m.costs) if (Math.abs(m.costs[k]) > 0.004) o.push(k + ' (' + money(m.costs[k]) + ')');
     return ' We read the ' + m.n.toLocaleString('en-US') + ' closed trades of your MetaTrader statement' + (o.length ? ', and added ' + (o.length < 2 ? o[0] : o.slice(0, -1).join(', ') + ' and ' + o[o.length - 1]) + ' to their profit' : '') + '. Deposits, orders and open trades are left out.'
-      + (m.later ? ' Money was paid in or out ' + (m.later === 1 ? 'once' : m.later.toLocaleString('en-US') + ' times') + ' after the first trade. The returns are worked out on the starting value plus the profits, without those amounts.' : '');
+      + (m.cash.length ? ' Money was paid in or out ' + (m.cash.length === 1 ? 'once' : m.cash.length.toLocaleString('en-US') + ' times') + ' after the first trade. The account value takes that into account from its date on.' : '');
   }
 
   /** Text in whatever alphabet Excel saved it: Unicode, or the older Windows one that \u201cCSV (Comma delimited)\u201d still uses for names such as Mu\u00f1oz. */
@@ -522,14 +536,30 @@
     if (ret && pct) rank -= 0.2;
     return beside(name) && !/account|adj.*close/.test(name) ? rank + 20 : rank;
   }
+  // Does every word of this heading say that it isn't a strategy's own return? One other word ("Lakeside Core Equity") may be a strategy's name.
+  // `best`: the heading we would suggest. `trades`: a list of trades, where costs, prices and running totals stand beside each result.
+  function wordSet(s) { var o = {}; s.split(' ').forEach(function (w) { o[w] = 1; }); return o; }
+  var OF_RETURN = wordSet('my the daily weekly monthly quarterly strategy portfolio fund composite model account time weighted net of after all advisory management fee fees return returns ret rets performance twr twrr pct percent %');
+  var OWNER = wordSet('account portfolio fund strategy composite model starting beginning ending end closing opening total market of net adj adjusted $ usd daily weekly monthly'), BALANCE = wordSet('value balance equity nav'), AMOUNT = wordSet('value balance equity nav assets aum cash volume vol qty quantity open high low close price drawdown dd accounts deposits withdrawals flows contributions number');
+  var TO_DATE = wordSet('cumulative cum ytd qtd mtd itd inception since to date year month quarter'), RESULT = wordSet('p l pnl profit loss exposure turnover sharpe positions holdings');
+  var OF_TRADE = wordSet('entry exit time commission commissions fee fees clearing exchange ip nfa swap tax taxes mae mfe etd bars duration run up runup % trade trades no order id ticket deal position size lots contracts shares stop take target s t p l tp sl cum cumulative net profit pnl');
+  function noStrategy(name, best, trades) {
+    var words = name.match(/[a-z$%]+/g) || [], all = function () { var l = arguments; return words.every(function (w) { for (var i = 0; i < l.length; i++) if (l[i][w] === 1) return true; return false; }); }, some = function (l) { return words.some(function (w) { return l[w] === 1; }); };
+    if (!words.length) return false; if (BENCHMARK.test(name.trim()) || /^(excess|active|relative)( net| gross)? returns?$/.test(name)) return true;
+    if (basisOf(name) && all(OF_RETURN, TO_DATE)) return true; if (/\bgross\b|\bbefore\b/.test(name) && isNet(best) && (all(OF_RETURN, { gross: 1, before: 1 }) || name.replace('gross', 'net') === best)) return true;
+    if (trades) return all(OWNER, AMOUNT, OF_TRADE) && (columnRank(name) >= 5 || !!basisOf(name));
+    // "Policy Return" beside "NAV": the balance may be all the file has of the strategy
+    if (some(BALANCE) && !(best.match(/[a-z$%]+/g) || []).every(function (w) { return OF_RETURN[w] === 1 || w === 'total'; })) return false;
+    return all(OWNER, AMOUNT, RESULT) && (some(AMOUNT) || some(RESULT)) && !(words.indexOf('value') >= 0 && words.indexOf('equity') >= 0);
+  }
   // Which of these columns ({ i, name }) is the strategy? { col: our best guess, clear: good enough to suggest, order: the columns, likeliest
-  // first }. With more than one column the person always chooses: a guess could audit, and sign, the wrong one.
+  // first }. A column is suggested only when it is plainly a return and every other one plainly isn't a strategy. With more than one column the person always chooses: a guess could audit, and sign, the wrong one.
   function strategyColumn(list, trades) {
     var close = list.some(function (x) { return /adj.*close/.test(x.name); });
     var all = list.map(function (x, k) { return { i: x.i, name: x.name, k: k, r: columnRank(x.name) + (close && /^close$/.test(x.name) ? 20 : 0) }; }).sort(function (a, b) { return a.r - b.r || a.k - b.k; });
     if (!all.length) return { col: -1, rank: Infinity, clear: false, order: [] };
     var one = all[0], best = one.r >= 9 ? all.filter(function (x) { return x.r === one.r; }).pop() : one;      // named columns: the first; unnamed: the last
-    return { col: best.i, rank: best.r, clear: (all.length < 2 || all[1].r > one.r) && (one.r < 8 && isReturn(one.name) && !beside(one.name) && basisOf(one.name) !== 'cum' || one.r < 4 && isNet(one.name) || !!trades && one.r < 5), order: all.map(function (x) { return x.i; }) };
+    return { col: best.i, rank: best.r, clear: all.slice(1).every(function (x) { return x.r > one.r && noStrategy(x.name, one.name, trades); }) && (one.r < 8 && isReturn(one.name) && !beside(one.name) && basisOf(one.name) !== 'cum' || one.r < 4 && isNet(one.name) || !!trades && one.r < 5), order: all.map(function (x) { return x.i; }) };
   }
 
   // Rows of a trade list or account statement that aren't results: the opening half of a trade (TradingView
@@ -636,7 +666,7 @@
       if (isFinite(x)) pts.push({ x: x, raw: dates ? dates[k] : null });
       else skipped++;
     }
-    var info = { values: pts.map(function (p) { return p.x; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: ask, clear: guess.clear, dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
+    var info = { values: pts.map(function (p) { return p.x; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, col: col, ask: ask, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
       signed: cells.some(hasPct), percent: !!header && /%|percent|\bpct\b/.test(header[col] || '') && !cells.some(hasPct), points: !!header && BPS.test(header[col] || '') && !cells.some(hasPct) };
     if (!dates || pts.length < 2) return info;
 
@@ -809,7 +839,7 @@
   // What is known about the text in a box: how it was read, the frequency the person chose, the column, the file it came from. All of it
   // belongs to that text. Converting the numbers keeps it; any other change drops it.
   function memory() {
-    var m = { text: '', read: null, freq: null, sure: false, col: null, file: null, seen: false, said: {} }, next = null, last = 252, choice = null, chose = false;      // choice: the frequency the person chose. It stays until they change it or a file's dates say otherwise
+    var m = { text: '', read: null, freq: null, sure: false, col: null, file: null, seen: false, said: {} }, next = null, mine = false, wrote = null;      // wrote: the frequency the page last put in the list
     function at(text) {
       if (m.text !== text) m = { text: text, read: null, freq: null, sure: false, col: null, file: next && next.text === text ? next : null, seen: false, said: {} };
       return m;
@@ -819,19 +849,22 @@
       loaded: function (text, file) { next = Object.assign({}, file, { text: text }); return at(text); },
       read: function (text) { var k = at(text); return k.read ? Object.assign({}, k.read, { values: parseInput(text).values }) : parseInput(text, k.col); },
       // The same record in another form. `later`: the first row was only the start, so the first return belongs to the next date.
-      replace: function (from, text, read, later, balances) {
-        m = Object.assign({}, at(from), { source: at(from).source || from, text: text, sure: false, read: Object.assign({}, read, { basis: null, percent: false, points: false, signed: false, converted: balances || read.converted === 'balances' ? 'balances' : true }, later && read.next ? { from: read.next, days: (read.days || []).slice(1) } : {}) });
+      // `how`: 'balances', or the account value that profits were put on.
+      replace: function (from, text, read, later, how) {
+        m = Object.assign({}, at(from), { source: at(from).source || from, text: text, sure: false, read: Object.assign({}, read, { basis: null, percent: false, points: false, signed: false, converted: how === 'balances' ? how : how ? 'profits' : read.converted || true, start: how > 0 ? how : read.start }, later && read.next ? { from: read.next, days: (read.days || []).slice(1) } : {}) });
       },
-      choose: function (text, freq) { var k = at(text); k.freq = choice = freq || null; k.instead = null; chose = chose || !!freq; },
-      chosen: function (text) { return at(text).freq || choice; },
-      // Periods a year: what the person chose for this text, what its dates say, or what the person chose before. `instead`: a choice the dates
-      // overruled, to be said. Bare numbers are daily only if nobody ever chose and no file said otherwise. null: ask.
-      frequency: function (text, read) {
-        var k = at(text); if (k.freq) return last = k.freq;
-        if (read.ppy) { if (choice && choice !== read.ppy) { k.instead = choice; choice = null; } return last = read.ppy; }
-        return last = choice || (read.dated && !read.tradeLog || chose || last !== 252 ? null : 252);
+      choose: function (text, freq) { var k = at(text); k.freq = freq || null; k.instead = null; mine = !!freq; },
+      // Did the person set the list? A value the page put there belongs to the numbers it was worked out from, not to the next ones.
+      mine: function () { return mine; },
+      // Periods a year. `shown`: what the list shows when Run is pressed. That decides, unless the numbers have dates that say otherwise and the person
+      // chose it for something else. `instead`: a choice the dates overruled, to be said. null: ask. Never daily unless something says so.
+      frequency: function (text, read, shown) {
+        var k = at(text); shown = Number(shown) || null; if (k.freq) return k.freq;
+        if (!read.ppy) return shown;
+        if (shown && shown !== read.ppy && (mine || shown !== wrote)) k.instead = shown; if (k.instead) mine = false;
+        return wrote = read.ppy;
       },
-      sample: function (text) { at(text).freq = 252; choice = null; last = 252; }
+      sample: function (text) { at(text).freq = wrote = 252; mine = false; }
     };
   }
 
@@ -940,7 +973,7 @@
       if (info.from) s += ', ' + info.from + ' to ' + info.to;
     }
     s += '.';
-    if (converted || info.converted) s += info.converted === 'balances' ? ' They were converted from the balances or prices in your file, so deposits and withdrawals count as gains and losses.' : ' They were converted from the amounts in your file.';
+    if (converted || info.converted) s += info.converted === 'balances' ? ' They were converted from the balances or prices in your file, so deposits and withdrawals count as gains and losses.' : info.converted === 'profits' ? ' They were worked out from the profit amounts in your file on a starting value of ' + Number(info.start).toLocaleString('en-US') + '.' : ' They were converted from the amounts in your file.';
     if (scaled) s += info.points ? ' We read the numbers as basis points (40 means 0.4%).' : ' We read the numbers as percents (0.4 means 0.4%).';
     if (info.order === 'reversed') s += ' Your file lists the newest first, so we put it in date order.';
     if (info.order === 'unsorted') s += ' The dates are not in order. Sort your file by date and run it again: the test depends on the most recent data being last.';
@@ -958,7 +991,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, checkDays: checkDays, datesFor: datesFor, metaTrader: metaTrader, metaTraderNote: metaTraderNote, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, checkDays: checkDays, datesFor: datesFor, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, dateCells: dateCells, dayCheck: dayCheck };
 });

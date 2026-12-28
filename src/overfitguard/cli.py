@@ -74,7 +74,16 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
     if not benchmark and args.capital is not None:
         if not args.capital > 0:
             raise SystemExit("--capital must be more than 0: the account value you started with.")
-        return values / (args.capital + values.cumsum().shift(1, fill_value=0.0))
+        account = args.capital + values.cumsum().shift(1, fill_value=0.0)
+        # Below zero a loss divided by the account value would look like a gain.
+        broke = (values != 0) & ~((account > 0) & (values > -account))
+        if broke.any():
+            at = values.index[broke.to_numpy()][0]
+            when = f"on {at:%Y-%m-%d}" if table.dates is not None else f"in row {int(np.argmax(broke)) + 1:,}"
+            raise SystemExit(f"The losses are larger than --capital {args.capital:,.0f}: nothing would be left {when}. "
+                             "Use the account value you really started with. If money was added later, use a file "
+                             "with the return of each period.")
+        return (values / account.where(values != 0, 1.0)).where(values != 0, 0.0)
     if not benchmark and args.as_is:
         return values
     ready = prepare(values, str(values.name) in table.signed,

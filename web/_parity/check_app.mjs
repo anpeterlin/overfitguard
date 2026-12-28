@@ -36,7 +36,7 @@ test("a verdict never stays beside inputs it was not worked out from", () => {
   for (const [what, go] of Object.entries(change)) {
     const a = app(); a.$("samplePass").fire("click"); assert.ok(a.shown()); assert.equal(a.$("verdict").textContent, "LIKELY REAL");
     go(a); assert.ok(!a.shown(), what);
-    if (what !== "Clear") { a.$("run").fire("click"); assert.ok(a.shown(), what + ", then run again"); }
+    if (what !== "Clear") { if (!a.$("freq").value) a.$("freq").set(252); a.$("run").fire("click"); assert.ok(a.shown(), what + ", then run again"); }
   }
   const a = app(); a.$("samplePass").fire("click"); a.$("trials").set(5000); a.$("run").fire("click"); assert.notEqual(a.$("verdict").textContent, "LIKELY REAL");      // the new inputs, not the old ones
   a.$("trials").set(6); assert.ok(!a.shown()); a.$("trials").set(5000); assert.ok(a.shown(), "the same inputs again bring their own verdict back");
@@ -45,11 +45,11 @@ test("a verdict never stays beside inputs it was not worked out from", () => {
 
 test("the screener's result goes the same way", () => {
   const cols = "a,b\n" + Array.from({ length: 80 }, (_, i) => `${(i % 3 - 0.9) / 100},${(i % 5 - 2) / 100}`).join("\n");
-  for (const [id, v] of [["screenData", "a,b\n1,2"], ["boot", 300], ["block", 9], ["sfreq", 12]]) { const a = app(); a.$("screenData").set(cols); a.$("runScreen").fire("click"); assert.ok(a.shown("screenResult"), a.$("screenErr").textContent); a.$(id).set(v); assert.ok(!a.shown("screenResult"), id); }
+  for (const [id, v] of [["screenData", "a,b\n1,2"], ["boot", 300], ["block", 9], ["sfreq", 12]]) { const a = app(); a.$("screenData").set(cols); a.$("sfreq").set(252); a.$("runScreen").fire("click"); assert.ok(a.shown("screenResult"), a.$("screenErr").textContent); a.$(id).set(v); assert.ok(!a.shown("screenResult"), id); }
 });
 
 test("a question about the old numbers goes away when new ones are put in, so it can't overwrite them", () => {
-  const a = app(); a.$("data").set(Array.from({ length: 80 }, (_, i) => 10000 + i * 7 - (i % 5) * 30).join("\n")); a.$("run").fire("click"); assert.equal(a.$("inputNotice").style.display, "block"); assert.ok(!a.shown());
+  const a = app(); a.$("data").set(Array.from({ length: 80 }, (_, i) => 10000 + i * 7 - (i % 5) * 30).join("\n")); a.$("freq").set(252); a.$("run").fire("click"); assert.equal(a.$("inputNotice").style.display, "block"); assert.ok(!a.shown());
   a.$("data").set(LOSING); assert.equal(a.$("inputNotice").style.display, "none");
 });
 
@@ -125,9 +125,9 @@ test("converted numbers keep the file's frequency, dates and warnings through ev
 });
 
 test("a file with several possible columns gets no verdict until the person has chosen one, and the choice can be changed", () => {
-  const a = app(), sheet = "Date,Gross,Net,60/40 Blend\n" + NYSE.map((d, i) => [d, wave(i) + 0.0002, wave(i), wave(i + 9)].map((x) => (typeof x === "number" ? x.toFixed(5) : x)).join(",")).join("\n");
+  const a = app(), sheet = "Date,Gross,Net,S&P 500 TR\n" + NYSE.map((d, i) => [d, wave(i) + 0.0002, wave(i), wave(i + 9)].map((x) => (typeof x === "number" ? x.toFixed(5) : x)).join(",")).join("\n");
   a.file(sheet, "gips.csv"); a.$("run").fire("click"); assert.ok(!a.shown()); const ask = a.$("inputNotice").innerHTML;
-  assert.match(ask, /Which column is your strategy\?/); assert.match(ask, /value="2" checked[^>]*>[^]*?<b>Net<\/b>[^]*?first entry 0\.00060/); assert.match(ask, /<b>60\/40 Blend<\/b>/); a.$("run").fire("click"); assert.ok(!a.shown(), "pressing Run again is not an answer");
+  assert.match(ask, /Which column is your strategy\?/); assert.match(ask, /value="2" checked[^>]*>[^]*?<b>Net<\/b>[^]*?first entry 0\.00060/); assert.match(ask, /<b>S&amp;P 500 TR<\/b>/); a.$("run").fire("click"); assert.ok(!a.shown(), "pressing Run again is not an answer");
   a.$("noticeColumn").fire("click"); assert.ok(a.shown()); assert.match(a.$("readNote").textContent, /from the column “Net”/); assert.equal(a.$("otherColumn").style.display, ""); a.$("trials").set(50); a.$("run").fire("click"); assert.ok(a.shown(), "asked once");
   a.$("otherColumn").fire("click"); assert.ok(!a.shown()); a.$("noticeColumn").fire("click"); a.$("data").set(sheet + "\n2024-01-02,0.01,0.01,0.01"); a.$("run").fire("click"); assert.ok(!a.shown(), "another file, another question");
   a.file("Date,Return,S&P 500\n" + NYSE.map((d, i) => d + "," + wave(i).toFixed(5) + "," + wave(i + 5).toFixed(5)).join("\n")); a.$("run").fire("click"); assert.ok(!a.shown(), "two columns of numbers: always a question"); a.$("noticeColumn").fire("click"); assert.ok(a.shown()); a.file("Date,Return\n" + NYSE.map((d, i) => d + "," + wave(i).toFixed(5)).join("\n")); a.$("run").fire("click"); assert.ok(a.shown(), "one column: no question"); assert.equal(a.$("otherColumn").style.display, "none");
@@ -167,7 +167,23 @@ test("a frequency the person chose is used for whatever is pasted next, in the a
   assert.match(a.$("readNote").textContent, /^We read 84 monthly returns/); assert.equal(a.$("freq").value, "12"); a.$("data").set(bare(0) + "\n0.01"); a.$("run").fire("click"); assert.match(a.$("readNote").textContent, /^We read 85 monthly/); a.$("clear").fire("click"); assert.equal(a.$("freq").value, "12"); a.$("data").set(bare(3)); a.$("run").fire("click"); assert.match(a.$("readNote").textContent, /^We read 84 monthly/);
   a.file("Date,Return\n" + NYSE.map((d, i) => d + "," + wave(i).toFixed(5)).join("\n")); a.$("run").fire("click"); assert.match(a.$("readNote").textContent, /daily returns.*You had chosen monthly, but the dates in this file are daily, so we used daily\./); assert.equal(a.$("freq").value, "252");
   a.$("data").set(bare(5)); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /Choose how often/); assert.equal(a.$("freq").value, "");
-  const s = app(), grid = "a,b\n" + [...Array(84)].map((_, i) => wave(i) + "," + wave(i + 5)).join("\n"); s.$("sampleScreen").fire("click"); s.$("sfreq").set(12); s.$("screenData").set(grid); s.$("runScreen").fire("click"); assert.equal(s.$("sfreq").value, "12"); const year = (x) => +/Best annual return[^]*?>(-?[\d.]+)%/.exec(x.$("sMetrics").innerHTML)[1]; assert.ok(year(s) < 3, String(year(s)));
+  const s = app(), grid = "a,b\n" + [...Array(84)].map((_, i) => wave(i) + "," + wave(i + 5)).join("\n"); s.$("sampleScreen").fire("click"); s.$("sfreq").set(12); s.$("screenData").set(grid); s.$("runScreen").fire("click"); assert.equal(s.$("sfreq").value, "12"); const year = (x) => +/Best annual return[^]*?>(-?[\d.]+)%/.exec(x.$("sMetrics").innerHTML)[1]; assert.ok(year(s) < 3, String(year(s))); assert.match(s.$("sBlurb").textContent, /We read 84 monthly returns for each candidate, the frequency you chose\./);
+});
+
+test("numbers without dates are never read as daily unless the list says so: a first visit, the sample, Back, a reload, the screener", () => {
+  const bare = (k) => [...Array(84)].map((_, i) => wave(i + k).toFixed(5)).join("\n"), asks = (a, err = "err", list = "freq") => { assert.match(a.$(err).textContent, /Choose how often/); assert.equal(a.$(list).value, ""); };
+  const fresh = app(); fresh.$("data").set(bare(0)); fresh.$("run").fire("click"); assert.ok(!fresh.shown()); asks(fresh);
+  const after = app(); after.$("samplePass").fire("click"); assert.equal(after.$("freq").value, "252"); after.$("data").set(bare(0)); assert.equal(after.$("freq").value, "", "the sample's frequency goes with the sample"); after.$("run").fire("click"); asks(after); after.$("freq").set(12); after.$("run").fire("click"); assert.match(after.$("readNote").textContent, /^We read 84 monthly/);
+  const back = app(); back.$("data").value = bare(0); back.$("freq").value = "12"; back.$("run").fire("click"); assert.match(back.$("readNote").textContent, /^We read 84 monthly/, "the browser put both back without telling the page");
+  const grid = "a,b,c\n" + [...Array(84)].map((_, i) => [0, 5, 9].map((k) => wave(i + k)).join(",")).join("\n"), s = app(); s.$("screenData").set(grid); s.$("runScreen").fire("click"); assert.ok(!s.shown("screenResult")); asks(s, "screenErr", "sfreq");
+  s.$("sampleScreen").fire("click"); s.$("runScreen").fire("click"); assert.ok(s.shown("screenResult")); assert.match(s.$("sMetrics").innerHTML, /500, daily/); s.$("screenData").set(grid); s.$("runScreen").fire("click"); assert.ok(!s.shown("screenResult")); asks(s, "screenErr", "sfreq");
+  const b = app(); b.$("screenData").value = grid; b.$("sfreq").value = "12"; b.$("runScreen").fire("click"); assert.match(b.$("sBlurb").textContent, /84 monthly returns for each candidate/);
+});
+
+test("losses larger than the starting value, and balances of 0, are refused instead of turning into gains", () => {
+  const a = app(); a.file("Date,P&L\n" + NYSE.map((d, i) => d + "," + (wave(i) * 9000 - 40).toFixed(2)).join("\n")); a.$("run").fire("click"); a.$("noticeCapital").value = "1000"; a.$("noticeDollar").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /^The losses are larger than a starting value of 1,000: nothing would be left on 2021-\d\d-\d\d\. Enter the account value/);
+  a.$("noticeCapital").value = "200000"; a.$("noticeDollar").fire("click"); assert.ok(a.shown()); assert.equal(a.$("err").style.display, "none"); assert.match(a.$("readNote").textContent, /worked out from the profit amounts in your file on a starting value of 200,000\./); assert.match(a.$("metrics").innerHTML, /-\d/);
+  a.file("Date,Balance\n" + NYSE.map((d, i) => d + "," + (i === 400 ? 0 : 1000 + i * 3 + 9 * Math.sin(i)).toFixed(2)).join("\n")); a.$("run").fire("click"); if (a.$("inputNotice").innerHTML.includes("noticeConvert")) { a.$("noticeConvert").fire("click"); assert.match(a.$("err").textContent, /An account value of 0 or less/); } assert.ok(!a.shown());
 });
 
 test("a MetaTrader statement is read as its closed trades after costs, asks for the starting value, and one we don't know is refused", () => {
