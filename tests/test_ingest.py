@@ -881,6 +881,61 @@ def test_trailing_returns_below_a_year_table_are_no_table_of_their_own(tmp_path)
         got = read_table(str(path))
         assert len(got.frame) == 72 and not any(u.stop for u in got.unused), head
         assert any(name in u.text for u in got.unused), head
-    path.write_text(_month_table([*table[:4], "", "Period,Alpha,Beta,Gamma,Delta,Eps,Zeta,Eta,Theta,Iota,Kappa,Lambda,Mu",
-                                  *table[4:]], "Year,"))
+    other = "Period,Alpha,Beta,Gamma,Delta,Eps,Zeta,Eta,Theta,Iota,Kappa,Lambda,Mu"
+    path.write_text(_month_table([*table[:4], "", other, *table[4:]], "Year,"))
     assert [u.why for u in read_table(str(path)).unused if u.stop] == ["a year below other headings"] * 2
+
+
+def _name_files():
+    n = 60
+    days = [f"{d:%m/%d/%Y}" for d in pd.date_range("2019-01-31", periods=n, freq=pd.offsets.MonthEnd())]
+
+    def rows(name, k):
+        return [f"{name}{',' if name else ''}{d},{((i * k) % 7) - 2.9:.2f}%" for i, d in enumerate(days)]
+    smith, total = rows("Smith IRA", 3), rows("Total Portfolio", 5)
+    head = "Portfolio,Date,Net"
+    pair = [r for two in zip(smith, total) for r in two]
+    return {
+        "one name": [head, *total], "total last": [head, *smith, *total], "mixed": [head, *pair],
+        "newest first": [head, *smith[::-1], *total[::-1]],
+        "numbers": ["Account Number,Date,Net", *rows("10001", 3), *rows("10002", 5)],
+        "two columns": ["Fund,Class,Date,Net", *(r for f in ("Alpha", "Beta") for c in "AI"
+                                                 for r in rows(f"{f},{c}", ord(f[0]) + ord(c)))],
+        "typed once": ["Account,Date,Net", *(r if not i else r[r.index(","):] for a in (smith, total)
+                                             for i, r in enumerate(a))],
+        "own lines": ["Smith IRA,", "Date,Net", *rows("", 3), ",", "Jones Trust,", "Date,Net", *rows("", 5)],
+        "renamed": [head, *rows("Growth Plus", 3)[:50], *rows("Max Growth", 3)[50:]],
+        "status": ["Status,Date,Net", *rows("Final", 3)[:55], *rows("Estimate", 3)[55:]],
+        "a statistic": [head, *smith, f"Best Month,{days[8]},4%", "Total,,99%"],
+        "blank names": [head, *(r for i, r in enumerate(rows("", 3)) for r in [f",{r}", f"Total,{days[i]},12%"]
+                                if not r.startswith("Total") or i % 12 == 11)],
+    }
+
+
+def test_rows_for_several_names_are_told_apart_as_on_the_website(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log("
+          "JSON.stringify(f.map(t=>{const one=(n,w)=>{const r=I.parseInput(t,undefined,w);return [n,r.values,"
+          "r.unused.map(u=>[u.line||0,u.text,u.why])]},r=I.parseInput(t);return [r.names&&r.names.renamed,!r.names?"
+          "[one(null)]:r.names.list.map((x,i)=>one(x.name,i)).concat(r.names.renamed?[one('all','all')]:[])]})))")
+    files = {k: "\n".join(v) for k, v in _name_files().items()}
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(list(files.values())), capture_output=True,
+                         text=True, check=True)
+    path, several = tmp_path / "t.csv", []
+    for (kind, text), (renamed, names) in zip(files.items(), json.loads(out.stdout)):
+        path.write_text(text)
+        if renamed is not None:
+            several.append(kind)
+            with pytest.raises(SystemExit, match="change over time" if renamed else f"rows for {len(names)} names"):
+                read_table(str(path))
+        for name, values, unused in names:
+            table = read_table(str(path), name=name)
+            it = str(table.frame.columns[0])
+            np.testing.assert_allclose(table.frame[it].dropna().to_numpy(), values, atol=1e-9, err_msg=kind)
+            assert [[u.line, u.text, u.why] for u in table.left_out([it])] == unused, kind
+    assert several == [k for k in files if k not in ("one name", "status", "a statistic")]
+    path.write_text(files["mixed"])
+    with pytest.raises(SystemExit, match="screener compares columns"):
+        main(["screen", str(path)])
+    path.write_text(files["mixed"].replace("Smith IRA,", "").replace("Total Portfolio,", "").replace("Portfolio,", ""))
+    with pytest.raises(SystemExit, match="more than one return for the same date, such as 2019-01-31"):
+        read_table(str(path))

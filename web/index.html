@@ -389,6 +389,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
+        <button type="button" class="linklike" id="otherName" style="display:none">Choose other rows</button>
         <button type="button" class="linklike" id="otherSheet" style="display:none">Choose another sheet</button>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
@@ -746,6 +747,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       html=(tables ? '<b>Which table is your strategy?</b> Your file has several tables of monthly returns. Choose your own returns after fees, not a benchmark or returns before fees.' : ready.perTrade ? '<b>Which column is the result?</b> Your file is a list of trades. Choose the profit of each trade.' : '<b>Which column is your strategy?</b> Your file has several columns of numbers. Choose your own returns after fees, not a benchmark or an amount of money.')+'<div role="radiogroup" aria-label="'+(tables ? 'Tables' : 'Columns')+' in your file" style="margin:8px 0 0">'
         +ready.choices.map(function(c){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyColumn" value="'+c.col+'"'+(ready.clear && c.col===ready.col ? ' checked' : '')+' style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(c.name)+'</b> <span style="color:var(--muted)">'+(c.span ? c.span+', ' : '')+'first entry '+esc(c.eg)+'</span></span></label>'; }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeColumn">Use this '+(tables ? 'table' : 'column')+'</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='name'){
+      var row=function(value, name, more){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyName" value="'+value+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(name)+'</b> <span style="color:var(--muted)">'+esc(more)+'</span></span></label>'; }, head=ready.heads.filter(Boolean).map(function(h){ return '\u201c'+esc(h)+'\u201d'; }).join(' and ');
+      html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.')+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
+        +(ready.renamed ? row('all', 'All of the rows', 'one record under '+ready.list.length+' names') : '')+ready.list.map(function(x,i){ return row(i, x.name, x.n.toLocaleString('en-US')+(x.n===1 ? ' row, ' : ' rows, ')+x.from+(x.n===1 ? '' : ' to '+x.to)); }).join('')
+        +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeName">Use these rows</button><span id="noticeNone" role="status"></span></div>';
     } else if(kind==='total'){
       var last=raw[raw.length-1], num=function(x){ return x.toLocaleString('en-US', { maximumFractionDigits:2 }); }, up=function(x){ return x<0 ? 'Down '+num(-x)+'% since the start' : 'Up '+num(x)+'% since the start'; };
       var means={ level:'An account value or index', decimal:up(last*100), percent:up(last) }, one=ready.units.length===1;
@@ -777,6 +783,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
       $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
+    if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
@@ -826,9 +833,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(statement($('data').value)){ if($('err').style.display==='block') return; }      // copied from a statement and pasted
     var text = $('data').value, known = box.at(text), read = box.read(text), returns = read.values;
     lastRead = read; $('otherSheet').style.display = known.file && known.file.sheets ? '' : 'none';
-    if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(returns.length < 2 && !(read.names && read.names.ask)){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
     if(read.hint && !read.converted){ $('result').style.display='none'; showErr(read.hint); return; }
     if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
+    if(read.names && read.names.ask && !read.converted){ $('result').style.display='none'; showNotice('name', returns, read.names); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     var ppy = box.frequency(text, read, $('freq').value);
     $('freq').value = ppy ? String(ppy) : '';
@@ -858,7 +866,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); $('attSubject').value=''; }      // typed for another record
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
-      $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
+      $('otherName').style.display = read.names ? '' : 'none'; $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
       [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
       track('audit_run', { verdict: res.verdict });
@@ -1045,7 +1053,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
-      dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of,
+      dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined },
@@ -1207,6 +1215,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
     var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
+  $('otherName').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.name($('data').value, null); checkStale(); run(); });
   $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
@@ -1693,6 +1702,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
     var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
     var when = parseInput($('screenData').value), wrong = (when.order==='unsorted' ? 'The dates are not in order. ' : '') + (when.ppy===4 && !when.missing && !when.repeats && !when.future ? '' : OGIngest.dateProblem(when));
+    if(when.names && !when.names.renamed || when.hint){ $('screenResult').style.display='none'; showScreenErr(when.hint || 'Your file has rows for several names, such as \u201c' + when.names.list[0].name + '\u201d and \u201c' + when.names.list[1].name + '\u201d. The screener compares columns. Give each version its own column, with one row for each date.'); return; }
     var ppy = when.tradeLog ? Number($('sfreq').value) : screenBox.frequency($('screenData').value, when, $('sfreq').value);
     if(!ppy){ $('screenResult').style.display='none'; showScreenErr((when.tradeLog ? 'Several rows share a date. The screener needs one row for each day, week or month. ' : '') + askFrequency('sfreq', when)); $('sfreq').focus(); return; }
     $('sfreq').value = String(ppy);

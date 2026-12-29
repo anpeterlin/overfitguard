@@ -12,6 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -452,6 +453,176 @@ def _rows(text: str) -> tuple[list[list[str]], bool]:
     return out, False
 
 
+def _dates_of(data: list[_Row], names: list[str] | None) -> list[str] | None:
+    """One date string per row, or None without dates."""
+    if not data:
+        return None
+    width = max(map(len, data))
+    cols = [[r[c] if c < len(r) else "" for r in data] for c in range(width)]
+    header = [n.lower().replace("_", " ") for n in names] if names else None
+    return _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)[1]
+
+
+# Rows for several names in one list: the accounts of a household, a fund and its index, a composite that was renamed.
+# Headings of what was traded, whose rows add up; of facts that aren't names; and of names.
+_TRADED = re.compile(r"\b(symbol|ticker|instrument|market|contract|security|cusip|isin|sedol|sector|asset class|side|"
+                     r"direction|action|order|trade|currency|ccy|exchange)\b")
+_FACT = re.compile(r"\b(status|state|notes?|comments?|remarks?|flag|custodian|broker|administrator|auditor|manager|"
+                   r"source|currency|ccy|final|estimated?|benchmark name|as of)\b|\best\b")
+_NAMED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|strategy|client|household|family|entity|"
+                    r"partnership|sleeve|mandate|program(me)?|product|model|series|vehicle|class|name|investor|owner)\b")
+_NUMBERED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|client|household|entity|series|class|ids?|code|"
+                       r"no|number)\b|#")
+_NOT_NUMBERED = re.compile(r"value|balance|asset|amount|return|equity|fees?\b|number of|# of|%")
+_STATE = re.compile(
+    r"\W*(final|actual|estimated?|est|prelim(inary)?|audited|unaudited|revised|confirmed|pending|live|open|closed|yes|"
+    r"no|y|n|f|e|p|a|true|false|x|buy|sell|long|short|bought|sold|usd|eur|gbp|chf|cad|aud|jpy)\W*", re.IGNORECASE)
+_CALENDAR = re.compile(
+    r"\W*((fiscal|calendar|year|quarter|qtr|month|week|half|day|fy|cy|ye|yr|q[1-4]|[1-4]q|[hw]\d{1,2}|mon|tue|wed|thu|"
+    r"fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)day|jan[a-z]*|feb[a-z]*|mar(ch)?|apr(il)?|may|june?|july?|"
+    r"aug(ust)?|sep[a-z]*|oct(ober)?|nov[a-z]*|dec[a-z]*|\d{1,2}|(fy|cy|ye|q[1-4])?(19|20)?\d{2}([hq][1-4])?|"
+    r"(19|20)\d{2})(\W+|$))+", re.IGNORECASE)
+
+
+class _Label(NamedTuple):
+    """A column that may hold names: its cells, how many different ones, its heading and place."""
+    cells: list[str]
+    count: int
+    head: str
+    at: int
+    strong: bool
+    words: bool
+    whole: bool
+
+
+class Name(NamedTuple):
+    """A name in the file: its cells, its rows, and the days it runs between."""
+    cells: list[str]
+    rows: list[int]
+    first: int
+    last: int
+
+    def __str__(self) -> str:
+        return ", ".join(filter(None, self.cells)) or "rows without a name"
+
+
+def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: list[str] | None, title: str
+              ) -> tuple[list[str], list[int], list[Name], bool] | None:
+    """Which rows belong to which name: (headings of the columns with the names, those columns, the names, is no date
+    there twice, so that they may be one record?). `title`: the text above the first part, when the names stand on lines
+    of their own."""
+    at = [i for i, v in enumerate(raw or []) if _is_date(v)]
+    if len(at) < 4:
+        return None
+    n, labels = len(data), []
+
+    def repeats(some: list[_Label]) -> int:
+        return len(at) - len({(raw[i].strip(), *(x.cells[i] for x in some)) for i in at})
+
+    def add(cells, head, c, strong):
+        here = [cells[i] for i in at]
+        said, kinds = [v for v in here if v], set(here)
+        if (len(kinds) < 2 or len(kinds) > 0.6 * len(at) or not strong and sum(map(_statistic, kinds)) > len(kinds) / 2
+                or all(map(_STATE.fullmatch, said))
+                or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said)):
+            return
+        labels.append(_Label(cells, len(kinds), head, c, strong, any(re.search("[A-Za-z]{2}", v) for v in said),
+                             len(said) >= 0.95 * len(at)))
+
+    twice, slack = repeats([]), int(0.05 * len(at))
+    for c in range(max(map(len, data))):
+        h = header[c] if header and c < len(header) else ""
+        if c in used or _TRADED.search(h) or _FACT.search(h):
+            continue
+        cells = [r[c] if c < len(r) else "" for r in data]
+        cells = ["" if _BLANK.match(v) else re.sub("\\s*[*\u2020\u2021]+$", "", v.strip()) for v in cells]
+        some = [v for v in cells if v]
+        numbers = sum(map(_is_number, some))
+        if not some or numbers > len(some) / 2 and not (
+                all(re.fullmatch("[0-9]+", v) for v in some) and _NUMBERED.search(h) and not _NOT_NUMBERED.search(h)):
+            continue
+        strong = bool(_NAMED.search(h))
+        add(cells, h, c, strong)
+        if strong and len(some) < n and cells[at[0]]:      # typed once, above its other rows
+            last, down = "", []
+            for v in cells:
+                last = v or last
+                down.append(last)
+            add(down, h, c, strong)
+    part, starts, own = title, 0, []
+    for i, r in enumerate(data):
+        said = [c for c in r if c]
+        if i < at[-1] and not _is_date(raw[i]) and len(said) == 1 and not _numeric(said[0]) and not _statistic(
+                said[0]) and len(said[0]) < 80:
+            part, starts = said[0], starts + 1
+        own.append(part)
+    if starts:
+        add(own, "", -1, True)
+    pick: list[_Label] = []
+    if twice > slack or twice and any(x.strong for x in labels):
+        most = min(slack, twice / 4)
+        fine = sorted((x for x in labels if repeats([x]) <= most), key=lambda x: (x.count, not x.words, not x.strong))
+        pick = fine[:1]
+        if not pick:
+            every = [x for i, x in enumerate(labels) if not any(y.at == x.at for y in labels[i + 1:])]
+            if len(every) > 1 and repeats(every) <= most:
+                for x in sorted(every, key=lambda x: (x.strong, -x.count)):
+                    less = [y for y in every if y is not x]
+                    if less and repeats(less) <= most:
+                        every = less
+                pick = every
+    elif not twice:
+        in_time = [i for _, i in sorted(zip(_read_days([raw[i] for i in at])[0], at))]
+
+        def runs(x):
+            return 1 + sum(x.cells[a] != x.cells[b] for a, b in zip(in_time, in_time[1:]))
+
+        pick = sorted((x for x in labels if x.whole and x.words and (x.strong or runs(x) == x.count and x.count < 7)),
+                      key=lambda x: (not x.strong, x.count))[:1]
+    if not pick:
+        return None
+    days, by = _read_days([v if _is_date(v) else "" for v in raw])[0], {}
+    for i in at:
+        by.setdefault(tuple(x.cells[i] for x in pick), []).append(i)
+    names = [Name(list(k), v, min(d), max(d)) for k, v in by.items()
+             for d in [[days[i] for i in v if days[i] is not None] or [0]]]
+    return ([x.head for x in pick], [x.at for x in pick], names if twice else sorted(names, key=lambda x: x.first),
+            not twice)
+
+
+def _chosen(found: tuple, name: str | None, path: str) -> tuple[list[int], str]:
+    """The rows of the name asked for, or of all when they are one record, and a note. Stops with a list otherwise."""
+    heads, _, names, renamed = found
+    asked = (name or "").strip().lower()
+    if name == "":
+        if not renamed:
+            raise SystemExit(f"{path} has rows for {len(names)} names, such as {str(names[0])!r} and "
+                             f"{str(names[1])!r}. The screener compares columns: give each version its own column, "
+                             "with one row for each date.")
+        asked = "all"
+    if renamed and asked == "all":
+        listed = ", ".join(repr(str(x)) for x in names)
+        return [i for x in names for i in x.rows], (
+            f"the rows of {path} have {len(names)} names, one after the other: {listed}. "
+            "You said that they are one record.")
+    hit = [x for x in names if str(x).lower() == asked] if name is not None else []
+    if len(hit) == 1:
+        rest = [repr(str(x)) for x in names if x is not hit[0]]
+        more = f" and {len(rest) - 5} more" if len(rest) > 5 else ""
+        return hit[0].rows, f"used the rows for {str(hit[0])!r}. Not included: {', '.join(rest[:5])}{more}."
+
+    def iso(d):
+        return f"{date(1970, 1, 1) + timedelta(days=d):%Y-%m-%d}"
+    where = f" in {' and '.join(repr(h) for h in heads if h)}" if any(heads) else ""
+    listed = "\n".join(f"  {str(x)!r}, {len(x.rows):,} row{'s' * (len(x.rows) != 1)}, {iso(x.first)} to {iso(x.last)}"
+                       for x in names)
+    raise SystemExit(f"{path} has no rows named {name!r}. It has:\n{listed}" if name is not None else
+                     f"The names of the rows in {path}{where} change over time:\n{listed}\nIf they are one record that "
+                     "was renamed, add --name all. Otherwise choose one with --name." if renamed else
+                     f"{path} has rows for {len(names)} names{where}, with the same dates:\n{listed}\nChoose your own "
+                     f"returns after fees with --name, such as --name {str(names[0])!r}.")
+
+
 def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list[_Row], list[_Row], list[_Row]]:
     """(headings, data rows, the totals below the data, the rows above the headings)."""
     width, head = _mode([len(r) for r in rows]), -1
@@ -465,9 +636,15 @@ def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list
     if head < 0 and any(c and not _is_number(c) and not _looks_like_date(c) for c in rows[0]):
         head = 0
     data, tail = rows[head + 1:], []
-    # Below the record: totals, statistics and notes. A row with a date is never one of them.
+    raw = _dates_of(data, rows[head] if head >= 0 and len(rows[head]) == width else None) if wide else None
+    first = [r[0] for r in data]
+    # Below the record: totals, statistics and notes. A row with a date where the others have theirs is a row of the
+    # record, whatever it is called: "Total Portfolio", "Max Growth".
     while len(data) > 1:
-        r = data[-1]
+        r, k = data[-1], len(data) - 1
+        if raw and _is_date(raw[k]) and not (first.count(r[0]) == 1 and k > 11 and _statistic(r[0])
+                                             and raw.index(raw[k]) < k):
+            break
         total = _SUMMARY_ROW.match(r[0]) or wide and not _looks_like_date(r[0]) and _statistic(r[0])
         note = wide and r[0] and not any(_is_number(c) or _looks_like_date(c) for c in r)
         if not total and not note:
@@ -681,8 +858,9 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
     return out
 
 
-_PERIOD_WORD = re.compile(r"\b(ytd|itd|qtd|mtd|inception|annuali[sz]ed|cumulative|trailing|years?|yrs?|months?|mos?|\d+[my])\b",
-                          re.IGNORECASE)
+_PERIOD_WORD = re.compile(
+    r"\b(ytd|itd|qtd|mtd|inception|annuali[sz]ed|cumulative|trailing|years?|yrs?|months?|mos?|\d+[my])\b",
+    re.IGNORECASE)
 _OTHER_BLOCK = re.compile(r"trailing|annuali[sz]ed|since inception|period returns?|summary|statistics", re.IGNORECASE)
 
 
@@ -1270,9 +1448,10 @@ def _table_hint(names: list[str], first: list[str]) -> str:
     return ""
 
 
-def read_table(path: str, column: str | None = None) -> Table:
+def read_table(path: str, column: str | None = None, name: str | None = None) -> Table:
     """Read a CSV: numeric columns only, dates taken out, oldest row first. `column`: the table to read, when
-    the file has several year-by-month tables."""
+    the file has several year-by-month tables. `name`: whose rows to read, when the file has rows for several names,
+    or 'all' for one record that was renamed; '' for a screener, which compares columns."""
     try:
         with open(path, "rb") as fh:
             blob = fh.read()
@@ -1318,6 +1497,30 @@ def read_table(path: str, column: str | None = None) -> Table:
     unused = [Left(_row_text(r), "money in or out, not a result", r.line) for r in before
               if id(r) not in kept and any(map(_CASH_MOVE.match, r))]
     unused += [Left(_row_text(r), "figures about the record", r.line) for r in tail]
+    hold, notes = [], []
+    if split:
+        raw = _dates_of(data, names)
+        if raw:      # totals and averages between the rows of the record, without a date
+            total = [not _is_date(v) and any(map(_numeric, r)) and bool(
+                _SUMMARY_ROW.match(next(filter(None, r))) or _statistic(next(filter(None, r))))
+                     for v, r in zip(raw, data)]
+            unused += [Left(_row_text(r), "figures about the record", r.line) for r, t in zip(data, total) if t]
+            data, raw = [r for r, t in zip(data, total) if not t], [v for v, t in zip(raw, total) if not t]
+        if raw and not trades:
+            cols = [list(c) for c in zip(*data)]
+            over = [c for r in [r for r in above if any(r)][-1:] for c in r if c]
+            found = _names_in(data, header, _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols],
+                                                        header)[0], raw, over[0] if len(over) == 1 else "")
+            if found:
+                keep, note = _chosen(found, name, path)
+                hold, notes, days = found[1], [note], _read_days([v if _is_date(v) else "" for v in raw])[0]
+                if name is not None and name.strip().lower() in ("", "all"):
+                    keep.sort(key=lambda i: (days[i] is None, days[i] or 0, i))
+                known = {i for x in found[2] for i in x.rows}
+                data = [data[i] for i in keep] + [r for i, r in enumerate(data)
+                                                  if i not in known and any(map(_numeric, r))]
+    if name and not hold:
+        raise SystemExit(f"{path} has no rows for several names, so leave out --name.")
     cols = [list(c) for c in zip(*data)]
     names = [(names[i] if names and i < len(names) else "") or (f"column {i + 1}" if not names else f"cfg_{i}")
              for i in range(width)]
@@ -1329,10 +1532,12 @@ def read_table(path: str, column: str | None = None) -> Table:
     dated = [bool(raw) and _is_date(raw[k]) for k in range(len(data))]
 
     def table(*args, **more):
-        return Table(*args, sparse=sparse, unused=unused, marked=marked, **more)
+        out = Table(*args, sparse=sparse, unused=unused, marked=marked, **more)
+        out.notes[:0] = notes
+        return out
 
     for i in range(width):
-        if i in used or not filled[i]:
+        if i in used or i in hold or not filled[i]:
             continue
         n = _to_number(cols[i])
         share = n.notna().sum() / len(filled[i])
@@ -1345,25 +1550,25 @@ def read_table(path: str, column: str | None = None) -> Table:
             step = np.diff(n.to_numpy())
             if (step > 0).all() or (step < 0).all():
                 continue
-        name, k = names[i], 2
-        while name in out:
-            name, k = f"{names[i]} ({k})", k + 1
-        out[name] = n
+        it, k = names[i], 2
+        while it in out:
+            it, k = f"{names[i]} ({k})", k + 1
+        out[it] = n
         if share <= 0.8:
-            sparse.append(name)
+            sparse.append(it)
         if _has_pct(cols[i]):
-            signed.add(name)
+            signed.add(it)
         # Text where a return should be. Without a date and without a digit it is a note.
         for k, (cell, x) in enumerate(zip(cols[i], n)):
             r = data[k]
             if x == x:
                 if i in r.marks or any(c in r.marks for c in used):
-                    marked.setdefault(name, []).append(raw[k] if raw else f"row {r.line}")
+                    marked.setdefault(it, []).append(raw[k] if raw else f"row {r.line}")
             elif _said(cell) and (dated[k] or re.search(r"\d", cell) and (not raw or any(map(_numeric, r)))):
                 unused.append(Left(cell, "not a number we can read", r.line, at=i, cell=split and width > 1, stop=True,
-                                   column=name))
+                                   column=it))
         if raw:
-            unused += [Left(_row_text(r), "above the headings", r.line, stop=True, column=name) for r in above
+            unused += [Left(_row_text(r), "above the headings", r.line, stop=True, column=it) for r in above
                        if len(r) > i and _numeric(r[i]) and any(c < len(r) and _looks_like_date(r[c]) for c in used)]
     if not out:
         raise SystemExit(f"No numeric return column found in {path}.")
@@ -1393,7 +1598,15 @@ def read_table(path: str, column: str | None = None) -> Table:
         if down and not up:
             frame = frame.iloc[::-1].reset_index(drop=True)
         return table(frame, None, 0, [], signed, "unread", unread, spacing_of(days)[0] if bad else None)
-    dates, notes = _index(days), []
+    # Months or weeks that come several times are several records, not trades to add up.
+    once = sorted(set(days))
+    if not trades and len(once) > 3 and len(days) - len(once) > 0.05 * len(days) and (
+            spacing_of(once)[0] != 252 or up and down):
+        eg = next(d for i, d in enumerate(days) if d in days[:i])
+        raise SystemExit(f"{path} has more than one return for the same date, such as "
+                         f"{date(1970, 1, 1) + timedelta(days=eg):%Y-%m-%d}, and there is no telling which belong "
+                         "together. Keep one record, or add a column that names the record of each row.")
+    dates, said = _index(days), []
     if len(days) > 1 and (trades or (len(days) - 1 - up - down) > 0.1 * (len(days) - 1)):
         if down and not up:
             frame, dates = frame.iloc[::-1].reset_index(drop=True), dates[::-1]
@@ -1414,8 +1627,8 @@ def read_table(path: str, column: str | None = None) -> Table:
     order = "asc"
     if down:
         frame, dates, order = frame.iloc[::-1], dates[::-1], "reversed"
-        notes.append(f"{path} lists the newest date first; reading it oldest first.")
-    return _ended(table(frame.set_axis(dates, axis=0), dates, 0, notes, signed, order,
+        said.append(f"{path} lists the newest date first; reading it oldest first.")
+    return _ended(table(frame.set_axis(dates, axis=0), dates, 0, said, signed, order,
                         no_day=all(map(_NO_DAY.match, raw))), spacing_of(days)[0])
 
 

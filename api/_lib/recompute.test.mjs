@@ -59,7 +59,7 @@ test('a report is never signed with an assumed trial count', () => {
 const NOW = Date.UTC(2026, 11, 1), DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), wd = (d) => new Date(d).getUTCDay();
 const span = (a, b, keep = () => true) => { const o = []; for (let d = Date.parse(a); d <= Date.parse(b); d += DAY) if (keep(d)) o.push(d); return o; };
 const some = (n) => Array.from({ length: n }, (_, i) => 0.0004 + 0.012 * Math.sin(i * 12.9898) * Math.cos(i * 4.137));
-const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', from: 'returns', unused: 0 }, ...more }; };
+const body = (l, more = {}) => { const dates = l.map((d) => (typeof d === 'string' ? d : iso(d))); return { returns: some(l.length), dates, ppy: 252, period_start: dates[0], period_end: dates.at(-1), read: { column: 'Net return', rows: null, from: 'returns', unused: 0 }, ...more }; };
 const submit = (l, more) => () => checkSubmission(body(l, more), NOW);
 const open = (d) => OGIngest.tradingDay(d), ny = span('2020-01-02', '2024-12-31', open), monthEnds = (n) => Array.from({ length: n }, (_, i) => Date.UTC(2020, i + 1, 0)), fridays = span('2020-01-03', '2024-12-27', (d) => wd(d) === 5);
 
@@ -106,7 +106,7 @@ test('checkSubmission: an answer belongs to exactly the days that were asked abo
 });
 
 test('checkSubmission: how the returns were worked out is stated, and balances need the issuer\u2019s word that no money moved', () => {
-  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read: read && read.from ? { unused: 0, ...read } : read });
+  const months = monthEnds(72), at = (read) => submit(months, { ppy: 12, read: read && read.from ? { unused: 0, rows: null, ...read } : read });
   assert.deepEqual(at({ column: 'Net return', from: 'returns', text: ['We are the best.'], start: 5 })(), { column: 'Net return', from: 'returns', text: ['The returns come from a column that the issuer headed \u201cNet return\u201d.', 'They were submitted as returns.'] });
   for (const no_flows of [undefined, false, 'yes', 1]) assert.throws(at({ column: null, from: 'balances', no_flows }), /needs your statement/); assert.match(at({ column: 'NAV', from: 'balances', flows: 'none' })().text[1], /worked out from them, so a deposit would look like a gain\. The issuer says that no money was added or taken out/);
   assert.deepEqual(at({ column: 'NAV', from: 'balances', no_flows: true })().flows, 'none'); assert.doesNotMatch(at({ column: null, from: 'balances', flows: 'unit' })().text.join(), /deposit/); assert.throws(at({ column: null, from: 'profits', start: 5e4 }), /needs your statement/); assert.throws(at({ column: null, from: 'returns', trades: true }), /list of trades/);
@@ -135,7 +135,7 @@ test('recompute: balances, running totals and blanks are refused, smoothed fund 
 });
 
 test('checkSubmission: a file with parts that look like returns and were not read gets no report; marked returns are stated', () => {
-  const months = monthEnds(72), at = (more) => submit(months, { ppy: 12, read: { column: 'Net', from: 'returns', unused: 0, ...more } });
+  const months = monthEnds(72), at = (more) => submit(months, { ppy: 12, read: { column: 'Net', rows: null, from: 'returns', unused: 0, ...more } });
   assert.throws(at({ unused: 1 }), /Part of your file looks like returns and wasn\u2019t used/); for (const unused of [undefined, null, 'x', {}]) assert.throws(at({ unused }), /page is out of date/);
   const one = at({ marked: ['2025-12-31', 'x', '2030-01-31'] })(); assert.equal(one.marked_returns, 1); assert.equal(one.text.at(-1), 'The issuer\u2019s file marks 1 return as an estimate or with a note: December 2025.');
   assert.equal(at({ marked: ['2025-10-31', '2025-12-31'] })().text.at(-1), 'The issuer\u2019s file marks 2 returns as estimates or with a note: October 2025; December 2025.'); assert.equal(at({ marked: 'x' })().marked_returns, undefined);
@@ -169,8 +169,17 @@ test('a table is named only in words of its own: one cell in each pair of quotat
   assert.throws(() => at({ above: undefined, title: 'Fund / S&P 500' }), /page is out of date/, 'a page from before sends one made-up title');
 });
 
+test('rows for several names: the report says which were chosen and what else the file holds, or that they are one record', () => {
+  const at = (rows) => submit(monthEnds(72), { ppy: 12, read: { column: 'Net', from: 'returns', unused: 0, rows } })();
+  assert.equal(at({ heads: ['Portfolio'], chosen: ['Total Portfolio'], others: [['Smith IRA'], ['Jones']] }).text[1], 'The file has rows for 3 names. The issuer chose the rows where \u201cPortfolio\u201d is \u201cTotal Portfolio\u201d. Not included: \u201cSmith IRA\u201d and \u201cJones\u201d.');
+  assert.equal(at({ heads: ['Fund', 'Class'], chosen: ['Alpha', 'I'], others: [['Alpha', 'A']], more: 4 }).text[1], 'The file has rows for 6 names. The issuer chose the rows where \u201cFund\u201d is \u201cAlpha\u201d and \u201cClass\u201d is \u201cI\u201d. Not included: \u201cAlpha\u201d and \u201cA\u201d; and 4 more.');
+  assert.match(at({ heads: [null], chosen: ['Smith IRA'], others: [['Jones']] }).text[1], /chose the rows under \u201cSmith IRA\u201d\./); assert.match(at({ heads: [''], chosen: ['A'], others: [['']] }).text[1], /chose the rows named \u201cA\u201d\. Not included: rows without a name\.$/);
+  const one = at({ heads: ['Composite'], chosen: null, others: [['Core'], ['Core Plus']] }); assert.equal(one.text[1], 'The rows of the file have more than one name, one after the other: \u201cCore\u201d and \u201cCore Plus\u201d. The issuer says that they are one record.'); assert.deepEqual(one.rows.one_record_under, [['Core'], ['Core Plus']]);
+  for (const rows of [undefined, {}, { heads: ['A'], chosen: ['x'], others: [] }, { heads: ['A'], others: [['x']] }]) assert.throws(() => at(rows), /page is out of date/);
+});
+
 test('a long title is cut with a sign that it was, and never loses what it says about fees', () => {
-  const title = (s, column) => submit(monthEnds(72), { ppy: 12, read: { ...(column ? { column: s } : { layout: 'table', above: [s], names: [] }), from: 'returns', unused: 0 } })()[column ? 'column' : 'title'];
+  const title = (s, column) => submit(monthEnds(72), { ppy: 12, read: { ...(column ? { column: s, rows: null } : { layout: 'table', above: [s], names: [] }), from: 'returns', unused: 0 } })()[column ? 'column' : 'title'];
   const usual = 'Lakeside Global Long/Short Equity Master Fund, L.P. Class A Interests Monthly Returns Gross of Fees'; assert.equal(title(usual), usual); assert.equal(title(usual, true), usual);
   for (const [end, start] of [['Gross of Fees', 'Gross of fees: '], ['(net of all fees)', 'Net of all fees: '], ['before advisory fees', 'Before advisory fees: '], ['After Fees', 'After fees: '], ['Net', 'Net: ']]) { const t = title('Lakeside '.repeat(30) + end); assert.ok(t.startsWith(start + 'Lakeside'), t); assert.ok(t.endsWith('\u2026') && t.length <= 200, t); }
   const early = title('Net of fees ' + 'Lakeside '.repeat(30)); assert.ok(early.startsWith('Net of fees Lakeside') && early.endsWith('\u2026')); assert.match(title('Gross of fees ' + 'Lakeside '.repeat(30) + 'net of fees'), /^Net of fees: Gross of fees Lakeside/);

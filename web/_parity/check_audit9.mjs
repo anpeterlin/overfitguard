@@ -27,3 +27,40 @@ test("rows for a fund and its benchmark in one table are told apart, and the rep
 test("a year below other headings is never lost in silence", async () => {
   const t = table(), r = await p.go("broken.csv", [...t.slice(0, 7), "", "Period,Alpha,Beta,Gamma,Delta,Eps,Zeta,Eta,Theta,Iota,Kappa,Lambda,Mu", ...t.slice(7)].join("\n"), none); assert.ok(r.shown); assert.equal(r.values.length, 72); assert.match(r.why, /didn’t use everything.*a year below other headings/);
 });
+
+test("a row with a date is never dropped for the name it begins with", async () => {
+  for (const name of ["Total Portfolio", "Max Growth", "Min Vol Equity", "Average Risk", "Best Ideas"]) for (const head of ["Portfolio,Date,Net Return", "Fund,As Of,Net TWR"]) {
+    const r = await p.go("one.csv", [head, ...R.map((x, i) => `${name},${us(i)},${pct(x)}`)].join("\n"), none); reads(r); assert.equal(signed(r).length, 2, name); assert.equal(r.unused, "", name);
+  }
+  const r = await p.go("best.csv", ["Portfolio,Date,Net", ...R.map((x, i) => `Core,${us(i)},${pct(x)}`), `Best Month,${us(9)},${pct(R[9])}`, "Total,,99%"].join("\n"), none); reads(r); assert.match(r.unused, /Best Month.*Total.*figures about the record/); signed(r);
+});
+
+test("rows for several names: the page asks which, and the report says which and what else is there", async () => {
+  const smith = R.map((x, i) => `Smith IRA,${us(i)},${pct(B[i])}`), total = R.map((x, i) => `Total Portfolio,${us(i)},${pct(x)}`), mixed = R.flatMap((_, i) => [smith[i], total[i]]), head = "Portfolio,Date,Net TWR";
+  for (const rows of [[head, ...smith, ...total], [head, ...total, ...smith], [head, ...mixed], [head, ...smith.reverse(), ...total.reverse()]]) {
+    const r = await p.go("accounts.csv", rows.join("\n"), choose("Total Portfolio")); reads(r); assert.match(r.asked[0].text, /rows for several names in “Portfolio”.*Smith IRA 95 rows, 2019-01-31 to 2026-11-30/);
+    assert.equal(signed(r)[1], "The file has rows for 2 names. The issuer chose the rows where “Portfolio” is “Total Portfolio”. Not included: “Smith IRA”."); assert.match(r.read, /We used the rows where “Portfolio” is “Total Portfolio”/);
+  }
+  // an account number, two columns that only together tell the rows apart, a name typed once, and a name on a line of its own
+  const num = await p.go("n.csv", ["Account Number,Date,Net", ...R.map((x, i) => `10001,${us(i)},${pct(B[i])}`), ...R.map((x, i) => `10002,${us(i)},${pct(x)}`)].join("\n"), choose("10002")); reads(num); assert.match(signed(num)[1], /where “Account Number” is “10002”/);
+  const two = await p.go("c.csv", ["Fund,Class,Date,Net", ...["Alpha", "Beta"].flatMap((f) => ["A", "I"].flatMap((c) => R.map((x, i) => `${f},${c},${us(i)},${pct(f + c === "BetaI" ? x : B[i])}`)))].join("\n"), choose("Beta, I")); reads(two); assert.match(signed(two)[1], /rows for 4 names\. The issuer chose the rows where “Fund” is “Beta” and “Class” is “I”\. Not included: “Alpha” and “A”;/);
+  const once = await p.go("o.csv", ["Account,Date,Net", ...R.map((x, i) => `${i ? "" : "Smith"},${us(i)},${pct(B[i])}`), ...R.map((x, i) => `${i ? "" : "Jones"},${us(i)},${pct(x)}`)].join("\n"), choose("Jones")); reads(once);
+  const line = await p.go("l.csv", ["Smith IRA,", "Date,Net", ...R.map((x, i) => `${us(i)},${pct(B[i])}`), ",", "Jones Trust,", "Date,Net", ...R.map((x, i) => `${us(i)},${pct(x)}`)].join("\n"), choose("Jones Trust")); reads(line); assert.match(signed(line)[1], /chose the rows under “Jones Trust”\. Not included: “Smith IRA”/);
+});
+
+test("a name that changes over time: one record or two is the issuer’s word, and it is signed", async () => {
+  const rows = ["Strategy,Date,Net Return", ...R.map((x, i) => `${i < 89 ? "Growth Plus" : "Max Growth"},${us(i)},${pct(x)}`)].join("\n");
+  const r = await p.go("renamed.csv", rows, choose("All of the rows")); reads(r); assert.match(r.asked[0].text, /Are these one record\?/); assert.equal(signed(r)[1], "The rows of the file have more than one name, one after the other: “Growth Plus” and “Max Growth”. The issuer says that they are one record.");
+  const one = await p.go("renamed.csv", rows, choose("Growth Plus")); reads(one, R.slice(0, 89)); assert.match(signed(one)[1], /Not included: “Max Growth”/);
+});
+
+test("columns that hold no names raise no question, and months that come twice without a name are not added up", async () => {
+  const col = (head, f) => [`Date,Net,${head}`, ...R.map((x, i) => `${us(i)},${pct(x)},${f(i)}`)].join("\n");
+  for (const [head, f] of [["Status", (i) => (i > 90 ? "Estimate" : "Final")], ["Note", (i) => (i === 40 ? "new manager" : "")], ["Quarter", (i) => "Q" + (1 + (Math.floor(i / 3) % 4))], ["Fiscal Year", (i) => "FY" + (2019 + Math.floor(i / 12))], ["Custodian", (i) => (i < 50 ? "Schwab" : "Fidelity")], ["Currency", () => "USD"], ["Fund", () => "Lakeside LP"]]) { const r = await p.go("x.csv", col(head, f), none); reads(r); assert.equal(r.asked.length, 0, head); signed(r); }
+  const r = await p.go("twice.csv", ["Date,Net", ...R.map((x, i) => `${us(i)},${pct(x)}`), ...R.map((x, i) => `${us(i)},${pct(B[i])}`)].join("\n"), none); assert.ok(!r.shown); assert.match(r.err, /more than one return for the same date, such as 2019-\d\d-\d\d.*add a column that names/);
+});
+
+test("the screener says that rows for several names need columns", () => {
+  p.w.$("screenData").value = ["Portfolio,Date,Net", ...R.map((x, i) => `Smith,${us(i)},${pct(B[i])}`), ...R.map((x, i) => `Jones,${us(i)},${pct(x)}`)].join("\n"); p.w.$("runScreen").click();
+  assert.match(p.w.$("screenErr").textContent, /rows for several names, such as “Smith” and “Jones”\. The screener compares columns/);
+});

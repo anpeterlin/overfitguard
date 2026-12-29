@@ -45,8 +45,8 @@ def _note(text: str) -> None:
     print(f"note: {text}", file=sys.stderr)
 
 
-def _load(path: str, column: str | None = None) -> Table:
-    table = read_table(path, column)
+def _load(path: str, column: str | None = None, name: str | None = None) -> Table:
+    table = read_table(path, column, name)
     for n in table.notes:
         _note(n)
     return table
@@ -172,7 +172,10 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
 
 def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: bool, periods: int) -> pd.Series:
     """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
-    table = _load(path, args.benchmark_column)
+    try:
+        table = _load(path, args.benchmark_column, args.benchmark_name)
+    except SystemExit as stop:
+        raise SystemExit(str(stop).replace("--name", "--benchmark-name")) from None
     raw = _one_series(table.frame, args.benchmark_column, option="--benchmark-column")
     _all_used(table, [raw.name], args)
     bench = _as_returns(raw, args, table, benchmark=True)
@@ -259,6 +262,9 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--column", default=None,
                    help="name of the returns column, or of the table if the file has several year-by-month tables "
                         "(default: the one that looks like returns)")
+    v.add_argument("--name", default=None,
+                   help="whose rows to read, when the file has rows for several names, such as accounts or a fund and "
+                        "its index; 'all' if they are one record that was renamed")
     v.add_argument("--balances", action="store_true", help="the column holds balances or prices: convert to returns")
     v.add_argument("--cumulative", nargs="?", const="auto", choices=["auto", "decimal", "percent", "growth"],
                    help="the column holds the return since the start: convert to each period's own return. 0.44 is up "
@@ -271,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
+    v.add_argument("--benchmark-name", default=None, help="whose rows to read in the benchmark file")
     v.add_argument("--holdout", type=float, default=0.35,
                    help="tail fraction scored separately, never fewer than 30 returns")
     v.add_argument("--periods", type=int, default=None,
@@ -304,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--periods must be 1 or more")
 
     if args.cmd == "validate":
-        table = _load(args.csv, args.column)
+        table = _load(args.csv, args.column, args.name)
         raw = _one_series(table.frame, args.column, table.trades > 0)
         _all_used(table, [raw.name], args)
         if table.dates is not None and not table.trades:
@@ -347,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
               f"(as if you tried {args.trials} configurations)…\n")
         _emit(validate(returns, n_trials=args.trials, periods_per_year=252), None)
     else:
-        table = _load(args.csv)
+        table = _load(args.csv, name="")
         skip = [c for c in table.frame.columns if _ACTIVITY.match(str(c).strip())]
         frame = table.frame if args.as_is or len(skip) == table.frame.shape[1] else table.frame.drop(columns=skip)
         if len(frame.columns) < len(table.frame.columns):

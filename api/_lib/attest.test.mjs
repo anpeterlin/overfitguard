@@ -16,7 +16,7 @@ import attestHandler from '../attest.mjs';
 const HEX64 = 'a'.repeat(64);
 // What the page sends for six monthly returns; tests that stub the recompute only need this to be in order.
 const monthEnds = (n, y = 2018) => Array.from({ length: n }, (_, i) => new Date(Date.UTC(y, i + 1, 0)).toISOString().slice(0, 10));
-const SENT = { returns: [0.01, 0.02, 0.03, 0.01, -0.01, 0.02], dates: monthEnds(6, 2024), ppy: 12, n_trials: 1, period_start: '2024-01-31', period_end: '2024-06-30', read: { column: 'Net return', from: 'returns', unused: 0 } };
+const SENT = { returns: [0.01, 0.02, 0.03, 0.01, -0.01, 0.02], dates: monthEnds(6, 2024), ppy: 12, n_trials: 1, period_start: '2024-01-31', period_end: '2024-06-30', read: { column: 'Net return', rows: null, from: 'returns', unused: 0 } };
 
 const mockRes = () => ({
   statusCode: 0, body: null,
