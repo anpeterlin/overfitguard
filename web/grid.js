@@ -7,7 +7,7 @@
  */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(require('./ingest.js'), require('./proof.js')); else root.OGGrid = factory(root.OGIngest, root.OGProof); })(typeof self !== 'undefined' ? self : this, function (I, P) {
   'use strict';
-  var fail = function (m, g, ask) { var e = new P.ProofError(m); if (g) e.grid = g; if (ask) e.ask = true; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
+  var UNDER = /^\W*(summary|statistics|(number|count|no\.|#) of|(accounts|households|families|clients|rows)( (billed|counted|listed))?\s*:?$|average|median|prepared (by|on)|printed|generated|source\b|notes?\s*:?$|total\b.*\b(billed|charged|collected|fees?|assets|aum|accounts|clients|value))/i, fail = function (m, g, ask) { var e = new P.ProofError(m); if (g) e.grid = g; if (ask) e.ask = true; throw e; }, BLANK = /^(|[-\u2013\u2014]+|n\/?a|none|null|#n\/a|tbd)$/i, TOTAL = /^(grand|sub|report)?[\s-]*totals?\s*(:|$|for\b|of\b|fees?\b|accounts?\b|value\b|assets?\b)|\btotals?:?$/i;      // "Smith Total", not "Total Wellness LLC"
   var blank = function (s) { return BLANK.test(String(s == null ? '' : s).trim()); }, isNum = function (s) { return isFinite(I.cleanNum(s)); };
   /** An amount of money. "1000,000" and "125,0000" could be thousands or decimals, so they are no number at all here. */
   var LONE = /^\D*\d+,\d+\D*$/, GROUP = /^\D*[1-9]\d{0,2},\d{3}\D*$/, money = function (s) { var t = String(s == null ? '' : s).replace(/[\s'\u2019]/g, ''); return !/%/.test(t) && LONE.test(t) && !GROUP.test(t) && !/^\D*0+,0+\D*$/.test(t) ? NaN : I.cleanNum(s); };
@@ -96,6 +96,9 @@
     // 1,250,000.50 without quotes becomes three cells, and the first one would be read as $1
     var PIECE = /^[-($]*\d{1,3}$/, REST = /^\d{3}(\.\d+)?\)?$/, split = function (c) { return c.some(function (x, j) { return PIECE.test(x) && REST.test(c[j + 1] || ''); }); }, cut = function (c) { if (c.length > W) return c.slice(W).some(Boolean) || split(c); var j = M.value; return j >= 0 && PIECE.test(c[j] || '') && REST.test(c[j + 1] || '') && !roles.some(function (r) { return M[r.key] === j + 1; }) && (/^0\d\d/.test(c[j + 1]) || REST.test(c[j + 2] || '') && /^0\d\d/.test(c[j + 2]) || cells(j + 1).filter(isNum).length < body.length / 2); };
     var key = roles.filter(function (r) { return r.key === 'account'; })[0], nums = roles.filter(function (r) { return r.need && r.kind !== 'text'; }), rows = [];
+    // a block of figures under the table, such as "Summary" and "Number of accounts, 12"
+    var end = body.length, usual = body.reduce(function (m, r) { return Math.max(m, r.c.filter(Boolean).length); }, 0); while (end > 1) { var z = body[end - 1].c.filter(Boolean); if (z.length > 2 || z.length >= usual || !UNDER.test(z[0]) && !TOTAL.test(z[0])) break; end--; }
+    if (key) body = body.filter(function (r, i) { if (i < end || TOTAL.test(r.c.filter(Boolean)[0])) return true; skipped.push({ line: r.line, why: 'note' }); return false; });
     body.forEach(function (r) {
       var c = r.c, id = key && M.account >= 0 ? c[M.account] || '' : c[0] || '';
       if (c.join('|').toLowerCase() === same) return skipped.push({ line: r.line, why: 'headings repeated' });

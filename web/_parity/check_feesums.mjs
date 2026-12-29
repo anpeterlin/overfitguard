@@ -84,6 +84,8 @@ test("a family's total row, a fee before adjustments and a billing group that ho
   const a = check("Account,Total Due,Total Market Value,Fee Before Adjustments,Manual Adjustment\n1000,903,400000,1000,-97\n1011,1609,600000,1500,109\n1022,500,200000,500,-\n"); assert.deepEqual(got(a), [["1000", 903, true], ["1011", 1609, false], ["1022", 500, true]]);
   const g = "Account,Billing Group Name,Value,Fee\n1001,Lee Family,900000,2100\n1002,Lee Family,600000,1400\n1003,,400000,1000\n"; assert.match(stop(() => check(g)).message, /Billing Group Name/); const p = page(g, { "Billing Group Name": "house" }); assert.deepEqual(got(p.run()), [["1001", 2100, true], ["1002", 1400, true], ["1003", 1000, true]]);
   assert.equal(got(check("Account,Billing Group,Value,Fee\n1001,Quarterly,400000,1000\n1002,Quarterly,200000,500\n1003,Monthly,400000,1000\n")).length, 3);
+  // a block of figures under the table is no account, and an account with nothing beside it still is one
+  const z = check("Account,Quarter,Value,Fee\n1001,Q3 2026,400000,1000\n1002,Q3 2026,200000,500\nHarbor Trust,Q3 2026,,\n\nSummary\nNumber of accounts,3\nTotal billed,1500\n"); assert.equal(z.rows.length, 2); assert.deepEqual(z.loose.map((x) => x.id), ["Harbor Trust"]);
   // an account is told by its number, not by its owner's name
   assert.deepEqual(got(check("Portfolio Number,Account Title,Value,Fee\nP-1,Ivy Cole,400000,1000\nP-2,Ivy Cole,200000,500\n")), [["P-1", 1000, true], ["P-2", 500, true]]);
 });

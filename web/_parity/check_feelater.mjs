@@ -121,3 +121,18 @@ test("an ordinary firm with two custodians and dated headings: three presses in 
     await w.press("getFile"); await w.press("sealBtn"); for (const b of w.document.querySelectorAll("#saves .more")) await w.press(b); last = (await Promise.all(w.saved.filter((f) => /html$/.test(f.name)).map((f) => f.blob.text()))).find((x) => /How the files were read/.test(x)); assert.ok(last, w.saved.map((f) => f.name).join()); assert.deepEqual(w.errors, []);
   }
 });
+
+const steps = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 3e6, rate: 0.008 }, { upTo: Infinity, rate: 0.006 }] }, whole = (files, terms, x = {}) => Y.test({ ...base, schedules: [steps], terms, files, first: "2026-01-01", ...x });
+test("a date in today's list goes before a list borrowed from a later record", () => {
+  const V4 = (i) => `Account,Value\n1001,${900000 + i}\n1002,${600000 + i}\n1003,${400000 + i}\n1004,${300000 + i}\n`, old = "Account,Agreed rate\n1001,0.75%\n1002,\n1003,\n1004,\n"; let prev = null;
+  const recs = [2, 3].map((i) => { prev = F.readSnapshot(B.reportHtml(B.run({ ...base, schedules: [steps], ...at(i), billing: V4(i), terms: old, previous: prev }), M)); return Y.fromRecord(prev, `Q${i + 1}.html`); }), files = [0, 1].map((i) => ({ name: `Q${i + 1} 2026.csv`, csv: `Account,Value,Fee\n1001,${900000 + i},2250\n1002,${600000 + i},1500\n1003,${400000 + i},1000\n1004,${300000 + i},750\n` })).concat(recs);
+  const L = (rows) => "Account,Agreed rate,Rate effective\n" + rows + "\n1002,,\n1003,,\n1004,,\n", says1 = /For 1001 we went by your list there, because it says from when its terms apply\./;
+  const a = whole(files, L("1001,0.75%,7/1/2026")); assert.deepEqual([a.over, a.under, a.clients.length, a.confirm.length], [0, 0, 0, 0]); assert.deepEqual(a.untested.map((q) => [q.c.id, q.periods, q.text]), [["1001", [0, 1], "Your agreements list gives its terms only from 2026-07-01. Add a row with the terms before then, or its opening date if that is when it opened."]]); assert.ok(a.notes.some((n) => says1.test(n)));
+  // both rates are dated: the list answers everything, and nothing is asked
+  const b = whole(files, L("1001,1.00%,1/1/2024\n1001,0.75%,7/1/2026")); assert.deepEqual([b.over, b.under, b.clients.length, b.confirm.length, b.untested.length], [0, 0, 0, 0, 0]); assert.ok(b.notes.some((n) => says1.test(n)));
+  // and a fee that is wrong by the dated terms is found
+  const c = whole([{ ...files[0], csv: files[0].csv.replace("2250", "2500") }].concat(files.slice(1)), L("1001,1.00%,1/1/2024\n1001,0.75%,7/1/2026")); assert.deepEqual(c.clients.map((q) => [q.id, q.over]), [["1001", 250]]);
+  // without a date, the record is still what earlier periods go by, and the note says so
+  assert.ok(whole(files, old).notes.some((n) => /Q1 2026 and Q2 2026 have no record, so they went by the next one after them, for Q3 2026\.$/.test(n)));
+});
+
