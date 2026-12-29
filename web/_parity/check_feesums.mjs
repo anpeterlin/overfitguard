@@ -89,3 +89,14 @@ test("a family's total row, a fee before adjustments and a billing group that ho
   // an account is told by its number, not by its owner's name
   assert.deepEqual(got(check("Portfolio Number,Account Title,Value,Fee\nP-1,Ivy Cole,400000,1000\nP-2,Ivy Cole,200000,500\n")), [["P-1", 1000, true], ["P-2", 500, true]]);
 });
+
+test("two questions in one file are both asked, a tax never hides the fee, and last quarter's value isn't taken for the total", () => {
+  // the value is in doubt and so is the fee: answering the first must not settle the second
+  const f = "Account,Beginning Market Value,Value,Advisory Fee,Net Due\n1001,880000,900000,2250,2300\n1002,390000,400000,1000,1000\n", e = stop(() => check(f)); assert.match(e.message, /more than one value for each account/); assert.deepEqual(F.columns(e.grid).filter((c) => c.use === null).map((c) => c.name), ["Beginning Market Value", "Value", "Advisory Fee", "Net Due"]);
+  assert.match(stop(() => check(f.replace("Beginning Market Value", "Branch"))).message, /for 1001, \u201cAdvisory Fee\u201d is \$2,250\.00 and \u201cNet Due\u201d is \$2,300\.00/); assert.equal(check("Account,Market Value,Advisory Fee,Net Due\n1001,900000,2250,2250\n1002,400000,1000,1000\n").over, 0);
+  // fee + tax = total on every row, whatever the total is called: the fee is tested on its own, with no question
+  for (const t of ["Invoice Total", "Amount Due", "Total Fee", "Total Due", "Total Invoice Amount"]) for (const h of ["Fee Before Adjustments", "Advisory Fee", "Base Fee"]) { const r = check(`Account,Market Value,${h},Sales Tax,${t}\n1001,900000,2250,180,2430\n1002,400000,1050,84,1134\n`); assert.deepEqual([r.over, r.billed], [50, 3300], h + " / " + t); }
+  assert.deepEqual(check("Account,Market Value,Fee,Past Due,Total Due\n1001,900000,2250,40,2290\n1002,400000,1000,0,1000\n").over, 0);
+  // the opening value of 1002 happens to be its billable value: what was left out is still taken off once
+  const r = check("Account,Prior Quarter Value,Total Value,Non-Billable Assets,Billable AUM,Fee\n1001,1000000,1000000,100000,900000,2250\n1002,380000,400000,20000,380000,950\n1003,300000,310000,0,310000,775\n"); assert.deepEqual([r.over, r.under, r.bad.length], [0, 0, 0]);
+});
