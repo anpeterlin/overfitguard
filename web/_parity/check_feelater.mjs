@@ -136,3 +136,13 @@ test("a date in today's list goes before a list borrowed from a later record", (
   assert.ok(whole(files, old).notes.some((n) => /Q1 2026 and Q2 2026 have no record, so they went by the next one after them, for Q3 2026\.$/.test(n)));
 });
 
+test("a refund for fees that are still in question waits with them, and is no undercharge", () => {
+  const blend = (t) => { let s = 0, p = 0; for (const q of steps.tiers) { if (t > p) s += (Math.min(t, q.upTo) - p) * q.rate; p = q.upTo; } return s / t; }, C = (v) => Math.round(v * 100) / 100, T3 = "Account,Household,Agreed rate\n1001,Lee,0.8%\n1002,Lee,\n1003,,\n1004,,\n1005,,\n";
+  const go = (last, more = 0) => { let sum = 0; return [0, 1, 2, 3].map((i) => { const n = i * 10, full = C((700000 + n) * 0.0025), ok = C((700000 + n) * blend(1600000 + 2 * n) / 4); if (i < 3) sum = C(sum + full - ok); return { name: `Q${i + 1} 2026.csv`, csv: `Account,Value,Fee\n1001,${900000 + n},${C((900000 + n) * 0.002)}\n1002,${700000 + n},${i < 3 ? full : last(ok, sum) + more}\n` + [[1003, 500000], [1004, 600000], [1005, 400000]].map(([k, v]) => `${k},${v + n},${C((v + n) * 0.0025)}\n`).join("") }; }); };
+  const y = whole(go((ok, sum) => C(ok - sum)), T3); assert.deepEqual([y.over, y.under, y.clients.length], [0, 0, 0]); assert.deepEqual(y.confirm.map((q) => [q.c.id, q.cause]), [["1002", "held"], ["Your agreements", "reading"]]); assert.equal(y.confirm[0].text, "Q4 2026 was $393.77 lower, about the $393.77 in question for Q1 2026, Q2 2026 and Q3 2026. It may be a refund.");
+  const page = Y.reportHtml(y, M); assert.doesNotMatch(page, /charged too little/); assert.match(page, /A difference that matches fees in question/);
+  // once the question is answered, the two are a mistake and its refund
+  const no = whole(go((ok, sum) => C(ok - sum)), T3, { notSaid: ["ownRate=no"] }); assert.deepEqual([no.over, no.under, no.fixed.length, no.confirm.length], [0, 0, 1, 0]);
+  // a refund with a little interest is still one; half of it is not
+  assert.deepEqual(whole(go((ok, sum) => C(ok - sum * 1.03)), T3).confirm.map((q) => q.cause), ["held", "reading"]); const half = whole(go((ok, sum) => C(ok - sum * 0.6)), T3); assert.ok(half.under > 200); assert.deepEqual(half.confirm.map((q) => q.cause), ["reading"]);
+});
