@@ -56,3 +56,34 @@ test("what was left out still counts where it should: the steps, the agreements 
   assert.deepEqual(fees(bill(f, { terms: terms(300000) })), { 1001: 2250, 1002: 1000 });
   const j = F.join("billing", [{ name: "a.csv", csv: f }, { name: "b.csv", csv: "Account,Value,Excluded,Fee\n2001,500000,100000,1000\n" }], "end", [], span); assert.deepEqual(got(check(j.csv, { maps: { billing: j.map } })), [["1001", 2250, true], ["1002", 1000, true], ["2001", 1000, true]]);
 });
+
+const past = (col, now, then, n = 5) => { const A = [["41000001", 900000, 2100, 880000, 2060.61], ["41000002", 600000, 1400, 590000, 1381.55], ["41000003", 800000, 2000, 790000, 1975], ["41000004", 400000, 1000, 390000, 975], ["41000005", 500000, 1250, 480000, 1200]]; return `Account Number,${col},Billable Value,Billed Amount\n` + A.map((a) => `${a[0]},${now},${a[1]},${a[2]}\n`).join("") + A.slice(0, n).map((a) => `${a[0]},${then},${a[3]},${a[4]}\n`).join(""); }, LEE = "Account Number,Household\n41000001,Lee\n41000002,Lee\n41000003,\n41000004,\n41000005,\n";
+test("a billing history of several quarters is tested for the period in hand, values and fees from the same rows", () => {
+  for (const [col, now, then, n, said] of [["Billing Date", "9/30/2026", "6/30/2026", 5, "Jun 30, 2026"], ["Date", "10/01/2026", "07/01/2026", 5, "Jul 1, 2026"], ["Billing Date", "9/30/2026", "6/30/2026", 1, "Jun 30, 2026"], ["Period End", "9/30/2026", "6/30/2026", 1, "Jun 30, 2026"], ["Value Date", "9/30/2026", "6/30/2026", 5, "Jun 30, 2026"], ["Quarter", "Q3 2026", "Q2 2026", 5, "\u201cQ2 2026\u201d"], ["Billing Date", "9/30/2026", "12/31/2026", 5, "Dec 31, 2026"], ["Billing Period", "2026 Q3", "2026 Q4", 2, "\u201c2026 Q4\u201d"]]) {
+    const csv = past(col, now, then, n), r = check(csv, { terms: LEE }), l = page(csv), r2 = check(csv, { terms: LEE, maps: { billing: F.mapOf(l.l) } }); for (const x of [r, r2]) { assert.deepEqual(got(x), [["41000001", 2100, true], ["41000002", 1400, true], ["41000003", 2000, true], ["41000004", 1000, true], ["41000005", 1250, true]], col); assert.equal(x.billed, 7750); }
+    const note = r.notes.filter((t) => /left out/.test(t)); assert.equal(note.length, 1); assert.equal(note[0], `We used the rows for Jul 1, 2026 to Sep 30, 2026, and left out ${n === 1 ? "1 row" : n + " rows"} for another period, by \u201c${col}\u201d: ${n} with ${said}. To test them too, use the page for a whole year.`); assert.ok(!r.notes.some((t) => /didn\u2019t use/.test(t)));
+    assert.deepEqual(fees(bill(csv.replace("Billed Amount", "Old number"), { terms: LEE })), { 41000001: 2100, 41000002: 1400, 41000003: 2000, 41000004: 1000, 41000005: 1250 }, col); }
+  // four quarters, the whole year in one file
+  const year = "Account,Quarter,Value,Fee\n" + ["Q1", "Q2", "Q3", "Q4"].map((q, k) => `A,${q} 2026,${400000 + k * 1000},${1000 + k * 2.5}\nB,${q} 2026,${200000 + k * 1000},${500 + k * 2.5}\n`).join(""); assert.deepEqual(got(check(year)), [["A", 1005, true], ["B", 505, true]]);
+});
+
+test("rows of one period are all kept: monthly values, several bills in the quarter, one old value on its own", () => {
+  const monthly = "Account,Date,Value\nA,2026-07-31,300000\nA,2026-08-31,400000\nA,2026-09-30,500000\n"; assert.equal(bill(monthly, { basis: "average" }).r.rows[0].value, 400000);
+  const parts = "Account,Billing Date,Value,Fee\nA,7/31/2026,400000,333.33\nA,8/31/2026,400000,333.33\nA,9/30/2026,400000,333.34\nB,7/31/2026,100000,83.33\nB,8/31/2026,100000,83.33\nB,9/30/2026,100000,83.34\n"; assert.ok(!check(parts).notes.some((t) => /left out .* for another period/.test(t)));
+  // an account with only an old row isn't dropped without a word: its date is the finding
+  const r = check("Account,Value Date,Value,Fee\nA,9/30/2026,400000,1000\nB,9/30/2026,200000,500\nC,6/30/2026,100000,250\n"); assert.ok(r.rows.concat(r.loose).some((x) => x.id === "C")); assert.ok(r.notes.includes("For C the only row is for Jun 30, 2026, which is another period. We used it. Check that it is this period\u2019s bill."), r.notes.join("\n"));
+});
+
+test("a record from before keeps its own reading of a file with two quarters", () => {
+  const r = check(past("Billing Date", "9/30/2026", "6/30/2026"), { terms: LEE }), html = F.reportHtml(r, { firm: "X", prepared: "2026-10-05", full: true, files: [] }), s = F.readSnapshot(html); assert.equal(s.valuesMap.one, "yes"); assert.deepEqual(got(check(s.values, { terms: LEE, maps: { billing: s.valuesMap } })), got(r));
+  const old = F.readSnapshot(html.replace(/,?"one":"yes"/g, "")); assert.equal(old.valuesMap.one, "no"); assert.equal(check(old.values, { terms: LEE, maps: { billing: old.valuesMap } }).rows[0].charged, 4160.61);
+});
+
+test("a family's total row, a fee before adjustments and a billing group that holds families are read for what they are", () => {
+  const r = check("Account,Relationship Name,Billable Value,Fee\n1001,Silva,900000,2100\n1002,Silva,600000,1400\nTotal Silva,,1500000,3500\n1003,Haddad,400000,1000\nTotal Haddad,,400000,1000\nTotal Wellness LLC,,200000,500\nTOTAL,,2100000,5000\n"); assert.deepEqual(got(r), [["1001", 2100, true], ["1002", 1400, true], ["1003", 1000, true], ["Total Wellness LLC", 500, true]]); assert.equal(r.billed, 5000);
+  const a = check("Account,Total Due,Total Market Value,Fee Before Adjustments,Manual Adjustment\n1000,903,400000,1000,-97\n1011,1609,600000,1500,109\n1022,500,200000,500,-\n"); assert.deepEqual(got(a), [["1000", 903, true], ["1011", 1609, false], ["1022", 500, true]]);
+  const g = "Account,Billing Group Name,Value,Fee\n1001,Lee Family,900000,2100\n1002,Lee Family,600000,1400\n1003,,400000,1000\n"; assert.match(stop(() => check(g)).message, /Billing Group Name/); const p = page(g, { "Billing Group Name": "house" }); assert.deepEqual(got(p.run()), [["1001", 2100, true], ["1002", 1400, true], ["1003", 1000, true]]);
+  assert.equal(got(check("Account,Billing Group,Value,Fee\n1001,Quarterly,400000,1000\n1002,Quarterly,200000,500\n1003,Monthly,400000,1000\n")).length, 3);
+  // an account is told by its number, not by its owner's name
+  assert.deepEqual(got(check("Portfolio Number,Account Title,Value,Fee\nP-1,Ivy Cole,400000,1000\nP-2,Ivy Cole,200000,500\n")), [["P-1", 1000, true], ["P-2", 500, true]]);
+});

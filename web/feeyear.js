@@ -333,7 +333,7 @@
   }
   function readSnapshot(text) {
     var g = /<script type="application\/json" id="support-file">([^<]*)<\/script>/.exec(String(text)), s = null; try { s = JSON.parse(g[1].replace(/\\u003c/g, '<')); } catch (e) { s = null; } if (!s || s.kind !== 'feeyear') { try { return F.readSnapshot(text); } catch (e) { fail('That is not a record saved from the fee pages.'); } }
-    if (s.v !== 1 && s.v !== 2 || !Array.isArray(s.periods) || !Array.isArray(s.items) || !s.settings) fail('That record is damaged.'); if (!(s.reads >= F.READS)) { s.termsMap = F.unterm(s.termsMap, s.reads); s.periods.forEach(function (p) { p.map = F.unterm(p.map, s.reads); }); } s.settings.schedules = (s.settings.schedules || []).map(F.openSchedule); s.periods.forEach(function (p) { if (!p.own) return; if (typeof p.own.terms === 'number') p.own.terms = (s.lists || [])[p.own.terms] || null; p.own.settings.schedules = (p.own.settings.schedules || []).map(F.openSchedule); }); return s;
+    if (s.v !== 1 && s.v !== 2 || !Array.isArray(s.periods) || !Array.isArray(s.items) || !s.settings) fail('That record is damaged.'); s.periods.forEach(function (p) { if (p.map && !p.map.one) p.map.one = 'no'; }); if (!(s.reads >= F.READS)) { s.termsMap = F.unterm(s.termsMap, s.reads); s.periods.forEach(function (p) { p.map = F.unterm(p.map, s.reads); }); } s.settings.schedules = (s.settings.schedules || []).map(F.openSchedule); s.periods.forEach(function (p) { if (!p.own) return; if (typeof p.own.terms === 'number') p.own.terms = (s.lists || [])[p.own.terms] || null; p.own.settings.schedules = (p.own.settings.schedules || []).map(F.openSchedule); }); return s;
   }
   /** A record of one period, from the fee check or fee billing pages, as a file for this test. */
   function fromRecord(s, name) {

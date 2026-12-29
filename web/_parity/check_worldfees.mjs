@@ -111,7 +111,7 @@ function visit(r, parts, go, wrong, log) {
 }
 /** Sentences that some reading makes untrue. */
 function untrue(W, text) {
-  const no = []; const R = W.reads; if (W.min && R.limitFor === "account") no.push(/minimum[^.]*\bfor each family/i, /smallest[^.]*for (a|each) (whole )?family/i, /count(s)? for the whole family/i); if (R.margin === "less") no.push(/didn\u2019t take it off/); if (R.margin === "zero") no.push(/below zero (is|was) taken off/); if (R.leftRate !== "yes" && W.reads.leftRate) no.push(/left out of billing count toward/); if (R.leftRate === "yes") no.push(/left out of billing don\u2019t count toward/);
+  const no = []; const R = W.reads; if (W.min && R.limitFor === "account") no.push(/minimum[^.]*\bfor each family/i, /smallest[^.]*for (a|each) (whole )?family/i, /count(s)? for the whole family/i); if (R.margin === "less") no.push(/didn\u2019t take it off(?! again)/); if (R.margin === "zero") no.push(/below zero (is|was) taken off/); if (R.leftRate !== "yes" && W.reads.leftRate) no.push(/left out of billing count toward/); if (R.leftRate === "yes") no.push(/left out of billing don\u2019t count toward/);
   for (const x of no) { const m = x.exec(text); if (m) return "untrue sentence: " + text.slice(Math.max(0, m.index - 80), m.index + 160); } return "";
 }
 const plain = (h) => String(h).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&#39;|&rsquo;/g, "\u2019").replace(/\s+/g, " ");
@@ -190,7 +190,7 @@ const TOOLS = {
 function mapped(file, use) { const head = C.columns(file).head, m = { ok: "*" }; C.ROLES.forEach((q) => { const j = head.findIndex((h) => use[h] === q.key); m[q.key] = j; }); return m; }
 
 const KINDS = ["check", "check", "check", "bill", "bill", "year", "year", "accounts", "returns"];
-export function one(seed, only) { const r = dice(seed * 7919 + 13), kind = only || KINDS[seed % KINDS.length], log = []; let g; try { g = TOOLS[kind](r, log); } catch (e) { g = { out: "wrong", why: "it broke: " + (e.stack || e).toString().split("\n").slice(0, 4).join(" ") }; } return { seed, kind, log, ...(g || { out: "none" }) }; }
+export function one(seed, only) { const r = dice(seed * 7919 + 13), kind = only || KINDS[seed % KINDS.length], log = []; let g; try { g = TOOLS[kind](r, log); } catch (e) { g = { out: "wrong", why: "it broke: " + (e.stack || e).toString().split("\n").slice(0, 5).join(" ") }; } return { seed, kind, log, ...(g || { out: "none" }) }; }
 export function many(from, n, only) { const sum = {}, bad = [], no = {}; for (let s = from; s < from + n; s++) { const g = one(s, only), t = (sum[g.kind] = sum[g.kind] || { right: 0, asked: 0, refused: 0, wrong: 0, none: 0 }); t[g.out]++; if (g.out === "wrong") bad.push(g); if (g.out === "refused") (no[g.why.replace(/[\d$.,]+/g, "#").slice(0, 110)] = no[g.why.replace(/[\d$.,]+/g, "#").slice(0, 110)] || []).push(g); } return { sum, bad, no }; }
 
 const main = process.argv[1] === fileURLToPath(import.meta.url) && process.env.N;
