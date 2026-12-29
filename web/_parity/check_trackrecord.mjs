@@ -230,3 +230,16 @@ test("a year and a month in two columns make one date, however they are written,
   assert.deepEqual(T.read(file("Date,Year,Month,Gross,Net", (y, m) => `${y}-${two(m)}-28,1999,x`), {}).gross, want, "a whole date in the file is the one we use");
   assert.throws(() => T.read(file("Year,Month,Gross,Net", (y, m) => `,${m}`), {}), /couldn\u2019t find the Date column/); assert.throws(() => T.read(file("Year,Month,Gross,Net", (y, m) => `2023,${m}`), {}), /more than once/);
 });
+
+test("a table with a row for each year and a column for each month is read; one row a year is refused with the reason", () => {
+  const MON = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec", v = (y, m, less = 0) => (((y * 7 + m * 5) % 9) - 3 - less) / 2, row = (y, less, name = "") => y + name + "," + Array.from({ length: 12 }, (_, m) => v(y, m, less).toFixed(2) + "%").join(","), Y3 = [2023, 2024, 2025], flat = (less) => Y3.flatMap((y) => Array.from({ length: 12 }, (_, m) => v(y, m, less) / 100));
+  const same = (a, b) => { assert.equal(a.length, b.length); a.forEach((x, i) => near(x, b[i], i)); }, table = (t, less) => `${t}\nYear,${MON},YTD\n` + Y3.map((y) => row(y, less) + ",9.99%").join("\n") + "\n";
+  const net = T.read(table("Harbor Core Composite\nNet of fees", 0)); same(net.net, flat(0)); assert.ok(!net.gross); assert.equal(new Date(net.D[0]).toISOString().slice(0, 10), "2023-01-31");
+  const two = T.read(table("Gross returns", 0) + "\n" + table("Net returns", 0.1)); same(two.gross, flat(0)); same(two.net, flat(0.1)); const rows = T.read(`Year,,${MON}\n` + Y3.map((y) => row(y, 0, ",Gross") + "\n" + row(y, 0.1, ",Net")).join("\n") + "\n"); same(rows.gross, flat(0)); same(rows.net, flat(0.1));
+  // nothing says which: ask, and the answer is followed
+  let e; try { T.read(table("Harbor", 0)); } catch (x) { e = x; } assert.match(e.message, /^Are the returns in your table of years and months before or after fees\?/); assert.ok(e.grid); same(T.read(table("Harbor", 0), { map: { when: 0, gross: -1, net: 1 } }).net, flat(0));
+  assert.throws(() => T.read(table("One", 0) + "\n" + table("Two", 0.1)), /2 tables with a row for each year, and we can\u2019t tell which returns are before fees/); assert.throws(() => T.read(table("Net", 0).replace(row(2024, 0), row(2024, 0).replace(/,[^,]*%/, ",x1"))), /Line 4 has \u201cx1\u201d: not a number we can read/);
+  for (const h of ["Year,Composite Gross Return,Composite Net Return", "Calendar Year,Gross,Net", "Date,Gross,Net", "Period,Gross,Net"]) assert.throws(() => T.read(h + "\n2021,9%,8%\n2022,-4%,-5%\n2023,12%,11%\n2024,7%,6%\n"), /Your returns file has one row for each year\. We need a return for each month or each quarter/, h);
+  // a file by quarter or month that also has a year column is no yearly file
+  assert.equal(T.read("Year,Quarter,Gross\n" + Y3.flatMap((y) => [1, 2, 3, 4].map((q) => `${y},Q${q},1%`)).join("\n") + "\n").D.length, 12);
+});

@@ -67,3 +67,12 @@ test("every fixed sentence that depends on how the agreements are read follows t
   // who sets the rate, said of an account that is new since the last run
   const was = record(bill("Account,Value\n1001,900000\n", "Account,Household\n1001,Lee\n")), now = (x) => bill("Account,Value\n1001,900001\n1002,900000\n", "Account,Household,Agreed rate\n1001,Lee,\n1002,Lee,0.5%\n", { previous: was, ...at(3), ...x }).r.moves.map((q) => q.text).join(" "); assert.match(now({}), /All of them set the rate and share one bill\./); assert.doesNotMatch(now({ ownRate: "no" }), /set the rate/); assert.match(now({ ownRate: "no" }), /They share one bill\. Check that they are one family\./);
 });
+
+test("a record says there is nothing to correct only when no question is open", () => {
+  const T = "Account,Household,Agreed rate\n1001,Lee,0.8%\n1002,Lee,\n1003,,\n", g = "Account,Value,Fee\n1001,900000,1800\n1002,700000,1750\n1003,500000,1250\n", done = (html) => /What we did about it[^]*?<h3>/.exec(html)[0];
+  const q = check(g, T); assert.equal(q.asks.length, 1); assert.match(done(F.reportHtml(q, M)), /1 fee is still to be confirmed\./); assert.doesNotMatch(done(F.reportHtml(q, M)), /Nothing to correct/); assert.match(done(F.reportHtml(check(g, T, { ownRate: "no" }), M)), /<p>Nothing to correct\.<\/p>/);
+  assert.match(done(F.reportHtml(check(g + "1004,,300\n", T, { ownRate: "no" }), M)), /1 account still needs a look\. See above\./);
+  // a mistake and a question: both are said
+  const both = done(F.reportHtml(check(g.replace("500000,1250", "500000,1400"), T), M)); assert.match(both, /<table>/); assert.match(both, /1 fee is still to be confirmed\./);
+  const files = [0, 1].map((i) => ({ name: `Q${i + 1} 2026.csv`, csv: g.replace(/00000,/g, "0000" + i + ",") })), y = Y.test({ ...base, terms: T, files, first: "2026-01-01" }), end = (z) => /<h3>Corrections<\/h3>[^]*?<h3>/.exec(Y.reportHtml(z, M))[0]; assert.match(end(y), /1 of 1 is still open\./); assert.doesNotMatch(end(y), /Nothing to correct/); assert.match(end(Y.test({ ...base, terms: T, files, first: "2026-01-01", ownRate: "no" })), /Nothing to correct\./);
+});
