@@ -487,7 +487,7 @@ def _month_of(s: str) -> int:
     return int(s) if re.fullmatch(r"0?[1-9]|1[0-2]", s) else 0
 
 
-_YEAR = re.compile(r"((?:19|20)\d{2})\b")
+_YEAR = re.compile(r"((?:19|20)\d{2})\b", re.ASCII)      # also in "2022\u00b9"
 
 
 def _title_above(rows: list[list[str]], i: int, start: int, a: int = 0, b: int | None = None, two: bool = False) -> str:
@@ -681,11 +681,33 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
     return out
 
 
+_PERIOD_WORD = re.compile(r"\b(ytd|itd|qtd|mtd|inception|annuali[sz]ed|cumulative|trailing|years?|yrs?|months?|mos?|\d+[my])\b",
+                          re.IGNORECASE)
+_OTHER_BLOCK = re.compile(r"trailing|annuali[sz]ed|since inception|period returns?|summary|statistics", re.IGNORECASE)
+
+
+def _other_heads(rows: list[_Row], r: int, end: int, split: bool, yc: int) -> bool:
+    """Does another table begin in row `r`? Two or more headings that aren't months, above the numbers of the row that
+    comes next: "1 Month, 3 Month, YTD"."""
+    row, line = rows[r], " ".join(rows[r])
+    if not split:
+        return not re.search(r"%|\d\.\d", line) and len(_PERIOD_WORD.findall(line)) > 1
+    text = {i for i, c in enumerate(row) if re.search(r"[a-z0-9]", c, re.IGNORECASE) and not _numeric(c) and _said(c)}
+    if any(map(_numeric, row)) or yc < len(row) and _BARE_YEAR.match(row[yc]) or len(text) < 2:
+        return False
+    for below in rows[r + 1:min(end, r + 4)]:
+        at = {i for i, c in enumerate(below) if _numeric(c)}
+        if at:
+            return len(at & text) > len(at) / 2
+    return False
+
+
 def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, split: bool, first: bool,
                miss: dict[int, str]) -> list[tuple]:
     """The rows below heading `h` that hold a year's months: (year, cells, where they stand, label, row number, row).
     `miss` gets why another row with numbers isn't one."""
     found: list[tuple] = []
+    carried: dict[int, str] = {}
     over, orphan = 0, False
 
     def cell(row, c):
@@ -704,13 +726,14 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
             if any(cols[m - 1] != i for i, m in months):
                 over = 2
             continue
-        if not numbers and split and re.match(r"((calendar|fiscal) )?(year|yr|period|date|statistic|measure)s?\b",
-                                              cell(row, yc), re.IGNORECASE) and sum(map(bool, row)) > 1:
+        if not numbers and _other_heads(rows, r, end, split, yc):
             over = 1
             continue
         if over:
             if first and over > 1 and (year or len(numbers) > 1) and any(map(_numeric, row)):
                 miss[r] = "under months in other columns"
+            elif first and year and len(numbers) > 3 and int(year[1]) not in [x[0] for x in found]:
+                miss[r] = "a year below other headings"
             continue
         if year:
             y = int(year[1])
@@ -735,10 +758,12 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
             if not prev and blank:
                 orphan = True                                  # the year stands below its rows, or nowhere
             if not prev or gap or orphan or not (blank or not like or len(here) > 5 or here == like):
-                if blank or len(here) > 5:
+                if (blank or len(here) > 5) and not _OTHER_BLOCK.search(_title_above(rows, r, h + 1)):
                     miss[r] = "no year in the row"
                 continue
             y = prev[0]
+            if not (len(here) > 2 and here == like):
+                carried[r] = "no year in the row" if blank or len(here) > 5 else ""
         if not split and len(row) < len(rows[h]):              # pasted with spaces: blank months collapsed
             cells = row[1:]
             cells = cells[:len(cells) - max(0, len(rows[h]) - 13)]
@@ -746,6 +771,12 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
         else:
             cells, at = [cell(row, c) for c in cols], [(row, c) for c in cols]
         found.append((y, cells, at, label, r, row))
+    # A row without a year belongs to the year above when its name comes back under other years, or it fills exactly the
+    # same months.
+    for x in list(found):
+        if x[4] in carried and not any(z[3] == x[3] and z[0] != x[0] for z in found):
+            miss.update({x[4]: carried[x[4]]} if carried[x[4]] else {})
+            found.remove(x)
     # Figures for whole years below the table: the same years again with one or two numbers each.
     full: dict[int, int] = {}
     out = []
@@ -786,7 +817,8 @@ def _beside_table(rows: list[_Row], split: bool, t: _YearTable, last: date | Non
         later = bool(when and last and (when.year, when.month) > (last.year, last.month) and len(some) > 1)
         if x.months or later:
             out.append(Left(_row_text(x.row), x.why or "a month outside the table", x.row.line, stop=True))
-        elif not x.above and not (_TOTALS.match(some[0]) and not _numeric(some[0])):
+        elif not x.above and not (_TOTALS.match(some[0]) and not _numeric(some[0])
+                                  and not re.fullmatch(r"\W*((net|gross|fund|returns?)\W*)+", some[0], re.IGNORECASE)):
             out.append(Left(_row_text(x.row), x.why or "outside the table", x.row.line))
     if not split or t.turned:
         return out

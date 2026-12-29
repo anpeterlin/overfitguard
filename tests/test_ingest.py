@@ -870,3 +870,17 @@ def test_the_name_suggested_for_a_table_is_one_that_says_net(tmp_path):
         with pytest.raises(SystemExit) as stop:
             read_table(str(path))
         assert str(stop.value).endswith(said)
+
+
+def test_trailing_returns_below_a_year_table_are_no_table_of_their_own(tmp_path):
+    path = tmp_path / "t.csv"
+    table = [f"{y},{','.join(['1.00%', '-0.50%'] * 6)}" for y in range(2019, 2025)]
+    for head, name in ((",1 Month,3 Month,YTD", "Fund"), ("Annualized,1 Year,3 Year,Inception", "Lakeside (Net)"),
+                       ("Trailing (%),3M,YTD,1Y", "Net")):
+        path.write_text(_month_table([*table, "", head, f"{name},1.2%,3.1%,8.2%", "S&P 500,0.3%,2.2%,12.3%"], "Year,"))
+        got = read_table(str(path))
+        assert len(got.frame) == 72 and not any(u.stop for u in got.unused), head
+        assert any(name in u.text for u in got.unused), head
+    path.write_text(_month_table([*table[:4], "", "Period,Alpha,Beta,Gamma,Delta,Eps,Zeta,Eta,Theta,Iota,Kappa,Lambda,Mu",
+                                  *table[4:]], "Year,"))
+    assert [u.why for u in read_table(str(path)).unused if u.stop] == ["a year below other headings"] * 2
