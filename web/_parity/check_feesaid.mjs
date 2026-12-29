@@ -76,3 +76,10 @@ test("a record says there is nothing to correct only when no question is open", 
   const both = done(F.reportHtml(check(g.replace("500000,1250", "500000,1400"), T), M)); assert.match(both, /<table>/); assert.match(both, /1 fee is still to be confirmed\./);
   const files = [0, 1].map((i) => ({ name: `Q${i + 1} 2026.csv`, csv: g.replace(/00000,/g, "0000" + i + ",") })), y = Y.test({ ...base, terms: T, files, first: "2026-01-01" }), end = (z) => /<h3>Corrections<\/h3>[^]*?<h3>/.exec(Y.reportHtml(z, M))[0]; assert.match(end(y), /1 of 1 is still open\./); assert.doesNotMatch(end(y), /Nothing to correct/); assert.match(end(Y.test({ ...base, terms: T, files, first: "2026-01-01", ownRate: "no" })), /Nothing to correct\./);
 });
+
+test("a fee in question that may be the refund of a mistake says so, so it isn't paid back twice", () => {
+  // each account by itself: 1001 is right at 2,250. The whole family would make it 2,081.25, which is also the fee less the 168.75 of the quarter before
+  const T = "Account,Household,Agreed rate\n1001,Lee,\n1002,Lee,0.8%\n", go = (l) => Y.test({ ...base, terms: T, ownRate: "no", first: "2026-01-01", files: l.map((f, i) => ({ name: `Q${i + 1} 2026.csv`, csv: `Account,Value,Fee\n1001,900000,${f}\n1002,700000,1400\n` })) }), ask = (y) => y.confirm.find((q) => q.cause === "reading").text;
+  const y = go([2418.75, 2081.25, 2250]); assert.equal(y.over, 168.75); assert.match(ask(y), /it was \$168\.75 too low: 1001 in Q2 2026\. For 1001 it may be a refund for the \$168\.75 too much in Q1 2026\. Find out before you correct those\.$/);
+  assert.match(ask(go([2300, 2081.25, 2250])), /1001 in Q2 2026\.$/); assert.match(ask(go([2250, 2081.25, 2418.75])), /1001 in Q2 2026\.$/);
+});
