@@ -2,11 +2,12 @@
 // Buyers sign in first: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`, and we use the caller's email. So what is
 // paid for always has an account to go to, nobody can pay twice unseen, and a stranger learns nothing about an address.
 import { AWAY, callerOf } from './_lib/auth.mjs';
-import { completedSessions, customersOf, isLive, knownAs, subscriptionsOf, toolkitPurchases } from './_lib/coverage.mjs';
+import { completedSessions, customersOf, EARLY_DAYS, isLive, knownAs, rulesFor, subscriptionsOf, toolkitPurchases } from './_lib/coverage.mjs';
+import { daysUntil, localDay } from './_lib/dates.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { allowVisitor } from './_lib/ratelimit.mjs';
 import { createCheckoutSession, createSupportFileSession, onlyOneOpen } from './_lib/stripe.mjs';
-import { onSale, PLAN as SUPPORT_FILE, PRICE_CENTS } from './_lib/supportfile.mjs';
+import { onSale, PLAN as SUPPORT_FILE, PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import { baseUrlFrom } from './_lib/baseurl.mjs';
 
@@ -43,10 +44,17 @@ export default async function handler(req, res, deps = {}) {
 
   if (plan === SUPPORT_FILE) {
     if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
-    // Someone whose bank payment is still on its way must not pay twice. If we can't tell, sell.
+    // Someone whose bank payment is still on its way must not pay twice, nor someone whose toolkit already covers what this page is for. If we can't tell, sell.
     try {
-      const bought = await (deps.bought || (async () => completedSessions({ secretKey, db, emails: (await knownAs(db, email)).emails, fetchImpl: deps.fetchImpl })))();
-      if (toolkitPurchases(bought, Math.floor(Date.now() / 1000)).some((p) => p.state === 'processing')) return res.status(409).json({ error: 'Your bank payment for the toolkit is on its way. It usually takes up to 4 business days, and we email you when it arrives.' });
+      const bought = await (deps.bought || (async () => completedSessions({ secretKey, db, emails: (await knownAs(db, email)).emails, fetchImpl: deps.fetchImpl })))(), nowSec = Math.floor(Date.now() / 1000), all = toolkitPurchases(bought, nowSec);
+      if (all.some((p) => p.state === 'processing')) return res.status(409).json({ error: 'Your bank payment for the toolkit is on its way. It usually takes up to 4 business days, and we email you when it arrives.' });
+      const kits = all.filter((p) => p.state === 'active' && !p.renewed), long = (p) => daysUntil(p.until, nowSec) > EARLY_DAYS;
+      if (kits.some(long)) {
+        // Another strategy needs its own purchase, so a page for one strategy sells as long as each toolkit is tied to one. The account page renews in the last 60 days.
+        const rules = db ? await rulesFor(db, kits.flatMap((p) => [p.id, ...p.renews])) : [], open = kits.filter((p) => !rules.some((r) => r.purchase_id === p.id && r.closed)), page = body.page;
+        const have = page === 'account' ? open.every(long) && open[0] : open.find((p) => long(p) && (['fees', 'billing', 'year'].includes(page) || strategyOf(p, rules) === null));
+        if (have) return res.status(409).json({ covered: true, error: `You already have the Adviser toolkit, until ${localDay(have.until)}. You were not charged. In its last ${EARLY_DAYS} days you can add 12 months on your account page. Another strategy needs its own toolkit: buy it on the page where you save its file.` });
+      }
     } catch (e) { console.error('checkout: earlier orders', e && e.message); }
     const base = `${baseUrlFrom(req, env)}/${{ track: 'track-record-check', sheet: 'fact-sheet', fees: 'fee-check', billing: 'fee-billing', year: 'fee-year', account: 'account' }[body.page] || 'proof'}`;
     try {

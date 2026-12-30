@@ -1351,13 +1351,19 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var m=$('acctMenu'); if(!m) return;
     if(m.classList.contains('open')) closeAcctMenu(); else openAcctMenu();
   }
+  // To Stripe's page. The browser's Back button can bring this page back exactly as it was left, so the button that led away must work again.
+  var comeBack=null;
+  function leaveFor(url, undo){ comeBack=undo; window.location.href=url; }
+  window.addEventListener('pageshow', function(e){ if(e.persisted && comeBack){ comeBack(); comeBack=null; } });
+
   // Open the Stripe billing portal (cancel / update card / invoices) from any trigger button.
   function openBillingFrom(btn){
     if(!(window.OGAuth && OGAuth.openBillingPortal)){ showBanner('Billing isn’t available right now — email support@overfitguard.com and we’ll help.', 'warn'); return; }
     var prev = btn ? btn.textContent : '';
+    var ready=function(){ if(btn){ btn.disabled=false; btn.textContent=prev; } };
     if(btn){ btn.disabled=true; btn.textContent='Opening…'; }
-    OGAuth.openBillingPortal().then(function(url){ window.location.href = url; }).catch(function(err){
-      if(btn){ btn.disabled=false; btn.textContent=prev; }
+    OGAuth.openBillingPortal().then(function(url){ leaveFor(url, ready); }).catch(function(err){
+      ready();
       var m=(err && err.message) || 'Could not open billing.';
       if(m==='not-signed-in') m='Please sign in first to manage billing.';
       else if(/no billing account/i.test(m)) m='No billing account is linked to this email yet. If you just subscribed, give it a moment and try again — or email support@overfitguard.com.';
@@ -1529,12 +1535,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     plan = plan || selectedPlan();
     // Progress shows on whichever control initiated: the pay button (pay-first) or Get Pro (signed in).
     var btn = (email ? $('payGo') : $('buyPro')), old=btn.textContent;
+    // The sign-in banner says "taking you to checkout": not any more.
+    var ready=function(){ btn.textContent=old; btn.style.pointerEvents=''; if(/taking you to checkout/.test($('topBanner').textContent)) showBanner(''); };
     btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
     clearCheckoutIntent();
     track('checkout_started', { path: email ? 'payfirst' : 'account', plan: plan });
-    return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
-      btn.textContent=old; btn.style.pointerEvents='';
-      if(/taking you to checkout/.test($('topBanner').textContent)) showBanner('');      // it isn't: what went wrong is said below
+    return OGAuth.startCheckout(plan, email).then(function(url){ leaveFor(url, ready); }).catch(function(err){
+      ready();
       if(err && err.message==='not-signed-in'){
         // Token expired / no session and no email yet — reveal the pay box to collect it.
         var pb=$('payBox'); if(pb){ pb.style.display='block'; }

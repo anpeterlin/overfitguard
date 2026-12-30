@@ -196,3 +196,19 @@ test("a saved record: the same columns and entries are read the way they were co
   w = await start(); await w.add("bill", ["q3.csv", V]); await w.add("terms", ["q3t.csv", T.replace("Invoice", "Zelle")]); assert.equal(waits(w), 1); assert.match(w.$("termsMap").textContent, /How paidNew since last time: “zelle”\./); await w.submit("is"); assert.ok(!w.shown("res")); await w.right(); await w.submit("is"); assert.ok(w.shown("res")); assert.doesNotMatch(w.$("termsMap").textContent, /New since/); assert.match(w.$("termsMap").textContent, /You confirmed how we read “q3t\.csv”/);
   w = await start(); await w.add("bill", ["q3.csv", V]); await w.add("terms", ["q3t.csv", T.replace("1002,Ng,Invoice", "1002,Ng,Deduct")]); assert.equal(waits(w), 0); await w.submit("is"); assert.match(w.$("out").textContent, /1002\. Last time the client got a bill to pay \(“Invoice”\)\. Now the fee is taken from the account/);
 });
+
+test("a toolkit bought in another tab is not sold twice: the page says so, sells nothing and shows the way to the account", async () => {
+  const words = "You already have the Adviser toolkit, until 2027-12-01. You were not charged."; let have = false;
+  const w = await bill({ session: PAT, mine: () => [200, { purchases: have ? [{ strategy: null, until: "2027-12-01" }] : [] }], other: (p) => (/checkout/.test(p) ? [409, { covered: true, error: words }] : [200, {}]) }); await w.press("getFile"); assert.ok(w.shown("pay"));
+  have = true; await w.press("pay"); assert.ok(w.shown("sealBtn")); assert.ok(!w.shown("pay")); assert.match(w.$("paidErr").textContent, /already have the Adviser toolkit/); assert.equal(w.$("paidErr").querySelector("a").at.href, "/account");
+  let owns = false; const me = () => ({ email: "pat@firm.com", toolkit: owns ? [{ until: "2027-12-01", days: 336 }] : [], covered: owns, people: [], people_max: 4, payments: [], files: [], firm: "" });
+  const a = await go("/account", { session: PAT, api: (p) => (/checkout/.test(p) ? [409, { covered: true, error: words }] : [200, me()]) }); assert.ok(a.shown("buyBtn")); owns = true; await a.press("buyBtn"); assert.ok(!a.shown("buyBtn")); assert.ok(a.shown("buyMsg")); assert.equal(a.$("buyMsg").textContent, words);
+});
+
+test("after the browser's Back button from the payment page, every button that led there works again", async () => {
+  for (const [id, call, label] of [["buyPro", "startCheckout"], ["payGo", "startCheckout"], ["miBilling", "openBillingPortal"], ["manageBilling", "openBillingPortal"]]) {
+    const w = await go("/web/", { session: id === "payGo" ? null : PAT }); let went = 0; w.OGAuth[call] = async () => { went++; return "https://pay.example/" + went; }; const b = w.$(id), was = b.textContent; void label;
+    if (id === "payGo") { await w.press("buyPro"); w.type("payEmail", "pat@firm.com"); } await w.press(b); assert.equal(went, 1, id); assert.notEqual(b.textContent, was, id);
+    (w.on.pageshow || []).forEach((x) => x.f({ type: "pageshow", persisted: true })); assert.equal(b.textContent, was, id); assert.ok(!b.disabled && !b.style.pointerEvents, id); await w.press(b); assert.equal(went, 2, id);
+  }
+});

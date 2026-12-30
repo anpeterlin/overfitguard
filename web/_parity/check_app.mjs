@@ -25,7 +25,7 @@ function app(win = {}) {
   const { $, js, doc } = stage(HTML), store = { getItem: () => null, setItem() {}, removeItem() {} };
   $("boot").value = "200"; $("result").style.display = $("screenResult").style.display = "none";
   class FileReader { readAsArrayBuffer(f) { this.onload({ target: { result: Uint8Array.from(Buffer.from(f.bytes)).buffer } }); } }
-  new Function("window", "document", "localStorage", "sessionStorage", "location", "matchMedia", "history", "FileReader", "setTimeout", "OverfitGuard", "OGIngest", "XLSX", js("function loadSample("))({ XLSX: {}, ...win }, doc, store, store, { search: "", pathname: "/web/", hash: "" }, () => ({ matches: false }), { replaceState() {} }, FileReader, (f) => f(), OG, ING, require("../vendor/xlsx.full.min.js"));
+  new Function("window", "document", "localStorage", "sessionStorage", "location", "matchMedia", "history", "FileReader", "setTimeout", "OverfitGuard", "OGIngest", "XLSX", js("function loadSample("))({ XLSX: {}, addEventListener() {}, ...win }, doc, store, store, { search: "", pathname: "/web/", hash: "" }, () => ({ matches: false }), { replaceState() {} }, FileReader, (f) => f(), OG, ING, require("../vendor/xlsx.full.min.js"));
   return { $, shown: (id = "result") => $(id).style.display === "block" && !$(id).classList.contains("stale"), file: (bytes, name = "r.csv", id = "file") => { $(id).files = [{ name, bytes }]; $(id).fire("change"); } };
 }
 const LOSING = Array.from({ length: 90 }, (_, i) => (i % 2 ? 0.004 : -0.005)).join("\n");

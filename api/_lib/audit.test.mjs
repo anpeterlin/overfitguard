@@ -109,6 +109,15 @@ test('checkout: a bad token can\u2019t buy for someone else, nobody pays twice w
   const bad = await buy({ verify: as('pat@firm.com') }, { plan: 'pro_annual' }); assert.doesNotMatch(JSON.stringify(bad.body), /price_123/);
 });
 
+test('a toolkit that covers it already is not sold again; another strategy, and the last 60 days, are', async () => {
+  const buy = async (page, bought, rules = []) => { const w = world(); w.tables.purchase_rules.push(...rules); const r = resp(); await quiet(() => checkout({ method: 'POST', headers: signed, body: { plan: 'support_file', page } }, r, { env: ENV, fetchImpl: w.fetch, verify: as('pat@firm.com'), bought: async () => bought, createSupportFileSession: async () => ({ url: 'u' }) })); return r; };
+  const ago = (id, days, x) => kit(id, 0, { created: Math.floor(Date.now() / 1000) - days * DAY, ...x }), tied = [{ purchase_id: 'a', strategy_key: 'k1' }], pages = ['account', 'fees', 'billing', 'year', 'proof', 'track', 'sheet'], sold = async (...x) => { const o = []; for (const p of pages) if ((await buy(p, ...x)).code === 200) o.push(p); return o; };
+  assert.deepEqual(await sold([ago('a', 1)]), []); const no = await buy('account', [ago('a', 1)]); assert.equal(no.code, 409); assert.equal(no.body.covered, true); assert.match(no.body.error, /^You already have the Adviser toolkit, until 20\d\d-\d\d-\d\d\. You were not charged\./);
+  assert.deepEqual(await sold([ago('a', 1)], tied), ['proof', 'track', 'sheet'], 'the terms sell one for each strategy');
+  assert.deepEqual(await sold([ago('a', 330)]), pages, 'the last 60 days'); assert.deepEqual(await sold([ago('a', 330), ago('b', 5, { metadata: { plan: 'support_file', renew: 'true' } })], tied), ['proof', 'track', 'sheet'], 'renewed already');
+  assert.deepEqual(await sold([ago('a', 400)]), pages); assert.deepEqual(await sold([ago('a', 1, { payment_intent: { latest_charge: { refunded: true } } })]), pages); assert.deepEqual(await sold([ago('a', 1)], [{ purchase_id: 'a', strategy_key: null, closed: true }]), pages, 'its account was deleted');
+});
+
 test('a visitor can only ask so often; the limit fails open', async () => {
   const w = world(), db = dbFrom(ENV, w.fetch), req = { headers: { 'x-vercel-forwarded-for': '9.9.9.9' } }; let ok = 0; for (let i = 0; i < HOURLY.lead + 3; i++) ok += await allowVisitor({ db, env: ENV, req, kind: 'lead' }); assert.equal(ok, HOURLY.lead);
   assert.equal(await allowVisitor({ db: dbFrom(ENV, world({ database: 500 }).fetch), env: ENV, req, kind: 'lead' }), true); assert.ok(!JSON.stringify(w.tables).includes('9.9.9.9'));
