@@ -997,7 +997,7 @@
     var parts = [], cut = function (r) { var c = r.slice(2); c.line = r.line; return c; };
     rows.forEach(function (r) { var l = parts[parts.length - 1]; if (kind(r) === 'header') parts.push({ name: r[0], rows: [cut(r)] }); else if (kind(r) === 'data' && l && l.name === r[0]) l.rows.push(cut(r)); });
     var listed = function (re) { return parts.filter(function (p) { var h = p.rows[0], at = h.findIndex(function (c) { return /^(date|month|period)$/i.test(c); }), d = p.rows.slice(1).map(function (r) { return r[at]; }); return at >= 0 && h.some(function (c) { return re.test(c); }) && d.length > 2 && d.every(function (c, i) { return isDay(c) && d.indexOf(c) === i; }); }); };
-    var found = listed(/\breturn|\btwr\b|\bmwr\b/i); if (!found.length) found = listed(/\bnav\b|net asset value/i); return found.length === 1 ? found[0].rows : [];
+    var found = listed(/\breturn|\btwr\b|\bmwr\b/i); if (!found.length) found = listed(/\bnav\b|net asset value/i); if (found.length !== 1) return []; found[0].rows.sums = /cumulative/i.test(found[0].name); return found[0].rows;
   }
   /** Files that hold no single record of returns in their rows: what to do instead, or ''. */
   function cannotRead(rows) {
@@ -1042,7 +1042,7 @@
 
     var found = findDates(data, header, ncol), dates = found.raw, notReturns = found.cols;
 
-    var c, list = [], choices = [], counts = function (c) { var v = column(c).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
+    var c, list = [], choices = [], counts = function (c) { var v = column(c).filter(function (x, i) { return x && (isFinite(cleanNum(x)) || data[i].filter(Boolean).length > 1); }).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
     for (c = 0; c < ncol; c++) {
       if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || ncol > 2 && idColumn(column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }), header && header[c] || '') || c === 0 && ncol > 1 && counts(c)) continue;
       if (ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5) { if (column(c).filter(numeric).length > 1) unused.push({ col: c, text: header && rows[head][c] || '', why: 'fewer than half of its cells are numbers' }); continue; }
@@ -1070,7 +1070,7 @@
     }
     // Rows with a date and a number above the headings.
     if (dates) rows.slice(0, Math.max(0, head)).forEach(function (r) { if (r.length > col && numeric(r[col]) && found.cols.some(function (c) { return looksLikeDate(r[c] || ''); })) unused.push({ line: r.line, text: rowText(r), why: 'above the headings', stop: true }); });
-    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, unused: unused, marked: [], spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, hint: hint, col: col, ask: ask, names: names, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: header ? basisOf(header[col]) : null,
+    var info = { values: pts.map(function (p) { return p.x; }), lines: pts.map(function (p) { return p.line; }), rank: best, layout: 'column', column: header ? rows[head][col] || null : null, order: null, from: null, to: null, ppy: null, tradeLog: false, skipped: skipped, unused: unused, marked: [], spacing: null, missing: 0, gapAfter: null, repeats: 0, future: 0, choices: choices, hint: hint, col: col, ask: ask, names: names, clear: guess.clear, perTrade: !!(pairs || listed), dated: !!(dates || found.unread), unread: found.unread && { n: found.unread.n, eg: found.unread.eg, why: 'unused' }, weekends: false, money: !!header && header[col] === MT_PROFIT.toLowerCase(), basis: rows.sums ? 'cum' : header ? basisOf(header[col]) : null,
       signed: unit.signed, percent: headed && !unit.signed, points: !!header && BPS.test(header[col] || '') && !unit.signed, decimal: !!header && /\bdecimals?\b|\bfraction/.test(header[col] || '') };
     info.markedRows = pts.filter(function (p) { return p.mark; }).map(function (p) { return p.line; });
     if (!dates || pts.length < 2) return info;

@@ -320,3 +320,14 @@ test("a year, a month and a day in their own columns make one date, and none of 
   const D = bdays(60), split = (h, t) => h + "\n" + t.trim().split("\n").slice(1).map((l) => { const [d, ...x] = l.split(","), [y, m, k] = d.split("-").map(Number); return [y, m, k, ...x].join(); }).join("\n"), m = "Date,A,B\n" + D.map((d, i) => `${d},${100 + ((i * 7) % 11)},${50 + (i % 3)}`).join("\n"), h = `Date,A,B\n${D[0]},0.6,0.4\n${D[30]},0.5,0.5\n`;
   assert.deepEqual(P.readMarket(split("Year,Month,Day,A,B", m)), P.readMarket(m)); assert.deepEqual(P.readHoldings(split("Year,Month,Day,A,B", h)), P.readHoldings(h));
 });
+
+test("a zero weight in a row for each symbol is not held, and the day everything is sold still counts", () => {
+  const wide = run("Date,A,B\n2024-01-01,1,0\n2024-01-03,0,0", mkt), long = run("Date,Symbol,Weight\n2024-01-01,A,1\n2024-01-01,B,0\n2024-01-03,A,0\n2024-01-03,B,0", mkt);
+  assert.deepEqual(long.symbols, ["A"]); assert.deepEqual(long.symbols, wide.symbols); assert.deepEqual(long.daily.map((d) => d.gross), wide.daily.map((d) => d.gross)); near(long.daily[2].gross, 0);
+  assert.ok(!run("Date,Symbol,Weight\n2024-01-01,A,1\n2024-01-01,TSLA,0", mkt.replace("Date,A,B", "Date,A,TSLA"), { allowed: "A" }).findings.some((f) => f.id === "universe"));
+});
+
+test("a benchmark with a price move that looks like an unadjusted split is reported like any other", () => {
+  const days = bdays(300), m = ["Date,A,SPY", ...days.map((d, i) => `${d},${(100 * 1.0003 ** i).toFixed(4)},${((i < 150 ? 400 : 200) * 1.0002 ** i).toFixed(4)}`)].join("\n");
+  const f = (x) => run(`Date,A\n${days[0]},1`, m, x).findings.find((y) => y.id === "jumps"); assert.match(f({ benchmark: "SPY" }).text, /^SPY -50% on 20/); assert.equal(f({}), undefined);
+});
