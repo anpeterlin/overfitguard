@@ -352,9 +352,9 @@ def _date_cells(cells: list[str]) -> list[str]:
 
     if share(r"(19|20)\d{2}(0[1-9]|1[0-2])"):
         return written(r"(\d{4})(\d{2})", lambda m: f"{m[1]}-{m[2]}")
-    if share(r"\d{8}") and not share(r"(19|20)\d{2}(0[1-9]|1[0-2])\d{2}"):
+    if share(r"([0-2]\d|3[01]){2}(19|20)\d{2}") and not share(r"(19|20)\d{2}(0[1-9]|1[0-2])\d{2}"):
         return written(r"(\d{2})(\d{2})(\d{4})", lambda m: f"{m[1]}/{m[2]}/{m[3]}")
-    if share(r"\d{6}"):
+    if share(r"\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])"):
         return written(r"(\d{2})(\d{2})(\d{2})", lambda m: f"{year(m[1])}-{m[2]}-{m[3]}")
     if share(r"(19|20)\d{2}\.\d{1,2}") and any(re.search(r"\.0\d$", c) for c in filled):
         return written(r"(\d{4})\.1", lambda m: f"{m[1]}-10")

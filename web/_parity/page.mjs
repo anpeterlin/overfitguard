@@ -52,8 +52,9 @@ class El {
 for (const [p, a] of Object.entries(REFLECT)) Object.defineProperty(El.prototype, p, { get() { return this.at[a] ?? (p === "type" ? (this.tag === "button" ? "submit" : this.tag === "input" ? "text" : "") : ""); }, set(v) { this.at[a] = String(v); } });
 const drop = (n) => { const p = n.parentNode; if (p) p.childNodes.splice(p.childNodes.indexOf(n), 1); n.parentNode = null; }, el = { drop };
 /** a, #a, .a, [a], [a="b"], :not(...), :checked and spaces between them */
-const list = (s) => s.split(/,(?![^(]*\))/).map((x) => x.trim().split(/\s+(?![^[]*\])/));
-function one(e, s) { return [...s.matchAll(/^[a-z][\w-]*|[#.][\w-]+|\[([\w-]+)(?:(\^|\$)?="?([^"\]]*)"?)?\]|:not\(([^)]*)\)|:checked|\*/gi)].every((m) => { const t = m[0]; return t === "*" || (t[0] === "#" ? e.id === t.slice(1) : t[0] === "." ? e.classList.contains(t.slice(1)) : t[0] === "[" ? m[1] in e.at && (m[3] === undefined || (m[2] === "^" ? e.at[m[1]].startsWith(m[3]) : e.at[m[1]] === m[3])) : t === ":checked" ? e.checked : t[0] === ":" ? !e.matches(m[4]) : e.tag === t.toLowerCase()); }); }
+const LISTS = new Map(), PARTS = new Map(), kept = (m, k, f) => { if (!m.has(k)) m.set(k, f()); return m.get(k); };
+const list = (s) => kept(LISTS, s, () => s.split(/,(?![^(]*\))/).map((x) => x.trim().split(/\s+(?![^[]*\])/)));
+function one(e, s) { return kept(PARTS, s, () => [...s.matchAll(/^[a-z][\w-]*|[#.][\w-]+|\[([\w-]+)(?:(\^|\$)?="?([^"\]]*)"?)?\]|:not\(([^)]*)\)|:checked|\*/gi)]).every((m) => { const t = m[0]; return t === "*" || (t[0] === "#" ? e.id === t.slice(1) : t[0] === "." ? e.classList.contains(t.slice(1)) : t[0] === "[" ? m[1] in e.at && (m[3] === undefined || (m[2] === "^" ? e.at[m[1]].startsWith(m[3]) : e.at[m[1]] === m[3])) : t === ":checked" ? e.checked : t[0] === ":" ? !e.matches(m[4]) : e.tag === t.toLowerCase()); }); }
 function fits(e, q) { let i = q.length - 1; if (!one(e, q[i])) return false; for (let p = e.parentNode; i > 0; p = p.parentNode) { if (!p) return false; if (one(p, q[i - 1])) i--; } return true; }
 function parse(h, into, win) {
   const st = [into], re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>|[^<]+|</gi; let m;

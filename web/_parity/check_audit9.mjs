@@ -64,3 +64,45 @@ test("the screener says that rows for several names need columns", () => {
   p.w.$("screenData").value = ["Portfolio,Date,Net", ...R.map((x, i) => `Smith,${us(i)},${pct(B[i])}`), ...R.map((x, i) => `Jones,${us(i)},${pct(x)}`)].join("\n"); p.w.$("runScreen").click();
   assert.match(p.w.$("screenErr").textContent, /rows for several names, such as “Smith” and “Jones”\. The screener compares columns/);
 });
+
+test("the years are found wherever their column stands, and the names before or after them say whose rows they are", async () => {
+  const lab = (f) => YEARS.map(f).join("\n");
+  for (const [name, text, quote] of [
+    ["label first", `,Year,${MON}\n` + lab((y) => `Class A,${y},${months(y)}`), /in the rows named “Class A”/],
+    ["blank first column", `Lakeside LP Net Returns\n,Year,${MON},YTD\n` + lab((y) => `,${y},${months(y)},9.99%`), /table titled|titled “Lakeside LP Net Returns”/],
+    ["months 1 to 12 under Date", `Date,${MON.split(",").map((_, i) => i + 1).join(",")}\n` + lab((y) => `${y},${months(y)}`), /for each month\.$/],
+    ["Year / Month", `Year / Month,${MON}\n` + lab((y) => `${y},${months(y)}`), /for each month\.$/]]) { const r = await p.go("t.csv", text, none); reads(r); assert.match(signed(r)[0], quote, name); }
+  const r = await p.go("gn.csv", `Fund,,Year,${MON}\n` + YEARS.flatMap((y) => [`Core,Gross,${y},${months(y, B)}`, `Core,Net,${y},${months(y)}`]).join("\n"), choose("Core Net")); reads(r); assert.match(signed(r)[0], /in the rows that say “Core” and “Net”/);
+});
+
+test("a total of months that are in the file is left out and named; one of months that aren’t stops the report", async () => {
+  for (const write of [(y) => `${y} Total`, (y) => `Total ${y}`, (y) => `FY${y}`, (y) => `Year ${y}`, (y) => `${y}`, (y) => `${y} YTD`, (y, q) => `Q${q} ${y}`]) {
+    const quarter = /^Q/.test(write(2019, 1)), rows = R.flatMap((x, i) => [`${day(i)},${pct(x)}`, ...((i + 1) % (quarter ? 3 : 12) === 0 ? [`${write(2019 + Math.floor(i / 12), Math.floor((i % 12) / 3) + 1)},12.34%`] : [])]);
+    const r = await p.go("t.csv", ["Month End,Net Return", ...rows].join("\n"), none); reads(r); assert.equal(signed(r).length, 2, write(2019, 1)); assert.match(r.unused, /a total of months that are in the file/, write(2019, 1)); assert.ok(r.unused.includes(write(2019, 1)));
+  }
+  const r = await p.go("t.csv", ["Month End,Net Return", "2018 Total,8.10%", ...R.map((x, i) => `${day(i)},${pct(x)}`)].join("\n"), none); reads(r); assert.match(r.why, /2018 Total.*a total of months that aren’t in the file/);
+});
+
+test("figures below the record are named and left out, but a return without a date we can read stops the report", async () => {
+  const at = (...more) => ["Date,Net Return", ...R.map((x, i) => `${day(i)},${pct(x)}`), ...more].join("\n");
+  const r = await p.go("s.csv", at("Winning Months,66%", "Skewness,0.31", "Compound Annual Return,8.8%"), none); reads(r); signed(r); assert.match(r.unused, /Winning Months.*Skewness.*Compound Annual Return.*figures about the record/);
+  const m = await p.go("s.csv", at("Current Month (est.),1.25%"), none); reads(m); assert.match(m.why, /Current Month.*a row without a date we can read/);
+});
+
+test("Interactive Brokers: a daily list in a report is read, a statement of trades is refused by its name", async () => {
+  const perf = "Cumulative Performance Statistics"; let g = 1; const run = R.map((x) => (100 * ((g *= 1 + x / 100) - 1)).toFixed(6));
+  const a = await p.go("pa.csv", ["Introduction,Header,Name,Account", "Introduction,Data,J Smith,U1234567", `${perf},Header,Date,U1234567 Return,SPXTR Return`, ...R.map((x, i) => `${perf},Data,${us(i)},${run[i]},${(i / 9).toFixed(4)}`)].join("\n"), choose("U1234567 Return", "percent")); reads(a); assert.match(signed(a)[0], /running totals come from a column.*“U1234567 Return”/);
+  const t = await p.go("ib.csv", ["Statement,Header,Field Name,Field Value", "Statement,Data,BrokerName,Interactive Brokers LLC", "Trades,Header,DataDiscriminator,Symbol,Date/Time,Quantity,Realized P/L", ...R.map((x, i) => `Trades,Data,Order,AAPL,"${day(i)}, 10:31:22",100,${x}`), "Trades,SubTotal,,AAPL,,0,12.5", "Trades,Total,,,,,99.5"].join("\n"), none); assert.ok(!t.shown); assert.match(t.err, /Interactive Brokers.*PortfolioAnalyst/);
+  const x = await p.go("x.csv", ["Fund," + R.slice(0, 40).map((_, i) => day(i).slice(0, 7)).join(","), "Core," + R.slice(0, 40).map(pct).join(","), "Plus," + B.slice(0, 40).map(pct).join(",")].join("\n"), none); assert.match(x.err, /a column for each month/);
+});
+
+test("one unit for the whole column: a cell without its percent sign isn’t a hundred times larger", async () => {
+  const cell = (x, i, f) => (i % 20 === 7 ? f(x) : pct(x)), of = (f) => ["Date,Net Return", ...R.map((x, i) => `${day(i)},${cell(x, i, f)}`)].join("\n");
+  for (const f of [(x) => x.toFixed(2), (x) => (x / 100).toFixed(4)]) { const r = await p.go("u.csv", of(f), none); reads(r); signed(r); }
+  const semi = await p.go("c.csv", ["Datum;Net Return (%)", ...R.map((x, i) => `${day(i)};${x.toFixed(2).replace(".", ",")}`), "Sharpe Ratio;1.25"].join("\n"), none); reads(semi);
+});
+
+test("account numbers are no dates and no returns", async () => {
+  const r = await p.go("ids.csv", ["Account #,As Of,Net", ...R.map((x, i) => `20011231,${us(i)},${pct(B[i])}`), ...R.map((x, i) => `10001235,${us(i)},${pct(x)}`)].join("\n"), choose("10001235")); reads(r); signed(r);
+  const one = await p.go("id.csv", ["Account Number,As Of,Net", ...R.map((x, i) => `10001234,${us(i)},${x}`)].join("\n"), choose("noticePct")); reads(one);
+});

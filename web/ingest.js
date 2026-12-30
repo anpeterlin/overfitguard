@@ -121,6 +121,10 @@
            /^\d{4}[-\s]?q[1-4]$/i.test(s) || /^q[1-4][-\s']*\d{4}$/i.test(s) || !/^\d+(\.\d+)?$/.test(s) && (isFinite(parseDay(s, false)) || isFinite(parseDay(s, true)));
   }
 
+  var YMON = new RegExp('^(\\d{4})[-\\/.\\s]*' + MON + '(?:[-\\/\\s]+(\\d{1,2}))?(?!\\d)', 'i'),
+      DMON = new RegExp('^(\\d{1,2})[-\\/.\\s]*' + MON + "[-\\/\\s,']*(\\d{4}|\\d{2})(?!\\d)", 'i'),
+      MOND = new RegExp('^' + MON + '\\s+(\\d{1,2}),?\\s+(\\d{4})(?!\\d)', 'i'),
+      MONY = new RegExp('^' + MON + "[-\\/\\s,']*(\\d{4}|\\d{2})$", 'i');
   // Calendar day as ms (UTC), or NaN. dayFirst settles 03/04/2024.
   function parseDay(s, dayFirst) {
     s = String(s == null ? '' : s).trim().replace(WEEKDAY, '').replace(/^(\d{1,2}|[a-z]{3,9}\.?\s+\d{1,2})(st|nd|rd|th)\b( of\b)?/i, '$1');      // 31st of January, January 31st
@@ -130,14 +134,14 @@
     else if ((m = /^([1-4])[-\s]?q[-\s']*(\d{4}|\d{2})$/i.exec(s) || /^q([1-4])[-\s']+(\d{2})$/i.exec(s))) { y = +m[2]; mo = m[1] * 3; }
     else if ((m = /^(\d{4})[-\s]?w(\d{1,2})$/i.exec(s))) return isoWeek(+m[1], +m[2]);
     else if ((m = /^(\d{4})[-\s]?m(\d{1,2})$/i.exec(s))) { y = +m[1]; mo = +m[2]; }
-    else if ((m = new RegExp('^(\\d{4})[-\\/.\\s]*' + MON + '(?:[-\\/\\s]+(\\d{1,2}))?(?!\\d)', 'i').exec(s))) { y = +m[1]; mo = MONTHS.indexOf(m[2].toLowerCase()) + 1; d = +(m[3] || 1); }
+    else if ((m = YMON.exec(s))) { y = +m[1]; mo = MONTHS.indexOf(m[2].toLowerCase()) + 1; d = +(m[3] || 1); }
     else if ((m = /^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?!\d)/.exec(s))) { y = +m[1]; mo = +m[2]; d = +(m[3] || 1); }
     else if ((m = /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(s))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
     else if ((m = /^(\d{1,2})([-\/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/.exec(s))) { y = +m[4]; mo = +(dayFirst ? m[3] : m[1]); d = +(dayFirst ? m[1] : m[3]); }
     else if ((m = /^(\d{1,2})[-\/](\d{4})$/.exec(s))) { y = +m[2]; mo = +m[1]; }
-    else if ((m = new RegExp('^(\\d{1,2})[-\\/.\\s]*' + MON + "[-\\/\\s,']*(\\d{4}|\\d{2})(?!\\d)", 'i').exec(s))) { d = +m[1]; mo = MONTHS.indexOf(m[2].toLowerCase()) + 1; y = +m[3]; }
-    else if ((m = new RegExp('^' + MON + '\\s+(\\d{1,2}),?\\s+(\\d{4})(?!\\d)', 'i').exec(s))) { mo = MONTHS.indexOf(m[1].toLowerCase()) + 1; d = +m[2]; y = +m[3]; }
-    else if ((m = new RegExp('^' + MON + "[-\\/\\s,']*(\\d{4}|\\d{2})$", 'i').exec(s))) { mo = MONTHS.indexOf(m[1].toLowerCase()) + 1; y = +m[2]; }
+    else if ((m = DMON.exec(s))) { d = +m[1]; mo = MONTHS.indexOf(m[2].toLowerCase()) + 1; y = +m[3]; }
+    else if ((m = MOND.exec(s))) { mo = MONTHS.indexOf(m[1].toLowerCase()) + 1; d = +m[2]; y = +m[3]; }
+    else if ((m = MONY.exec(s))) { mo = MONTHS.indexOf(m[1].toLowerCase()) + 1; y = +m[2]; }
     else return NaN;
     if (y < 100) y += y < 70 ? 2000 : 1900;
     if (mo < 1 || mo > 12 || d < 1 || d > 31) return NaN;
@@ -155,8 +159,8 @@
     var good = function (o) { var r = readDays(o); return r.bad <= 0.2 * o.length && Math.min(r.up, r.down) === 0 && r.gap >= 28 * DAY && r.gap <= 31 * DAY; };
     var yy = function (n) { return (+n < 70 ? '20' : '19') + n; }, o;
     if (share(/^(19|20)\d{2}(0[1-9]|1[0-2])$/)) return as(/^(\d{4})(\d{2})$/, function (m) { return m[1] + '-' + m[2]; });
-    if (share(/^\d{8}$/) && !share(/^(19|20)\d{2}(0[1-9]|1[0-2])\d{2}$/)) return as(/^(\d{2})(\d{2})(\d{4})$/, function (m) { return m[1] + '/' + m[2] + '/' + m[3]; });
-    if (share(/^\d{6}$/)) return as(/^(\d{2})(\d{2})(\d{2})$/, function (m) { return yy(m[1]) + '-' + m[2] + '-' + m[3]; });
+    if (share(/^([0-2]\d|3[01]){2}(19|20)\d{2}$/) && !share(/^(19|20)\d{2}(0[1-9]|1[0-2])\d{2}$/)) return as(/^(\d{2})(\d{2})(\d{4})$/, function (m) { return m[1] + '/' + m[2] + '/' + m[3]; });
+    if (share(/^\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])$/)) return as(/^(\d{2})(\d{2})(\d{2})$/, function (m) { return yy(m[1]) + '-' + m[2] + '-' + m[3]; });
     if (share(/^(19|20)\d{2}\.\d{1,2}$/) && f.some(function (v) { return /\.0\d$/.test(v); })) return as(/^(\d{4})\.1$/, function (m) { return m[1] + '-10'; });
     if (share(new RegExp('^\\d{2}[-\\/\\s]' + MON + '$', 'i'))) { o = as(new RegExp('^(\\d{2})[-\\/\\s]' + MON + '$', 'i'), function (m) { return m[2] + ' ' + yy(m[1]); }); if (good(o)) return o; }
     if (share(/^\d{1,2}[-\/]\d{1,2}$/)) for (var k = 0; k < 2; k++) { o = as(/^(\d{1,2})[-\/](\d{1,2})$/, function (m) { return yy(('0' + m[2 - k]).slice(-2)) + '-' + m[1 + k]; }); if (good(o)) return o; }
@@ -469,7 +473,7 @@
     if (ncol < 2) return o;
     for (c = 0; c < ncol; c++) {
       var plain = said(column(c)), cells = dateCells(column(c)), f = said(cells), is = cells.map(isDay), days = is.filter(Boolean).length, top = said(cells.slice(0, is.lastIndexOf(true) + 1)).length;
-      if (!f.length || days <= 0.8 * top || days <= 0.4 * f.length) continue;
+      if (!f.length || header && idColumn(plain, header[c] || '') || days <= 0.8 * top || days <= 0.4 * f.length) continue;
       if (header && columnRank(header[c]) < 9 && !dateHead(header[c]) && plain.every(function (v) { return isFinite(cleanNum(v)); })) continue;      // a balance of 201,801 is not January 2018
       o.cols.push(c); if (pick < 0 || closes(c) && !closes(pick)) { pick = c; o.raw = cells; }
     }
