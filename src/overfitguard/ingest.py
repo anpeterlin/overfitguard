@@ -1106,6 +1106,12 @@ def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]]
     return out
 
 
+def _two_years(c: str) -> bool:
+    """2019/20 or 2019-2020."""
+    m = re.fullmatch("(\\d{4})\\s?[-/\u2013]\\s?(\\d{2}|\\d{4})", c)
+    return bool(m) and (int(m[1]) + 1) % 100 == int(m[2]) % 100
+
+
 def _first_month(t: _YearTable) -> int:
     """The first month of a table whose months begin elsewhere than January, such as 7, when they run on; or 0."""
     if not t.cols or t.turned:
@@ -1125,16 +1131,12 @@ def _calendar_years(t: _YearTable, path: str, first: str | None) -> None:
                          "twelve cells, so we can't tell which months they are. Save the table as a CSV and run it "
                          "on that.")
 
-    def two(r):
-        m = re.fullmatch("(\\d{4})\\s?[-/\u2013]\\s?(\\d{2}|\\d{4})", r[t.yc] if t.yc < len(r) else "")
-        return m and (int(m[1]) + 1) % 100 == int(m[2]) % 100
-
     def ahead(add):
         return any(_is_number(v) and _still_open(_month_end(y + add + (m < m0), m), 12)
                    for y in years for m, v in enumerate(t.years[y], 1))
 
     row = years[-1]
-    if all(map(two, t.rows)) or ahead(-1) and not ahead(0):
+    if all(t.yc < len(r) and _two_years(r[t.yc]) for r in t.rows) or ahead(-1) and not ahead(0):
         add = 0
     elif ahead(0) and not ahead(-1):
         add = -1
@@ -1325,7 +1327,8 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                 # The column of the years: the one before the months with the most of them. A blank column, or the names
                 # of the rows, may stand before it.
                 full = [r for r in rows[h + 1:end] if any(c < len(r) and _numeric(r[c]) for c in cols)]
-                has = [sum(bool(_YEAR.match(r[k]) and not re.match(r"\d{4}[-/.]\d", r[k])) for r in full)
+                has = [sum(bool(_YEAR.match(r[k]) and (_two_years(r[k]) or not re.match(r"\d{4}[-/.]\d", r[k])))
+                           for r in full)
                        for k in range(since, lo)]
                 yc = since + has.index(max(has)) if any(has) else 0 if s else since
                 named = naming(yc)

@@ -706,7 +706,7 @@
       } else H.sets.forEach(function (cols, s) {
         var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), from = s ? Math.max.apply(null, H.sets[s - 1].filter(function (c) { return c < lo; }).concat(-1)) + 1 : 0, yc = from, best = 0, carry = {}, many = H.sets.length > 1, list = [], inner = [], over = 0, orphan = false;
         // The column of the years: the one before the months with the most of them. A blank column, or the names of the rows, may stand before it.
-        for (var k = from; k < lo; k++) { var has = rows.slice(H.h + 1, end).filter(function (r) { return yearOf(r[k]) && !/^\d{4}[-\/.]\d/.test(r[k]) && cols.some(function (c) { return numeric(r[c]); }); }).length; if (has > best) { best = has; yc = k; } } if (!best) yc = s ? 0 : from; named = naming(rows[H.h][yc]);
+        for (var k = from; k < lo; k++) { var has = rows.slice(H.h + 1, end).filter(function (r) { return yearOf(r[k]) && (twoYears(r[k]) || !/^\d{4}[-\/.]\d/.test(r[k])) && cols.some(function (c) { return numeric(r[c]); }); }).length; if (has > best) { best = has; yc = k; } } if (!best) yc = s ? 0 : from; named = naming(rows[H.h][yc]);
         for (var r = H.h + 1; r < end; r++) {
           var row = rows[r], y = yearOf(row[yc]), prev = list[list.length - 1], before = delim ? row.slice(from, yc).map(function (v, i) { return y && v && !numeric(v) && !BLANK.test(v) ? carry[i] = v : y && carry[i] || ''; }).filter(Boolean) : [], parts = rowNames(row, yc, lo, delim, before), label = parts.join(' '), nums = cols.filter(function (c) { return numeric(row[c]); }), cells, at;
           if (!over && !row.some(numeric) && !y) { var line = delim ? row.filter(Boolean) : [row.join(' ')]; if (line.length === 1 && /[a-z]{2}/i.test(line[0]) && !monthOf(line[0])) inner.push({ i: r, text: line[0] }); }
@@ -754,13 +754,15 @@
     if (loose) rows.forEach(function (row, r) { if (!used[r] && row.some(numeric)) loose.push({ r: r, row: row, months: typeof miss[r] === 'string' && miss[r] !== 'figures about the record', why: typeof miss[r] === 'string' ? miss[r] : '', above: r < heads[0].h }); });
     return out;
   }
+  /** 2019/20 or 2019-2020: the year it begins in, or ''. */
+  function twoYears(c) { var m = /^(\d{4})\s?[-\/\u2013]\s?(\d{2}|\d{4})$/.exec(c || ''); return m && (+m[1] + 1) % 100 === m[2] % 100 ? m[1] : ''; }
   /** The first month of a table whose months begin elsewhere than January, such as July, when they run on from there; or 0. */
   function firstMonth(t) { if (!t.cols || t.turned) return 0; var l = t.cols.map(function (c, m) { return { c: c, m: m }; }).sort(function (a, b) { return a.c - b.c; }); return l[0].m && l.every(function (x, i) { return x.m === (l[0].m + i) % 12; }) ? l[0].m : 0; }
   /** Puts such a table in calendar years. `start`: 'before' when the row 2020 begins in 2019, 'same' when it begins in 2020. The file says which if it writes 2019/20, or if the other way its
    *  last months are still to come. Otherwise t.fiscal is the question: { row, month, before, same }. */
   function calendarYears(t, start) {
     var m0 = firstMonth(t), years = Object.keys(t.years).sort(); if (!m0 || !years.length) return;
-    var two = years.every(function (y) { return t.rows.some(function (r) { var m = /^(\d{4})\s?[-\/\u2013]\s?(\d{2}|\d{4})$/.exec(r[t.yc] || ''); return m && m[1] === y && (+m[1] + 1) % 100 === m[2] % 100; }); });
+    var two = years.every(function (y) { return t.rows.some(function (r) { return twoYears(r[t.yc]) === y; }); });
     var ahead = function (add) { return years.some(function (y) { return t.years[y].some(function (v, m) { return isFinite(cleanNum(v)) && stillOpen(Date.UTC(+y + add + (m < m0 ? 1 : 0), m + 1, 0), 12); }); }); };
     var said = two || ahead(-1) && !ahead(0) ? 'same' : ahead(0) && !ahead(-1) ? 'before' : '', row = years[years.length - 1]; t.fiscal = { row: row, month: m0, sure: !!said, start: said || start || '' };
     var add = t.fiscal.start === 'same' ? 0 : -1, v = {}, at = {}; years.forEach(function (y) { t.years[y].forEach(function (x, m) { var to = String(+y + add + (m < m0 ? 1 : 0)); if (!v[to]) { v[to] = Array(12).fill(''); at[to] = Array(12).fill(null); } v[to][m] = x; at[to][m] = t.at[y][m]; }); });
