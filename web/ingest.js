@@ -822,6 +822,8 @@
       if (said(v) && (/\d/.test(v) || !open(y, m))) unread.push({ y: +y, m: m, line: at && at[0].line, col: at && at[1], cell: !!at && byYear[y].length === 12, text: v, why: 'not a number we can read', stop: true });
     }); });
     if (out.length < 2) return null;
+    // A fund that is younger than its index has empty rows first.
+    var full = function (y) { return byYear[y].some(said); }; while (years.length > 1 && !full(years[0])) years = years.slice(1); while (years.length > 1 && !full(years[years.length - 1])) years = years.slice(0, -1);
     // Blank months before the first return or after the last are normal. In between, they are missing. A cell we can't read isn't missing: it is named.
     var missing = 0, first = +years[0], last = +years[years.length - 1];
     for (var yr = first; yr <= last; yr++) {
