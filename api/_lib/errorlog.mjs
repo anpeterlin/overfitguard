@@ -58,3 +58,23 @@ export async function insertClientError(args = {}) {
   if (!r.ok) throw new Error(`supabase insert failed: ${r.status}`);
   return true;
 }
+
+/**
+ * Pages where the same error came back three times in a day: a page that doesn't work, not one odd browser. Anyone can send
+ * an error, so only the page's address is given back, and only if it looks like one of ours. -> [{at, n}]
+ */
+export function brokenPages(errors, now = Date.now()) {
+  const same = {};
+  for (const e of errors) {
+    if (Date.parse(e.created_at) <= now - 26 * 3600e3) continue;
+    let at = ''; try { at = new URL(e.page_url).pathname; } catch { /* no address given */ }
+    if (!/^\/[\w/.-]{0,60}$/.test(at)) at = '';
+    (same[`${at} ${e.message}`] ||= { at, n: 0 }).n++;
+  }
+  return Object.values(same).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n);
+}
+/** What the owner is told, in the email and on their page. */
+export function brokenText(pages) {
+  const at = [...new Set(pages.map((x) => x.at).filter(Boolean))].slice(0, 3);
+  return `A page may be broken. The same error came from visitors\u2019 browsers ${pages[0].n} times in the last day${at.length ? ` on ${at.join(', ')}` : ''}.`;
+}

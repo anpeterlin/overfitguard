@@ -3,7 +3,8 @@
 // body-size cap and a field allow-list + length caps (see _lib/errorlog.mjs). It never throws back
 // at the client — error reporting must never itself break the page — so it always answers 204.
 // Only the service-role key touches the table; the browser can't write to it directly.
-import { insertClientError, sanitizeErrorPayload } from './_lib/errorlog.mjs';
+import { brokenPages, brokenText, insertClientError, sanitizeErrorPayload } from './_lib/errorlog.mjs';
+import { alreadySent, deliver, ownerOf } from './_lib/email.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { allowVisitor, countRecent, CLIENT_ERROR_LIMIT } from './_lib/ratelimit.mjs';
 
@@ -19,6 +20,14 @@ async function readJson(req) {
     chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return null; }
+}
+
+/** The third time the same error comes from the same page, the owner hears about it at once. One email a day at most. */
+async function tellOwner(env, deps) {
+  const now = deps.now || Date.now(), key = `broken-page-${new Date(now).toISOString().slice(0, 10)}`, db = deps.db || dbFrom(env, deps.fetchImpl);
+  const pages = brokenPages(await db.select('client_errors', { select: 'created_at,message,page_url', order: 'created_at.desc', limit: '200' }), now);
+  if (!pages.length || await alreadySent(env, key, deps.fetchImpl)) return;
+  await deliver(env, { kind: 'owner: broken page', to: ownerOf(env), subject: 'A page on the website may be broken', text: `${brokenText(pages)}\n\nSee \u201cErrors customers saw\u201d: https://www.overfitguard.com/admin`, idempotencyKey: key, fetchImpl: deps.fetchImpl });
 }
 
 /**
@@ -38,7 +47,8 @@ export default async function handler(req, res, deps = {}) {
       if (n != null && n >= CLIENT_ERROR_LIMIT.per10Min) return res.status(204).end();
       if (!(await allowVisitor({ db: deps.db || dbFrom(env, deps.fetchImpl), env, req, kind: 'error' }))) return res.status(204).end();
       const insert = deps.insert || insertClientError;
-      await insert({ url, serviceKey, row });
+      await insert({ url, serviceKey, row, fetchImpl: deps.fetchImpl });
+      if (env.RESEND_API_KEY) await tellOwner(env, deps);
     }
     return res.status(204).end();
   } catch {

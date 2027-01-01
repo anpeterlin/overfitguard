@@ -1,4 +1,5 @@
 // The state of the business in one object, for the admin page, the Monday summary and the daily alert.
+import { brokenPages, brokenText } from './errorlog.mjs';
 import { chargeOf, completedSessions, toolkitPurchases, withFirstCharges } from './coverage.mjs';
 import { emailLimit, emailsToday, ownerOf, SHARE } from './email.mjs';
 import { localDay, money, orderNo } from './letters.mjs';
@@ -35,9 +36,7 @@ export function alerts({ customers, emails, errors, lastRun, missing, sale, nowS
   // The email plan stops at so many emails a day, sign-in codes included. Speak up well before that.
   const day = sentToday ?? emails.filter((e) => recent(e.created_at, 1)).length; if (day >= limit * SHARE.alert) act(`We sent ${day} emails in the last day. The email plan stops at ${limit} a day, and then nobody can sign in. If these are real people, upgrade the plan at resend.com and set EMAIL_DAILY_LIMIT to the new number. Before that point we stop writing to people without an account, so customers can still sign in.`, true);
   const errs = errors.filter((e) => recent(e.created_at, 7)); if (errs.length) look(`${errs.length} ${errs.length === 1 ? 'error was' : 'errors were'} reported by customers\u2019 browsers in the last 7 days.`);
-  // The same error three times in a day on one page is a page that doesn't work, not one odd browser. Anyone can send an error, so only the page's address is repeated, never the text.
-  const same = {}; errors.filter((e) => recent(e.created_at, 1.1)).forEach((e) => { let at = ''; try { at = new URL(e.page_url).pathname; } catch {} if (!/^\/[\w/.-]{0,60}$/.test(at)) at = ''; const k = `${at} ${e.message}`; (same[k] ||= { at, n: 0 }).n++; });
-  const broken = Object.values(same).filter((x) => x.n >= 3); if (broken.length) act(`A page may be broken. The same error came from customers\u2019 browsers ${Math.max(...broken.map((x) => x.n))} times in the last day${broken.some((x) => x.at) ? ` on ${[...new Set(broken.map((x) => x.at).filter(Boolean))].slice(0, 3).join(', ')}` : ''}. The owner\u2019s page shows it under \u201cErrors customers saw\u201d.`, true);
+  const broken = brokenPages(errors, nowSec * 1000); if (broken.length) act(`${brokenText(broken)} It is listed under \u201cErrors customers saw\u201d.`);      // emailed when it happens: see log-client-error
   customers.filter((c) => c.what === 'Manager Verification' && c.state === 'paid' && c.created > nowSec - 30 * DAY).forEach((c) => look(`${c.email} bought a Manager Verification on ${c.date}. The written review is due 5 business days after their materials arrive.`));
   customers.filter((c) => c.state === 'active' && !c.renewed && c.until_sec < nowSec + 30 * DAY).forEach((c) => look(`${c.email}\u2019s toolkit ends on ${c.until}. They are reminded by email.`));
   return out;
