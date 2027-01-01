@@ -1030,3 +1030,159 @@ def test_a_footnote_after_an_empty_first_column_does_not_hide_several_accounts(t
     rows = [f",{n},{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY) for n in (10001234, 10001311)]
     _same(_table(tmp_path, ",Account #,Date,Net Return", *rows, ",Past performance is no guide to the future.,,",
                  name="10001311"))
+
+
+def _grown(shift=0.0, start=10000):
+    v, out = start, []
+    for x in SIXTY:
+        v *= 1 + (x + shift) / 100
+        out.append(round(v))
+    return out
+
+
+def test_whole_numbers_under_fund_or_portfolio_are_a_value_to_choose(tmp_path):
+    for a, b in (("ABC Growth Fund", "S&P 500 TR"), ("Portfolio", "Benchmark"), ("Composite", "Index"),
+                 ("Account", "Deposits"), ("Class A", "Russell 2000")):
+        rows = [f"{d:%m/%d/%Y},{x},{y}" for d, x, y in zip(ENDS, _grown(), _grown(0.2))]
+        assert list(_table(tmp_path, f"Date,{a},{b}", *rows).frame) == [a, b]
+    rows = [f"{10000 + i * i},{d:%m/%d/%Y},{y}" for i, (d, y) in enumerate(zip(ENDS, _grown()))]
+    assert len(_table(tmp_path, "Portfolio,Date,Benchmark", *rows).frame.columns) == 2
+
+
+def test_account_numbers_and_row_numbers_are_left_out_by_name(tmp_path):
+    for head, n, why in (("Account", lambda i: 12345678, "account numbers or codes, not returns"),
+                         ("Trade ID", lambda i: 900 + i * 37 % 61, "account numbers or codes, not returns"),
+                         ("Row", lambda i: i + 1, "row numbers")):
+        table = _same(_table(tmp_path, f"{head},Date,Net", *(f"{n(i)},{d:%Y-%m-%d},{x}%" for i, (d, x) in
+                                                           enumerate(zip(ENDS, SIXTY)))))
+        assert list(table.frame) == ["Net"] and [(u.why, u.stop) for u in table.unused] == [(why, False)]
+    rows = [f"{n},{d:%Y-%m-%d},{x}%" for n in (10001, 10002) for d, x in zip(ENDS, SIXTY)]
+    _same(_table(tmp_path, "Portfolio,Date,Net", *rows, name="10002"))
+
+
+def test_whole_rising_dates_are_dates_under_any_heading(tmp_path):
+    for head, form in (("Date ID", "%Y%m%d"), ("Period ID", "%Y%m"), ("Account Month", "%Y%m"),
+                       ("Portfolio Date", "%Y%m%d"), ("Fund", "%Y%m%d")):
+        _same(_table(tmp_path, f"{head},Net Return", *(f"{d:{form}},{x}%" for d, x in zip(ENDS, SIXTY))))
+
+
+def test_the_last_month_under_a_word_we_cannot_place_is_named_and_stops(tmp_path):
+    rows = ["Month,Net Return", *(f"{d:%m/%d/%Y},{x}%" for d, x in zip(ENDS[:-1], SIXTY))]
+    for word in ("November", "Nov", "Nov Est", "November (est)", "Estimate", "Flash", "Preliminary", "Unaudited",
+                 "Period to date", "Most recent", "Newest", "Final month"):
+        table = _table(tmp_path, *rows, f"{word},0.86%")
+        assert len(table.frame) == 59 and [u.stop for u in table.unused] == [True], word
+    for word in ("Average", "Information ratio", "Best month", "Win rate", "3 Month", "Ann. Vol", "Tail Score"):
+        assert [u.stop for u in _table(tmp_path, *rows, f"{word},1.2%").unused] == [False], word
+
+
+def test_in_and_out_beside_one_return_a_month_are_no_trades(tmp_path):
+    for head, a, b in (("Market", "In", "Out"), ("Market", "In-sample", "Out-of-sample"), ("Signal", "Open", "Close")):
+        rows = [f"{d:%Y-%m-%d},{x}%,{3000 + i * (i % 3 - 1)},{a if i % 3 else b}" for i, (d, x) in
+                enumerate(zip(ENDS, SIXTY))]
+        assert _table(tmp_path, f"Date,Net Return,Index Price,{head}", *rows).trades == 0
+
+
+def test_any_column_that_tells_the_rows_of_a_date_apart_is_asked_about(tmp_path):
+    for head, a, b in (("Ticker", "ABCFX", "SPX"), ("CUSIP", "12345A108", "98765B208"), ("PERMNO", 14593, 84788),
+                       ("Currency", "USD", "EUR"), ("Manager", "Acme Capital", "Beta Capital"), ("Series", "A", "F"),
+                       ("Period", "1 Month", "3 Month"), ("Benchmark Name", "Acme LCG", "Russell 1000")):
+        rows = [f"{n},{d:%Y-%m-%d},{x + k}%" for k, n in enumerate((b, a)) for d, x in zip(ENDS, SIXTY)]
+        with pytest.raises(SystemExit, match="rows for 2 names"):
+            _table(tmp_path, f"{head},Date,Net Return", *rows)
+        _same(_table(tmp_path, f"{head},Date,Net Return", *rows, name=str(b)))
+
+
+def test_a_fact_that_changes_over_time_is_no_name(tmp_path):
+    for head, a, b in (("Benchmark", "S&P 500", "Russell 3000"), ("Return Type", "Model fee", "Actual fee"),
+                       ("Sample", "In-sample", "Out-of-sample")):
+        table = _same(_table(tmp_path, f"Date,Net Return,{head}", *(
+            f"{d:%Y-%m-%d},{x}%,{a if i < 30 else b}" for i, (d, x) in enumerate(zip(ENDS, SIXTY)))))
+        assert table.notes == [f"the column {head.lower()!r} changes over time, from {a!r} to {b!r}."]
+
+
+def test_a_journal_with_a_setup_adds_up_by_day_or_reads_one_setup_and_stays_a_list_of_trades(tmp_path):
+    days = pd.bdate_range("2024-01-01", periods=90)
+    rows = [f"{d:%Y-%m-%d},{n},{100 * (-1) ** i + i + k}" for i, d in enumerate(days)
+            for k, n in enumerate(("Breakout", "Fade")) if k == 0 or i % 3]
+    with pytest.raises(SystemExit, match="added up by day, add --name all"):
+        _table(tmp_path, "Date,Setup,P&L", *rows)
+    both = _table(tmp_path, "Date,Setup,P&L", *rows, name="all")
+    assert both.trades == 150 and both.frame["P&L"].tolist()[:3] == [100, -197, 205]
+    assert _table(tmp_path, "Date,Setup,P&L", *rows, name="Breakout").trades == 90
+
+
+def _year_table(row=lambda y: [str(y)], head=f"Year,{_MON}", years=range(2019, 2024)):
+    """Sixty returns as a table of years. `row`: the lines that begin a year, the last one in front of its months."""
+    out = [head]
+    for k, y in enumerate(years):
+        *lines, name = row(y)
+        out += [*lines, f"{name}," + ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12])]
+    return out
+
+
+def test_what_a_year_table_writes_about_some_of_its_years_is_a_note(tmp_path):
+    def notes(*rows):
+        return _same(_table(tmp_path, *rows)).notes
+
+    made = {2019: ["Hypothetical (Backtested)"], 2021: ["Actual"]}
+
+    assert notes(*_year_table(lambda y: made.get(y, []) + [str(y)])) == [
+        "'Hypothetical (Backtested)' stands above 2019 to 2020 in the table.",
+        "'Actual' stands above 2021 to 2023 in the table."]
+    assert notes(*_year_table(lambda y: [f"{y} (backtest)" if y < 2021 else str(y)])) == [
+        "'(backtest)' stands beside 2019 to 2020 in the table."]
+    assert notes(*_year_table(lambda y: [f"{y}*" if y < 2021 else str(y)]), "* Before 2021 hypothetical") == [
+        "the file puts a mark beside 2019 to 2020 in the table.",
+        "the file says: '* Before 2021 hypothetical'."]
+    assert notes(*_year_table(), "Past performance is no guide.") == []
+    assert notes("Date,Net Return", *(f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)),
+                 "Returns before 2021 are backtested") == ["the file says: 'Returns before 2021 are backtested'."]
+
+
+def test_a_year_that_begins_in_july_is_placed_by_the_file_or_by_the_person(tmp_path):
+    july = "Jul,Aug,Sep,Oct,Nov,Dec,Jan,Feb,Mar,Apr,May,Jun"
+    plain = _year_table(head=f"Fiscal Year,{july}", years=range(2015, 2020))
+    with pytest.raises(SystemExit, match="Does the row 2019 begin in 2018 or in 2019.*--first-month 2018-07"):
+        _table(tmp_path, *plain)
+    for first, start in (("2018-07", "2014-07-31"), ("2019-07", "2015-07-31")):
+        table = _table(tmp_path, *plain, first_month=first)
+        assert str(table.dates[0])[:10] == start and len(table.frame) == 60
+        assert table.notes == [f"you said that the row 2019 begins with July {first[:4]}."]
+    table = _table(tmp_path, *_year_table(lambda y: [f"{y}/{y - 1999}"], f"Financial Year,{july}", range(2015, 2020)))
+    assert str(table.dates[0])[:10] == "2015-07-31" and table.notes == []
+
+
+def test_months_and_years_that_are_dates_in_excel_and_quarters_across_the_top(tmp_path):
+    dates = ",".join(f"2019-{m:02d}-01" for m in range(1, 13))
+    for head in (_MON, dates):
+        for end in ("", "-01-01", "-12-31"):
+            _same(_table(tmp_path, *_year_table(lambda y, end=end: [f"{y}{end}"], f"Year,{head}")))
+    with pytest.raises(SystemExit, match="a column for each quarter.*such as 2019 Q1"):
+        _table(tmp_path, "Year,Q1,Q2,Q3,Q4,Year", *(f"{y},1%,2%,3%,-1%,5%" for y in range(2015, 2024)))
+
+
+def test_a_backtest_beside_the_year_of_a_named_row_is_a_note_not_a_name(tmp_path):
+    lines = [f"Year,Name,{_MON}"]
+    for k, y in enumerate(range(2019, 2024)):
+        for name, less in (("Gross", 0), ("Net", 1)):
+            lines.append(f"{y}{' (simulated)' if y < 2021 else ''},{name}," + ",".join(
+                f"{round(x - less, 2)}%" for x in SIXTY[12 * k:12 * k + 12]))
+    table = _table(tmp_path, *lines, column="Gross")
+    _same(table)
+    assert table.notes == ["'(simulated)' stands beside 2019 to 2020 in the table."]
+
+
+def test_headings_in_two_rows_are_one_name_for_each_column(tmp_path):
+    def names(*heads):
+        return list(_table(tmp_path, *heads, *(f"{d:%Y-%m-%d},{x + 1}%,{x}%,{x + 2}%,{x + 3}%" for d, x in
+                                               zip(ENDS, SIXTY))).frame)
+
+    assert names(",Class A,,Class I,", "Date,Gross,Net,Gross,Net") == [
+        "Class A Gross", "Class A Net", "Class I Gross", "Class I Net"]
+    assert names(",Composite,,Benchmark,", "Date,Gross,Net,Return,S&P 500") == [
+        "Composite Gross", "Composite Net", "Benchmark Return", "S&P 500"]
+    assert names("Price,Close,High,Low,Open", "Ticker,ACME,ACME,ACME,ACME") == [
+        "Close ACME", "High ACME", "Low ACME", "Open ACME"]
+    for top in ("Acme Fund,,,,", "Acme Fund,Monthly returns,,,", "Client: Smith,Currency: USD,,,"):
+        assert names(top, "Date,Gross,Net,Model,Other") == ["Gross", "Net", "Model", "Other"]

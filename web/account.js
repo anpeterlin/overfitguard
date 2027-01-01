@@ -25,9 +25,9 @@
     var T = $('kit'); T.textContent = ''; var own = D.toolkit;
     if (own.length) own.forEach(function (t) {
       var card = el('div', null, { className: 'cov' }); add(card, add(el('p'), el('b', 'Active until ' + day(t.until)), el('span', ' ' + (t.days < 1 ? 'Ends today' : t.days === 1 ? '1 day left' : t.days + ' days left'), { className: 'hint' })));
-      add(card, el('p', 'Fee billing, fee checks and the yearly fee test for your firm. ' + (t.strategy_set ? 'Its one strategy for the other tools is chosen.' : 'Its one strategy for the other tools isn\u2019t chosen yet: the first fact sheet or performance file you save sets it.'), { className: 'hint' }));
+      add(card, el('p', 'One strategy in the backtest check, the track record check and the fact sheet builder' + (t.strategy_set ? ' (chosen)' : ' (not chosen yet: the first file you save there sets it)') + ', and the fee tools for your firm.', { className: 'hint' }));
       if (t.from) add(card, el('p', 'Shared with you by ' + t.from + '.', { className: 'hint' })); if (t.free) add(card, el('p', 'Free access.', { className: 'hint' })); T.appendChild(card);
-    }); else add(T, el('p', 'You don\u2019t have the Adviser toolkit. Every check is free. You need it to save finished bills, fee records and fact sheets.'));
+    }); else add(T, el('p', 'You don\u2019t have the Adviser toolkit. The checks are free. You need it to save finished fact sheets, sealed records of your backtest and track record checks, and files from the fee tools.'));
     var renew = D.renewable; $('buyBox').hidden = D.pending || D.covered && !renew; $('pending').hidden = !D.pending; $('buyBtn').textContent = renew ? 'Add 12 months for $495' : 'Buy for $495';
     $('buyNote').textContent = renew ? 'The new 12 months start on ' + day(renew) + ', when the current ones end, with the same strategy.' : 'One payment for 12 months, from the day you pay by card or the day a bank payment arrives. It does not renew. Pay by card or bank transfer, with an invoice in your firm\u2019s name.';
     // people

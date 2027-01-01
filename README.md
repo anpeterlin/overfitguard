@@ -99,7 +99,7 @@ overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 needs `--periods 12` (monthly; 252 daily, 52 weekly, 4 quarterly). If part of the file looks like a return and can't be
 read, such as a cell with text, it names the cell and stops; `--allow-unread` goes on without it. If the file has several columns of numbers and
 none is plainly the net return, it lists them and asks for `--column`. If it has rows for several names, such as accounts or a fund
-and its index, it lists the names and asks for `--name`; `--name all` means that they are one record that was renamed. If your file has account balances or prices add `--balances`; if it has the
+and its index, it lists the names and asks for `--name`; `--name all` means that they are one record that was renamed. If its years begin in another month than January, such as July, and the file can't say which, it asks for `--first-month 2024-07`. If your file has account balances or prices add `--balances`; if it has the
 return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
 started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.
 

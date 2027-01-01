@@ -10,11 +10,11 @@
 <meta property="og:title" content="OverfitGuard FAQ — the hard questions, answered">
 <meta property="og:description" content="Can you game the Deflated Sharpe? Does it survive fat tails and autocorrelation? What does the signature actually prove? What can still fool it? Straight answers for due diligence.">
 <meta property="og:url" content="https://www.overfitguard.com/faq">
-<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta property="og:image" content="https://www.overfitguard.com/og-strategy.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OverfitGuard FAQ — the hard questions, answered">
 <meta name="twitter:description" content="The objections a quant actually raises — gaming the DSR, fat tails, autocorrelation, what the signature proves, what can still fool it.">
-<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-strategy.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -47,13 +47,14 @@
 <a class="skip" href="#main">Skip to the page</a>
 <header><div class="bar">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
-  <nav>
-    <a href="/backtest">Backtest audit</a>
-    <a href="/methods">Methods</a>
-    <a href="/learn">Learn</a>
-    <a href="/for-allocators">For allocators</a>
-    <a href="/how-to-use">How to use</a>
-    <a href="/web/">App</a>
+  <nav aria-label="Main">
+    <a href="/web/">Test a strategy</a>
+    <a href="/proof">Backtest ads</a>
+    <a href="/track-record-check">Track records</a>
+    <a href="/fact-sheet">Fact sheets</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
   </nav>
 </div></header>
 
@@ -172,7 +173,7 @@
 
   <h3 class="q" id="upload">It runs in the browser — are my returns uploaded?</h3>
   <div class="a">
-    <p>No. The free audit runs <strong>entirely in your browser</strong>; your return series is never uploaded or stored when you run it. Issuing a Verified Report is a separate, opt-in step: there your series is sent <strong>once</strong>, re-checked server-side so the signature attests to a recompute we performed (not a number you typed), and then <strong>not stored</strong> — the signed record contains the verdict, metrics, and a hash commitment, not your raw returns.</p>
+    <p>No. The free test runs <strong>entirely in your browser</strong>; your return series is never uploaded or stored when you run it. Issuing a Verified Report is a separate, opt-in step: there your series is sent <strong>once</strong>, re-checked server-side so the signature attests to a recompute we performed (not a number you typed), and then <strong>not stored</strong> — the signed record contains the verdict, metrics, and a hash commitment, not your raw returns.</p>
   </div>
 
   <div class="grp">The Verified Report &amp; signature</div>
@@ -186,7 +187,7 @@
 
   <h3 class="q" id="reroll">What stops me from re-rolling the holdout until it passes, then signing?</h3>
   <div class="a">
-    <p>Nothing stops you from running the free audit many times, trimming the dates, and asking for a report only when it passes. In our simulations, trimming the start or end of a record turned about 1 in 5 failing strategies with no edge into a pass. So every report prints its first and last date and says that we can’t tell whether you had already seen the result. An allocator should check that the dates cover the whole track record. Bad months can also be changed or left out before a file is submitted. We refuse a file with a missing month or week, or with missing days in a New York calendar. For other markets the issuer can answer that the market was closed on those days: the report then states how many, lists up to 60 of them, and says when the number is high. We can’t see numbers that were replaced. The returns file saved with the report has the date of each return, so an allocator should compare it with statements from the administrator or broker. The other thing we can’t see is how many versions you tried: that is the <code>n_trials</code> problem (<a href="#game-dsr">above</a>). The honest count is yours to report.</p>
+    <p>Nothing stops you from running the free test many times, trimming the dates, and asking for a report only when it passes. In our simulations, trimming the start or end of a record turned about 1 in 5 failing strategies with no edge into a pass. So every report prints its first and last date and says that we can’t tell whether you had already seen the result. An allocator should check that the dates cover the whole track record. Bad months can also be changed or left out before a file is submitted. We refuse a file with a missing month or week, or with missing days in a New York calendar. For other markets the issuer can answer that the market was closed on those days: the report then states how many, lists up to 60 of them, and says when the number is high. We can’t see numbers that were replaced. The returns file saved with the report has the date of each return, so an allocator should compare it with statements from the administrator or broker. The other thing we can’t see is how many versions you tried: that is the <code>n_trials</code> problem (<a href="#game-dsr">above</a>). The honest count is yours to report.</p>
   </div>
 
   <h3 class="q" id="proof-of-alpha">Can I show a <span class="pill real">LIKELY_REAL</span> report to allocators as proof of alpha?</h3>
@@ -222,17 +223,19 @@
   </div>
 
   <div class="cta">
-    <a class="btn btn-primary" href="/web/">Run a free audit →</a>
+    <a class="btn btn-primary" href="/web/">Run a free test →</a>
     <a class="btn btn-ghost" href="/methods">Read the full methods</a>
   </div>
 </main>
 
 <footer><div class="wrap">
   <p class="disc" style="margin:0 0 10px">Written and maintained by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive.</p>
-  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free audit runs entirely in your browser — your strategy data is never uploaded or stored.</p>
+  <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The free test runs entirely in your browser — your strategy data is never uploaded or stored.</p>
   <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
   <div class="links">
     <a href="/web/">App</a>
+    <a href="/backtest">The strategy test</a>
+    <a href="/how-to-use">How to use it</a>
     <a href="/methods">Methods</a>
     <a href="/learn">Learn</a>
     <a href="/for-managers">For managers</a>

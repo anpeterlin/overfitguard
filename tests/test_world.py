@@ -55,7 +55,7 @@ def answer(w, said):
     if "--name" in said and "rows for" in said or "change over time" in said:
         if not w["names"]:
             raise Wrong("asked for a name in a file without several")
-        if w.get("renamed"):
+        if w.get("renamed") or w.get("sums"):
             return ["--name", "all"]
         names = re.findall(r"^  (['\"])(.*)\1, [\d,]+ rows?, ", said, re.MULTILINE)
         mine = [n for _, n in names if all(x in w["who"] for x in n.split(", ")) and not any(
@@ -67,9 +67,14 @@ def answer(w, said):
             raise Wrong("asked which table in a file with one")
         found = [(t, e) for _, t, e in re.findall(r"^  (['\"])(.*)\1, \d+ to \d+, first entry (\S+)", said,
                                                   re.MULTILINE) if label in t]
+        found = [x for x in found if x[0] == label] or found
         if len(found) > 1:
             found = [x for x in found if abs(number(x[1]) - first) < 6e-3]
         return ["--column", only(found, "table " + label)[0]]
+    if "--first-month" in said:
+        if not w.get("first"):
+            raise Wrong("asked which year a table begins in")
+        return ["--first-month", w["first"]]
     if "several columns of numbers" in said:
         if w.get("single") or not w.get("column"):
             raise Wrong("asked which column in a file with one, or with a table")
@@ -155,6 +160,7 @@ def faults(w, returns, periods, said, notes):
     bad = ALARM.search(notes)
     if bad:
         out.append("a false alarm: " + notes[max(0, bad.start() - 80):bad.end() + 120])
+    out += [f"doesn't say {x!r}" for x in w.get("quoted") or [] if x not in notes]
     marks, sure = re.search(r"marks (\d+) return", notes), w.get("estimated") or 0
     want = max(w["marks"] or 0, sure) + (sure if w.get("renamed") else 0)
     if int(marks[1] if marks else 0) != want:
@@ -163,7 +169,7 @@ def faults(w, returns, periods, said, notes):
 
 
 def test_random_files_are_read_right_or_asked_about_or_refused(tmp_path, monkeypatch, capsys):
-    first, count = int(os.environ.get("FROM", 1)), int(os.environ.get("WORLD", 300))
+    first, count = int(os.environ.get("FROM", 1)), int(os.environ.get("WORLD", 400))
     wrong, told = [], {"files": count, "asked": 0, "refused": 0, "right": 0}
     for w in worlds(first, count):
         path = tmp_path / w["name"]

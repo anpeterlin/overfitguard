@@ -9,11 +9,11 @@
 <meta property="og:title" content="OverfitGuard — is your backtest real, or a mirage?">
 <meta property="og:description" content="An honest 'real edge or overfit?' verdict for any trading strategy. Deflated Sharpe + sealed out-of-sample holdout + White's Reality Check. Open source, runs on your machine.">
 <meta property="og:url" content="https://www.overfitguard.com/backtest">
-<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
+<meta property="og:image" content="https://www.overfitguard.com/og-strategy.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="OverfitGuard — is your backtest real, or a mirage?">
 <meta name="twitter:description" content="An honest 'real edge or overfit?' verdict for any trading strategy. Open source, runs on your machine.">
-<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-strategy.png">
 <link rel="canonical" href="https://www.overfitguard.com/backtest">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -222,7 +222,7 @@ nav a:hover{color:var(--ink); background:var(--surface-2)}
 .mobile-menu a:hover{background:var(--surface-2)}
 
 /* ---------- hero ---------- */
-.hero{padding:64px 0 30px}
+.hero{padding-top:64px; padding-bottom:30px}
 .hero-grid{display:grid; grid-template-columns:1fr; gap:40px}
 @media (min-width:940px){ .hero-grid{grid-template-columns:0.92fr 1.08fr; gap:52px; align-items:center} }
 h1{font-size:clamp(34px, 5vw, 54px)}
@@ -388,11 +388,11 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
     <nav>
       <a class="nav-hide" href="/how-to-use">How it works</a>
       <a class="nav-hide" href="/methods">Methods</a>
-      <a class="nav-hide" href="/">For advisers</a>
+      <a class="nav-hide" href="/#who">Other checks</a>
       <a class="nav-hide" href="/for-managers">For managers</a>
       <a class="nav-hide" href="/for-allocators">For allocators</a>
-      <a class="nav-hide" href="#pricing">Pricing</a>
-      <a class="nav-hide" href="/web/?signin=1#pro">Sign in</a>
+      <a class="nav-hide" href="/pricing">Pricing</a>
+      <a class="nav-hide" href="/account">My account</a>
       <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
@@ -404,7 +404,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
   </div>
   <div class="mobile-menu" id="mobileMenu">
     <div class="mm-in">
-      <a href="/#who">For investment firms</a>
+      <a href="/#who">Other checks</a>
       <a href="/how-to-use">How to use</a>
       <a href="#data">What you need</a>
       <a href="/methods">Methods</a>
@@ -415,8 +415,8 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
       <a href="/transparency">Transparency</a>
       <a href="/for-managers">For managers</a>
       <a href="/for-allocators">For allocators</a>
-      <a href="#pricing">Pricing</a>
-      <a href="/web/?signin=1#pro">Sign in</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/account">My account</a>
       <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>
       <a href="/web/">Open the app →</a>
     </div>
@@ -427,21 +427,22 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
   <div class="wrap hero">
     <div class="hero-grid">
       <div class="hero-copy">
-        <p class="eyebrow">Open source · Deflated Sharpe + sealed holdout</p>
+        <p class="eyebrow">Free strategy test</p>
         <h1>Your backtest is<br><span class="em">probably lying</span> to you.</h1>
-  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>When people test a trading idea on past data, they usually try hundreds of versions and keep the best-looking one — and with enough tries, something looks great by pure luck, not because it works. This free tool takes your strategy's past results and tells you honestly whether it found a real edge or just got lucky. Paste your numbers, get a clear verdict in about a minute.</p></aside>
         <p class="lede">Search hard enough over historical data and you'll always find a beautiful Sharpe — by pure luck. OverfitGuard gives any strategy an honest verdict, and refuses to bless what it can't defend.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="/web/">Test your strategy free →</a>
+          <a class="btn btn-ghost" href="#proof">See a real verdict</a>
+        </div>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>When people test a trading idea on past data, they usually try hundreds of versions and keep the best-looking one — and with enough tries, something looks great by pure luck, not because it works. This free tool takes your strategy's past results and tells you honestly whether it found a real edge or just got lucky. Paste your numbers, get a clear verdict in about a minute.</p></aside>
+        <p style="margin:14px 0 0;font-size:13.5px"><a href="/how-to-use">New here? See how it works — step by step →</a></p>
+        <p style="margin:6px 0 0;font-size:13.5px"><a id="homeMgr" href="/for-managers" data-va="home_to_managers"><strong>Raising capital?</strong> Prove your edge to allocators without revealing your strategy →</a></p>
+        <p style="margin:6px 0 0;font-size:13.5px"><strong>Showing your results to clients?</strong> <a href="/#who" data-va="backtest_to_advisers">Check the numbers you advertise →</a></p>
+        <p style="margin:18px 0 6px;font-size:13.5px">Use Python? It is open source:</p>
         <div class="install" role="group" aria-label="install command">
           <code id="cmd"><span class="pr">$ </span>pip install overfitguard</code>
           <button class="copy" id="copyBtn" aria-label="Copy install command">COPY</button>
         </div>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="/web/">Audit your strategy — free →</a>
-          <a class="btn btn-ghost" href="#proof">See a real verdict</a>
-        </div>
-        <p style="margin:14px 0 0;font-size:13.5px"><a href="/how-to-use">New here? See how it works — step by step →</a></p>
-        <p style="margin:6px 0 0;font-size:13.5px"><a id="homeMgr" href="/for-managers" data-va="home_to_managers"><strong>Raising capital?</strong> Prove your edge to allocators without revealing your strategy →</a></p>
-        <p style="margin:6px 0 0;font-size:13.5px"><strong>Showing your results to clients?</strong> <a href="/#who" data-va="backtest_to_advisers">Check the numbers you advertise →</a></p>
       </div>
 
       <figure class="panel" style="margin:0">
@@ -626,7 +627,7 @@ p a:not([class*="btn"]), td a, dd a, footer .meta span a{text-decoration:underli
             <li>Runs entirely in your browser — no account, no upload</li>
             <li>The full open-source library &amp; CLI (<span class="mono">pip install overfitguard</span>, MIT)</li>
           </ul>
-          <a class="btn btn-ghost" href="/web/">Run a free audit →</a>
+          <a class="btn btn-ghost" href="/web/">Run a free test →</a>
         </div>
         <div class="price-card feat">
           <div class="pc-h">Pro</div>
@@ -738,7 +739,7 @@ best: cfg_007 | reality-check p = <span class="g">0.001</span></pre>
         <div class="privacy">
           <p class="kicker">Local by design</p>
           <h2>Your edge never leaves your laptop.</h2>
-          <p>No account needed to run the audit. No upload. No cloud watching what you test. OverfitGuard is a dependency-light Python library — just numpy and pandas — that runs entirely on your machine. <b>The audit is 100% local.</b> The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and sign what we checked — used only to generate that signed report, never stored.</p>
+          <p>No account needed to run the test. No upload. No cloud watching what you test. OverfitGuard is a dependency-light Python library — just numpy and pandas — that runs entirely on your machine. <b>The audit is 100% local.</b> The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the test and sign what we checked — used only to generate that signed report, never stored.</p>
           <ul class="list">
             <li><span class="tick">✓</span><span><b>Private.</b> Your returns stay on your computer unless you choose to issue a Verified Report.</span></li>
             <li><span class="tick">✓</span><span><b>Framework-agnostic.</b> It never sees your data source, broker, or secret sauce — just a column of returns.</span></li>
@@ -762,7 +763,7 @@ best: cfg_007 | reality-check p = <span class="g">0.001</span></pre>
       <span>Built &amp; maintained by Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></span><span class="sep">/</span>
       <a href="/methods">Methods</a><span class="sep">/</span>
       <a href="/for-managers">For managers</a><span class="sep">/</span>
-      <a href="/#who">For investment firms</a><span class="sep">/</span>
+      <a href="/#who">Other checks</a><span class="sep">/</span>
       <a href="/for-allocators">For allocators</a><span class="sep">/</span>
       <a href="/learn">Course</a><span class="sep">/</span>
       <a href="/faq">FAQ</a><span class="sep">/</span>

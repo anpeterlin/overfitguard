@@ -45,7 +45,7 @@ test("the example on the home page is what the tool really shows", () => {
 });
 
 test("tested claims, data promises and private pages", () => {
-  for (const [p, w] of [["web/help.html", "all 731 planted mistakes"], ["web/about.html", "all 731 mistakes planted in 200 firms"], ["web/about.html", "800 firms"]]) assert.ok(read(p).includes(w), w); assert.ok(read("web/fee-check.html").includes("all 731 planted") && read("web/fee-billing.html").includes("800 made-up firms"));
+  for (const [p, w] of [["web/help.html", "all 500 mistakes planted in 1,000 made-up ads"], ["web/about.html", "all 500 mistakes planted in 1,000 made-up ads"], ["web/help.html", "all 731 mistakes planted in 200 made-up firms"], ["web/about.html", "all 731 mistakes planted in 200 made-up firms"], ["web/about.html", "800 firms"]]) assert.ok(read(p).includes(w), w); assert.ok(read("web/fee-check.html").includes("all 731 planted") && read("web/fee-billing.html").includes("800 made-up firms"));
   for (const f of ["form.js", "feepage.js", "feecheck.js", "feebill.js", "feeyear.js", "feeyearpage.js", "fileslot.js", "grid.js", "factsheet.js", "composite.js", "trackrecord.js", "proof.js"]) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(read("web/" + f)), `${f} must not be able to send a customer's file`);
   for (const p of ["web/account.html", "web/admin.html"]) assert.ok(read(p).includes('content="noindex"'), p); for (const u of ["/account<", "/admin<"]) assert.ok(!read("sitemap.xml").includes(u)); for (const u of ["/pricing<", "/help<", "/contact<", "/your-data<", "/backtest<"]) assert.ok(read("sitemap.xml").includes(u), u); assert.ok(!read("web/sitemap.html").includes('"/admin"'));
   for (const p of PAGES) assert.ok(!/SEC[- ]approved|guaranteed|fully compliant/i.test(read(p)), p);
@@ -96,4 +96,13 @@ test("a corrected file added again under the same name is read again, on every p
   listeners.cancel({ target: box }); assert.deepEqual(box.files, ["a.csv"], "put back when nothing is chosen");
   const pages = readdirSync(new URL("..", import.meta.url)).filter((p) => p.endsWith(".html") && !["index.html", "verify.html"].includes(p) && /type="file"/.test(read(`web/${p}`))); assert.ok(pages.length >= 7);      // those two empty the box themselves
   for (const p of pages) assert.ok(read(`web/${p}`).includes("/web/repick.js"), p);
+});
+
+test("strategies and returns come first everywhere a buyer looks, and the one case where returns are sent to us is on the data page", () => {
+  const first = (s, a, b) => { assert.ok(s.includes(a) && s.includes(b), a + " / " + b); assert.ok(s.indexOf(a) < s.indexOf(b), `${a} before ${b}`); }, L = read("api/_lib/letters.mjs");
+  first(/const TOOLS = .*/.exec(L)[0], "URLS.proof", "URLS.bill"); assert.match(L, /const ALL = \[\[URLS\.app, 'Test a strategy'\]/); first(read("web/paid.js"), 'href="/proof"', 'href="/fee-billing"');
+  first(/<p>Go to:.*/.exec(read("web/account.html"))[0], "/proof", "/fee-billing"); first(read("web/help.html"), "Testing a strategy:", "Checking fees:"); first(read("web/about.html"), "Strategy test:</b>", "Fee tools:</b>");
+  for (const p of ["web/proof.html", "web/track-record-check.html", "web/fact-sheet.html", "web/verify.html", "web/help.html", "web/terms.html"]) assert.ok(!read(p).includes("og-adviser.png"), p + ": its link picture is about fees");
+  assert.match(read("web/your-data.html"), /A signed Verified Report, if you choose to issue one<\/th><td><b>Yes, once:/); assert.match(read("web/pricing.html"), /The \$495 toolkit doesn’t include signed reports/); assert.match(read("index.html"), /The one exception is a signed report/);
+  assert.match(read("index.html"), /href="\/web\/">Test a strategy free/); assert.match(read("web/index.html"), /id="sampleNote" hidden><b>This is an example with made-up numbers/);
 });

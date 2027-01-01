@@ -134,6 +134,7 @@
     if (part(src)) add('check', 'part', 'We left out an unfinished ' + (R.ppy === 4 ? 'quarter' : 'month'), T.partNote(part(src), R.ppy === 4 ? 'quarter' : 'month'));
     if (comp && comp.mixed) add('fix', 'mixeddates', 'Some accounts are valued before the end of the last ' + comp.unit, 'At least one value is dated ' + iso(comp.mixed) + ', and others are dated at the ' + comp.unit + '\u2019s end. Use one date for all of them.');
     if (B && B.read.part) add('check', 'benchpart', 'We left out an unfinished period of the benchmark', T.partNote(B.read.part, B.read.ppy === 4 ? 'quarter' : 'month'));
+    [[a.returns, src.grid, ''], [a.bench, B && B.grid, 'bench']].forEach(function (q) { if (q[0] && q[1]) T.aside(q[0], q[1]).forEach(function (t) { add(t.level || 'check', q[2] + t.id, q[2] ? t.title.replace('Your file', 'The benchmark file') : t.title, t.text); }); });
     [src.raw, B && B.read].forEach(function (r) { if (r && r.filled) add('check', 'benchblank', T.fillNote(r.filled).title, T.fillNote(r.filled).text); });
     if (src.raw) { var lost = T.missing(src.raw, end, 'returns'), dead = T.closed(src.raw, end, 'returns'); if (lost) F.push(lost); if (dead) F.push(dead); }
     // a file that begins a day or two late loses a required period
