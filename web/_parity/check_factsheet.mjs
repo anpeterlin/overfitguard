@@ -306,3 +306,9 @@ test("opening values are read, so the first month counts; without them the lost 
   // an opening value that isn't the last closing value is pointed out
   const g = ask(file("Beginning Value,Net Flow,Ending Value", (a, b) => `${C2(a)},0,${C2(b)}`).replace(`2023-06-30,A-1,${C2(end(500000, 28))}`, "2023-06-30,A-1,400000.00")); assert.match(f(g, "openings").text, /^A-1 opened 2023-06 with \$400,000, but its last value before that was \$\d{3},\d{3}\. We used the closing value\./);
 });
+
+test("a year table's own rows, its marks and what it says about its years reach the sheet's checks", () => {
+  const MON = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec", line = (y, k, n) => `${y},${n},` + Array.from({ length: 12 }, (_, m) => (((y * 7 + m * 5) % 9 - 3) / 2 - k).toFixed(2) + "%").join(","), t = (f = (y) => y) => `Year,,${MON}\n` + Array.from({ length: 12 }, (_, i) => 2014 + i).map((y) => [line(f(y), 0, "Composite Gross"), line("", 0.1, "Composite Net").replace(/^NaN/, ""), line("", 0, "MSCI World (Net)")].map((x, k) => (k ? line(y, k === 1 ? 0.1 : 0.2, k === 1 ? "Composite Net" : "MSCI World (Net)").replace(/^\d+/, "") : line(y, 0, "Composite Gross").replace(/^\d+/, f(y)))).join("\n")).join("\n") + "\n";
+  const plain = go({ asOf: "2025-12-31", returns: t(), benchName: "MSCI World" }); assert.ok(plain.per["1"].gross > plain.per["1"].net && plain.per["1"].net > plain.per["1"].bench); assert.ok(!ids(plain, "check").some((i) => /marked|filenotes/.test(i)));
+  const s = go({ asOf: "2025-12-31", returns: t((y) => (y < 2016 ? y + " (simulated)" : y)).replace(/%\n$/, "%E\n"), benchName: "MSCI World" }), f = (i) => s.F.find((x) => x.id === i).text; assert.match(f("filenotes"), /“\(simulated\)” stands beside 2014 to 2015 in the table\. These pages are for returns of real accounts/); assert.match(f("marked"), /We used the number as it is/);
+});

@@ -1068,8 +1068,10 @@ def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]]
         if not _YEAR.match(c):
             continue
         m = re.match("\\s*([*\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3])", c[4:])
-        said = m[1] if m else c[4:].strip() if re.match(r"(est(imated?)?|e|p|prelim(inary)?|final|(un)?audited)\b",
-                                                        _beside_year(c), re.IGNORECASE) else ""
+        own = c[4:].strip()
+        said = m[1] if m else own if re.match(r"(est(imated?)?|e|p|prelim(inary)?|final|(un)?audited)\b",
+                                              _beside_year(c), re.IGNORECASE) or (
+            _UNREAL.search(own) and own not in [text for text, _ in changes]) else ""
         if said:
             marks.setdefault(said, []).append(x[0])
     for m, years in marks.items():
@@ -1172,7 +1174,8 @@ def _row_name(row: _Row, yc: int, lo: int, split: bool, before: list[str]) -> st
     c = row[yc] if yc < len(row) else ""
     if _YEAR.match(c):
         own = _beside_year(c)
-        own = "" if _YEAR_NOTE.match(own) else own
+        named = any(not _is_number(v) and not _BLANK.match(v) for v in row[yc + 1:lo]) if split else False
+        own = "" if _YEAR_NOTE.match(own) or named and _UNREAL.search(own) else own
     else:
         own = "" if _BLANK.match(c) or _is_number(c) else c
     between = [v for v in (row[yc + 1:lo] if split else []) if not _is_number(v) and not _BLANK.match(v)]

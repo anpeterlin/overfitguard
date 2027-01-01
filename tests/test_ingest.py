@@ -1160,3 +1160,14 @@ def test_months_and_years_that_are_dates_in_excel_and_quarters_across_the_top(tm
             _same(_table(tmp_path, *_year_table(lambda y, end=end: [f"{y}{end}"], f"Year,{head}")))
     with pytest.raises(SystemExit, match="a column for each quarter.*such as 2019 Q1"):
         _table(tmp_path, "Year,Q1,Q2,Q3,Q4,Year", *(f"{y},1%,2%,3%,-1%,5%" for y in range(2015, 2024)))
+
+
+def test_a_backtest_beside_the_year_of_a_named_row_is_a_note_not_a_name(tmp_path):
+    lines = [f"Year,Name,{_MON}"]
+    for k, y in enumerate(range(2019, 2024)):
+        for name, less in (("Gross", 0), ("Net", 1)):
+            lines.append(f"{y}{' (simulated)' if y < 2021 else ''},{name}," + ",".join(
+                f"{round(x - less, 2)}%" for x in SIXTY[12 * k:12 * k + 12]))
+    table = _table(tmp_path, *lines, column="Gross")
+    _same(table)
+    assert table.notes == ["'(simulated)' stands beside 2019 to 2020 in the table."]
