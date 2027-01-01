@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.7.4] — not published yet
+## [0.7.4] — 2027-01-01
 
 ### Fixed
 - **A word such as "Audited" or "Hypothetical" beside some years of a year table was carried down to later years with an
