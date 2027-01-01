@@ -78,6 +78,7 @@ class _Row(list):
     """The cells of one line: which line of the file it is, and which cells had a mark, such as * or (e)."""
     line: int = 0
     marks: dict[int, str] = {}
+    figure: bool = False      # a figure about the record, below it or between its rows
 
 
 @dataclass
@@ -227,7 +228,8 @@ _STAT_MORE = _STAT_CORE | frozenset(
     "grand st dev standard annual annualy compound compounded since to date ratio information r error var high low up "
     "down win wins loss losses gain gains month months monthly quarter quarters year years yearly yr yrs number no of "
     "percent pct p s return returns ror for the in period periods rate risk free and under management net gross fund "
-    "portfolio strategy composite index benchmark after before per end day days one three five ten".split())
+    "portfolio strategy composite index benchmark after before per end day days one three five ten current "
+    "latest".split())
 
 
 def _statistic(name: str) -> bool:
@@ -536,27 +538,43 @@ def _figures(data: list[_Row], used: list[int], raw: list[str]) -> list[tuple[st
     if len(fine) < 4 or len(fine) < sum(map(bool, whole)):
         return [None] * len(data)
     there = {when.year * 12 + when.month - 1 for when in (date(1970, 1, 1) + timedelta(days=days[i]) for i in fine)}
+    monthly = len(there) > 0.9 * len(fine)
+
+    def here(t: str) -> bool:      # a month, or a day, that is in the file
+        for d in (_parse_day(t, False), _parse_day(t, True)):
+            if d is not None:
+                when = date(1970, 1, 1) + timedelta(days=d)
+                if when.year * 12 + when.month - 1 in there if monthly else d in days:
+                    return True
+        return False
+
     out: list[tuple[str, bool] | None] = []
     for i, r in enumerate(data):
-        w = next(filter(None, r), "")
+        # "Best Month (Mar 2020)", "Growth of $10000": what is left without the date and the amount says what it is.
+        w = _MONEY_LABEL.sub("$", next(filter(None, r), ""))
+        said, bare = _DATED.findall(w), _DATED.sub(" ", w)
         why: tuple[str, bool] | None = None
         if days[i] is None and any(map(_numeric, r)):
             if whole[i]:
                 why = (("a total of months that are in the file", False)
                        if there & set(range(whole[i][0], whole[i][1] + 1)) else
                        ("a total of months that aren't in the file", True))
-            elif _SUMMARY_ROW.match(w) or _statistic(w):
+            elif _SUMMARY_ROW.match(w) or _statistic(bare) or _SO_FAR.match(w):
                 why = "figures about the record", False
             # Below the record, a row that may be the last return stops a test: "November", "Estimate", "Most recent".
             # Any other is named.
             elif i >= fine[-1] and re.search("[a-z]{2}", w, re.IGNORECASE) and not (
                     _numeric(w) and not re.match("19|20", w)):
-                late = bool(_LATEST.search(w))
+                late = bool(_LATEST.search(bare if said and all(map(here, said)) else w))
                 why = "a row without a date" + " we can read" * late, late
         out.append(why)
     return out
 
 
+_MONEY_LABEL = re.compile(r"\$\s?[\d,.]+ ?[km]?\b", re.IGNORECASE)
+_DATED = re.compile(r"\b(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}|(?:\d{1,2}[- ])?(?:" + "|".join(_MONTHS) +
+                    r")[a-z]*\.?[- ](?:\d{1,2},? )?\d{4}|\d{1,2}[-/]\d{4}|\d{4}-\d{2})\b", re.IGNORECASE)
+_SO_FAR = re.compile(r"\W*((life|year) to date|((current|latest) )?nav)\b", re.IGNORECASE)
 _LATEST = re.compile(r"\b(mtd|to date|current|this|latest|recent|newest|stub|partial|est|estimated?|flash|prelim|"
                      r"preliminary|provisional|(un)?audited|sept|" + "|".join(_MONTHS) + "|"
                      + "|".join(calendar.month_name[1:]) + r")\b|\d{4}|\d[-/.]\d|"
@@ -1022,6 +1040,7 @@ def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list
             break
         data.pop()
         if total and any(map(_numeric, r)):
+            r.figure = True
             tail.insert(0, r)
     return (rows[head] if head >= 0 and len(rows[head]) == width else None), data, tail, rows[:max(head, 0)]
 
@@ -2318,7 +2337,7 @@ def _list_notes(rows: list[_Row], above: list[_Row], names: list[str] | None, ev
     opened = False
     for r in rows[len(above) + bool(names):]:
         some = [c for c in r if c]
-        if not some:
+        if not some or getattr(r, "figure", False):
             continue
         if any(map(_numeric, r)) and len(some[0].split()) < 4 or any(map(_looks_like_date, some)):
             opened, under[id(r)] = True, over
@@ -2470,7 +2489,9 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
         raise SystemExit(f"No rows found in {path}.")
     width = max(len(r) for r in data)
     usual = _mode([len(r) for r in data])
-    if split and sum(len(r) == usual for r in data) < 0.8 * len(data):
+    # A row that begins with words, such as "Average Month", may end early.
+    if split and sum(len(r) == usual or len(r) < usual and not (_numeric(r[0]) or _looks_like_date(r[0])) for r in data
+                     ) < 0.8 * len(data):
         raise SystemExit(f"Could not read {path} as a table. Save it as a CSV with one header row, or one number "
                          "per line.")
     header = [n.lower().replace("_", " ") for n in names] + [""] * (width - len(names)) if names else None
@@ -2491,6 +2512,8 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
         if raw:      # totals and figures between the rows of the record or below it, without a date
             drop = _figures(data, used, raw)
             unused += [Left(_row_text(r), x[0], r.line, stop=x[1]) for r, x in zip(data, drop) if x]
+            for r, x in zip(data, drop):
+                r.figure = bool(x)
             data, raw = [r for r, x in zip(data, drop) if not x], [v for v, x in zip(raw, drop) if not x]
         if raw and not trades:
             cols = [list(c) for c in zip(*data)]

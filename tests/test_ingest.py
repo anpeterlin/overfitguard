@@ -1272,3 +1272,12 @@ def test_setups_that_share_a_day_can_be_added_up(tmp_path):
     with pytest.raises(SystemExit, match="added up by day, add --name all"):
         _table(tmp_path, "Date,Setup,Return", *rows)
     assert _table(tmp_path, "Date,Setup,Return", *rows, name="all").trades == len(rows)
+
+
+def test_figures_below_the_record_stop_nothing(tmp_path):
+    rows = ["Date,Net Return", *(f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS[:-1], SIXTY))]
+    for word in ("Year to Date", "Current Drawdown", "Best Month (Mar 2020)", "Worst Month - Mar 2020", "AUM (current)",
+                 "Since Inception (Jan 2019)", "Return as of 11/30/2023", "Growth of $10000", "YTD 2023"):
+        assert [u.stop for u in _table(tmp_path, *rows, f"{word},0.86%").unused] == [False], word
+    for word in ("Dec 2023 (flash)", "Best estimate", "Last Month", "Return as of 12/31/2023", "Dec Est (Nov 2023)"):
+        assert [u.stop for u in _table(tmp_path, *rows, f"{word},0.86%").unused] == [True], word

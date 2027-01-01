@@ -130,6 +130,10 @@ export function checkSubmission(body, now = Date.now()) {
   if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
   if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
   const aside = Array.isArray(read.aside) ? read.aside.map((x) => words(x)).filter(Boolean) : []; if (aside.length) { out.rows_left_out = aside.slice(0, 8); text.push(OGIngest.asideNote(aside.slice(0, 8), aside.length - Math.min(8, aside.length))); }
+  if (read.figures !== undefined) {
+    const l = Array.isArray(read.figures) ? read.figures.map((x) => words(x)).filter(Boolean) : []; if (!l.length || l.length > 8 || l.length !== read.figures.length) throw new IssueError('We can\u2019t put the rows without a date into a report. Remove them from your file, and run the audit again.');
+    out.rows_called_figures = l; text.push(OGIngest.figureNote(l));
+  }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };
 }

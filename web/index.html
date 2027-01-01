@@ -388,6 +388,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <p class="blurb" id="blurb"></p>
         <p class="sub readnote" id="readNote" style="display:none"></p>
         <div class="inote" id="unusedNote" role="status" style="display:none"></div>
+        <button type="button" class="linklike" id="rowFigures" style="display:none">This is a figure about the record</button>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
@@ -877,6 +878,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
       $('otherName').style.display = read.names && !read.names.fact ? '' : 'none'; $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
+      var may = (read.unused || []).filter(function(u){ return u.may; }).length, figure = may>1 ? 'These are figures about the record' : 'This is a figure about the record'; $('rowFigures').style.display = may ? '' : 'none'; $('rowFigures').textContent = known.figures ? 'Take back: \u201c' + figure + '\u201d' : figure;
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
       [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
       track('audit_run', { verdict: res.verdict });
@@ -1225,6 +1227,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // An answer is exactly what was asked: how many days, and the first. It goes with these numbers into a signed report. Pressing again takes it back.
   [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
     var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
+  $('rowFigures').addEventListener('click', function(){ var t=$('data').value; box.figures(t, !box.at(t).figures); run(); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
   $('otherName').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.name($('data').value, null); checkStale(); run(); });
   $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });

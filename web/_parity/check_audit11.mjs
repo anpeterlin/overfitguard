@@ -30,6 +30,7 @@ test("a title, a line between the rows and a mark are tied to the returns they s
   assert.equal(I.fileNotes(I.parseInput(file(list().map((x) => x.replace("Net Return", "Paper Trading Return")))).notes), `“Paper Trading Return” ${all}`);
   const mid = list(); mid.splice(61, 0, "Live trading begins,"); const m = await p.go("mid.csv", file(mid), none); reads(m); assert.equal(about(signed(m)), "“Live trading begins” stands above 35 returns, from January 2024 to November 2026, and not above the other 60.");
   const star = I.parseInput(file(list().map((x, i) => (i && i < 61 ? x + "*" : x)), "* Hypothetical returns")); assert.equal(I.fileNotes(star.notes), `The file puts a mark ${SIXTY} The file says: “* Hypothetical returns”.`);
+  for (const w of ["Current Drawdown", "Current NAV", "Average"]) assert.deepEqual(I.parseInput(file(list().map((x, i) => (i && i < 61 ? x + "*" : x)), "* Hypothetical returns", w + ",3.41%")).notes, star.notes, "a figure below the note is no return under a heading");
 });
 
 test("a part of the file that isn’t used says nothing about the record, on the page or in the report", async () => {
@@ -84,4 +85,16 @@ test("account or portfolio numbers that change over time are asked about and sig
     const t = file(`Date,${head},Net Return`, R.map((x, i) => `${day(i)},${i < 50 ? 1001 : 1002},${pct(x)}`)), r = await p.go("codes.csv", t, choose("All of the rows")); reads(r); assert.match(signed(r).join(" "), /The rows of the file have more than one name, one after the other: “1001” and “1002”\. The issuer says that they are one record\./);
   }
   const same = I.parseInput(file("Date,Fund No,Net Return", R.map((x, i) => `${day(i)},1001,${pct(x)}`))); assert.ok(!(same.names && same.names.ask)); assert.equal(same.values.length, N);
+});
+
+const FIGURES = ["Year to Date", "Life to Date", "Current Drawdown", "Best Month (Mar 2020)", "Worst Month - Mar 2020", "Since Inception (Jan 2019)", "AUM (current)", "Current NAV", "YTD 2026", "Last 12 Months"], LATE = ["Nov 2026 (flash)", "Best estimate", "Best Month (est)", "Last Month", "Return as of 11/30/2026", "Nov Est (Oct 2026)", "Period to date"];
+test("figures below the record stop nothing, a row that may be the last return does, and the person can say what it is", async () => {
+  const f = (w) => file(list().slice(0, 95), `${w},0.86%`);
+  for (const w of FIGURES) { const r = I.parseInput(f(w)); assert.equal(r.values.length, 94, w); assert.equal(I.unusedNote(r).stop, "", w); } for (const w of LATE) assert.match(I.unusedNote(I.parseInput(f(w))).stop, /0\.86%/, w);
+  for (const w of ["Return as of 10/31/2026", "Growth of $10000"]) assert.deepEqual(I.told(I.parseInput(f(w))).aside, [w]);
+  const r = await p.go("last.csv", f("Last Month"), none); reads(r, R.slice(0, 94)); assert.match(r.why, /didn’t use everything/); const b = p.w.$("rowFigures"); assert.equal(b.textContent, "This is a figure about the record"); b.click();
+  assert.match(p.w.$("unusedNote").textContent, /“Last Month, 0\.86%” \(you told us it is a figure about the record\)/); assert.match(b.textContent, /^Take back/); assert.notEqual(p.w.$("issueReport").style.display, "none"); b.click(); assert.match(p.w.$("unusedNote").textContent, /didn’t use everything/); b.click();
+  p.w.$("issueReport").click(); await p.w.settle(20); const { checkSubmission } = await import("../../api/_lib/recompute.mjs"), read = I.parseInput(f("November")), days = I.datesFor(read, read.values), send = (figures) => checkSubmission({ returns: read.values, dates: days, ppy: 12, period_start: days[0], period_end: days[93], read: { column: "Net Return", rows: null, unused: 0, from: "returns", units: "signed", figures } }).text.join(" ");
+  assert.match(send(["Last Month, 0.86%"]), /The issuer says that this row of the file is a figure about the record, not one of its returns: “Last Month, 0\.86%”\. It isn’t included\./); for (const bad of [[], [""], "x", Array(9).fill("x")]) assert.throws(() => send(bad), /rows without a date/);
+  const again = await p.go("last.csv", f("Last Month"), none); assert.match(again.why, /didn’t use everything/, "a new file starts afresh");
 });
