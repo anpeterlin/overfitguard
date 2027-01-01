@@ -232,7 +232,7 @@
       Object.keys(w).forEach(function (k) {
         var x = M.r[k] ? M.r[k][i] : isCash(k) ? 0 : undefined;
         if (x === undefined) fail(M.totals[k] ? '\u201c' + k + '\u201d in the price file is ' + M.totals[k] + '. Use prices, or each period\u2019s own return.' : SUMMED.test(k) ? '\u201c' + k + '\u201d in the holdings file looks like a total, but the other holdings on its date don\u2019t add up to it. Correct the weights, or take the total out.' : k + ' is in the holdings file but has no column in the price file.');
-        if (!isFinite(x)) fail(k + ' was held on ' + iso(D[i]) + ' but has no ' + (M.kind === 'prices' ? 'price for that day or the day before' : 'return for that day') + '.');
+        if (!isFinite(x)) fail(k + ' was held on ' + iso(D[i]) + ' but has no ' + (M.kind === 'prices' ? 'price for that day or the day before' : 'return for that day') + '.' + (M.r[k].slice(i).every(function (y) { return !isFinite(y); }) && M.r[k].slice(0, i).some(isFinite) ? ' Its numbers in the file end before that. If it only changed its symbol, put both symbols\u2019 numbers in one column, or add a row to the holdings on the day of the change.' : ''));
         g += w[k] * x;
       });
       var net = g - trade * cost - fee / ppy;

@@ -84,3 +84,37 @@ test("names of months in another language, more than three texts, full stops and
   const many = await p.go("m.csv", file(list("Comment", (i) => (i % 2 ? `Backtest run ${i}` : "Live"))), none); reads(many); assert.equal(about(signed(many)), "The column “Comment” says “Backtest run 1” or “Backtest run 3” or “Backtest run 5”, or one of 44 other texts, beside 47 returns between February 2019 and October 2026.");
   for (const x of ["Results are not, in any way, hypothetical", "These returns are not, by any means, simulated."]) assert.deepEqual(I.parseInput(file(x + ",", list())).notes, [], x);
 });
+
+const pick = (name) => (q) => (q.kind === "form" || q.kind === "flows" ? q.options[0].id : q.options.find((x) => x.name === name).id);
+
+test("a sheet for each year is offered as one record, and joined only when nothing is lost", async () => {
+  const year = (k) => [String(2019 + k), cells(R.slice(12 * k, 12 * k + 12), 12 * k)], all = Array.from({ length: 8 }, (_, k) => year(k)), r = await p.go("y.xlsx", book(...[...all].reverse()), pick("One record, in 8 sheets")); reads(r);
+  assert.match(r.read, /We joined its 8 sheets, “2019” to “2026”, into one record\./); assert.match(signed(r).join(" "), /has one sheet for each year\. 8 sheets were joined into one record: “2019”, “2020”/); assert.doesNotMatch(signed(r).join(" "), /several sheets/);
+  const one = await p.go("y.xlsx", book(...all), pick("2020")); assert.equal(one.values.length, 12);
+  const csv = (k, f = (x) => x) => ({ name: String(2019 + k), csv: f(file(list("", undefined, R.slice(0, 12)).map((x, i) => (i ? x.replace("2019", String(2019 + k)) : x)))) }); assert.equal(I.oneRecord([csv(0), csv(1)]).name, "One record, in 2 sheets");
+  for (const bad of [[csv(0)], [csv(0), csv(0)], [csv(0), csv(1, (t) => t.replace("Net Return", "Gross Return"))], [csv(0), csv(1, (t) => t + "Total,5%\n")], [csv(0), { ...csv(1), name: "Backtest 2020" }], [csv(0), csv(1, (t) => t.replace("2020-12-31", "2021-01-31"))]]) assert.equal(I.oneRecord(bad), null);
+});
+
+test("a column hidden in Excel is mentioned when it is used", async () => {
+  const hide = (...c) => (ws) => { ws["!cols"] = []; for (const k of c) ws["!cols"][k] = { hidden: true }; }, t = [["Date", "Gross Return", "Net Return"], ...R.map((x, i) => [day(i), +((x + 0.1) / 100).toFixed(6), +(x / 100).toFixed(6)])], want = "Column C “Net Return” is hidden in Excel, and we used it.";
+  const r = await p.go("h.xlsx", book(["Sheet1", t, hide(2)]), pick("Net Return")); reads(r); assert.ok(r.read.includes(want), r.read); assert.match(signed(r).join(" "), /1 column was hidden in the issuer’s spreadsheet\. The numbers in it are included\./);
+  const other = await p.go("h.xlsx", book(["Sheet1", t, hide(1)]), pick("Net Return")); reads(other); assert.doesNotMatch(other.read + signed(other).join(" "), /hidden/);
+});
+
+test("basis points, rows for gross and net, month to date, and values per unit", async () => {
+  const bps = file("Date,Gross Return (bps),Net Return (basis points)", R.map((x, i) => `${day(i)},${Math.round(x * 100) + 10},${Math.round(x * 100)}`)), b = T.read(bps, {}), near = (l, o) => l.forEach((x, i) => assert.ok(Math.abs(x - o[i] / 100) < 1e-9));
+  near(b.net, R); assert.equal(b.sure, true); assert.match(T.readAs(b), /basis points/); near(T.read(bps, { units: "percent" }).net, R);
+  const rows = file("Date,Type,Return", R.flatMap((x, i) => [`${day(i)},Gross,${pct(x + 0.1)}`, `${day(i)},Net,${pct(x)}`])), l = T.read(rows, {}); near(l.net, R); near(l.gross, R.map((x) => x + 0.1)); assert.equal(l.names, null);
+  const r = await p.go("gn.csv", rows, pick("Net")); reads(r); assert.match(r.asked[0].text, /rows for returns before fees and rows for returns after fees/); assert.match(signed(r).join(" "), /rows for returns before fees and rows for returns after fees\. The issuer chose the rows where “Type” is “Net”\. Not included: “Gross”\./); assert.doesNotMatch(signed(r).join(" "), /names/);
+  const m = await p.go("mtd.csv", file(list(), "MTD November 2026,1.2%"), none); reads(m); signed(m); assert.match((await p.go("mtd.csv", file(list(), "MTD December 2026,1.2%"), none)).why, /December 2026/);
+  let v = 100; const nav = [["2018-12-31", 100], ...R.map((x, i) => [day(i), +(v *= 1 + x / 100).toFixed(4)])], n = await p.go("nav.csv", file("Date,NAV", nav.map((x) => x.join(","))), pick("NAV")), say = "If the values leave out distributions that were paid, so do the returns."; assert.ok(n.read.includes(say), n.read); assert.ok(signed(n).join(" ").includes(say));
+  assert.ok(adOf(file("Date,NAV", nav.map((x) => x.join(","))), { feeKind: "paid" }).some((x) => x[1] === "Did the fund pay distributions?")); assert.ok(!adOf(file(list()), { feeKind: "paid" }).some((x) => x[1] === "Did the fund pay distributions?"));
+});
+
+test("under a heading for an account, a portfolio or a composite every change of entry is asked about", async () => {
+  for (const [head, a, b] of [["Account Number", "8123-4567", "9911-2345"], ["Account", "U1234567", "U7654321"], ["Composite Code", "C01", "C02"], ["Account #", "Z23-456789", "X12-345678"], ["Account", "****1234", "****5678"], ["Portfolio ID", "1001", "1002"], ["Composite", "A", "B"], ["Fund Code", "7", "8"]]) {
+    const t = file(`Date,${head},Net Return`, R.map((x, i) => `${day(i)},${i < 50 ? a : b},${pct(x)}`)), r = await p.go("c.csv", t, choose("All of the rows")); reads(r); assert.equal(r.asked.length, 1, head + a); assert.ok(signed(r).join(" ").includes(`“${a}” and “${b}”. The issuer says that they are one record.`), signed(r).join(" "));
+    for (const l of [adOf(t, { feeKind: "paid" }), sheetOf(t, { feeKind: "paid" })]) { const x = l.filter((y) => y[1] === "Are these returns one record?"); assert.equal(x.length, 1, head + a); assert.ok(x[0][2].includes(`“${a}” to 2023-02-28, then “${b}” to 2026-11-30`), x[0][2]); }
+  }
+  for (const [head, a, b] of [["Account Number", "8123-4567", "8123-4567"], ["Currency", "USD", "EUR"], ["Status", "Final", "Estimate"]]) { const t = file(`Date,${head},Net Return`, R.map((x, i) => `${day(i)},${i < 50 ? a : b},${pct(x)}`)); reads(await p.go("c.csv", t, none)); assert.ok(!adOf(t, { feeKind: "paid" }).some((y) => /one record/.test(y[1]))); }
+});

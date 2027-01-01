@@ -21,6 +21,7 @@ from overfitguard.ingest import (
     _BPS,
     FACTOR,
     FREQUENCY,
+    UNIT,
     Table,
     candidates_as_returns,
     check_dates,
@@ -123,7 +124,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
                          "another column, or use a file with one return per period.")
     if not benchmark and args.balances and "level" in (units or ["level"]):
         _note(f"converted {name} from balances or values. If they are account balances, deposits and withdrawals count "
-              "as gains and losses.")
+              "as gains and losses." + (" If the values leave out distributions that were paid, so do the returns."
+                                        if UNIT.search(str(values.name)) else ""))
         return total_to_returns(values, "level")
     if kind == "total" or units:
         given = None if benchmark else {"growth": "level"}.get(args.cumulative, args.cumulative)

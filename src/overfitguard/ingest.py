@@ -30,6 +30,9 @@ _BLANK = re.compile("(|-+|[*\u2022\u00b7\u2219\u25cf\u2013\u2014]|" r"\.|n\.?/?a
 _SUMMARY_ROW = re.compile(r"(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|"
                           r"sharpe|min|max)\b", re.IGNORECASE)
 _PERCENT_NAME = re.compile(r"%|percent|\bpct\b")
+# A value per unit falls when the fund pays something out.
+UNIT = re.compile(r"\bnavs?\b|net asset value|\b(unit|share)s? (value|price)|(price|value) per (unit|share)",
+                  re.IGNORECASE)
 _NAMED_BALANCE = re.compile(r"close|price|equity|balance|\bnav\b|value|index", re.IGNORECASE)
 
 
@@ -570,6 +573,8 @@ def _figures(data: list[_Row], used: list[int], raw: list[str]) -> list[tuple[st
                     _numeric(w) and not re.match("19|20", w)):
                 late = bool(_LATEST.search(bare if said and all(map(here, said)) else w))
                 why = "a row without a date" + " we can read" * late, late
+                if said and all(map(here, said)) and _THIS_MONTH.fullmatch(bare):      # that month is in the file
+                    why = "figures about the record", False
         out.append(why)
     return out
 
@@ -578,6 +583,7 @@ _MONEY_LABEL = re.compile(r"\$\s?[\d,.]+ ?[km]?\b", re.IGNORECASE)
 _DATED = re.compile(r"\b(?:\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}|(?:\d{1,2}[- ])?(?:" + "|".join(_MONTHS) +
                     r")[a-z]*\.?[- ](?:\d{1,2},? )?\d{4}|\d{1,2}[-/]\d{4}|\d{4}-\d{2})\b", re.IGNORECASE)
 _SO_FAR = re.compile(r"\W*((life|year) to date|((current|latest) )?nav)\b", re.IGNORECASE)
+_THIS_MONTH = re.compile(r"\W*(mtd|month[ -]to[ -]date|(this|current|latest|last) month)\W*", re.IGNORECASE)
 _LATEST = re.compile(r"\b(mtd|to date|current|this|latest|recent|newest|stub|partial|est|estimated?|flash|prelim|"
                      r"preliminary|provisional|(un)?audited|sept|" + "|".join(_MONTHS) + "|"
                      + "|".join(calendar.month_name[1:]) + r")\b|\d{4}|\d[-/.]\d|"
@@ -830,8 +836,8 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         if len(kinds) < 2 or len(kinds) > 0.6 * len(at) or all(map(_looks_like_date, said)):
             return
         poor = bool(poor or not strong and not few and sum(map(_statistic, kinds)) > len(kinds) / 2
-                    or all(map(_STATE.fullmatch, said))
-                    or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said))
+                    or not (code and _CODE.match(head)) and all(map(_STATE.fullmatch, said))
+                    or not code and all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said))
         labels.append(_Label(cells, len(kinds), head, c, strong, any(re.search("[A-Za-z]{2}", v) for v in said),
                              len(said) >= 0.95 * len(at), poor, code))
 
@@ -852,13 +858,14 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
             if not _id_column(cells, h, raw):
                 continue
             poor = poor or not _NAMED.search(h) and not _CODE.match(h)
-        add(cells, h, c, strong, poor, digits and bool(_NAMED.search(h)))
+        named = bool(_NAMED.search(h))      # 8123-4567, U1234567, C01 or ****1234 under "Account" is a name too
+        add(cells, h, c, strong, poor, named)
         if strong and h and len(some) < n and cells[at[0]]:      # typed once, above its other rows
             last, down = "", []
             for v in cells:
                 last = v or last
                 down.append(last)
-            add(down, h, c, strong, poor)
+            add(down, h, c, strong, poor, named)
     part, starts, own = title, 0, []
     for i, r in enumerate(data):
         said = [c for c in r if c]
@@ -971,6 +978,16 @@ def _journal(found: _Names, header: list[str] | None, days: list[int | None], da
     return sums, sums and trades and not (found.panel and any(map(_OWNED.search, found.heads)))
 
 
+_GROSS_ROW = re.compile(r"\W*((returns? )?before[ -]fees?|gross( of fees?| returns?| performance)?)\W*", re.IGNORECASE)
+_NET_ROW = re.compile(r"\W*((returns? )?after[ -]fees?|net( of fees?| returns?| performance)?)\W*", re.IGNORECASE)
+
+
+def _fee_rows(names: list) -> bool:
+    """Do the rows tell returns before fees from returns after fees, and nothing else?"""
+    a = [str(x) for x in names]
+    return len(a) == 2 and any(map(_GROSS_ROW.fullmatch, a)) and any(map(_NET_ROW.fullmatch, a))
+
+
 def _chosen(found: _Names, name: str | None, path: str, sums: bool) -> tuple[list[int], str]:
     """The rows of the name asked for, or of all when they are one record, and a note. Stops with a list otherwise."""
     heads, names, renamed = found.heads, found.names, found.renamed
@@ -1008,6 +1025,9 @@ def _chosen(found: _Names, name: str | None, path: str, sums: bool) -> tuple[lis
     raise SystemExit(f"{path} has no rows named {name!r}. It has:\n{listed}" if name is not None else
                      f"The names of the rows in {path}{where} change over time:\n{listed}\nIf they are one record that "
                      "was renamed, add --name all. Otherwise choose one with --name." if renamed else
+                     f"{path} has rows for returns before fees and rows for returns after fees:\n{listed}\nChoose the "
+                     f"ones after fees with --name {next(str(x) for x in names if _NET_ROW.fullmatch(str(x)))!r}."
+                     if _fee_rows(names) else
                      f"{path} has rows for {len(names)} names{where}, with the same dates:\n{listed}\nChoose your own "
                      f"returns after fees with --name, such as --name {str(names[0])!r}."
                      + (" For all of them, added up by day, add --name all." if sums else ""))

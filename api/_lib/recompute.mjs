@@ -114,16 +114,21 @@ export function checkSubmission(body, now = Date.now()) {
   if (notes.length > 100 || notes.includes(null)) throw new IssueError('We can\u2019t put what your file writes about its returns into a report. Shorten those lines or headings in your file, and run the audit again.');
   if (notes.length) { out.notes_in_file = notes; text.push(OGIngest.fileNotes(notes)); }
   const fiscal = table && read.fiscal; if (fiscal) { if (!/^(19|20)\d\d$/.test(fiscal.row) || !(fiscal.month > 0 && fiscal.month < 12 && Number.isInteger(fiscal.month)) || !['before', 'same'].includes(fiscal.start)) throw new IssueError('Say which year your table begins in, and run the audit again.'); text.push(OGIngest.fiscalNote(fiscal, 'The issuer says')); }
+  if (read.joined !== undefined) {
+    const l = Array.isArray(read.joined) ? read.joined.map((x) => words(x)).filter(Boolean) : []; if (sheet || l.length < 2 || l.length > 60 || l.length !== read.joined.length) throw new IssueError('We can\u2019t put the names of these sheets into a report. Put the whole record on one sheet, and run the audit again.');
+    out.joined_sheets = l; text.push(`The issuer\u2019s file has one sheet for each year. ${l.length} sheets were joined into one record: ${l.map((x) => `\u201c${x}\u201d`).join(', ')}.`);
+  }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
   text.push({
     returns: 'They were submitted as returns.',
-    balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them.'
+    balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them. ' + OGIngest.PAYOUT
       : 'The returns were worked out from them, so a deposit would look like a gain. The issuer says that no money was added or taken out during this period.',
     profits: `The returns were worked out from them, on a starting account value of ${value.toLocaleString('en-US')} that the issuer gave. Money added or taken out would make them wrong. The issuer says that no money was added or taken out during this period.`,
     totals: 'The returns were worked out from them.',
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  const tucked = Number(read.hidden_columns); if (Number.isSafeInteger(tucked) && tucked > 0 && tucked < 1e4) { out.hidden_columns = tucked; text.push(`${many(tucked)} ${tucked === 1 ? 'column was' : 'columns were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${tucked === 1 ? 'it' : 'them'} are included.`); }
   const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
   if (moved >= 0) out.moved_dates = true;
   if (moved >= 0) text.push(`The dates are the file\u2019s own. Some fall just before or after the end of a month, such as ${dates[moved]}.`);

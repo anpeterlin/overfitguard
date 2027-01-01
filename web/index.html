@@ -754,7 +754,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeColumn">Use this '+(tables ? 'table' : 'column')+'</button><span id="noticeNone" role="status"></span></div>';
     } else if(kind==='name'){
       var row=function(value, name, more){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyName" value="'+value+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(name)+'</b> <span style="color:var(--muted)">'+esc(more)+'</span></span></label>'; }, head=ready.heads.filter(Boolean).map(function(h){ return '\u201c'+esc(h)+'\u201d'; }).join(' and ');
-      html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.'+(ready.sums ? ' If all of the rows are results of one account, you can also use all of them.' : ''))+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
+      html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : OGIngest.feeRows(ready.list.map(function(x){ return x.name; })) ? '<b>Which returns should we use?</b> Your file has rows for returns before fees and rows for returns after fees. Choose the ones after fees if you have them.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.'+(ready.sums ? ' If all of the rows are results of one account, you can also use all of them.' : ''))+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
         +(ready.renamed ? row('all', 'All of the rows', 'one record under '+ready.list.length+' names') : ready.sums ? row('all', 'All of them, added up by day', ready.list.reduce(function(a,x){ return a+x.n; }, 0).toLocaleString('en-US')+' rows') : '')+ready.list.map(function(x,i){ return row(i, x.name, x.n.toLocaleString('en-US')+(x.n===1 ? ' row, ' : ' rows, ')+x.from+(x.n===1 ? '' : ' to '+x.to)); }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeName">Use these rows</button><span id="noticeNone" role="status"></span></div>';
     } else if(kind==='fiscal'){
@@ -791,7 +791,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
-      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, tab:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
+      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.parts ? null : s.name, parts:s.parts, tab:s.parts ? '' : s.name, hiddenCols:s.hiddenCols, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
     el.querySelectorAll('.noticeStart').forEach(function(b){ b.onclick=function(){ box.fiscal($('data').value, b.getAttribute('data-start')); hideNotice(); run(); }; });
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
@@ -833,7 +833,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + ' To go on with the file as it is, choose the ' + (id==='freq' ? 'return frequency' : 'frequency') + ' yourself and run it again.';
   }
   function readSentence(read, ppy, info, known){
-    return OGIngest.describe(read, ppy, false, info.scaled, known.said) + (known.file && known.file.statement || '') + (known.file && known.file.name ? ' From the file \u201c' + known.file.name + '\u201d' + (known.file.sheet ? ', which has several sheets; we used \u201c' + known.file.sheet + '\u201d' : '') + '.' : '') + tucked(hiddenUsed(read, known.file)) + instead(known, ppy);
+    return OGIngest.describe(read, ppy, false, info.scaled, known.said) + (known.file && known.file.statement || '') + (known.file && known.file.name ? ' From the file \u201c' + known.file.name + '\u201d' + (known.file.sheet ? ', which has several sheets; we used \u201c' + known.file.sheet + '\u201d' : known.file.parts ? '. We joined its ' + known.file.parts.length + ' sheets, \u201c' + known.file.parts[0] + '\u201d to \u201c' + known.file.parts[known.file.parts.length-1] + '\u201d, into one record' : '') + '.' : '') + tucked(hiddenUsed(read, known.file)) + OGIngest.hiddenColsNote(OGIngest.hiddenCols(read, known.file && known.file.hiddenCols)) + instead(known, ppy);
   }
   // The person chose a frequency, and then the dates of a file said otherwise.
   var OFTEN={252:'daily',52:'weekly',12:'monthly',4:'quarterly'};
@@ -1067,11 +1067,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     // Optional issuer-asserted identity/dates ride along; the server labels + binds them (not verified).
     var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
+    var hiddenColumn = OGIngest.hiddenCols(lastRead, known.file && known.file.hiddenCols);
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
       dates: dates, said: known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates), 
-        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, OGIngest.told(lastRead)),
+        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, known.file && known.file.parts ? { joined: known.file.parts } : {}, hiddenColumn.length ? { hidden_columns: hiddenColumn.length } : {}, OGIngest.told(lastRead)),
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';
@@ -1263,27 +1264,27 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(m.error){ hideNotice(); $('result').style.display='none'; showErr(m.error); return true; }
     $('err').style.display='none'; $('data').value = m.csv; box.loaded(m.csv, { name:name, statement:OGIngest.metaTraderNote(m), start:m.start, cash:m.cash }); checkStale(); return true;
   }
-  var hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
+  var hiddenColumns = [], hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
   var leftCols = 0, sheetChoice = null, sheetRest = [], sheetTitle = '', fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden; sheetTitle = got.title; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
+    hiddenRows = got.hidden; hiddenColumns = got.hiddenCols; sheetTitle = got.title; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; sheetTitle = ''; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
+    fromSheet = null; sheetTitle = ''; hiddenColumns = []; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tab:sheetTitle, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tab:sheetTitle, hiddenCols:hiddenColumns, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){
