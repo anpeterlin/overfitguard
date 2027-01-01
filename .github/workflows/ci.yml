@@ -96,7 +96,11 @@ jobs:
       - name: Yearly fee test tests (sorting files, following accounts across the year, corrections, detection rate)
         run: node --test web/_parity/check_feeyear.mjs web/_parity/check_feetypes.mjs
       - name: Ordinary return files added to the audit page (what it asks, reads and signs)
-        run: node --test web/_parity/check_audit9.mjs web/_parity/check_audit10.mjs
+        run: node --test web/_parity/check_audit9.mjs web/_parity/check_audit10.mjs web/_parity/check_audit11.mjs web/_parity/check_audit12.mjs
+      - name: The script and commands on the verify page, followed to the letter
+        run: |
+          python3 -m pip install --break-system-packages cryptography
+          node --test web/_parity/check_verifyself.mjs
       - name: 300 made-up return files, each with a known right answer (read right, asked about, or refused for the real reason)
         run: node --test web/_parity/check_worldreturns.mjs
       - name: The adviser pages as a person uses them (buttons, files, sign-in, saving)
