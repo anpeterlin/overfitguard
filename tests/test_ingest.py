@@ -854,7 +854,7 @@ def test_months_we_cannot_place_say_how_to_write_the_table(tmp_path):
     turned = [f"{m},1%,2%" for m in _MON.split(",")]
     wide = "Fund," + ",".join(f"{2024 + m // 12}-{m % 12 + 1:02d}" for m in range(24))
     wide += "\nA" + ",1%" * 24 + "\nB" + ",1%" * 24
-    for text, said in (("\n".join(["Year," + _MON, *years]), "head the columns Jan to Dec"),
+    for text, said in (("\n".join(["Year," + _MON, *years]), "and each month as Jan"),
                        ("\n".join(["Month,FY2023,FY2024", *turned]), "Write each year as 2019"),
                        (wide, "Put the dates in one column")):
         path.write_text(text)
@@ -1281,3 +1281,28 @@ def test_figures_below_the_record_stop_nothing(tmp_path):
         assert [u.stop for u in _table(tmp_path, *rows, f"{word},0.86%").unused] == [False], word
     for word in ("Dec 2023 (flash)", "Best estimate", "Last Month", "Return as of 12/31/2023", "Dec Est (Nov 2023)"):
         assert [u.stop for u in _table(tmp_path, *rows, f"{word},0.86%").unused] == [True], word
+
+
+def test_a_number_of_accounts_is_a_count_and_a_sentence_is_not_cut(tmp_path):
+    for head, n, why in (("Number of Accounts", 12, "a count, not returns"), ("Accounts", 12, "a count, not returns"),
+                         ("Account Number", 12345678, "account numbers or codes, not returns")):
+        rows = [f"Date,Net Return,{head}", *(f"{d:%Y-%m-%d},{x}%,{n}" for d, x in zip(ENDS, SIXTY))]
+        assert [u.why for u in _same(_table(tmp_path, *rows)).unused] == [why], head
+    line = "Results before 2021 are hypothetical, based on $10,000, and not audited"
+    table = _table(tmp_path, "Date,Net Return", *(f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)), line)
+    assert line in " ".join(table.notes) and [u.stop for u in table.unused] == [False]
+
+
+def test_fy2020_is_a_year_before_months_that_begin_with_july(tmp_path):
+    months = ",".join([*_MON.split(",")[6:], *_MON.split(",")[:6]])
+    for form in ("FY{}", "FY {}", "Fiscal {}"):
+        rows = _year_table(row=lambda y, form=form: [form.format(y)], head=f"Fiscal Year,{months}")
+        with pytest.raises(SystemExit, match="--first-month"):
+            _table(tmp_path, *rows)
+        assert _table(tmp_path, *rows, first_month="2023-07").dates[0] == pd.Timestamp("2019-07-31")
+
+
+def test_one_currency_in_every_heading_tells_nothing_apart():
+    guess = strategy_column(["USD Gross", "USD Net"])
+    assert guess.plain and guess.column == "USD Net"
+    assert not strategy_column(["USD Net", "EUR Net"]).plain

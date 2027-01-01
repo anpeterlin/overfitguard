@@ -559,6 +559,8 @@ def _figures(data: list[_Row], used: list[int], raw: list[str]) -> list[tuple[st
                 why = (("a total of months that are in the file", False)
                        if there & set(range(whole[i][0], whole[i][1] + 1)) else
                        ("a total of months that aren't in the file", True))
+            elif len(w.split()) > 3 and any(re.match(r"\d{3}\b", b) and re.search(r"\d$", a) for a, b in zip(r, r[1:])):
+                why = "a line of text", False      # cut at the comma of $10,000
             elif _SUMMARY_ROW.match(w) or _statistic(bare) or _SO_FAR.match(w):
                 why = "figures about the record", False
             # Below the record, a row that may be the last return stops a test: "November", "Estimate", "Most recent".
@@ -692,6 +694,9 @@ def _estimates(cols: list[list[str]], header: list[str] | None) -> list[bool]:
 
 # Rows for several names in one list: the accounts of a household, a fund and its index, a composite that was renamed.
 # Headings of what was traded, whose rows add up; of facts that aren't names; and of names.
+_COUNTED = re.compile(      # how many accounts there are, and not their numbers
+    r"\b(number|no\.?|num|count) of\b|# of\b|\bcount\b|"
+    r"^\W*(accounts|accts|portfolios|composites|funds|clients|households|families)\W*$")
 _TRADED = re.compile(r"\b(symbol|ticker|instrument|market|contract|security|cusip|isin|sedol|sector|asset class|side|"
                      r"direction|action|order|trade|currency|ccy|exchange)\b")
 _FACT = re.compile(r"\b(status|state|notes?|comments?|remarks?|flag|custodian|broker|administrator|auditor|manager|"
@@ -1322,9 +1327,34 @@ def _month_end(y: int, m: int) -> date:
     return date(y, m, calendar.monthrange(y, m)[1])
 
 
+_FISCAL = re.compile("(?:FY|F\\.Y\\.|fiscal(?: year)?) ?['\u2019]?((?:20|19)?\\d{2})", re.IGNORECASE)
+
+
+def _fiscal_names(rows: list[_Row]) -> list[_Row]:
+    """FY2020 or FY20 before months that begin with July, say, is the year 2020: which months it holds is asked."""
+    h = -1
+    for r in rows[:25]:
+        h += 1
+        at = [i for i, c in enumerate(r) if _month_of(c)]
+        if len(at) > 11 and _month_of(r[at[0]]) != 1 and any(re.search("[a-z]", r[i], re.IGNORECASE) for i in at):
+            break
+    else:
+        return rows
+    out = rows[:h + 1]
+    for r in rows[h + 1:]:
+        r = _as_row(list(r), r)
+        for k, c in enumerate(r[:at[0]]):
+            m = _FISCAL.fullmatch(c)
+            if m:
+                r[k] = m[1] if len(m[1]) > 2 else ("19" if int(m[1]) > 69 else "20") + m[1]
+        out.append(r)
+    return out
+
+
 def _plain_heads(rows: list[_Row]) -> list[_Row]:
     """The months of a table, or its years, as real dates: 2019-01-01 to 2019-12-01 above the columns, 2019-12-31 before
     the row. Written as Jan and 2019."""
+    rows = _fiscal_names(rows)
     iso = re.compile(r"((?:19|20)\d{2})-(\d{2})-(\d{2})")
 
     def twelve(r):
@@ -2259,9 +2289,15 @@ def _no_strategy(name: str, best: str, trades: bool) -> bool:
     return words <= _OWNER | _AMOUNT and bool(words & _AMOUNT) and not {"value", "equity"} <= words
 
 
+_CURRENCY = re.compile(r"\b(usd|eur|gbp|chf|cad|aud|jpy|sgd|hkd|nzd|sek|nok|dkk)\b")
+
+
 def strategy_column(names: list[str], trades: bool = False) -> Guess:
     """Which of these headings is the strategy? The website asks whenever `ask` is set; nothing here can."""
     low = [str(n).lower().replace("_", " ") for n in names]
+    money = [_CURRENCY.findall(n) for n in low]
+    if money[0] and all(m == money[0] for m in money):      # "USD Gross", "USD Net": all in one currency
+        low = [_CURRENCY.sub("", n).strip(" ()-") for n in low]
     adjusted = any(re.search(r"adj.*close", n) for n in low)
     rank = [_column_rank(n) + (20 if adjusted and n == "close" else 0) for n in low]
     best = min(rank)
@@ -2281,7 +2317,7 @@ def _table_hint(names: list[str], first: list[str]) -> str:
         return _ACROSS
     if across > 9:
         return ("this looks like a table with a row for each year and a column for each month, but there is no telling "
-                "which years or months they are. Write each year as 2019 and head the columns Jan to Dec.")
+                "which years or months they are. Write each year as 2019 and each month as Jan.")
     quarter = r"\W*({0}q|q{0}|{1} (quarter|qtr))\W*"
     if len(list(filter(_YEAR.match, first))) > 1 and all(any(re.fullmatch(quarter.format(q, nth), n, re.IGNORECASE)
                                                              for n in names) for q, nth in
@@ -2513,7 +2549,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
             drop = _figures(data, used, raw)
             unused += [Left(_row_text(r), x[0], r.line, stop=x[1]) for r, x in zip(data, drop) if x]
             for r, x in zip(data, drop):
-                r.figure = bool(x)
+                r.figure = bool(x) and x[0] != "a line of text"
             data, raw = [r for r, x in zip(data, drop) if not x], [v for v, x in zip(raw, drop) if not x]
         if raw and not trades:
             cols = [list(c) for c in zip(*data)]
@@ -2573,7 +2609,9 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
             continue
         if width > 2 and header and (_NAMED.search(header[i]) or _CODE.match(header[i])) and _id_column(
                 ["" if _BLANK.match(v) else v for v in cols[i]], header[i], raw):
-            unused.append(Left(names[i], "account numbers or codes, not returns", at=i))
+            count = _COUNTED.search(header[i]) and not (_to_number(filled[i]).abs() >= 1e5).any()
+            unused.append(Left(names[i], "a count, not returns" if count else "account numbers or codes, not returns",
+                               at=i))
             continue
         if header and _yes_no(header[i], filled[i]):           # a flag beside each return
             continue

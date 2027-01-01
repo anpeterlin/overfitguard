@@ -393,6 +393,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
         <button type="button" class="linklike" id="otherName" style="display:none">Choose other rows</button>
+        <button type="button" class="linklike" id="otherStart" style="display:none">Choose another first month</button>
         <button type="button" class="linklike" id="otherSheet" style="display:none">Choose another sheet</button>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
@@ -877,6 +878,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); $('attSubject').value=''; }      // typed for another record
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
+      $('otherStart').style.display = read.table && read.table.fiscal && !read.table.fiscal.sure ? '' : 'none';
       $('otherName').style.display = read.names && !read.names.fact ? '' : 'none'; $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
       var may = (read.unused || []).filter(function(u){ return u.may; }).length, figure = may>1 ? 'These are figures about the record' : 'This is a figure about the record'; $('rowFigures').style.display = may ? '' : 'none'; $('rowFigures').textContent = known.figures ? 'Take back: \u201c' + figure + '\u201d' : figure;
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
@@ -1230,6 +1232,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   $('rowFigures').addEventListener('click', function(){ var t=$('data').value; box.figures(t, !box.at(t).figures); run(); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
   $('otherName').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.name($('data').value, null); checkStale(); run(); });
+  $('otherStart').addEventListener('click', function(){ box.fiscal($('data').value, null); checkStale(); run(); });
   $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed

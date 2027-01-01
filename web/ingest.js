@@ -806,10 +806,15 @@
   }
   /** What the person, or the issuer of a report, says about the first month of a row. f: { row, month: 6 for July, start }. */
   function fiscalNote(f, who) { return (who || 'You told us') + ' that the row \u201c' + f.row + '\u201d begins with ' + monthText((f.row - (f.start === 'same' ? 0 : 1)) * 12 + f.month) + '.'; }
+  /** FY2020 or FY20 before months that begin with July, say, is the year 2020: which months it holds is asked. */
+  function fiscalNames(rows, copy) {
+    var FY = /^(?:FY|F\.Y\.|fiscal(?: year)?) ?['\u2019]?((?:20|19)?\d{2})$/i, h = rows.slice(0, 25).findIndex(function (r) { var l = r.map(monthOf).filter(Boolean); return l.length > 11 && l[0] !== 1 && r.some(function (c) { return /[a-z]/i.test(c) && monthOf(c); }); }); if (h < 0) return rows;
+    var first = rows[h].findIndex(monthOf); return rows.map(function (r, i) { if (i <= h || !r.slice(0, first).some(function (c) { return FY.test(c); })) return r; r = copy(r); for (var k = 0; k < first; k++) { var m = FY.exec(r[k] || ''); if (m) r[k] = m[1].length > 2 ? m[1] : (+m[1] > 69 ? '19' : '20') + m[1]; } return r; });
+  }
   /** The months of a table, or its years, as real dates: 2019-01-01 to 2019-12-01 above the columns, 2019-12-31 before the row. Written as Jan and 2019, as the sheet shows them. */
   function plainHeads(rows) {
     var ISO = /^((?:19|20)\d{2})-(\d{2})-(\d{2})/, copy = function (r) { var c = r.slice(); c.line = r.line; c.marks = r.marks; return c; };
-    var h = rows.slice(0, 25).findIndex(function (r) { var d = r.filter(function (c) { return ISO.test(c); }); return d.length === 12 && d.every(function (c, i) { var m = ISO.exec(c); return +m[2] === i + 1 && m[1] === d[0].slice(0, 4); }); });
+    rows = fiscalNames(rows, copy); var h = rows.slice(0, 25).findIndex(function (r) { var d = r.filter(function (c) { return ISO.test(c); }); return d.length === 12 && d.every(function (c, i) { var m = ISO.exec(c); return +m[2] === i + 1 && m[1] === d[0].slice(0, 4); }); });
     var head = h >= 0 ? h : rows.slice(0, 25).findIndex(function (r) { var n = 0; r.forEach(function (c) { if (/[a-z]/i.test(c) && monthOf(c)) n++; }); return n > 11; }); if (head < 0) return rows;
     var first = rows[head].findIndex(function (c) { return h >= 0 ? ISO.test(c) : monthOf(c); }), yc = -1; for (var c = 0; c < first && yc < 0; c++) { var v = rows.slice(head + 1).map(function (r) { return r[c] || ''; }).filter(function (x) { return ISO.test(x) || /^(19|20)\d{2}$/.test(x); }); if (v.length > 1 && v.every(function (x) { return x.slice(4) === v[0].slice(4); })) yc = c; } if (yc < 0) return rows;
     return rows.map(function (r, i) { if (i < head) return r; var c = copy(r); if (i === head) { if (h >= 0) r.forEach(function (x, k) { if (ISO.test(x)) c[k] = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[ISO.exec(x)[2] - 1]; }); } else if (ISO.test(r[yc] || '')) c[yc] = r[yc].slice(0, 4); return c; });
@@ -1029,6 +1034,7 @@
     return data.map(function (r, i) {
       if (isFinite(days[i]) || !r.some(numeric)) return null; var p = whole[i], w = r.filter(Boolean)[0] || '';
       if (p) { for (var m = p.from; m <= p.to; m++) if (there[m]) return { why: 'a total of months that are in the file' }; return { why: 'a total of months that aren\u2019t in the file', stop: true }; }
+      if (w.split(' ').length > 3 && r.some(function (c, k) { return k && /^\d{3}\b/.test(c) && /\d$/.test(r[k - 1]); })) return { why: 'a line of text', line: true };      // cut at the comma of $10,000
       // "Best Month (Mar 2020)", "Growth of $10000": what is left without the date and the amount says what the figure is.
       var said = w.match(DATED) || [], bare; w = w.replace(/\$\s?[\d,.]+ ?[km]?\b/gi, '$'); bare = w.replace(DATED, ' ');
       if (SUMMARY_ROW.test(w) || statistic(bare) || /^\W*((life|year) to date|((current|latest) )?nav)\b/i.test(w)) return { why: 'figures about the record' };
@@ -1066,6 +1072,8 @@
   var CALENDAR = /^\W*((fiscal|calendar|year|quarter|qtr|month|week|half|day|fy|cy|ye|yr|q[1-4]|[1-4]q|[hw]\d{1,2}|mon|tue|wed|thu|fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)day|jan[a-z]*|feb[a-z]*|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep[a-z]*|oct(ober)?|nov[a-z]*|dec[a-z]*|\d{1,2}|(fy|cy|ye|q[1-4])?(19|20)?\d{2}([hq][1-4])?|(19|20)\d{2})(\W+|$))+$/i;
   /** Which rows belong to which name: { heads: the headings of the columns with the names, list: [{ name, cells, n, from, to, rows }], renamed: no date comes twice, so it may be one record }, or null.
    *  `title`: the text above the first part, when the names stand on lines of their own. */
+  /** How many accounts there are, and not their numbers. */
+  var COUNTED = /\b(number|no\.?|num|count|#) of\b|# of\b|\bcount\b|^\W*(accounts|accts|portfolios|composites|funds|clients|households|families)\W*$/;
   var CODE = /^(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a\/c|portfolio|composite|fund|client|household|entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#).*|.*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$/;
   /** Do these whole numbers say whose row it is, as account numbers do? Its heading says number, code or ID; or, under a heading that names something, each comes back once for each date, or stands in
    *  one block. A value moves from row to row. f: the cells, '' for a blank; days: the date of each row, or nothing. */
@@ -1270,7 +1278,7 @@
     if (!data.length) return none;
     whole.forEach(function (r) { if (data.indexOf(r) < 0) unused.push({ line: r.line, text: rowText(r), why: 'money in or out, not a result' }); });
     // Totals and averages between the rows of the record or below it, without a date, and totals of a quarter or a year among months.
-    if (t.delim !== null) { var when = findDates(data, header, ncol), drop = when.raw ? figures(data, when) : []; data = data.filter(function (r, i) { r.figure = !!drop[i]; if (drop[i]) unused.push({ line: r.line, text: rowText(r), why: drop[i].why, stop: drop[i].stop, may: drop[i].may, aside: drop[i].aside }); return !drop[i]; }); }
+    if (t.delim !== null) { var when = findDates(data, header, ncol), drop = when.raw ? figures(data, when) : []; data = data.filter(function (r, i) { r.figure = !!drop[i] && !drop[i].line; if (drop[i]) unused.push({ line: r.line, text: rowText(r), why: drop[i].why, stop: drop[i].stop, may: drop[i].may, aside: drop[i].aside }); return !drop[i]; }); }
     var names = null, perTrade = !!(pairs || listed); if (!perTrade && t.delim !== null) {
       var above = rows.slice(0, Math.max(0, head)).filter(function (r) { return r.some(Boolean); }).pop(); above = above ? above.filter(Boolean) : [];
       names = namesIn(data, header, head >= 0 ? rows[head] : [], findDates(data, header, ncol), ncol, above.length === 1 ? above[0] : '');
@@ -1298,7 +1306,7 @@
     for (c = 0; c < ncol; c++) {
       if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || added && header && isValue(header[c] || '')) continue;
       if (c === edge && ncol > edge + 1 && counts(c)) { tell(c, 'row numbers'); continue; }
-      if (ncol > 2 && (header && NAMED.test(header[c] || '') || CODE.test(header && header[c] || '')) && idColumn(column(c).map(function (v) { return v === undefined || BLANK.test(v) ? '' : v; }), header[c] || '', dates)) { tell(c, 'account numbers or codes, not returns'); continue; }
+      if (ncol > 2 && (header && NAMED.test(header[c] || '') || CODE.test(header && header[c] || '')) && idColumn(column(c).map(function (v) { return v === undefined || BLANK.test(v) ? '' : v; }), header[c] || '', dates)) { tell(c, COUNTED.test(header && header[c] || '') && column(c).every(function (v) { return !(Math.abs(cleanNum(v)) >= 1e5); }) ? 'a count, not returns' : 'account numbers or codes, not returns'); continue; }
       if (yesNo(header && rows[head][c], column(c))) continue;      // a flag beside each return
       if (ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5) { if (column(c).filter(numeric).length > 1) unused.push({ col: c, text: header && rows[head][c] || '', why: 'fewer than half of its cells are numbers' }); continue; }
       list.push({ i: c, name: header && header[c] || '' });
@@ -1307,7 +1315,7 @@
     // Months across the top, in a form we can't place: say how to write the table instead of asking which month is the strategy.
     var heads = choices.map(function (x) { return x.name; }), across = header ? heads.filter(function (n) { return !/^\d{1,2}$/.test(n) && (monthOf(n) || looksLikeDate(n) && isFinite(parseDay(n, false))); }).length : 0;
     if (across > 13) hint = ACROSS;
-    else if (across > 9) hint = 'This looks like a table with a row for each year and a column for each month, but we can\u2019t read which years or months they are. Write each year as 2019, head the columns Jan to Dec,' + AGAIN;
+    else if (across > 9) hint = 'This looks like a table with a row for each year and a column for each month, but we can\u2019t read which years or months they are. Write each year as 2019 and each month as Jan,' + AGAIN;
     else if (header && ['q1', 'q2', 'q3', 'q4'].every(function (q) { return header.some(function (x) { return new RegExp('^\\W*(' + q + '|' + q.split('').reverse().join('') + '|' + { q1: '1st', q2: '2nd', q3: '3rd', q4: '4th' }[q] + ' (quarter|qtr))\\W*$').test(x); }); }) && column(0).filter(yearOf).length > 1) hint = 'This looks like a table with a row for each year and a column for each quarter. Put the quarters in one column, such as 2019 Q1, and the returns beside them, one row for each quarter,' + AGAIN;
     else if (header && heads.length > 1 && heads.every(function (n) { return /^\W*(fy|cy|ye|(fiscal|calendar) year|year)\W*(19|20)?\d{2}\W*$/i.test(n); }) && column(0).filter(monthOf).length > 9) hint = 'This looks like a table with a column for each year and a row for each month, but we can\u2019t read which years they are. Write each year as 2019' + AGAIN;
     var guess = strategyColumn(list, !!(pairs || listed)), ask = list.length > 1; choices.sort(function (a, b) { return guess.order.indexOf(a.col) - guess.order.indexOf(b.col); });
