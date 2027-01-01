@@ -155,3 +155,7 @@ test("a month to date, added after the month ended, is not taken for the whole m
 test("returns before their dates, with a tab between, under the name of each account: the names are asked about", async () => {
   const part = (v) => v.map((x, i) => `${pct(x)}\t${day(i).replace(/-/g, "")}`), r = await p.go("t.txt", ["Smith IRA\t", "Performance\tMonth", ...part(R), "Total Portfolio\t", ...part(B)].join("\n"), choose("Smith IRA")); assert.equal(r.asked[0].kind, "name"); reads(r); signed(r);
 });
+
+test("row numbers after an empty first column are no second column of returns", async () => {
+  for (const lead of ["", ","]) { const r = await p.go("n.csv", list((x, i) => `${lead}${i + 1},${pct(x)},${us(i)}`, lead + ",Composite Net Return,Date"), none); reads(r); signed(r); }
+});

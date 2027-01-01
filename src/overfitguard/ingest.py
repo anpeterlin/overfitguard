@@ -1873,9 +1873,10 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
             if sum(map(_numeric, cols[i])) > 1:
                 unused.append(Left(names[i], "fewer than half of its cells are numbers", at=i))
             continue
-        # Whole numbers in the first column that only ever climb (or fall) are a row number, never returns.
+        # Whole numbers in the first column with anything in it, that only ever climb (or fall), are a row number, never
+        # returns.
         lines = n[[bool(c) and (x == x or sum(map(bool, r)) > 1) for c, x, r in zip(cols[i], n, data)]]
-        if i == 0 and width > 1 and len(lines) > 2 and lines.notna().all() and (lines % 1 == 0).all():
+        if not any(filled[:i]) and width > i + 1 and len(lines) > 2 and lines.notna().all() and (lines % 1 == 0).all():
             step = np.diff(lines.to_numpy())
             if (step > 0).all() or (step < 0).all():
                 continue

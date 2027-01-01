@@ -1078,8 +1078,9 @@
     var found = findDates(data, header, ncol), dates = found.raw, notReturns = found.cols;
 
     var c, list = [], choices = [], counts = function (c) { var v = column(c).filter(function (x, i) { return x && (isFinite(cleanNum(x)) || data[i].filter(Boolean).length > 1); }).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
+    var edge = 0; while (edge < ncol - 1 && !column(edge).some(Boolean)) edge++;      // a sheet may begin with empty columns
     for (c = 0; c < ncol; c++) {
-      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || ncol > 2 && idColumn(column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }), header && header[c] || '') || c === 0 && ncol > 1 && counts(c)) continue;
+      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || ncol > 2 && idColumn(column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }), header && header[c] || '') || c === edge && ncol > edge + 1 && counts(c)) continue;
       if (ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5) { if (column(c).filter(numeric).length > 1) unused.push({ col: c, text: header && rows[head][c] || '', why: 'fewer than half of its cells are numbers' }); continue; }
       list.push({ i: c, name: header && header[c] || '' });
       choices.push({ col: c, name: header && rows[head][c] || 'Column ' + (c + 1), eg: column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); })[0] });

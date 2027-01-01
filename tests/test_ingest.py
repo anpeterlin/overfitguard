@@ -1019,3 +1019,8 @@ def test_a_return_before_its_date_with_a_tab_between_is_not_one_number(tmp_path)
     with pytest.raises(SystemExit, match="2 names"):
         _table(tmp_path, *lines)
     _same(_table(tmp_path, *lines, name="Smith IRA"))
+
+
+def test_row_numbers_after_an_empty_first_column_are_no_returns(tmp_path):
+    rows = [f",{i},{x}%,{d:%Y-%m-%d}" for i, (d, x) in enumerate(zip(ENDS, SIXTY), 1)]
+    assert list(_same(_table(tmp_path, ",,Composite Net Return,Date", *rows)).frame) == ["Composite Net Return"]
