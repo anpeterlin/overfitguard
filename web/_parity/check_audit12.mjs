@@ -40,3 +40,17 @@ test("texts beside the years still tell tables and rows apart", () => {
   const both = years(R).flatMap((x, i) => [x.replace(",", ",Net,Audited by " + (i < 4 ? "KPMG," : "EY,")), years(B)[i].replace(",", ",Gross,,")]), r = I.parseInput(file(`Year,Name,Notes,${MON}`, both), 0); assert.deepEqual(r.choices.map((c) => c.name), ["Net", "Gross"]);
   assert.equal(I.fileNotes(r.notes), "“Audited by KPMG” stands beside 2019 to 2022 in the table. That is 48 returns, from January 2019 to December 2022. “Audited by EY” stands beside 2023 to 2026 in the table. That is 47 returns, from January 2023 to November 2026.");
 });
+
+const AD = { asOf: "2026-09-30", today: "2026-12-10", fee: 0.01 }, MORE = { firm: "F", strategy: "S", about: "x", minimum: "", risks: "x", notes: "", contact: "x", dividends: "yes", cover: "all", left: "", color: "#1f4e79", benchName: "Index" };
+const pair = (head, more = (i) => "") => file(head, R.map((x, i) => `${day(i)}${more(i)},${pct(x + 0.1)},${pct(x)}`));
+
+test("the Date column a person chooses is used in every reading, and dates are found under any ordinary heading", () => {
+  for (const h of ["", "Unnamed: 0", "Return Date", "Period Ending", "Ending", "Timestamp", "Datum", "Time", "Month End"]) { const t = pair(h + ",Gross,Net"), r = T.read(t, {}); assert.equal(r.grid.map.when, 0, h); assert.equal(r.D.length, N); assert.equal(S.endings(t, "2026-12-10").rows, N); assert.equal(S.benchColumns(file(h + ",Close", B.map((x, i) => `${day(i)},${100 + i}`))).map.when, 0, h); }
+  // Two columns of dates, neither of them called so: it asks, and takes the answer.
+  const two = pair("Posted,Settled,Gross,Net", (i) => "," + day(i)); assert.throws(() => T.read(two, {}), /couldn\u2019t find the Date column/); const r = T.read(two, { map: { when: 1, gross: 2, net: 3, bench: -1 } }); assert.equal(r.grid.map.when, 1); assert.equal(r.D.length, N);
+  assert.equal(S.endings(two, "2026-12-10", { map: { when: 1, gross: 2, net: 3, bench: -1 } }).rows, N); assert.throws(() => T.read(pair("Code,Gross,Net").replace(/\n\d{4}-\d\d-\d\d/g, "\nA1"), {}), /Date/);
+});
+
+test("a column of Yes and No about something else is named as not used", () => {
+  for (const after of [false, true]) { const r = I.parseInput(side("Leverage", (y) => (y % 2 ? "Yes" : "No"), after)); assert.deepEqual(r.unused.map((u) => [u.text, u.why, !!u.stop]), [["Leverage", "text beside the months", false]]); assert.equal(r.values.length, N); assert.deepEqual(r.notes, []); }
+});

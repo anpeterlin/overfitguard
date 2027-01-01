@@ -1100,6 +1100,7 @@ class _YearTable:
     over: str = ""                   # the text above it
     name: str = ""                   # what its rows are named
     names: list[str] = field(default_factory=list)      # the same, cell by cell
+    mute: list[int] = field(default_factory=list)       # columns of Yes and No about something else
     cols: list[int] = field(default_factory=list)
     sets: list[list[int]] = field(default_factory=list)
     yc: int = 0
@@ -1432,6 +1433,7 @@ def _apart(found: list[tuple], title, yc: int, head: list[str]) -> list[_YearTab
     where it stands, and about no others. `head`: the headings."""
     twice = len({x[0] for x in found}) < len(found)
     cols = sorted({k for x in found for k in x[6]})
+    mute: list[int] = []
     answers: dict[int, str] = {}                               # a column of Yes and No is about its heading
     for k, h in enumerate(head):
         v = [c for c in (x[5][k] if k < len(x[5]) else "" for x in found) if c and not _BLANK.match(c)]
@@ -1443,6 +1445,8 @@ def _apart(found: list[tuple], title, yc: int, head: list[str]) -> list[_YearTab
             answers[k] = h
         elif any(map(_numeric, v)) or not any(len(c) > 1 for c in v):
             continue
+        else:
+            mute.append(k)
         cols = [c for c in cols if c != k]
 
     def text(x, k):
@@ -1487,7 +1491,7 @@ def _apart(found: list[tuple], title, yc: int, head: list[str]) -> list[_YearTab
                                   tuple(x[5] for x in on), no or _unreal(h), True))
         own = " ".join(names)
         t = _YearTable(own or over if keys else ", ".join(filter(None, [over, own])), over=over, name=own, names=names,
-                       head=over if keys and own else "", notes=out)
+                       head=over if keys and own else "", notes=out, mute=mute)
         for y, cells, at, _, _, row, _ in some:
             t.years[y], t.at[y] = cells, at
             t.rows.append(row)
@@ -1857,8 +1861,10 @@ def _beside_table(rows: list[_Row], split: bool, t: _YearTable, last: date | Non
                 and plain < 0.5 * len(got):
             table.fits = True
         if not (name and _TOTALS.match(name)) and whole <= len(got) / 2:
-            out.append(Left(name, "figures beside the months", at=c))
-    return out
+            cells = [r[c] for r in t.rows if c < len(r) and r[c] and not _BLANK.match(r[c])]
+            if not _AUDITED.search(name) and not _yes_no(name, cells):
+                out.append(Left(name, "figures beside the months", at=c))
+    return out + [Left(head[c], "text beside the months", at=c) for c in t.mute]
 
 
 def _table_notes(rows: list[_Row], split: bool, t: _YearTable, last: date | None, tables: list[_YearTable],

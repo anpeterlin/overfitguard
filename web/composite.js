@@ -12,7 +12,7 @@
   'use strict';
   var fail = function (m) { throw new P.ProofError(m); }, ym = function (m) { return Math.floor(m / 12) + '-' + ('0' + (m % 12 + 1)).slice(-2); }, monthEnd = function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); };
   var ROLES = [
-    { key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|as.?of/, not: /value|flow|open|clos|return|to date/ },
+    { key: 'when', label: 'Date', kind: 'date', need: true, first: 9, found: /./, re: /date|month|quarter|period|as.?of/, not: /value|flow|open|clos|return|to date/ },
     { key: 'account', label: 'Account', kind: 'text', show: true, first: 8, sure: true, never: /%|^-?[\d,]+\.\d+$/, re: /account|acct|client|portfolio/, not: /value|balance|nav|asset|flow|fee|return|contrib|deposit|withdraw|distrib|gain|%|type|owner|manager|open|clos|status/, prefer: [/(account|acct)\W*(no|num|number|#|id)/, /^(account|acct)$/, /account|acct/], avoid: [/name|title|description/] },
     { key: 'value', label: 'Value at the end', kind: 'money', need: true, re: /value|balance|nav\b|asset/, not: /\bbeg\b|begin|start|open|prior|previous|class|type|date|held away|flow|exclu/, prefer: [/end|clos/, /market|total/], help: 'It is what each account held at the end of the month.' },
     { key: 'begin', label: 'Value at the start', kind: 'money', re: /(\bbeg\b|begin|start|opening|prior (month|quarter|period)|previous (month|quarter|period)).*(value|balance|\bnav\b|assets?\b|\bmv\b)|^bmv$/, not: /date|flow|class|type|exclu|fee|%|percent|end|clos|gain|return/ },

@@ -73,7 +73,7 @@
   function read(text, roles, what, map) {
     var R = records(text), mark = R.mark, shaped = R.length > 1 ? reshape(R) : { rows: R, source: '' }; R = shaped.rows; if (R.length < 2) fail('The ' + what + ' file needs a row of headings and at least one row of data.');
     var best = { n: 0 }; R.slice(0, 40).forEach(function (r, i) {
-      var f = r.c.filter(Boolean); if (f.length < 2 || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return; if (f.some(function (x) { return isNum(x) && (/[$%]|\.\d\d$|,\d{3}/.test(x) || /^\W*\d{5,}\W*$/.test(x)); })) return;      // a row with an amount or an account number in it is data, whatever its names say
+      var f = r.c.filter(Boolean), nameless = f.length === 1 && !r.c[0] && R[i + 1] && I.looksLikeDate(R[i + 1].c[0] || '') && roles.some(function (q) { return q.found; }); if (f.length < 2 && !nameless || r.c.filter(function (x) { return isNum(x) && !/[a-z]{3}/i.test(x); }).length > f.length * 0.34) return; if (f.some(function (x) { return isNum(x) && (/[$%]|\.\d\d$|,\d{3}/.test(x) || /^\W*\d{5,}\W*$/.test(x)); })) return;      // a row with an amount or an account number in it is data, whatever its names say
       var used = {}, n = 0; roles.forEach(function (role) { var k = r.c.findIndex(function (h, j) { return h && !used[j] && role.re.test(asRole(role, h)) && !(role.not && role.not.test(asRole(role, h))); }); if (k >= 0) { used[k] = 1; n += role.need ? 2 : 1; } });
       if (n > best.n) best = { n: n, i: i };
     });
@@ -88,7 +88,13 @@
       var top = null; todo.forEach(function (role) { score[role.key].forEach(function (s, j) { if (s && !taken[j]) { var v = s + (role.first || 0); if (!top || v > top.v) top = { v: v, role: role, j: j }; } }); });
       if (!top) break; M[top.role.key] = top.j; taken[top.j] = 1; todo = todo.filter(function (r) { return r !== top.role; });
     }
-    todo.forEach(function (r) { M[r.key] = -1; }); if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from; if (map && map.per) M.per = map.per; if (map && map.types) M.types = map.types; ['alt', 'told', 'late', 'open'].forEach(function (k) { if (map && map[k]) M[k] = map[k]; });
+    todo.forEach(function (r) { M[r.key] = -1; });
+    // role.found: dates under a heading such as "Ending", "Datum" or none at all: the only column where every entry is a date
+    roles.forEach(function (role) {
+      if (!role.found || M[role.key] >= 0 || map && map[role.key] != null) return; var full = body.filter(function (r) { return r.c.filter(Boolean).length > 1; }), l = head.map(function (_, j) { return j; }).filter(function (j) { return !taken[j] && full.length && full.every(function (r) { return I.looksLikeDate(r.c[j] || '') || /^(19|20)\d{6}$/.test(r.c[j]); }); }); if (l.length > 1) l = l.filter(function (j) { return role.found.test(head[j]); });
+      if (l.length === 1) { M[role.key] = l[0]; taken[l[0]] = 1; }
+    });
+    if (map && map.ok) M.ok = String(map.ok); if (map && map.from) M.from = map.from; if (map && map.per) M.per = map.per; if (map && map.types) M.types = map.types; ['alt', 'told', 'late', 'open'].forEach(function (k) { if (map && map[k]) M[k] = map[k]; });
     // a heading that names a role we couldn't fill, because its entries don't fit
     var ignored = []; roles.forEach(function (role) { if (M[role.key] >= 0 || role.quiet || map && map[role.key] === -1) return; head.forEach(function (h, j) { var t = asRole(role, h); if (h && !taken[j] && role.re.test(t) && !(role.not && role.not.test(t)) && !score[role.key][j] && cells(j).some(function (x) { return !blank(x); }) && !ignored.some(function (q) { return q.j === j; })) ignored.push({ j: j, head: h, label: role.label, key: role.key }); }); });
     roles.forEach(function (role) { if (map && map[role.key] != null || M[role.key] < 0 || role.sure) return; var s = score[role.key], p = s[M[role.key]], o = s.map(function (x, j) { return x && j !== M[role.key] && !roles.some(function (q) { return q !== role && M[q.key] === j; }) ? j : -1; }).filter(function (j) { return j >= 0; }); if (o.length) doubts.push({ key: role.key, label: role.label, picked: M[role.key], other: o, close: o.some(function (j) { return s[j] >= p; }) }); });

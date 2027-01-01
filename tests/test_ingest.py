@@ -1341,3 +1341,10 @@ def test_a_text_beside_a_year_says_nothing_about_a_year_where_nothing_stands(tmp
             assert notes(head, [no] * 5, after) == []
         assert notes("Notes", ["Fund launched", "", "", "New benchmark", ""], after) == [
             "'Fund launched' stands beside 2019 in the table.", "'New benchmark' stands beside 2022 in the table."]
+
+
+def test_a_column_of_yes_and_no_about_something_else_is_named_as_not_used(tmp_path):
+    rows = [f"Year,{_MON},Leverage", *(f"{2019 + k}," + ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12])
+                                       + (",Yes" if k % 2 else ",No") for k in range(5))]
+    table = _same(_table(tmp_path, *rows))
+    assert [(u.text, u.why, u.stop) for u in table.unused] == [("Leverage", "text beside the months", False)]

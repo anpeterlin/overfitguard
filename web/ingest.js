@@ -694,7 +694,7 @@
         if (same || first || sub && sub.indexOf(k) >= 0) { if (v[0]) names.push(v[0]); } else l.forEach(function (r, i) { var s = (r.texts[k] || {}).v; if (s) put({ at: 'beside', col: k, text: k === yc && r.own || s }, r); });
       });
       Object.keys(answers).forEach(function (k) { var h = answers[k], no = !unreal(h) && LIVE.test(h), re = no ? NO : YES; if (h) l.forEach(function (r) { var c = r.row[k] || ''; if (c && !BLANK.test(c) && re.test(c)) put({ at: 'column', col: +k, head: h, texts: [c], unreal: no || unreal(h) }, r); }); });
-      var t = Object.assign(sub && names.length ? called([], [names]) : called(over, names.length ? [names] : []), { part: part, head: sub && names.length && over, years: {}, rows: [], at: {}, notes: notes });
+      var t = Object.assign(sub && names.length ? called([], [names]) : called(over, names.length ? [names] : []), { part: part, head: sub && names.length && over, years: {}, rows: [], at: {}, notes: notes, mute: Object.keys(answers).filter(function (k) { return !answers[k]; }).map(Number) });
       l.forEach(function (r) { t.years[r.y] = r.cells; t.at[r.y] = r.at; t.rows.push(r.row); }); out.push(t);
     };
     if (twice && cols.length && once(by(cols))) {      // 2020 Gross, 2020 Net, 2021 Gross
@@ -879,8 +879,9 @@
       var whole = vals.filter(function (r) { var p = 1, n = 0; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { n++; p *= 1 + x; } }); return n && Math.abs(p - 1 - cleanNum(r[c])) < 0.006; }).length;
       // "0.04" in January and 1.38 for the year: only percents add up to that.
       if (!read.signed && head && TOTALS.test(head)) { var plain = 0, fit = vals.filter(function (r) { var p = 1, w = 1; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { p *= 1 + x / 100; w *= 1 + x; } }); var y = cleanNum(r[c]); if (Math.abs(w - 1 - y) <= 0.02) plain++; return Math.abs((p - 1) * 100 - y) < 0.06; }).length; if (fit > 1 && fit > 0.8 * vals.length && plain < 0.5 * vals.length) read.inPercent = true; }
-      if (head && TOTALS.test(head) || whole > vals.length / 2) return; o.push({ col: c, text: head, why: 'figures beside the months' });
+      if (head && TOTALS.test(head) || whole > vals.length / 2 || AUDITED.test(head) || yesNo(head, t.rows.map(function (r) { return r[c]; }))) return; o.push({ col: c, text: head, why: 'figures beside the months' });
     });
+    (t.mute || []).forEach(function (c) { o.push({ col: c, text: rows[t.h][c], why: 'text beside the months' }); });
     return o;
   }
   /** What the file writes about the returns of this table: in its title and the names of its rows, beside and above its years, and in loose lines. The title of another table says nothing about it. */
