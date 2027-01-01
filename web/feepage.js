@@ -90,6 +90,8 @@
   /** An answer to "Do your agreements say so?": it is set on the form, and the fees are worked out again. */
   $('out').addEventListener('click', function(e){ var d=e.target.dataset, say=d&&d.say, no=d&&d.not; if(!say&&!no||!last) return; if(no){ if(notSaid.indexOf(no)<0) notSaid.push(no); } else say.split('&').forEach(function(p){ var kv=p.split('='); $(kv[0]).value=kv[1]; $(kv[0]).mine=true; }); readNow(); run(); });
   $('out').addEventListener('click', function(e){ var k=e.target.dataset&&e.target.dataset.all; if(!k||!last) return; (last.m.all=last.m.all||{})[k]=true; draw(); $('out').focus({preventScroll:true}); });
+  /** What a column of the billing file is for, answered beside the result. */
+  $('out').addEventListener('click', function(e){ var d=e.target.dataset, h=d&&d.head, u=d&&d.part; if(!u||!last) return; if(S.bill.answer(h.split('\u201d and \u201c'),u)) run(); else W.fail('This file came with a record you saved, so its columns can\u2019t be changed here. Add the billing file itself instead of the record, and answer then.',$('bill')); });
   /** The field an error from the calculation is about. */
   var ABOUT=[[/first and last day|^Those dates|last day of the billing/,'from'],[/yearly rate for the holdings that pay less|lower rate for cash/,'lowRate'],[/highest rate in your brochure/,'maxRate'],[/holdings that have their own schedule/,'typeRate'],[/^Enter your fee schedule|the schedule/,'plan'],[/^Add the files of fees/,'bill']];
   function about(e){ if(e.field) return e.field; if(e.again) return $('replaces'); var k=(ABOUT.filter(function(q){ return q[0].test(e.message); })[0]||[])[1]; return k==='plan'?$('plans').querySelector('[data-r]'):k?$(k):null; }

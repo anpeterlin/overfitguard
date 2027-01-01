@@ -124,11 +124,12 @@ function mistake(r, W, a, right, val) {
 function judge(W, rows, r, id = (x) => x.a.id) {
   const says = JSON.stringify(r.asks || []) + JSON.stringify(r.loose || []) + (r.notes || []).join(" ");
   for (const x of rows) {
-    const y = r.rows.find((z) => z.id === id(x)), d = cent(x.paid - x.right), held = says.includes(x.a.id); if (!y) { if (held || x.paid === 0) continue; return `${x.a.id} is missing without a word`; }
-    if (!near(y.charged, x.paid)) return `${x.a.id} was charged ${x.paid}, and it says ${y.charged}`; const bad = r.bad.find((z) => z.id === x.a.id);
+    const y = r.rows.find((z) => z.id === id(x)), aside = !y || near(y.charged, x.paid) ? 0 : F.asideOf(y), d = cent(x.paid - aside - x.right), held = says.includes(x.a.id); if (!y) { if (held || x.paid === 0) continue; return `${x.a.id} is missing without a word`; }
+    if (!near(y.charged + aside, x.paid)) return `${x.a.id} was charged ${x.paid}, and it says ${y.charged}`; const bad = r.bad.find((z) => z.id === x.a.id);
     if (Math.abs(d) <= 1 && bad) return `${x.a.id} was charged right (${x.paid}), and it says ${bad.diff} wrong, expecting ${bad.expected}`; if (Math.abs(d) > 1.02 && !bad && !held) return `${x.a.id} was charged ${d} wrong, and it says nothing`; if (Math.abs(d) > 1.02 && bad && !near(bad.diff, d, 0.04)) return `${x.a.id} was charged ${d} wrong, and it says ${bad.diff}`;
   }
-  const n = rows.reduce((s, x) => s + x.paid, 0); return near(r.billed, n, 0.05) ? "" : `the fees add up to ${cent(n)}, and it says ${r.billed}`;
+  // what the check set aside by a column's name, it says
+  const n = rows.reduce((s, x) => s + x.paid, 0), rest = r.rows.reduce((s, y) => s + F.asideOf(y), 0); if (r.asides.length && !(r.notes || []).some((t) => /We set aside/.test(t))) return 'it set money aside without a word'; return near(r.billed, n, 0.05) || near(r.billed + rest, n, 0.05) ? "" : `the fees add up to ${cent(n)}, and it says ${r.billed}`;
 }
 /** The rows of one quarter: the right fee, what was asked for, and what the client paid. */
 function quarter(r, W, q, K) {
