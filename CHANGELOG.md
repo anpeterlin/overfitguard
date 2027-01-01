@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.7.6] — not published yet
+## [0.7.6] — 2027-01-01
 
 ### Changed
 - **Two columns of dates**: the one that ends the period gives the dates, and the other is named. When the days
