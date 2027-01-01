@@ -1341,3 +1341,44 @@ def test_a_text_beside_a_year_says_nothing_about_a_year_where_nothing_stands(tmp
             assert notes(head, [no] * 5, after) == []
         assert notes("Notes", ["Fund launched", "", "", "New benchmark", ""], after) == [
             "'Fund launched' stands beside 2019 in the table.", "'New benchmark' stands beside 2022 in the table."]
+
+
+def test_a_column_of_yes_and_no_about_something_else_is_named_as_not_used(tmp_path):
+    rows = [f"Year,{_MON},Leverage", *(f"{2019 + k}," + ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12])
+                                       + (",Yes" if k % 2 else ",No") for k in range(5))]
+    table = _same(_table(tmp_path, *rows))
+    assert [(u.text, u.why, u.stop) for u in table.unused] == [("Leverage", "text beside the months", False)]
+
+
+@pytest.mark.parametrize("head, a, b", [
+    ("Account Number", "8123-4567", "9911-2345"), ("Account", "U1234567", "U7654321"), ("Composite Code", "C01", "C02"),
+    ("Account", "****1234", "****5678"), ("Composite", "A", "B"), ("Fund Code", "7", "8")])
+def test_every_change_of_an_account_is_asked_about(tmp_path, head, a, b):
+    rows = [f"{2019 + k // 12}-{k % 12 + 1:02d}-28,{a if k < 30 else b},{x}%" for k, x in enumerate(SIXTY)]
+    head = f"Date,{head},Net Return"
+    with pytest.raises(SystemExit, match="change over time"):
+        _table(tmp_path, head, *rows)
+    assert any("You said that they are one record" in n for n in _table(tmp_path, head, *rows, name="all").notes)
+
+
+@pytest.mark.parametrize("line, want", [
+    ("Net of a simulated 1% management fee,", "'Net of a simulated 1% management fee' stands above 60 returns"),
+    ("Returns are not, in any way, hypothetical.,", ""),
+    ("Returns before 2020 are hypothetical.,", "the file says: 'Returns before 2020 are hypothetical.' Check")])
+def test_what_a_line_says_about_a_fee_or_denies(tmp_path, line, want):
+    rows = [f"{2019 + k // 12}-{k % 12 + 1:02d}-28,{x}%" for k, x in enumerate(SIXTY)]
+    table = _table(tmp_path, line, "Date,Net Return", *rows)
+    notes = table.notes + [n for k in table.beside.values() for n in k]
+    assert (not notes) if not want else any(want in n for n in notes)
+
+
+def test_months_in_another_language_are_named(tmp_path):
+    rows = [f"{2019 + k}," + ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12]) for k in range(5)]
+    with pytest.raises(SystemExit, match="must be in English"):
+        _table(tmp_path, "Jahr,Jan,Feb,M\u00e4r,Apr,Mai,Jun,Jul,Aug,Sep,Okt,Nov,Dez", *rows)
+
+
+def test_month_to_date_below_a_record_that_holds_the_month_is_a_figure(tmp_path):
+    rows = [f"{2019 + k // 12}-{k % 12 + 1:02d}-28,{x}%" for k, x in enumerate(SIXTY)]
+    got = _table(tmp_path, "Date,Net Return", *rows, "MTD December 2023,1.2%")
+    assert [(u.why, u.stop) for u in got.unused] == [("figures about the record", False)]

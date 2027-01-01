@@ -448,10 +448,20 @@
   var ZERO_NOTE = "Sharpe ratios are measured against zero. No interest rate or benchmark was taken off.";
   var WITHOUT_CASH = { FAILS_OUT_OF_SAMPLE: "FAILS OUT-OF-SAMPLE. Nothing would be left in the last part of the record", SURVIVES_DEFLATION_BUT_DECAYS_OOS: "SURVIVES, BUT DECAYS. The last part of the record would keep less than half of the earlier Sharpe ratio",
     INCONCLUSIVE: "INCONCLUSIVE. Luck could not be ruled out", LIKELY_OVERFIT: "LIKELY OVERFIT. Returns this good would often come from luck" };
-  /** What a reader of a passed result should know, in words: signed into a report from version 6. */
-  function readerNotes(returns, nTrials, ppy) {
-    var out = [ZERO_NOTE], less = validate(returns.map(function (x) { return x - 0.04 / ppy; }), { nTrials: nTrials, periodsPerYear: ppy }).verdict, ac = autocorrelationInflation(clean(returns)), up = holdsUpTo(returns, nTrials, ppy, nTrials * 10);
-    if (less !== "LIKELY_REAL") out.push("With 4% a year taken off for interest on cash, the result would be: " + (WITHOUT_CASH[less] || less) + ".");
+  /** A pass that hangs on one return: the test again without the best one. At the least length, where leaving it out would only make the record too short, the average of the others takes its place. -> {at, value, passes} */
+  function withoutBest(returns, nTrials, ppy) {
+    var at = returns.reduce(function (b, x, i) { return x > returns[b] ? i : b; }, 0), rest = returns.filter(function (_, i) { return i !== at; }), test = function (r) { return validate(r, { nTrials: nTrials, periodsPerYear: ppy }).verdict; }, v = test(rest);
+    if (v === "INSUFFICIENT_DATA") { var mean = rest.reduce(function (s, x) { return s + x; }, 0) / rest.length; v = test(returns.map(function (x, i) { return i === at ? mean : x; })); } return { at: at, value: returns[at], passes: v === "LIKELY_REAL" };
+  }
+  /** The same in words, or '' when the pass holds. when: the date of a return in words, by its place. */
+  function bestNote(returns, nTrials, ppy, when) {
+    var w = withoutBest(returns, nTrials, ppy), day = when && when(w.at) || "return " + (w.at + 1).toLocaleString("en-US");
+    return w.passes ? "" : "Without its best " + ({ 252: "day", 52: "week", 12: "month", 4: "quarter" }[ppy] || "return") + " (" + day + ", " + (w.value < 0 ? "\u2212" : "+") + Math.abs(w.value * 100).toFixed(1) + "%), this record would not pass.";
+  }
+  /** What a reader of a passed result should know, in words: signed into a report from version 6. when: see bestNote. */
+  function readerNotes(returns, nTrials, ppy, when) {
+    var out = [ZERO_NOTE], best = bestNote(returns, nTrials, ppy, when), less = validate(returns.map(function (x) { return x - 0.04 / ppy; }), { nTrials: nTrials, periodsPerYear: ppy }).verdict, ac = autocorrelationInflation(clean(returns)), up = holdsUpTo(returns, nTrials, ppy, nTrials * 10);
+    if (best) out.push(best); if (less !== "LIKELY_REAL") out.push("With 4% a year taken off for interest on cash, the result would be: " + (WITHOUT_CASH[less] || less) + ".");
     if (ac.factor > 1) out.push("Each return partly repeats the one before it (a correlation of " + ac.rho.toFixed(2) + "). That is common when holdings are hard to price, and it makes a record look steadier than it was. The Deflated Sharpe is lowered for this. The other Sharpe ratios are not.");
     if (up !== null) out.push("This result holds for up to " + up.toLocaleString("en-US") + (up === 1 ? " strategy" : " strategies") + " tried. With more, it would no longer pass.");
     return out;
@@ -498,6 +508,7 @@
     showPct: showPct,
     holdoutCount: holdoutCount,
     readerNotes: readerNotes,
+    bestNote: bestNote,
     ZERO_NOTE: ZERO_NOTE,
     possibleShape: possibleShape,
     normCdf: normCdf,

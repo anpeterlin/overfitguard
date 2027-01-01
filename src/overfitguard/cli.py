@@ -21,6 +21,7 @@ from overfitguard.ingest import (
     _BPS,
     FACTOR,
     FREQUENCY,
+    UNIT,
     Table,
     candidates_as_returns,
     check_dates,
@@ -93,6 +94,57 @@ _TO_DATE = {"cumpnl": "a running total of profit", "ytd": "the year so far", "qt
             "mtd": "the month so far"}
 
 
+_PERIOD = {252: "day", 52: "week", 12: "month", 4: "quarter"}
+
+
+def _when(returns: pd.Series, i: int, periods: int) -> str:
+    """The month of a return, or its day, in words: for a month its name, even when its date is the 1st of the next."""
+    if not isinstance(returns.index, pd.DatetimeIndex):
+        return f"return {i + 1:,}"
+    day = returns.index[i]
+    if periods not in (4, 12):
+        return f"{day:%B} {day.day}, {day.year}"
+    starts = returns.index.day < 4
+    ends = ~starts & (returns.index.day > returns.index.days_in_month - 3)
+    near = starts.sum() + ends.sum()
+    if starts.any() and ends.any() and near >= 0.8 * len(returns):      # closing days that fall on both sides
+        closes = ends.sum() >= 0.1 * near
+        if closes and starts[i]:
+            day -= pd.DateOffset(months=1)
+        elif not closes and ends[i]:
+            day += pd.DateOffset(months=1)
+    return f"{day:%B %Y}"
+
+
+def _large(returns: pd.Series, periods: int) -> str:
+    """Returns so much larger than the others that they may be a slip: above 50%, and more than ten times the typical
+    size."""
+    size = returns.abs()
+    some = size[size > 0]
+    if len(some) < 12:
+        return ""
+    typical = some.median()
+    big = [i for i, x in enumerate(size) if x > 0.5 and x > 10 * typical]
+    if not big:
+        return ""
+    listed = "; ".join(f"{_when(returns, i, periods)}: {returns.iloc[i]:+.1%}" for i in big[:5])
+    return (("one return is" if len(big) == 1 else f"{len(big):,} returns are") + " far larger than the others, which "
+            f"are usually around {typical:.1%}. {listed}{f'; and {len(big) - 5} more' if len(big) > 5 else ''}.")
+
+
+def _without_best(returns: pd.Series, test) -> bool:
+    """Does the record still pass without its best return? At the least length, where leaving it out would only make the
+    record too short, the average of the others takes its place."""
+    at = int(returns.to_numpy().argmax())
+    rest = returns.drop(returns.index[at]) if returns.index.is_unique else returns[np.arange(len(returns)) != at]
+    found = test(rest)
+    if found == "INSUFFICIENT_DATA":
+        less = returns.copy()
+        less.iloc[at] = rest.mean()
+        found = test(less)
+    return found == "LIKELY_REAL"
+
+
 def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, benchmark: bool = False) -> pd.Series:
     """Refuse to audit account balances, running totals or money amounts as if they were returns. A benchmark that is
     plainly prices is converted without asking."""
@@ -123,7 +175,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
                          "another column, or use a file with one return per period.")
     if not benchmark and args.balances and "level" in (units or ["level"]):
         _note(f"converted {name} from balances or values. If they are account balances, deposits and withdrawals count "
-              "as gains and losses.")
+              "as gains and losses." + (" If the values leave out distributions that were paid, so do the returns."
+                                        if UNIT.search(str(values.name)) else ""))
         return total_to_returns(values, "level")
     if kind == "total" or units:
         given = None if benchmark else {"growth": "level"}.get(args.cumulative, args.cumulative)
@@ -280,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--percent", action="store_true", help="the numbers are percents without a sign: 0.4 means 0.4%%")
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
     v.add_argument("--allow-unread", action="store_true", help=_UNREAD)
+    v.add_argument("--confirm-large", action="store_true",
+                   help="a return far larger than the others is right: run the test")
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
@@ -332,6 +387,10 @@ def main(argv: list[str] | None = None) -> int:
                 first = first.replace(day=1) - pd.DateOffset(months=2 if periods == 4 else 0)
                 last += pd.offsets.MonthEnd(0)
             when = f", {first:%Y-%m-%d} to {last:%Y-%m-%d}"
+        large = "" if args.confirm_large else _large(returns, periods)
+        if large:
+            raise SystemExit(f"{large[0].upper()}{large[1:]} If this is right, add --confirm-large. If it is a "
+                             "mistake, correct the file.")
         read = f"Read {len(returns):,} {FREQUENCY.get(periods, 'periodic')} returns from {str(raw.name)!r}{when}."
         print(read + "\n")
         _said.insert(0, read)
@@ -342,6 +401,11 @@ def main(argv: list[str] | None = None) -> int:
                  if args.benchmark else None)
         result = validate(returns, n_trials=args.trials or 1, holdout_frac=args.holdout,
                           benchmark=bench, periods_per_year=periods)
+        if result.verdict == "LIKELY_REAL" and not _without_best(returns, lambda r: validate(
+                r, n_trials=args.trials or 1, holdout_frac=args.holdout, periods_per_year=periods).verdict):
+            at = int(returns.to_numpy().argmax())
+            _note(f"without its best {_PERIOD.get(periods, 'return')} ({_when(returns, at, periods)}, "
+                  f"{returns.iloc[at]:+.1%}), this record would not pass.")
         if result.verdict == "LIKELY_REAL" and validate(returns - 0.04 / periods, n_trials=args.trials or 1,
                                                         holdout_frac=args.holdout,
                                                         periods_per_year=periods).verdict != "LIKELY_REAL":

@@ -31,6 +31,33 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.5] — 2027-01-01
+
+### Added
+- **A pass that hangs on one return says so**: "Without its best month (March 2021, +62.0%), this record would not pass."
+  It stands on the page, in the command line and in the signed report. The verdict itself does not change, and reports
+  that are already signed keep their text.
+- **A return far larger than all the others is asked about first**: one above 50% and more than ten times the typical
+  size. On the web you confirm it. The command line needs `--confirm-large`. A signed report names these returns and says
+  that the issuer confirmed them.
+- A workbook with one sheet for each year can be read as one record.
+- A file with values per unit, such as a NAV, gets a reminder: if the values leave out distributions, so do the returns.
+
+### Fixed
+- **Every change under a heading for an account, portfolio, composite or fund number is asked about**, whatever the
+  number looks like. The fact sheet and the track record check point it out too.
+- **"Pro forma" or "simulated" beside a fee is about the fee, not the returns.** The fact sheet and the track record check
+  ask you to check that the fee meets the test for a model fee, and that the sheet says so.
+- A sheet's name, such as "Backtest", counts as a title above its returns.
+- A date column that you choose yourself is used in every step. Dates are also found under headings such as "Return Date",
+  "Period Ending", "Timestamp" or no heading at all.
+- A column of text in a year table that isn't used is named, before or after the months.
+- A heading with "bps" or "basis points" is read as basis points on the fact sheet and the track record check too.
+- Rows for gross and net returns are called returns before and after fees, not names.
+- A column hidden in Excel that we used is mentioned. So are month names that aren't in English.
+- "MTD" for a month that is in the file is a figure about the record, and no longer stops a report.
+- A holding whose prices end halfway gets a hint: it may only have changed its symbol.
+
 ## [0.7.4] — 2027-01-01
 
 ### Fixed

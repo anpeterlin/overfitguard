@@ -36,11 +36,11 @@ const cells = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x)).filt
 /** One note of a file about its returns, as OGIngest.fileNotes takes it, or null. `most`: how many returns there are. */
 function fileNote(x, most) {
   const quote = (t) => words(t, 300) || '', at = x && x.at, text = quote(x && x.text), whole = (n) => Number.isSafeInteger(n) && n > 0 && n <= most;
-  if (!['above', 'beside', 'mark', 'line', 'loose', 'column'].includes(at) || !text && at !== 'mark' && at !== 'column') return null;
-  if (at === 'line' || at === 'loose') return { at, text };
+  if (!['above', 'beside', 'mark', 'line', 'loose', 'column', 'sheet'].includes(at) || !text && at !== 'mark' && at !== 'column') return null;
+  if (at === 'line' || at === 'loose' || at === 'sheet') return { at, text };
   const years = x.years && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? { years: x.years } : {}, day = /^(\d{4}-(0[1-9]|1[0-2])(-\d\d)?|\d{1,7})?$/, texts = at === 'column' ? (Array.isArray(x.texts) ? x.texts.slice(0, 3).map(quote) : ['']) : null;
   if (x.n === undefined ? !years.years : !whole(x.n) || !['returns', 'rows'].includes(x.of) || !day.test(x.from) || !day.test(x.to)) return null; if (texts && (!texts.length || texts.includes(''))) return null;
-  return { at, ...(texts ? { head: quote(x.head), texts } : { text }), ...years, ...(x.first === true && years.years ? { first: true } : {}), ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
+  return { at, ...(texts ? { head: quote(x.head), texts, ...(whole(x.more) ? { more: x.more } : {}) } : { text }), ...years, ...(x.first === true && years.years ? { first: true } : {}), ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
 }
 
 /**
@@ -83,6 +83,7 @@ export function checkSubmission(body, now = Date.now()) {
   refuse(problem);
   if ((answers.closed && !ok.closed) || (answers.open && !ok.open)) throw new IssueError('Your answer about days without trading doesn\u2019t belong to these returns. Run the audit again and answer the question that appears.');
 
+  const big = OGIngest.large(returns); if (big.length && answers.large !== big.length) throw new IssueError(`${OGIngest.largeAsk(big, days, ppy)} Run the audit again and say whether this is right.`);
   // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
   const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
   if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || (table ? !Array.isArray(read.above) || !Array.isArray(read.names) : read.column === undefined || read.rows === undefined)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
@@ -114,16 +115,22 @@ export function checkSubmission(body, now = Date.now()) {
   if (notes.length > 100 || notes.includes(null)) throw new IssueError('We can\u2019t put what your file writes about its returns into a report. Shorten those lines or headings in your file, and run the audit again.');
   if (notes.length) { out.notes_in_file = notes; text.push(OGIngest.fileNotes(notes)); }
   const fiscal = table && read.fiscal; if (fiscal) { if (!/^(19|20)\d\d$/.test(fiscal.row) || !(fiscal.month > 0 && fiscal.month < 12 && Number.isInteger(fiscal.month)) || !['before', 'same'].includes(fiscal.start)) throw new IssueError('Say which year your table begins in, and run the audit again.'); text.push(OGIngest.fiscalNote(fiscal, 'The issuer says')); }
+  if (read.joined !== undefined) {
+    const l = Array.isArray(read.joined) ? read.joined.map((x) => words(x)).filter(Boolean) : []; if (sheet || l.length < 2 || l.length > 60 || l.length !== read.joined.length) throw new IssueError('We can\u2019t put the names of these sheets into a report. Put the whole record on one sheet, and run the audit again.');
+    out.joined_sheets = l; text.push(`The issuer\u2019s file has one sheet for each year. ${l.length} sheets were joined into one record: ${l.map((x) => `\u201c${x}\u201d`).join(', ')}.`);
+  }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
   text.push({
     returns: 'They were submitted as returns.',
-    balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them.'
+    balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them. ' + OGIngest.PAYOUT
       : 'The returns were worked out from them, so a deposit would look like a gain. The issuer says that no money was added or taken out during this period.',
     profits: `The returns were worked out from them, on a starting account value of ${value.toLocaleString('en-US')} that the issuer gave. Money added or taken out would make them wrong. The issuer says that no money was added or taken out during this period.`,
     totals: 'The returns were worked out from them.',
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  if (big.length) { out.large_returns = big.length; text.push(`${big.length === 1 ? 'One return is' : `${many(big.length)} returns are`} far larger than the others. ${OGIngest.largeList(big, days, ppy)}. The issuer says that ${big.length === 1 ? 'it is' : 'they are'} right.`); }
+  const tucked = Number(read.hidden_columns); if (Number.isSafeInteger(tucked) && tucked > 0 && tucked < 1e4) { out.hidden_columns = tucked; text.push(`${many(tucked)} ${tucked === 1 ? 'column was' : 'columns were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${tucked === 1 ? 'it' : 'them'} are included.`); }
   const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
   if (moved >= 0) out.moved_dates = true;
   if (moved >= 0) text.push(`The dates are the file\u2019s own. Some fall just before or after the end of a month, such as ${dates[moved]}.`);
@@ -181,7 +188,7 @@ export function recomputeForAttestation(returns, opts = {}) {
       n_last: res.nHoldout,
       periods_per_year: ppy,
     },
-    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy) : [],
+    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy, (i) => (opts.dates ? OGIngest.whenText(opts.dates.map(realDay), i, ppy) : '')) : [],
     commitment,
     sealed,
   };
