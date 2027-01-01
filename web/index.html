@@ -755,6 +755,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.'+(ready.sums ? ' If each row is the result of a trade, you can also use all of them.' : ''))+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
         +(ready.renamed ? row('all', 'All of the rows', 'one record under '+ready.list.length+' names') : ready.sums ? row('all', 'All of them, added up by day', ready.list.reduce(function(a,x){ return a+x.n; }, 0).toLocaleString('en-US')+' rows') : '')+ready.list.map(function(x,i){ return row(i, x.name, x.n.toLocaleString('en-US')+(x.n===1 ? ' row, ' : ' rows, ')+x.from+(x.n===1 ? '' : ' to '+x.to)); }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeName">Use these rows</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='fiscal'){
+      var of=function(s){ return OGIngest.monthText((ready.row-(s==='same' ? 0 : 1))*12+ready.month); };
+      html='<b>Which year does your table begin in?</b> Its months don\u2019t begin with January. In the row \u201c'+esc(ready.row)+'\u201d, is the first month '+of('before')+' or '+of('same')+'?'
+        +'<div class="inote-act">'+['before','same'].map(function(s){ return '<button type="button" class="btn btn-primary noticeStart" id="notice'+s+'" data-start="'+s+'">'+of(s)+'</button>'; }).join('')+'</div>';
     } else if(kind==='total'){
       var last=raw[raw.length-1], num=function(x){ return x.toLocaleString('en-US', { maximumFractionDigits:2 }); }, up=function(x){ return x<0 ? 'Down '+num(-x)+'% since the start' : 'Up '+num(x)+'% since the start'; };
       var means={ level:'An account value or index', decimal:up(last*100), percent:up(last) }, one=ready.units.length===1;
@@ -787,6 +791,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
       $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
+    el.querySelectorAll('.noticeStart').forEach(function(b){ b.onclick=function(){ box.fiscal($('data').value, b.getAttribute('data-start')); hideNotice(); run(); }; });
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
@@ -842,6 +847,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
     if(read.names && read.names.ask && !read.converted){ $('result').style.display='none'; showNotice('name', returns, read.names); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
+    if(read.fiscal && !read.converted){ $('result').style.display='none'; showNotice('fiscal', returns, read.fiscal); return; }
     var ppy = box.frequency(text, read, $('freq').value);
     $('freq').value = ppy ? String(ppy) : '';
     if(!ppy){ $('result').style.display='none'; showErr(askFrequency('freq', read)); $('freq').focus(); return; }
@@ -1061,7 +1067,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       dates: dates, said: known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates), 
-        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, OGIngest.aside(lastRead)),
+        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, OGIngest.told(lastRead)),
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';

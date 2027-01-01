@@ -1110,3 +1110,53 @@ def test_a_journal_with_a_setup_adds_up_by_day_or_reads_one_setup_and_stays_a_li
     both = _table(tmp_path, "Date,Setup,P&L", *rows, name="all")
     assert both.trades == 150 and both.frame["P&L"].tolist()[:3] == [100, -197, 205]
     assert _table(tmp_path, "Date,Setup,P&L", *rows, name="Breakout").trades == 90
+
+
+def _year_table(row=lambda y: [str(y)], head=f"Year,{_MON}", years=range(2019, 2024)):
+    """Sixty returns as a table of years. `row`: the lines that begin a year, the last one in front of its months."""
+    out = [head]
+    for k, y in enumerate(years):
+        *lines, name = row(y)
+        out += [*lines, f"{name}," + ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12])]
+    return out
+
+
+def test_what_a_year_table_writes_about_some_of_its_years_is_a_note(tmp_path):
+    def notes(*rows):
+        return _same(_table(tmp_path, *rows)).notes
+
+    made = {2019: ["Hypothetical (Backtested)"], 2021: ["Actual"]}
+
+    assert notes(*_year_table(lambda y: made.get(y, []) + [str(y)])) == [
+        "'Hypothetical (Backtested)' stands above 2019 to 2020 in the table.",
+        "'Actual' stands above 2021 to 2023 in the table."]
+    assert notes(*_year_table(lambda y: [f"{y} (backtest)" if y < 2021 else str(y)])) == [
+        "'(backtest)' stands beside 2019 to 2020 in the table."]
+    assert notes(*_year_table(lambda y: [f"{y}*" if y < 2021 else str(y)]), "* Before 2021 hypothetical") == [
+        "the file puts a mark beside 2019 to 2020 in the table.",
+        "the file says: '* Before 2021 hypothetical'."]
+    assert notes(*_year_table(), "Past performance is no guide.") == []
+    assert notes("Date,Net Return", *(f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)),
+                 "Returns before 2021 are backtested") == ["the file says: 'Returns before 2021 are backtested'."]
+
+
+def test_a_year_that_begins_in_july_is_placed_by_the_file_or_by_the_person(tmp_path):
+    july = "Jul,Aug,Sep,Oct,Nov,Dec,Jan,Feb,Mar,Apr,May,Jun"
+    plain = _year_table(head=f"Fiscal Year,{july}", years=range(2015, 2020))
+    with pytest.raises(SystemExit, match="Does the row 2019 begin in 2018 or in 2019.*--first-month 2018-07"):
+        _table(tmp_path, *plain)
+    for first, start in (("2018-07", "2014-07-31"), ("2019-07", "2015-07-31")):
+        table = _table(tmp_path, *plain, first_month=first)
+        assert str(table.dates[0])[:10] == start and len(table.frame) == 60
+        assert table.notes == [f"you said that the row 2019 begins with July {first[:4]}."]
+    table = _table(tmp_path, *_year_table(lambda y: [f"{y}/{y - 1999}"], f"Financial Year,{july}", range(2015, 2020)))
+    assert str(table.dates[0])[:10] == "2015-07-31" and table.notes == []
+
+
+def test_months_and_years_that_are_dates_in_excel_and_quarters_across_the_top(tmp_path):
+    dates = ",".join(f"2019-{m:02d}-01" for m in range(1, 13))
+    for head in (_MON, dates):
+        for end in ("", "-01-01", "-12-31"):
+            _same(_table(tmp_path, *_year_table(lambda y, end=end: [f"{y}{end}"], f"Year,{head}")))
+    with pytest.raises(SystemExit, match="a column for each quarter.*such as 2019 Q1"):
+        _table(tmp_path, "Year,Q1,Q2,Q3,Q4,Year", *(f"{y},1%,2%,3%,-1%,5%" for y in range(2015, 2024)))

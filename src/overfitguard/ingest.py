@@ -993,10 +993,10 @@ def _title_above(rows: list[list[str]], i: int, start: int, a: int = 0, b: int |
 _YEAR_NOTE = re.compile(r"\W*(ytd|to date|partial|part|since|from|as of|through|est|e|p|prelim|cont|final|audited|"
                         r"unaudited|total|year|calendar|fiscal|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z']*\b",
                         re.IGNORECASE)
-_NO_TITLE = re.compile(r"(\W*(year|yr|month|mon|period|date|fiscal|calendar|return|monthly|time|series|class|type|"
-                       r"name|by|and)s?\b\W*)+", re.IGNORECASE)
-_TOTALS = re.compile(r"\W*((ytd|year|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|"
-                     r"\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$",
+_NO_TITLE = re.compile(r"(\W*(year|yr|month|mon|period|date|fiscal|financial|calendar|return|monthly|time|series|class|"
+                       r"type|name|by|and)s?\b\W*)+", re.IGNORECASE)
+_TOTALS = re.compile(r"\W*((ytd|fytd|year|annual|yearly|total|full|calendar|fiscal|financial|cy|fy|q|qtr|quarter|h|"
+                     r"half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$",
                      re.IGNORECASE)
 
 
@@ -1013,6 +1013,7 @@ class _YearTable:
     turned: bool = False
     h: int = 0
     start: int = 0
+    notes: list[str] = field(default_factory=list)      # what the file writes about its years
 
 
 @dataclass
@@ -1023,10 +1024,154 @@ class _Loose:
     above: bool
 
 
+def _beside_year(c: str) -> str:
+    """What a year's cell says beside the year: "backtest" in "2019 (backtest)"."""
+    s = re.sub(r"^\(([^()]*)\)?$", r"\1", re.sub(r"^[^A-Za-z(]+", "", c[4:])).strip()
+    return s if re.search("[A-Za-z]", s) else ""
+
+
+def _spans(years: list[int]) -> str:
+    """"2019 to 2022", or "2019, 2021 to 2022"."""
+    out: list[list[int]] = []
+    for y in sorted(set(years)):
+        if out and y == out[-1][1] + 1:
+            out[-1][1] = y
+        else:
+            out.append([y, y])
+    return ", ".join(str(a) if a == b else f"{a} to {b}" for a, b in out)
+
+
+# Words that change what a record is. A file that says them is quoted, wherever it says them.
+_UNREAL = re.compile(r"hypothetic|back-?\s?test|simulat|pro[ -]?forma|paper[ -]trad", re.IGNORECASE)
+
+
+def _unreal_lines(rows: list[_Row], split: bool) -> list[str]:
+    return list(dict.fromkeys(c for r in rows if not any(map(_numeric, r)) for c in (r if split else [" ".join(r)])
+                              if _UNREAL.search(c)))[:5]
+
+
+def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]], changes: list[tuple[str, list[int]]]
+                 ) -> list[str]:
+    """What stands between the rows of a table, or beside its years: "Hypothetical" above 2019, "2019 (backtest)",
+    "2019*"."""
+    mine = [x for x in found if any(x[5] is r for r in t.rows)]
+    end = mine[-1][4] if mine else -1
+    out = [f"{text!r} stands beside {_spans(years)} in the table." for text, years in changes]
+    for k, (r, text) in enumerate(inner):
+        below = inner[k + 1][0] if k + 1 < len(inner) else math.inf
+        under = [x[0] for x in mine if r < x[4] < below]
+        if r < end and under and text not in t.title and text not in t.head:
+            out.append(f"{text!r} stands above {_spans(under)} in the table.")
+    marks: dict[str, list[int]] = {}
+    for x in mine:
+        c = x[5][t.yc] if t.yc < len(x[5]) else ""
+        if not _YEAR.match(c):
+            continue
+        m = re.match("\\s*([*\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3])", c[4:])
+        said = m[1] if m else c[4:].strip() if re.match(r"(est(imated?)?|e|p|prelim(inary)?|final|(un)?audited)\b",
+                                                        _beside_year(c), re.IGNORECASE) else ""
+        if said:
+            marks.setdefault(said, []).append(x[0])
+    for m, years in marks.items():
+        if re.search("[A-Za-z]", m):
+            out.append(f"{m!r} stands beside {_spans(years)} in the table.")
+            continue
+        out.append(f"the file puts a mark beside {_spans(years)} in the table.")
+        out += [f"the file says: {text!r}." for r, text in inner
+                if r > end and text.startswith(m) and text[len(m):len(m) + 1] != m]
+    return out
+
+
+def _first_month(t: _YearTable) -> int:
+    """The first month of a table whose months begin elsewhere than January, such as 7, when they run on; or 0."""
+    if not t.cols or t.turned:
+        return 0
+    order = [m for _, m in sorted((c, m) for m, c in enumerate(t.cols))]
+    return order[0] + 1 if order[0] and order == [(order[0] + i) % 12 for i in range(12)] else 0
+
+
+def _calendar_years(t: _YearTable, path: str, first: str | None) -> None:
+    """Puts such a table in calendar years. `first`: "2019-07", the month the person says a row begins with. The file
+    says it if it writes 2019/20, or if the other way its last months are still to come."""
+    m0, years = _first_month(t), sorted(t.years)
+    if not m0 or not years:
+        return
+    if any(len(v) < 12 for v in t.years.values()):
+        raise SystemExit(f"{path}: The months of your table don't begin with January, and some rows have fewer than "
+                         "twelve cells, so we can't tell which months they are. Save the table as a CSV and run it "
+                         "on that.")
+
+    def two(r):
+        m = re.fullmatch("(\\d{4})\\s?[-/\u2013]\\s?(\\d{2}|\\d{4})", r[t.yc] if t.yc < len(r) else "")
+        return m and (int(m[1]) + 1) % 100 == int(m[2]) % 100
+
+    def ahead(add):
+        return any(_is_number(v) and _still_open(_month_end(y + add + (m < m0), m), 12)
+                   for y in years for m, v in enumerate(t.years[y], 1))
+
+    row = years[-1]
+    if all(map(two, t.rows)) or ahead(-1) and not ahead(0):
+        add = 0
+    elif ahead(0) and not ahead(-1):
+        add = -1
+    elif first in (f"{row - 1}-{m0:02d}", f"{row}-{m0:02d}"):
+        add = int(first[:4]) - row
+        t.notes.append(f"you said that the row {row} begins with {calendar.month_name[m0]} {first[:4]}.")
+    else:
+        raise SystemExit(f"{path}: the months of your table begin with {calendar.month_name[m0]}. Does the row {row} "
+                         f"begin in {row - 1} or in {row}? Add --first-month {row - 1}-{m0:02d} or --first-month "
+                         f"{row}-{m0:02d}.")
+    cells: dict[int, list[str]] = {}
+    at: dict[int, list] = {}
+    for y in years:
+        for m, (v, where) in enumerate(zip(t.years[y], t.at[y]), 1):
+            to = y + add + (m < m0)
+            cells.setdefault(to, [""] * 12)[m - 1] = v
+            at.setdefault(to, [None] * 12)[m - 1] = where
+    t.years = {y: v for y, v in cells.items() if any(v)}
+    t.at = {y: at[y] for y in t.years}
+
+
+def _month_end(y: int, m: int) -> date:
+    return date(y, m, calendar.monthrange(y, m)[1])
+
+
+def _plain_heads(rows: list[_Row]) -> list[_Row]:
+    """The months of a table, or its years, as real dates: 2019-01-01 to 2019-12-01 above the columns, 2019-12-31 before
+    the row. Written as Jan and 2019."""
+    iso = re.compile(r"((?:19|20)\d{2})-(\d{2})-(\d{2})")
+
+    def twelve(r):
+        d = [m for m in map(iso.match, r) if m]
+        return len(d) == 12 and all(int(m[2]) == i and m[1] == d[0][1] for i, m in enumerate(d, 1))
+
+    h = next((i for i, r in enumerate(rows[:25]) if twelve(r)), None)
+    head = h if h is not None else next((i for i, r in enumerate(rows[:25]) if sum(
+        bool(re.search("[a-z]", c, re.IGNORECASE)) and _month_of(c) > 0 for c in r) > 11), None)
+    if head is None:
+        return rows
+    start = next(i for i, c in enumerate(rows[head]) if (iso.match(c) if h is not None else _month_of(c)))
+    for yc in range(start):
+        v = [r[yc] for r in rows[head + 1:] if yc < len(r) and (iso.match(r[yc]) or _BARE_YEAR.fullmatch(r[yc]))]
+        if len(v) > 1 and all(x[4:] == v[0][4:] for x in v):
+            break
+    else:
+        return rows
+    out = rows[:head]
+    for i, r in enumerate(rows[head:]):
+        r = _as_row(list(r), r)
+        if not i and h is not None:
+            r[:] = [calendar.month_abbr[int(iso.match(c)[2])] if iso.match(c) else c for c in r]
+        elif i and yc < len(r) and iso.match(r[yc]):
+            r[yc] = r[yc][:4]
+        out.append(r)
+    return out
+
+
 def _row_name(row: _Row, yc: int, lo: int, split: bool, before: list[str]) -> str:
     c = row[yc] if yc < len(row) else ""
     if _YEAR.match(c):
-        own = re.sub(r"^[^A-Za-z]+", "", c[4:])
+        own = _beside_year(c)
         own = "" if _YEAR_NOTE.match(own) else own
     else:
         own = "" if _BLANK.match(c) or _is_number(c) else c
@@ -1034,10 +1179,10 @@ def _row_name(row: _Row, yc: int, lo: int, split: bool, before: list[str]) -> st
     return re.sub("\\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$", "", " ".join(filter(None, [*before, own, *between])))
 
 
-def _apart(found: list[tuple], title) -> list[_YearTable]:
+def _apart(found: list[tuple], title, yc: int, changes: list[tuple[str, list[int]]]) -> list[_YearTable]:
     """The rows under one heading as one or more tables: a year that comes twice starts another. `found`: (year, cells,
     where they stand, label, row number, row). A row's own name, such as "Net" or "S&P 500", is always part of the
-    table's."""
+    table's. `changes` gets what stands beside some of the years only."""
     twice = len({y for y, *_ in found}) < len(found)
     names = list(dict.fromkeys(label for _, _, _, label, _, _ in found))
     named = [n for n in names if n]
@@ -1054,6 +1199,19 @@ def _apart(found: list[tuple], title) -> list[_YearTable]:
             add(by.setdefault(label, _YearTable(label or head, head=head if label else "")), y, cells, at, row)
         if all(len(t.rows) == len(t.years) for t in by.values()):
             return list(by.values())
+    # Each year stands there once: what changes beside them is a note about those years, unless it is a name typed once,
+    # in the first row.
+    raw = [x[5][yc][4:].strip() if _YEAR.match(x[5][yc]) and _beside_year(x[5][yc]) else "" for x in found]
+    if not twice and len(names) > 1 and not (len(named) == 1 and found[0][3] and not raw[0]):
+        now = ""
+        for (y, _, _, label, _, _), own in zip(found, raw):
+            label = label or ("" if any(raw) else now)
+            if label and label == now:
+                changes[-1][1].append(y)
+            elif label:
+                changes.append((own or label, [y]))
+            now = label
+        named = []
     own = " / ".join(named[:3])
     if twice and any(a[0] == b[0] for a, b in zip(found, found[1:])):
         rounds: dict[int, _YearTable] = {}
@@ -1146,7 +1304,8 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                        for k in range(since, lo)]
                 yc = since + has.index(max(has)) if any(has) else 0 if s else since
                 named = naming(yc)
-                found = _year_rows(rows, h, end, cols, yc, split, not s, miss, since)
+                inner: list[tuple[int, str]] = []
+                found = _year_rows(rows, h, end, cols, yc, split, not s, miss, since, inner)
                 if found:
                     last = max(last, *(f[4] for f in found))
                     used.update(f[4] for f in found)
@@ -1158,8 +1317,10 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                     return _title_above(rows, i, h + 1)
 
                 if found:
-                    for t in _apart(found, title):
+                    changes: list[tuple[str, list[int]]] = []
+                    for i, t in enumerate(_apart(found, title, yc, changes)):
                         t.cols, t.sets, t.yc = cols, sets, yc
+                        t.notes = _about_years(t, found, inner, [] if i else changes)
                         blocks.append(t)
 
         def plain(t):
@@ -1172,6 +1333,7 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
             out[-1].years.update(blocks[0].years)
             out[-1].at.update(blocks[0].at)
             out[-1].rows += blocks[0].rows
+            out[-1].notes += blocks[0].notes
         else:
             for t in blocks:
                 t.turned, t.h, t.start = turned, h, start
@@ -1215,9 +1377,10 @@ def _other_heads(rows: list[_Row], r: int, end: int, split: bool, yc: int) -> bo
 
 
 def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, split: bool, first: bool,
-               miss: dict[int, str], since: int = 0) -> list[tuple]:
+               miss: dict[int, str], since: int = 0, inner: list[tuple[int, str]] | None = None) -> list[tuple]:
     """The rows below heading `h` that hold a year's months: (year, cells, where they stand, label, row number, row).
-    `miss` gets why another row with numbers isn't one. `since`: the first column of this table."""
+    `miss` gets why another row with numbers isn't one. `since`: the first column of this table. `inner` gets the lines
+    of text between them."""
     found: list[tuple] = []
     carried: dict[int, str] = {}
     over, orphan = 0, False
@@ -1241,6 +1404,10 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
                 last[i] = cell(row, i)
             before.append(last.get(i, ""))
         label, numbers = _row_name(row, yc, min(cols), split, before), [c for c in cols if _numeric(cell(row, c))]
+        line = list(filter(None, row)) if split else [" ".join(row)]
+        if inner is not None and not over and not year and not any(map(_numeric, row)) and len(line) == 1 and re.search(
+                "[A-Za-z]{2}", line[0]) and not _month_of(line[0]):
+            inner.append((r, line[0]))
         # Another table begins: figures for whole years, or months in other columns.
         months = [(i, _month_of(c)) for i, c in enumerate(row) if _month_of(c) and not c[0].isdigit()]
         if len(months) > 2:
@@ -1403,13 +1570,17 @@ def _beside_table(rows: list[_Row], split: bool, t: _YearTable, last: date | Non
     return out
 
 
-def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = None) -> Table | None:
+def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = None, first_month: str | None = None
+                ) -> Table | None:
     """Fund-style performance table: Year | Jan ... Dec | YTD. With several in one file, `column` is the title of the
-    one to read."""
+    one to read. `first_month`: see _calendar_years."""
     found: list[tuple[str, Table, str]] = []
     loose: list[_Loose] = []
     short: list[Left] = []
+    rows = _plain_heads(rows) if split else rows
+    unreal = _unreal_lines(rows, split)
     for t in _year_tables(rows, split, loose):
+        _calendar_years(t, path, first_month)
         by_year = t.years
         every = [c for y in sorted(by_year) for c in by_year[y]]
         euro = _is_euro(every)
@@ -1442,6 +1613,8 @@ def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = N
             table = _ended(Table(frame.set_axis(dates, axis=0), dates, 0, [], signed, "asc", no_day=True), 12)
         last = table.dates[-1].date() if table.dates is not None else None
         table.unused = unread + _beside_table(rows, split, t, last, loose, table)
+        table.notes += t.notes + [f"the file says: {c!r}." for c in unreal
+                                  if c not in f"{t.title} {t.head} {' '.join(t.notes)}"]
         table.marked = {name: [f"{date(y, m, 1):%B %Y}" for y, m in marks
                                if not last or (y, m) <= (last.year, last.month)]}
         first = next(c for c in every if not math.isnan(_clean_number(c, euro)))
@@ -1866,6 +2039,12 @@ def _table_hint(names: list[str], first: list[str]) -> str:
     if across > 9:
         return ("this looks like a table with a row for each year and a column for each month, but there is no telling "
                 "which years or months they are. Write each year as 2019 and head the columns Jan to Dec.")
+    quarter = r"\W*({0}q|q{0}|{1} (quarter|qtr))\W*"
+    if len(list(filter(_YEAR.match, first))) > 1 and all(any(re.fullmatch(quarter.format(q, nth), n, re.IGNORECASE)
+                                                             for n in names) for q, nth in
+                                                         enumerate(("1st", "2nd", "3rd", "4th"), 1)):
+        return ("this looks like a table with a row for each year and a column for each quarter. Put the quarters in "
+                "one column, such as 2019 Q1, and the returns beside them, one row for each quarter.")
     years = r"\W*(fy|cy|ye|(fiscal|calendar) year|year)\W*(19|20)?\d{2}\W*"
     if len(names) > 1 and all(re.fullmatch(years, n, re.IGNORECASE) for n in names) and sum(map(bool, map(
             _month_of, first))) > 9:
@@ -1874,10 +2053,11 @@ def _table_hint(names: list[str], first: list[str]) -> str:
     return ""
 
 
-def read_table(path: str, column: str | None = None, name: str | None = None) -> Table:
+def read_table(path: str, column: str | None = None, name: str | None = None, first_month: str | None = None) -> Table:
     """Read a CSV: numeric columns only, dates taken out, oldest row first. `column`: the table to read, when
     the file has several year-by-month tables. `name`: whose rows to read, when the file has rows for several names,
-    or 'all' for one record that was renamed; '' for a screener, which compares columns."""
+    or 'all' for one record that was renamed; '' for a screener, which compares columns. `first_month`: the
+    month that the last row of a table begins with, when its years don't begin in January."""
     try:
         with open(path, "rb") as fh:
             blob = fh.read()
@@ -1901,7 +2081,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
     rows, split = _rows(text)
     if not rows:
         raise SystemExit(f"No rows found in {path}.")
-    fund = _fund_table(rows, split, path, column)
+    fund = _fund_table(rows, split, path, column, first_month)
     if fund:
         return fund
     sums = False
@@ -1931,7 +2111,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
     unused = [Left(_row_text(r), "money in or out, not a result", r.line) for r in before
               if id(r) not in kept and any(map(_CASH_MOVE.match, r))]
     unused += [Left(_row_text(r), "figures about the record", r.line) for r in tail]
-    hold, notes = [], []
+    hold, notes = [], [f"the file says: {c!r}." for c in _unreal_lines(rows, split)]
     if split:
         cols = [list(c) for c in zip(*data)]
         used, raw, _ = _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)
@@ -1948,7 +2128,8 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
                 days = _read_days([v if _is_date(v) else "" for v in raw])[0]
                 sums_up, journal = _journal(found, header, days)
                 keep, note = _chosen(found, name, path, sums_up)
-                hold, notes, trades = [] if found.fact else found.cols, [note], trades or journal
+                hold, trades = [] if found.fact else found.cols, trades or journal
+                notes.insert(0, note)
                 if found.fact:
                     keep.sort()
                 elif name is not None and name.strip().lower() in ("", "all"):

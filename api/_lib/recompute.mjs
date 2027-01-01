@@ -99,6 +99,10 @@ export function checkSubmission(body, now = Date.now()) {
     const n = { fact: rows.fact === true && rows.chosen === null, heads: rows.heads.slice(0, 5).map((x) => (x === null ? null : words(x) || '')), chosen: rows.chosen && row(rows.chosen), others: rows.others.slice(0, 60).map(row), more: Number.isSafeInteger(rows.more) && rows.more > 0 && rows.more < 1e6 ? rows.more : 0 };
     out.rows = { headings: n.heads, ...(n.chosen ? { chosen: n.chosen } : n.fact ? { changes: n.others } : { one_record_under: n.others }) }; text.push(OGIngest.nameNote(n));
   }
+  // What the file writes about its own returns, such as “Hypothetical” above some of the years, and the calendar year a table of fiscal years begins in.
+  const notes = (Array.isArray(read.notes) ? read.notes.slice(0, 20) : []).map((x) => ({ at: x && ['above', 'beside', 'mark', 'line'].includes(x.at) ? x.at : 'line', text: (x && words(x.text)) || '', years: x && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? x.years : '' })).filter((x) => (x.at === 'mark' || x.text) && (x.at === 'line' || x.years));
+  if (notes.length) { out.notes_in_file = notes; text.push(OGIngest.fileNotes(notes)); }
+  const fiscal = table && read.fiscal; if (fiscal) { if (!/^(19|20)\d\d$/.test(fiscal.row) || !(fiscal.month > 0 && fiscal.month < 12 && Number.isInteger(fiscal.month)) || !['before', 'same'].includes(fiscal.start)) throw new IssueError('Say which year your table begins in, and run the audit again.'); text.push(OGIngest.fiscalNote(fiscal, 'The issuer says')); }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
   text.push({
     returns: 'They were submitted as returns.',

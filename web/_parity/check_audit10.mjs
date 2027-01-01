@@ -74,3 +74,29 @@ test("a journal with a name for each trade: one name or all of them added up by 
   }
   const acct = I.parseInput(["Date,Account,P&L", ...days.flatMap((d, i) => [`${d},Smith IRA,${x(i)}`, `${d},Jones Trust,${x(i + 3)}`])].join("\n")); assert.equal(acct.tradeLog, false, "the daily profit of each account is no list of trades");
 });
+
+const MON = "Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec", YEARS = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], months = (y, l = R) => Array.from({ length: 12 }, (_, m) => l[(y - 2019) * 12 + m]).map((x) => (x === undefined ? "" : pct(x))).join(",");
+test("what a year table writes about some of its years is shown and signed as it stands", async () => {
+  const t = (f) => [`Year,${MON}`, ...YEARS.flatMap(f)].join("\n"), part = (l) => l.filter((x) => /stands|mark|says/.test(x)).join(" ");
+  for (const [text, want] of [[t((y) => [...(y === 2019 ? ["Hypothetical (Backtested)"] : y === 2023 ? ["Actual"] : []), `${y},${months(y)}`]), "“Hypothetical (Backtested)” stands above 2019 to 2022 in the table. “Actual” stands above 2023 to 2026 in the table."],
+    [t((y) => `${y}${y < 2023 ? " (backtest)" : ""},${months(y)}`), "“(backtest)” stands beside 2019 to 2022 in the table."], [t((y) => `${y}${y < 2023 ? "*" : ""},${months(y)}`) + "\n* Returns before 2023 are hypothetical", "The file puts a mark beside 2019 to 2022 in the table. The file says: “* Returns before 2023 are hypothetical”."],
+    [t((y) => `${y},${months(y)}`) + "\nSimulated performance has limits.", "The file says: “Simulated performance has limits.”."], [`Year,Basis,${MON}\n` + YEARS.map((y) => `${y},${y < 2023 ? "Model" : "Live"},${months(y)}`).join("\n"), "“Model” stands beside 2019 to 2022 in the table. “Live” stands beside 2023 to 2026 in the table."]]) {
+    const r = await p.go("years.csv", text, none); reads(r); const s = signed(r); assert.equal(part(s), want); assert.ok(r.read.includes(want.replace(/The file (says|puts)/g, "Your file $1")), r.read); assert.doesNotMatch(s[0], /in the rows/);
+  }
+  const plain = await p.go("years.csv", t((y) => `${y},${months(y)}`) + "\nPast performance is no guide.", none); assert.equal(signed(plain).length, 2);
+  const long = await p.go("long.csv", ["Date,Net Return", ...R.map((x, i) => `${us(i)},${pct(x)}`), "Returns before 2023 are backtested."].join("\n"), none); reads(long); assert.match(signed(long).join(" "), /The file says: “Returns before 2023 are backtested\.”/);
+});
+
+test("a table whose year begins in July: the file settles which year, or the person does, and the report says so", async () => {
+  const FY = "Jul,Aug,Sep,Oct,Nov,Dec,Jan,Feb,Mar,Apr,May,Jun", rows = (head, name, n) => [`${head},${FY}`, ...Array.from({ length: n }, (_, k) => `${name(k)},${Array.from({ length: 12 }, (_, m) => (R[k * 12 + m] === undefined ? "" : pct(R[k * 12 + m]))).join(",")}`)].join("\n");
+  const ask = rows("Fiscal Year", (k) => 2015 + k, 7), want = R.slice(0, 84);
+  for (const answer of ["July 2020", "July 2021"]) { const r = await p.go("fy.csv", ask, choose(answer)); reads(r, want); assert.match(r.asked[0].text, /In the row “2021”, is the first month July 2020 or July 2021\?/); assert.equal(r.days[0], answer === "July 2020" ? "2014-07-31" : "2015-07-31"); assert.ok(signed(r).includes(`The issuer says that the row “2021” begins with ${answer}.`)); assert.match(r.read, new RegExp(`You told us that the row “2021” begins with ${answer}`)); }
+  const two = await p.go("fy.csv", rows("Financial Year", (k) => `${2019 + k}/${20 + k}`, 7), none); reads(two, want); assert.equal(two.days[0], "2019-07-31"); signed(two);
+  const d = new Date(), last = d.getUTCFullYear() + (d.getUTCMonth() > 6 ? 1 : 0), open = I.parseInput([`FY,${FY}`, ...[3, 2, 1].map((k) => `${last - k},${months(2019 + k)}`), `${last},1.5%`].join("\n")); assert.equal(open.fiscal, null, "read the other way, the last July is still to come"); assert.equal(new Date(open.days.at(-1)).toISOString().slice(0, 7), `${last - 1}-07`);
+});
+
+test("months and years that are dates in Excel are months and years; quarters across the top say what to do", () => {
+  const head = Array.from({ length: 12 }, (_, m) => `2019-${String(m + 1).padStart(2, "0")}-01`).join(",");
+  for (const y of [(x) => x, (x) => `${x}-01-01`, (x) => `${x}-12-31`]) for (const h of [head, MON]) { const r = I.parseInput([`Year,${h},YTD`, ...YEARS.map((x) => `${y(x)},${months(x)},5%`)].join("\n")); assert.equal(r.values.length, N); assert.equal(new Date(r.days[0]).toISOString().slice(0, 10), "2019-01-31"); assert.deepEqual(r.unused, []); }
+  for (const q of ["Q1,Q2,Q3,Q4,Year", "1Q,2Q,3Q,4Q", "1st Quarter,2nd Quarter,3rd Quarter,4th Quarter,Total"]) assert.match(I.parseInput(`Year,${q}\n` + YEARS.map((y) => `${y},1%,2%,3%,-1%${/Y|T/.test(q) ? ",5%" : ""}`).join("\n")).hint, /a row for each year and a column for each quarter\. .*such as 2019 Q1/, q);
+});
