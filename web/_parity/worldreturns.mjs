@@ -211,6 +211,31 @@ const ODDLY = {
   },
 };
 
+// ---- words that change what a record is, beside the returns or about something else ----
+const UNREAL = [["Backtest", "Live"], ["Simulated", "Actual"], ["Hypothetical", "Actual"], ["Back-tested", "Live"], ["Pro forma", "Actual"], ["Paper", "Live"], ["Model", "Live"]];
+/** Lines that say nothing about these returns, and lines that may. */
+const IDLE = ["The chart shows the growth of a hypothetical $10,000 investment made in January 2019.", "Returns shown are actual; no hypothetical or backtested performance is included.", "Hypothetical or simulated performance is not shown.", "Commercial paper and Treasury bills are held as cash.", "Growth of a hypothetical $10,000 investment is shown on page 2.", "Does not include simulated or back-tested results."];
+const LOOSE = ["Returns before 2021 are hypothetical, back-tested results.", "Hypothetical performance has many inherent limitations.", "Results through the launch date are simulated, and no fees were paid."];
+/** w.quoted: what the report must say. w.clean: nothing about these returns may be said at all. */
+function wordy(d, w, rec) {
+  const num = numbers(d, false), t = DATES[d.one(["iso", "us", "dmy"])], h = "Net Return" + (num.head ? " (%)" : ""), n = rec.when.length, cut = d.int(6, n - 4), kind = d.one(["column", "column", "column", "flag", "once", "title", "part", "mark", "idle", "idle", "loose", "others", "others", "tables", "live", "fine"]); w.units = num.units; w.column = h; w.single = true;
+  const of = (i) => { const [y, m] = iso(rec.when[i]).split("-"); return `${LONG[m - 1]} ${y}`; }, span = `${cut} returns, from ${of(0)} to ${of(cut - 1)}`, whole = `${n} returns, from ${of(0)} to ${of(n - 1)}`, [bad, good] = d.one(UNREAL), rows = (f = () => []) => rec.when.map((x, i) => [t(x), num.put(rec.net[i]), ...f(i)]), down = (l) => (d.may(0.3) ? l.reverse() : l);
+  if (kind === "column") { w.quoted = [`beside ${span}`, bad]; return [["Date", h, d.one(["Status", "Source", "Data Source", "Notes", "Comments", "Return Type", "Type", "Data"])], ...down(rows((i) => [i < cut ? bad : good === "Live" && d.may(0) ? "" : good]))]; }
+  if (kind === "flag") { const [head, yes, no] = d.one([["Backtest", "Yes", "No"], ["Hypothetical?", "Y", "N"], ["Live", "No", "Yes"], ["Simulated", "X", ""], ["Is Backtest", "TRUE", "FALSE"], ["Backtest", "1", "0"], ["Actual/Hypothetical", "H", "A"]]); w.quoted = [`beside ${span}`, head]; return [["Date", h, head], ...down(rows((i) => [i < cut ? yes : no]))]; }
+  if (kind === "once") { w.quoted = [`beside ${span}`, "Backtest"]; return [["Date", h, "Record"], ...rows((i) => [i === 0 ? "Backtest" : i === cut ? "Live" : ""])]; }
+  if (kind === "title") { const x = d.one(["Simulated Strategy Returns", "Hypothetical Performance", "Lakeside Core - Backtest", "Pro Forma Net Returns"]); w.quoted = [`stands above ${whole}`, x]; return [[x], ["Date", h], ...rows()]; }
+  if (kind === "part") { w.renamed = ["Backtest", "Live"]; w.names = 2; w.quoted = [`stands above ${span}`]; return [["Date", h], ["Backtest"], ...rows().slice(0, cut), ["Live"], ...rows().slice(cut)]; }
+  if (kind === "mark") { const x = "* Hypothetical returns"; w.marks = cut; w.quoted = [`puts a mark beside ${span}`, x]; return [["Date", h], ...rec.when.map((x, i) => [t(x), num.put(rec.net[i]) + (i < cut ? "*" : "")]), [], [x]]; }
+  if (kind === "live") { const x = d.one(["Live trading begins", "Live"]); w.quoted = [`${n - cut} returns, from ${of(cut)} to ${of(n - 1)}`, x]; return x === "Live" ? [["Date", h, "Status"], ...rows((i) => [i < cut ? "" : x])] : [["Date", h], ...rows().slice(0, cut), [x], ...rows().slice(cut)]; }
+  if (kind === "loose") { const x = d.one(LOOSE); w.quoted = [x.replace(/\.$/, "")]; w.loose = true; return [["Date", h], ...rows(), [], [x]]; }
+  w.clean = true;
+  if (kind === "idle") { const x = d.one(IDLE); return d.may(0.3) ? [[x], ["Date", h], ...rows()] : [["Date", h], ...rows(), [], [x]]; }
+  if (kind === "fine") { const [head, v] = d.one([["Status", "Live"], ["Hypothetical", "No"], ["Backtest", "N"], ["Live", "Yes"], ["Holdings", "Commercial paper"], ["Notes", "Not hypothetical"]]); return [["Date", h, head], ...rows(() => [v])]; }
+  if (kind === "others") { w.single = false; const x = d.one(["Backtest Net Return", "Hypothetical 60/40 Benchmark", "Simulated Return"]) + (num.head ? " (%)" : ""); return [["Date", h, x], ...rows((i) => [num.put(rec.bench[i])])]; }
+  // Two tables of years: the live one, and the backtest before it.
+  w.kind = "years"; w.tables = 2; w.single = false; w.table = "Lakeside Core - Live Performance (Net)"; const year = (l, from) => [...new Set(rec.when.map((x) => iso(x).slice(0, 4)))].map((y) => [String(y - from), ...LONG.map((_, m) => { const i = rec.when.findIndex((x) => iso(x).slice(0, 7) === `${y}-${two(m + 1)}`); return i < 0 ? "" : num.put(l[i]); })]), a = [[w.table], ["Year", ...SHORT], ...year(rec.net, 0)], b = [["Lakeside Core - Hypothetical Backtest (Net)"], ["Year", ...SHORT], ...year(rec.bench, 12)]; w.clean = true; return d.may(0.5) ? [...a, [], ...b] : [...b, [], ...a];
+}
+
 // ---- damage: a file with something wrong, which must be said ----
 const DAMAGE = {
   month: { does: (rec, d) => { const i = d.int(5, rec.when.length - 5); for (const k of ["when", "net", "gross", "bench"]) rec[k].splice(i, 1); }, says: /missing|no return for|no row for|gap/ },
@@ -221,7 +246,8 @@ const DAMAGE = {
 export function world(seed) {
   const d = dice(seed), w = { seed, tables: 0, names: 0, marks: 0 }, k = d.next(), ppy = k < 0.3 || k > 0.62 ? 12 : d.one([12, 12, 12, 52, 252, 4]); let rec = record(d, k > 0.55 && k < 0.95 ? 12 : ppy), grid, kind; const make = rec.make;
   kind = k < 0.3 ? "long" : k < 0.38 ? "damaged" : k < 0.55 ? "names" : k < 0.6 ? "renamed" : k < 0.86 ? "years" : k < 0.9 ? "turned" : k < 0.96 ? "values" : k < 0.98 ? "across" : "broker"; if (["damaged", "renamed", "across", "broker"].includes(kind) && rec.ppy !== 12) rec = record(d, 12); void make;
-  const e = dice(seed + 7000003), odd = e.may(0.3) ? e.one(Object.keys(ODDLY)) : ""; if (odd) { if (rec.ppy !== 12) rec = record(d, 12); grid = ODDLY[odd](e, w, rec); kind = odd; }
+  const e = dice(seed + 7000003), words = dice(seed + 9000011), odd = e.may(0.3) ? e.one(Object.keys(ODDLY)) : ""; if (odd) { if (rec.ppy !== 12) rec = record(d, 12); grid = ODDLY[odd](e, w, rec); kind = odd; }
+  else if (words.may(0.2)) { if (rec.ppy !== 12) rec = record(d, 12); grid = wordy(words, w, rec); kind = w.kind || "words"; }
   else if (kind === "damaged") { const how = d.one(["month", "twice", "text"]); w.damage = how; if (DAMAGE[how]) { DAMAGE[how].does(rec, d); w.says = DAMAGE[how].says; grid = long(d, w, rec); } else { grid = long(d, w, rec); const h = grid.findIndex((r) => r.includes(w.column)), at = grid[h].indexOf(w.column), i = h + d.int(3, 10), t = d.one(["see note 4", "0.4.6%", "1,2,3", "err 5", "0.5 / 0.7", "??3"]); w.lostAt = w.down ? rec.when.length - (i - h) : i - h - 1; grid[i][at] = t; w.bad = i; w.says = /not a number we can read/; } }
   else if (kind === "names") { const n = names(d, rec); w.who = n.mine; w.all = n.all; w.names = n.all.length; grid = long(d, w, rec, n); }
   else if (kind === "renamed") { const [a, b] = d.some(W.names.slice(0, 32), 2), cut = d.int(6, rec.when.length - 4), l = [{ name: { cells: [a] }, v: rec.net.slice(0, cut), when: rec.when.slice(0, cut) }, { name: { cells: [b] }, v: rec.net.slice(cut), when: rec.when.slice(cut) }]; w.renamed = [a, b]; w.names = 2; const n = { list: l, columns: [d.one(["Strategy", "Composite", "Composite Name", "Fund", "Portfolio", "Account Name", "Product"])], mixed: true, index: true }; grid = long(d, w, rec, n); }

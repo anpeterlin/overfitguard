@@ -1112,6 +1112,9 @@ def test_a_journal_with_a_setup_adds_up_by_day_or_reads_one_setup_and_stays_a_li
     assert _table(tmp_path, "Date,Setup,P&L", *rows, name="Breakout").trades == 90
 
 
+TWO = " That is 24 returns, from January 2019 to December 2020."
+
+
 def _year_table(row=lambda y: [str(y)], head=f"Year,{_MON}", years=range(2019, 2024)):
     """Sixty returns as a table of years. `row`: the lines that begin a year, the last one in front of its months."""
     out = [head]
@@ -1128,16 +1131,17 @@ def test_what_a_year_table_writes_about_some_of_its_years_is_a_note(tmp_path):
     made = {2019: ["Hypothetical (Backtested)"], 2021: ["Actual"]}
 
     assert notes(*_year_table(lambda y: made.get(y, []) + [str(y)])) == [
-        "'Hypothetical (Backtested)' stands above 2019 to 2020 in the table.",
+        f"'Hypothetical (Backtested)' stands above 2019 to 2020 in the table.{TWO}",
         "'Actual' stands above 2021 to 2023 in the table."]
     assert notes(*_year_table(lambda y: [f"{y} (backtest)" if y < 2021 else str(y)])) == [
-        "'(backtest)' stands beside 2019 to 2020 in the table."]
+        f"'(backtest)' stands beside 2019 to 2020 in the table.{TWO}"]
     assert notes(*_year_table(lambda y: [f"{y}*" if y < 2021 else str(y)]), "* Before 2021 hypothetical") == [
-        "the file puts a mark beside 2019 to 2020 in the table.",
+        f"the file puts a mark beside 2019 to 2020 in the table.{TWO}",
         "the file says: '* Before 2021 hypothetical'."]
     assert notes(*_year_table(), "Past performance is no guide.") == []
     assert notes("Date,Net Return", *(f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)),
-                 "Returns before 2021 are backtested") == ["the file says: 'Returns before 2021 are backtested'."]
+                 "Returns before 2021 are backtested") == [
+                     "the file says: 'Returns before 2021 are backtested'. Check whether it is about these returns."]
 
 
 def test_a_year_that_begins_in_july_is_placed_by_the_file_or_by_the_person(tmp_path):
@@ -1170,7 +1174,7 @@ def test_a_backtest_beside_the_year_of_a_named_row_is_a_note_not_a_name(tmp_path
                 f"{round(x - less, 2)}%" for x in SIXTY[12 * k:12 * k + 12]))
     table = _table(tmp_path, *lines, column="Gross")
     _same(table)
-    assert table.notes == ["'(simulated)' stands beside 2019 to 2020 in the table."]
+    assert table.notes == [f"'(simulated)' stands beside 2019 to 2020 in the table.{TWO}"]
 
 
 def test_headings_in_two_rows_are_one_name_for_each_column(tmp_path):
@@ -1186,3 +1190,50 @@ def test_headings_in_two_rows_are_one_name_for_each_column(tmp_path):
         "Close ACME", "High ACME", "Low ACME", "Open ACME"]
     for top in ("Acme Fund,,,,", "Acme Fund,Monthly returns,,,", "Client: Smith,Currency: USD,,,"):
         assert names(top, "Date,Gross,Net,Model,Other") == ["Gross", "Net", "Model", "Other"]
+
+
+def _about(tmp_path, *rows, column=None, name=None):
+    """What the file says about the returns of a column, and its loose lines."""
+    table = _table(tmp_path, *rows, name=name)
+    return table.beside[column or str(table.frame.columns[0])] + [n for n in table.notes if "names" not in n]
+
+
+def test_words_such_as_backtest_are_tied_to_the_returns_they_stand_beside(tmp_path):
+    def rows(head="", f=lambda i: ""):
+        return [f"Date,Net Return,{head}", *(f"{d:%Y-%m-%d},{x}%,{f(i)}" for i, (d, x) in enumerate(zip(ENDS, SIXTY)))]
+
+    span = "beside 30 returns, from January 2019 to June 2021."
+    for head, a, b in (("Status", "Backtest", "Live"), ("Data Source", "Simulated", "Actual"), ("Live", "No", "Yes"),
+                       ("Notes", "Backtested", ""), ("Hypothetical", "Yes", "No"), ("Backtest", "1", "0"),
+                       ("Type", "Model", "Live"), ("Actual/Hypothetical", "H", "A"), ("Comments", "Hypothetical", "")):
+        said = _about(tmp_path, *rows(head, lambda i, a=a, b=b: a if i < 30 else b))
+        assert said == [f"the column {head!r} says {a!r} {span}"], head
+    assert _about(tmp_path, *rows("Record", lambda i: {0: "Backtest", 30: "Live"}.get(i, ""))) == [
+        f"the column 'Record' says 'Backtest' {span}"]
+    above = "stands above 60 returns, from January 2019 to December 2023."
+    assert _about(tmp_path, "Simulated Strategy Returns,,", *rows()) == [f"'Simulated Strategy Returns' {above}"]
+    middle = rows()
+    middle.insert(31, "Live trading begins,,")
+    assert _about(tmp_path, *middle) == ["'Live trading begins' stands above 30 returns, from July 2021 to December "
+                                         "2023, and not above the other 30."]
+
+
+def test_words_about_another_part_of_the_file_say_nothing_about_the_returns(tmp_path):
+    def rows(head="", f=lambda x: ""):
+        return [f"Date,Net Return,{head}", *(f"{d:%Y-%m-%d},{x}%,{f(x)}" for d, x in zip(ENDS, SIXTY))]
+
+    for head in ("Backtest Net Return", "Hypothetical 60/40 Benchmark"):
+        assert _about(tmp_path, *rows(head, lambda x: f"{x + 1:.2f}%")) == []
+    for line in ("The chart shows the growth of a hypothetical $10,000 investment made in January 2019.",
+                 "Returns shown are actual; no hypothetical or backtested performance is included.",
+                 "Hypothetical or simulated performance is not shown.", "Growth of $10,000 (hypothetical)",
+                 "Commercial paper and Treasury bills are held as cash."):
+        assert _about(tmp_path, *rows(), line) == [] == _about(tmp_path, line, *rows()), line
+        assert _same(_table(tmp_path, *_year_table(), line)).notes == [], line
+    loose = "Returns before 2021 are hypothetical, back-tested results"
+    for got in (_about(tmp_path, *rows(), loose), _same(_table(tmp_path, *_year_table(), loose)).notes):
+        assert got == [f"the file says: {loose!r}. Check whether it is about these returns."]
+    two = ["Live Performance", *_year_table(), "", "Hypothetical Backtest", *_year_table(years=range(2014, 2019))]
+    assert _same(_table(tmp_path, *two, column="Live Performance")).notes == []
+    assert _table(tmp_path, *two, column="Hypothetical Backtest").notes == [
+        "'Hypothetical Backtest' stands above 60 returns, from January 2014 to December 2018."]

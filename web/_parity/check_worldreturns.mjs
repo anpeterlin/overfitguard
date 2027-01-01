@@ -46,6 +46,7 @@ export function faults(w, r) {
   const says2 = text.join(" "), count = (re) => { const m = re.exec(says2); return m && Number(m[1].replace(/,/g, "")); }, tables = count(/file has (\d+) such tables/), rows = count(/rows for ([\d,]+) names/), marks = count(/marks (\d+) return/);
   if (tables && tables !== w.tables) o.push(`says ${tables} tables, not ${w.tables}`); if (rows && rows !== w.names) o.push(`says ${rows} names, not ${w.names}`); if (text.length && w.names && !w.renamed && !w.sums && !rows) o.push("doesn’t say whose rows"); if (text.length && w.renamed && !/one record/.test(says2)) o.push("doesn’t say that the names are one record"); if (text.length && w.tables > 1 && !tables) o.push("doesn’t say how many tables");
   if (text.length) for (const x of w.quoted || []) if (!text.join(" ").includes(x)) o.push(`the report doesn’t say “${x}”`);
+  const about = /\u201d stands |\u201d says |puts a mark|The file says/.exec(says2), claim = /puts a mark|stands (above|beside) \d|says \u201c[^\u201d]*\u201d beside/.exec(says2); if (w.clean && about) o.push("says something about the returns that the file doesn’t: " + says2.slice(Math.max(0, about.index - 80), about.index + 160)); if (w.loose && text.length && (claim || !/It may not be about these returns/.test(says2))) o.push("takes a loose line for a fact");
   if (text.length && (marks || 0) !== marked(w)) o.push(`says ${marks || 0} marked returns, not ${marked(w)}`); void says; return o;
 }
 const p = await auditPage(), T = createRequire(import.meta.url)("../trackrecord.js");
