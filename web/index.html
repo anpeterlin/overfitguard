@@ -777,7 +777,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         + (!lastRead.money && raw.every(function(x){ return x > -100; }) ? '<div class="inote-act">Are they percents instead?<button type="button" class="linklike" id="noticePct">Yes, '+pctEg+' means '+pctEg+'%</button></div>' : '');
     } else {
       var some=raw.filter(function(x){ return x; }), eg=+(some.filter(function(x){ return x<0; })[0] || some[0]).toPrecision(3), said=String(eg).replace('-','\u2212'), all=raw.some(function(x){ return x<=-1; });
-      html='<b>Are these percents?</b> Your returns have no percent sign, and they are large. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
+      html='<b>Are these percents?</b> Your returns have no percent sign, and '+(lastRead.inPercent ? 'your totals for the year fit percents' : 'they are large')+'. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
         +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticePct">Yes, '+said+' means '+said+'%</button>'+(all ? '' : '<button type="button" class="linklike" id="noticeDecimal">No, it means '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%</button>')+'</div>';
     }
     el.innerHTML=html; el.style.display='block';
@@ -994,7 +994,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readFrom(read){ return { balances:'balances', profits:'profits', totals:'totals', factors:'factors' }[read && read.converted] || 'returns'; }
   function reportWhy(){
     var r = lastRead || {}, known = box.at($('data').value), days = OGIngest.dateProblem(r, known.said);
-    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits, list:OGIngest.datesFor(r, lastReturns) && r.days });
+    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), pasted:r.layout==='fund-table' && !r.days, often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits, list:OGIngest.datesFor(r, lastReturns) && r.days });
   }
   // Said before any price or button: what stands in the way, and the statement that balances and profits need.
   var FLOWS = { unit:'This is a value per share or an index, so money in or out doesn\u2019t change it', none:'No money was added or taken out during this period' };

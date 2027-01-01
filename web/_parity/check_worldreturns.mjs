@@ -25,6 +25,8 @@ export function honest(w) {
     if (by("noticeConvert") && w.answer === "level") return "noticeConvert"; if (/Sharpe ratio would be/.test(q.text)) return "noticeAsis"; throw new Error("no true answer to: " + q.text);
   };
 }
+/** The returns that a mark, or a column such as Status, says are estimates. */
+const marked = (w) => (w.renamed ? (w.estimated || 0) + Math.max(w.marks || 0, w.estimated || 0) : Math.max(w.marks || 0, w.estimated || 0));
 /** What is wrong with what the page did. [] when nothing is. */
 export function faults(w, r) {
   const o = [], t = w.truth, all = [r.err, r.read, r.unused, r.why, ...(r.notes || [])].filter(Boolean).join(" "); if (r.stuck) return ["a question that comes back"];
@@ -34,13 +36,13 @@ export function faults(w, r) {
   if (r.values.length !== want.length) o.push(`${r.values.length} returns, not ${want.length}`); else { const i = r.values.findIndex((x, k) => Math.abs(x - want[k][0]) > near); if (i >= 0) o.push(`return ${i} is ${r.values[i]}, not ${want[i][0]}`); }
   if (w.damage) { if (!w.says.test(all)) o.push("the damage isn’t named: " + all.slice(0, 200)); if (r.signed && r.signed.attestation) o.push("a report for a damaged file"); return w.damage === "twice" ? o.filter((x) => !/returns, not/.test(x)) : o; }
   if (r.freq !== t.ppy) o.push(`frequency ${r.freq}, not ${t.ppy}`);
-  if (!r.days) o.push("no dates"); else if (!o.length) { const k = t.ppy === 12 ? 7 : 10, i = r.days.findIndex((x, j) => x.slice(0, k) !== want[j][1].slice(0, k)); if (i >= 0 && t.ppy !== 4) o.push(`date ${i} is ${r.days[i]}, not ${want[i][1]}`); }
+  if (!r.days) o.push("no dates"); else if (!o.length) { const k = t.ppy === 12 && !w.exact ? 7 : 10, i = r.days.findIndex((x, j) => x.slice(0, k) !== want[j][1].slice(0, k)); if (i >= 0 && t.ppy !== 4) o.push(`date ${i} is ${r.days[i]}, not ${want[i][1]}`); }
   const text = r.signed && r.signed.attestation ? r.signed.attestation.asserted.submitted.text : [], says = r.read + " " + r.unused, bad = /didn\u2019t use everything|missing|not in order|could not read|in the future|before 1900|two returns|looks closed|no row for|no return for|don\u2019t show how often/.exec(all); if (bad) o.push("a false alarm: " + all.slice(Math.max(0, bad.index - 60), bad.index + 260));
   if (t.ppy !== 4 && /REAL/.test(r.verdict) && !/CURVE|LIKELY OVERFIT/.test(r.verdict) && !text.length) o.push("no report: " + (r.why || (r.signed && r.signed.error) || r.banner));
   const cells = new Set(w.cells || w.grid.flat().map(flat)), quotes = [...(text.join(" ") + " " + r.read).matchAll(/\u201c([^\u201d]*)\u201d/g)].map((m) => flat(m[1])); for (const x of quotes) if (!cells.has(x) && x !== w.name && x !== w.sheet && !x.endsWith("\u2026")) o.push(`quotes “${x}”, which isn’t in the file`);
   const says2 = text.join(" "), count = (re) => { const m = re.exec(says2); return m && Number(m[1].replace(/,/g, "")); }, tables = count(/file has (\d+) such tables/), rows = count(/rows for ([\d,]+) names/), marks = count(/marks (\d+) return/);
   if (tables && tables !== w.tables) o.push(`says ${tables} tables, not ${w.tables}`); if (rows && rows !== w.names) o.push(`says ${rows} names, not ${w.names}`); if (text.length && w.names && !w.renamed && !rows) o.push("doesn’t say whose rows"); if (text.length && w.renamed && !/one record/.test(says2)) o.push("doesn’t say that the names are one record"); if (text.length && w.tables > 1 && !tables) o.push("doesn’t say how many tables");
-  if (text.length && (marks || 0) !== (w.marks || 0) && !(w.estimated && marks >= w.marks)) o.push(`says ${marks || 0} marked returns, not ${w.marks || 0}`); void says; return o;
+  if (text.length && (marks || 0) !== marked(w)) o.push(`says ${marks || 0} marked returns, not ${marked(w)}`); void says; return o;
 }
 const p = await auditPage();
 export async function trial(seed, book) {
