@@ -23,12 +23,14 @@ from overfitguard.ingest import (
     FREQUENCY,
     UNIT,
     Table,
+    basis_of,
     candidates_as_returns,
     check_dates,
     name_unused,
     pick_column,
     prepare,
     read_table,
+    starts_again,
     total_to_returns,
 )
 from overfitguard.report import html_report
@@ -48,8 +50,9 @@ def _note(text: str) -> None:
     print(f"note: {text}", file=sys.stderr)
 
 
-def _load(path: str, column: str | None = None, name: str | None = None, first_month: str | None = None) -> Table:
-    table = read_table(path, column, name, first_month)
+def _load(path: str, column: str | None = None, name: str | None = None, first_month: str | None = None,
+          date_column: str | None = None, count: str | None = None) -> Table:
+    table = read_table(path, column, name, first_month, date_column, count)
     for n in table.notes:
         _note(n)
     return table
@@ -173,6 +176,15 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
     if kind in _TO_DATE:
         raise SystemExit(f"Column {name} is {_TO_DATE[kind]}, not each period's own result. Add --column to read "
                          "another column, or use a file with one return per period.")
+    if not (args.period_returns and not benchmark) and not basis_of(values.name) and kind not in ("levels", "factor") \
+            and "level" not in units and table.dates is not None and not table.trades and \
+            isinstance(values.index, pd.DatetimeIndex) and values.index.is_monotonic_increasing:
+        again = starts_again(values.to_numpy(), values.index, check_dates(table.dates)[0])
+        if again:
+            raise SystemExit(f"Column {name} looks like a running total that starts again each {again}, not the return "
+                             "of each period. Use a column or a file with the return of each period."
+                             + ("" if benchmark else " If each number is the return of its own period, add "
+                                                     "--period-returns."))
     if not benchmark and args.balances and "level" in (units or ["level"]):
         _note(f"converted {name} from balances or values. If they are account balances, deposits and withdrawals count "
               "as gains and losses." + (" If the values leave out distributions that were paid, so do the returns."
@@ -231,9 +243,11 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
 def _benchmark(path: str, args: argparse.Namespace, returns: pd.Series, dated: bool, periods: int) -> pd.Series:
     """The benchmark's return over each of the strategy's own periods: matched by date when both files have dates."""
     try:
-        table = _load(path, args.benchmark_column, args.benchmark_name, args.first_month)
+        table = _load(path, args.benchmark_column, args.benchmark_name, args.first_month, args.benchmark_date_column,
+                      args.count)
     except SystemExit as stop:
-        raise SystemExit(str(stop).replace("--name", "--benchmark-name")) from None
+        raise SystemExit(str(stop).replace("--name", "--benchmark-name").replace(
+            "--date-column", "--benchmark-date-column")) from None
     raw = _one_series(table.frame, args.benchmark_column, option="--benchmark-column")
     _all_used(table, [raw.name], args)
     bench = _as_returns(raw, args, table, benchmark=True)
@@ -323,6 +337,11 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--name", default=None,
                    help="whose rows to read, when the file has rows for several names, such as accounts or a fund and "
                         "its index; 'all' if they are one record that was renamed")
+    v.add_argument("--date-column", default=None, metavar="NAME",
+                   help="the column with the day on which the period of each return ends, when the file has several "
+                        "columns of dates")
+    v.add_argument("--count", default=None, metavar="NAME",
+                   help="a column of whole numbers that counts something, when they could be the numbers of accounts")
     v.add_argument("--first-month", default=None, metavar="YYYY-MM", help=_FIRST)
     v.add_argument("--balances", action="store_true", help="the column holds balances or prices: convert to returns")
     v.add_argument("--cumulative", nargs="?", const="auto", choices=["auto", "decimal", "percent", "growth"],
@@ -331,6 +350,9 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--capital", type=float, default=None,
                    help="the column holds profit and loss in money: convert to returns from this starting value")
     v.add_argument("--percent", action="store_true", help="the numbers are percents without a sign: 0.4 means 0.4%%")
+    v.add_argument("--period-returns", action="store_true",
+                   help="each number is the return of its own period, also where the column looks like a total that "
+                        "starts again each year or quarter")
     v.add_argument("--as-is", action="store_true", help="use the column unchanged, whatever it looks like")
     v.add_argument("--allow-unread", action="store_true", help=_UNREAD)
     v.add_argument("--confirm-large", action="store_true",
@@ -338,6 +360,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--benchmark", default=None,
                    help="CSV of benchmark returns or prices (e.g. buy-and-hold), matched by date")
     v.add_argument("--benchmark-column", default=None, help="name of the column to read in the benchmark file")
+    v.add_argument("--benchmark-date-column", default=None, metavar="NAME",
+                   help="the column of dates to use in the benchmark file")
     v.add_argument("--benchmark-name", default=None, help="whose rows to read in the benchmark file")
     v.add_argument("--holdout", type=float, default=0.35,
                    help="tail fraction scored separately, never fewer than 30 returns")
@@ -373,7 +397,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--periods must be 1 or more")
 
     if args.cmd == "validate":
-        table = _load(args.csv, args.column, args.name, args.first_month)
+        table = _load(args.csv, args.column, args.name, args.first_month, args.date_column, args.count)
         raw = _one_series(table.frame, args.column, table.trades > 0)
         _all_used(table, [raw.name], args)
         if table.dates is not None and not table.trades:

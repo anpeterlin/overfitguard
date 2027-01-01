@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from overfitguard.cli import _one_series, _read_csv, main
+from overfitguard.ingest import starts_again
 
 
 def _returns(n: int = 2600, seed: int = 0) -> np.ndarray:
@@ -214,3 +215,58 @@ def test_the_readme_examples_run_as_written(capsys):
         exec(code, {})
     out = capsys.readouterr().out
     assert "1000 periods (daily)" in out and "Track record: 84 periods (monthly), the last 30 of them" in out
+
+
+def _months(n=84):
+    return pd.date_range("2020-01-01", periods=n, freq="MS") + pd.offsets.MonthEnd(0)
+
+
+def _validate(tmp_path, frame, *more):
+    path = tmp_path / "r.csv"
+    frame.to_csv(path, index=False)
+    main(["validate", str(path), "--trials", "1", *more])
+
+
+def test_two_columns_of_dates_the_one_that_ends_the_period_or_a_question(tmp_path, capsys):
+    days, r = _months(), np.random.default_rng(1).normal(0.011, 0.015, 84)
+    prior = days - pd.offsets.MonthEnd(1)
+    _validate(tmp_path, pd.DataFrame({"Prior Date": prior, "Date": days, "Net Return": r}))
+    out = capsys.readouterr()
+    assert "2020-01-31 to 2026-12-31" in out.out
+    assert "The dates come from “Date”" in out.err + out.out and "Not used: “Prior Date”" in out.err + out.out
+    two = pd.DataFrame({"Report Date": days + pd.offsets.MonthEnd(1), "Period": days, "Net Return": r})
+    with pytest.raises(SystemExit, match="--date-column"):
+        _validate(tmp_path, two)
+    _validate(tmp_path, two, "--date-column", "Period")
+    assert "2020-01-31 to 2026-12-31" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("head", ["Calendar Year So Far", "XQ", "Return"])
+def test_a_total_that_starts_again_each_january_is_refused_under_any_heading(tmp_path, capsys, head):
+    days, r = _months(), np.random.default_rng(2).normal(0.009, 0.015, 84)
+    so_far = (pd.Series(1 + r).groupby(days.year).cumprod() - 1).round(6)
+    frame = pd.DataFrame({"Date": days, head: [f"{x:.2%}" for x in so_far]})
+    with pytest.raises(SystemExit, match="starts again each January"):
+        _validate(tmp_path, frame)
+    _validate(tmp_path, frame, "--period-returns")
+    assert "Read 84 monthly returns" in capsys.readouterr().out
+
+
+def test_ordinary_returns_are_not_taken_for_a_running_total():
+    rng, wrong = np.random.default_rng(3), 0
+    for n in (24, 36, 60, 84, 120):
+        days = pd.date_range("2019-04-01", periods=n, freq="MS") + pd.offsets.MonthEnd(0)
+        for _ in range(400):
+            wrong += bool(starts_again(rng.normal(0.9, 1.5, n), days, 12))
+            wrong += bool(starts_again(rng.standard_t(5, n), days, 12))
+    assert wrong < 4
+
+
+def test_a_count_is_no_name(tmp_path, capsys):
+    days, r = _months(), np.random.default_rng(4).normal(0.011, 0.015, 84)
+    frame = pd.DataFrame({"Date": days, "Net Return": r, "Class": 5 + np.arange(84) // 17})
+    _validate(tmp_path, frame)
+    assert "a count, not returns" in "".join(capsys.readouterr())
+    frame["Class"] = np.where(np.arange(84) < 40, 81234567, 91230000)
+    with pytest.raises(SystemExit, match="change over time"):
+        _validate(tmp_path, frame.rename(columns={"Class": "Account"}))

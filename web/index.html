@@ -745,7 +745,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var twoBtn='<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeConvert">Convert to returns &amp; run</button><button type="button" class="linklike" id="noticeAsis">Run as-is anyway</button></div>';
     if(kind==='sheet'){
       html='<b>Which sheet is your strategy?</b> Your file has several sheets with a record of returns. Choose your own returns after fees, not a benchmark or returns before fees.<div role="radiogroup" aria-label="Sheets in your file" style="margin:8px 0 0">'
-        +ready.map(function(s,i){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategySheet" value="'+i+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(s.name)+'</b> <span style="color:var(--muted)">'+(s.span ? s.span+', ' : '')+'first entry '+esc(s.eg)+'</span></span></label>'; }).join('')
+        +ready.map(function(s,i){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategySheet" value="'+i+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(s.name)+'</b> <span style="color:var(--muted)">'+(s.span ? s.span+', ' : '')+'first entry '+esc(s.eg)+(s.parts ? '. '+esc(OGIngest.joinNote(s)) : '')+'</span></span></label>'; }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeSheet">Use this sheet</button><span id="noticeNone" role="status"></span></div>';
     } else if(kind==='column'){
       var tables=!!ready.table;
@@ -757,6 +757,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : OGIngest.feeRows(ready.list.map(function(x){ return x.name; })) ? '<b>Which returns should we use?</b> Your file has rows for returns before fees and rows for returns after fees. Choose the ones after fees if you have them.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.'+(ready.sums ? ' If all of the rows are results of one account, you can also use all of them.' : ''))+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
         +(ready.renamed ? row('all', 'All of the rows', 'one record under '+ready.list.length+' names') : ready.sums ? row('all', 'All of them, added up by day', ready.list.reduce(function(a,x){ return a+x.n; }, 0).toLocaleString('en-US')+' rows') : '')+ready.list.map(function(x,i){ return row(i, x.name, x.n.toLocaleString('en-US')+(x.n===1 ? ' row, ' : ' rows, ')+x.from+(x.n===1 ? '' : ' to '+x.to)); }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeName">Use these rows</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='when'){
+      html='<b>Which dates belong to the returns?</b> Your file has several columns of dates. Choose the day on which the period of each return ends.<div role="radiogroup" aria-label="Columns of dates in your file" style="margin:8px 0 0">'
+        +ready.list.map(function(c){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyWhen" value="'+c.col+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(c.name)+'</b> <span style="color:var(--muted)">'+esc(c.from)+' to '+esc(c.to)+'</span></span></label>'; }).join('')
+        +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeWhen">Use these dates</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='count'){
+      html='<b>Is this an account number or a count?</b> The numbers under \u201c'+esc(ready.head)+'\u201d change over time, from '+esc(ready.from)+' to '+esc(ready.to)+'.'
+        +'<div class="inote-act"><button type="button" class="btn btn-primary noticeCount" id="noticeCount" data-is="count">A count or a score</button><button type="button" class="btn btn-primary noticeCount" id="noticeId" data-is="id">The number of an account or a fund</button></div>';
     } else if(kind==='fiscal'){
       var of=function(s){ return OGIngest.monthText((ready.row-(s==='same' ? 0 : 1))*12+ready.month); };
       html='<b>Which year does your table begin in?</b> Its months don\u2019t begin with January. In the row \u201c'+esc(ready.row)+'\u201d, is the first month '+of('before')+' or '+of('same')+'?'
@@ -765,9 +772,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var last=raw[raw.length-1], num=function(x){ return x.toLocaleString('en-US', { maximumFractionDigits:2 }); }, up=function(x){ return x<0 ? 'Down '+num(-x)+'% since the start' : 'Up '+num(x)+'% since the start'; };
       var means={ level:'An account value or index', decimal:up(last*100), percent:up(last) }, one=ready.units.length===1;
       html='<b>'+(lastRead.column ? 'The column \u201c'+esc(lastRead.column)+'\u201d looks' : 'These numbers look')+' like a running total, not the return of each period.</b> OverfitGuard needs the percent change of each day, week or month. '
-        +(one ? 'Convert it?' : 'Your last value is '+num(last)+'. What does it mean?')+(ready.units.indexOf('level')>=0 ? ' If it is an account value, deposits and withdrawals would count as gains and losses.' : '')
+        +(one ? 'Convert it?' : 'Your last value is '+num(last)+'. What does it mean?')+(one && ready.units[0]!=='level' ? ' Your last value would then mean: '+means[ready.units[0]].toLowerCase()+'. If each value is the return of the last 12 months or another rolling period, upload the return of each period instead.' : '')+(ready.units.indexOf('level')>=0 ? ' If it is an account value, deposits and withdrawals would count as gains and losses.' : '')
         +'<div class="inote-act">'+ready.units.map(function(u){ return '<button type="button" class="btn btn-primary noticeUnit" data-unit="'+u+'">'+(one ? 'Convert to returns &amp; run' : means[u])+'</button>'; }).join('')
         +(lastRead.basis ? '' : '<button type="button" class="linklike" id="noticeAsis">They already are the return of each period</button>')+'</div>';
+    } else if(kind==='again'){
+      html='<b>Is each number the return of its own period?</b> '+esc(OGIngest.againText(lastRead.column, ready))
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeTotal">It is a running total</button><button type="button" class="btn btn-primary" id="noticeOwn">Each number is the return of its own period</button></div>';
     } else if(kind==='factor'){
       var near1=OGIngest.analyzeInput(raw).base===1;
       html='<b>These look like growth factors, not returns.</b> '+(near1 ? 'Does 1.004 mean up 0.4%, or up 1.004%?' : 'Does 100.4 mean up 0.4%?')
@@ -794,8 +804,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
-      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.parts ? null : s.name, parts:s.parts, tab:s.parts ? '' : s.name, hiddenCols:s.hiddenCols, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
+      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.parts ? null : s.name, parts:s.parts, heads:s.heads, above:s.above, out:s.out, tab:s.parts ? '' : s.name, hiddenCols:s.hiddenCols, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
+    if($('noticeWhen')) $('noticeWhen').onclick=function(){ var on=document.querySelector('input[name="strategyWhen"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.settle($('data').value, 'when', Number(on.value)); hideNotice(); run(); };
+    el.querySelectorAll('.noticeCount').forEach(function(b){ b.onclick=function(){ box.settle($('data').value, 'count', b.getAttribute('data-is')); hideNotice(); run(); }; });
     el.querySelectorAll('.noticeStart').forEach(function(b){ b.onclick=function(){ box.fiscal($('data').value, b.getAttribute('data-start')); hideNotice(); run(); }; });
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
@@ -812,6 +824,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!r.values){ showErr('The losses are larger than a starting value of ' + cap.toLocaleString('en-US') + ': nothing would be left ' + (when ? 'on ' + new Date(when).toISOString().split('T')[0] : 'after ' + (r.broke+1).toLocaleString('en-US') + ' of the ' + raw.length.toLocaleString('en-US') + ' rows') + '. Enter the account value you really started with. If money was added later, use the return of each period instead.'); return; }
       $('err').style.display='none'; lastRead.moved=!!cash; convert(r.values, false, cap); };
     if($('noticeFactor')) $('noticeFactor').onclick=function(){ convert(OGIngest.factorToReturns(raw), false, 'factors'); };
+    if($('noticeOwn')) $('noticeOwn').onclick=function(){ box.at($('data').value).own=true; hideNotice(); run(); };
+    if($('noticeTotal')) $('noticeTotal').onclick=function(){ hideNotice(); showErr('OverfitGuard needs the result of each period, not a total so far. Upload a file with one return for each day, week or month.'); };
     if($('noticeLarge')) $('noticeLarge').onclick=function(){ box.at($('data').value).large=true; hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ box.at($('data').value).sure=true; hideNotice(); run(); };
     if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; }), false, 'percents'); };
@@ -837,7 +851,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       + ' To go on with the file as it is, choose the ' + (id==='freq' ? 'return frequency' : 'frequency') + ' yourself and run it again.';
   }
   function readSentence(read, ppy, info, known){
-    return OGIngest.describe(read, ppy, false, info.scaled, known.said) + (known.file && known.file.statement || '') + (known.file && known.file.name ? ' From the file \u201c' + known.file.name + '\u201d' + (known.file.sheet ? ', which has several sheets; we used \u201c' + known.file.sheet + '\u201d' : known.file.parts ? '. We joined its ' + known.file.parts.length + ' sheets, \u201c' + known.file.parts[0] + '\u201d to \u201c' + known.file.parts[known.file.parts.length-1] + '\u201d, into one record' : '') + '.' : '') + tucked(hiddenUsed(read, known.file)) + OGIngest.hiddenColsNote(OGIngest.hiddenCols(read, known.file && known.file.hiddenCols)) + instead(known, ppy);
+    return OGIngest.describe(read, ppy, false, info.scaled, known.said) + (known.file && known.file.statement || '') + (known.file && known.file.name ? ' From the file \u201c' + known.file.name + '\u201d' + (known.file.sheet ? ', which has several sheets; we used \u201c' + known.file.sheet + '\u201d' : known.file.parts ? '. We joined its ' + known.file.parts.length + ' sheets, \u201c' + known.file.parts[0] + '\u201d to \u201c' + known.file.parts[known.file.parts.length-1] + '\u201d, into one record' : '') + '.' : '') + (known.file && known.file.out && known.file.out.length || known.file && known.file.parts ? ' ' + OGIngest.joinNote(known.file) : '').replace(/ $/, '') + tucked(hiddenUsed(read, known.file)) + OGIngest.hiddenColsNote(OGIngest.hiddenCols(read, known.file && known.file.hiddenCols)) + instead(known, ppy);
   }
   // The person chose a frequency, and then the dates of a file said otherwise.
   var OFTEN={252:'daily',52:'weekly',12:'monthly',4:'quarterly'};
@@ -851,6 +865,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(returns.length < 2 && !(read.names && read.names.ask)){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
     if(read.hint && !read.converted){ $('result').style.display='none'; showErr(read.hint); return; }
     if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
+    if(read.when && read.when.ask && !read.converted){ $('result').style.display='none'; showNotice('when', returns, read.when); return; }      // a month too early is a wrong record
+    if(read.counts && read.counts.ask && !read.converted){ $('result').style.display='none'; showNotice('count', returns, read.counts); return; }
     if(read.names && read.names.ask && !read.converted){ $('result').style.display='none'; showNotice('name', returns, read.names); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     if(read.fiscal && !read.converted){ $('result').style.display='none'; showNotice('fiscal', returns, read.fiscal); return; }
@@ -860,6 +876,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var info = OGIngest.prepare(read, ppy); returns = info.values;
     var soFar = { ytd:'the year so far', qtd:'the quarter so far', mtd:'the month so far', cumpnl:'a running total of profit' }[info.kind];
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
+    if(info.again && !known.own){ $('result').style.display='none'; showNotice('again', returns, info.again); return; }      // the year so far under any heading
     if(!known.sure && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', returns, info); return; }
     if(!known.sure && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
     if(!known.units && (info.kind==='bigpct' || known.sure && !read.converted && !read.signed && !read.decimal && !info.scaled && OGIngest.looksPercent(returns, ppy, true))){ $('result').style.display='none'; showNotice('bigpct', returns); return; }      // 0.37 or 0.37%: a report would be 100 times off
@@ -1075,10 +1092,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     var hiddenColumn = OGIngest.hiddenCols(lastRead, known.file && known.file.hiddenCols);
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
-      dates: dates, said: OGIngest.large(lastReturns).length ? Object.assign({}, known.said, { large: OGIngest.large(lastReturns).length }) : known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
+      dates: dates, said: OGIngest.large(lastReturns).length || known.own ? Object.assign({}, known.said, OGIngest.large(lastReturns).length ? { large: OGIngest.large(lastReturns).length } : {}, known.own ? { own: true } : {}) : known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates), 
-        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, known.file && known.file.parts ? { joined: known.file.parts } : {}, hiddenColumn.length ? { hidden_columns: hiddenColumn.length } : {}, OGIngest.told(lastRead)),
+        hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, known.file && known.file.parts ? { joined: known.file.parts, joined_heads: known.file.heads, joined_above: known.file.above } : {}, known.file && known.file.out && known.file.out.length ? { sheets_left: known.file.out } : {}, hiddenColumn.length ? { hidden_columns: hiddenColumn.length } : {}, OGIngest.told(lastRead)),
       subject: sv('attSubject'), period_start: sv('attStart'), period_end: sv('attEnd') })
     .then(function(resp){
       btn.disabled = false; btn.textContent = 'Issue Verified Report';
@@ -1273,24 +1290,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   var hiddenColumns = [], hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
-  var leftCols = 0, sheetChoice = null, sheetRest = [], sheetTitle = '', fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  var leftCols = 0, sheetChoice = null, sheetRest = [], sheetOut = [], sheetTitle = '', fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden; hiddenColumns = got.hiddenCols; sheetTitle = got.title; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
+    hiddenRows = got.hidden; hiddenColumns = got.hiddenCols; sheetTitle = got.title; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; sheetOut = got.out; }
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; sheetTitle = ''; hiddenColumns = []; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
+    fromSheet = null; sheetTitle = ''; hiddenColumns = []; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = []; sheetOut = [];
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tab:sheetTitle, hiddenCols:hiddenColumns, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tab:sheetTitle, hiddenCols:hiddenColumns, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest, out:sheetOut }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){

@@ -176,5 +176,5 @@
     el.hidden = false; if (v.sample) Array.prototype.forEach.call(el.querySelectorAll('select'), function (s) { s.disabled = true; });
     el.onchange = function (e) { e.stopPropagation(); var d = e.target.dataset; if (d.z != null) { if (e.target.value !== '?') on.reply(d.z, e.target.value, e.target.id); } else if (d.j != null) on.use(+d.j, e.target.value, e.target.id); else if (d.e != null) e.target.value !== '?' && on.often(+d.e, e.target.value === 'col' ? 'col' : +e.target.value, e.target.id); }; var b = document.getElementById(id + '-ok'); if (b) b.onclick = function () { on.right(); };
   }
-  return { table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, headings: headings, second: second, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
+  return { whichDates: I.whichDates, table: table, read: read, fail: fail, parseDay: I.parseDay, number: money, records: records, headings: headings, second: second, cell: cell, num: num, rates: rates, dates: dates, keyer: keyer, tight: tight, lostDigits: lostDigits, blank: blank, panel: panel, TOTAL: TOTAL, LOOKS: LOOKS };
 });

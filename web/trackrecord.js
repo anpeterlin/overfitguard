@@ -67,6 +67,8 @@
   }
   /** Returns worked out from a value per unit leave out what the fund paid. */
   function payouts(R) { var g = R && R.converted && R.grid, h = g && ['gross', 'net'].map(function (k) { return g.map[k] >= 0 && g.head[g.map[k]] || ''; }).filter(function (x) { return I.UNIT.test(x); })[0]; return h ? [{ id: 'payouts', level: 'check', title: 'Did the fund pay distributions?', text: 'We worked out the returns from \u201c' + h + '\u201d. ' + I.PAYOUT + ' Use returns that include them, or say on the page that they don\u2019t.' }] : []; }
+  /** Several columns of dates: which one was used. */
+  function daysNote(g, bench) { return g && g.days ? [{ id: 'dates', level: 'check', title: (bench ? 'The benchmark' : 'Your') + ' file has more than one column of dates', text: I.dateNote(g.days, true).replace(/^Your file has \d+ columns of dates\. /, '') }] : []; }
   /** What else a file says about the columns that are used: returns it marks as estimates, and words such as \u201cHypothetical\u201d beside or above some of them. Only those make it something to fix: a loose line may be about something else. -> [{id, level, title, text}]
    *  `bench`: the file holds only a benchmark. `tab`: the name of its sheet. `page`: 'ad' or 'sheet'; kind: the fee the person chose, 'paid' or 'model'. */
   function aside(text, g, bench, tab, page, kind) {
@@ -83,16 +85,17 @@
     if (own.length) out.push({ id: 'filenotes', level: 'fix', title: 'Your file says some of these returns aren\u2019t real', text: say(own) + ' These pages are for returns of real accounts. Take out any that aren\u2019t.' });
     var netHead = !bench && g && g.map.net >= 0 && g.head[g.map.net] || '', named = netHead && I.modelFee(netHead) && !fees.some(function (x) { return x.text === netHead; }), it = page || 'ad';
     if (fees.length || named) out.push({ id: 'feenote', level: kind === 'paid' ? 'fix' : 'check', title: 'Your file says the fee is a model fee', text: (named ? 'Your file has a column \u201c' + netHead + '\u201d. ' : '') + say(fees) + (fees.length ? ' ' : '') + 'The ' + it + ' must say so, and the fee must meet the rule: it gives returns no higher than your actual fees would, or it equals the highest fee charged to the people who will see the ' + it + '.' + (kind === 'paid' ? ' You chose \u201cThe fees clients paid\u201d. If your file is right, choose \u201cA model fee\u201d.' : kind === 'model' && it === 'sheet' ? ' The notes of the sheet say that a model fee was taken out.' : '') });
-    if (rest.length) out.push({ id: 'fileline', level: 'check', title: 'Your file says something about these returns', text: say(rest) + more(rest) });
+    out = out.concat(daysNote(g, bench)); if (rest.length) out.push({ id: 'fileline', level: 'check', title: 'Your file says something about these returns', text: say(rest) + more(rest) });
     if (other.length) out.push({ id: 'benchline', level: 'check', title: bench ? 'Your file says something about these returns' : 'Your file says something about the benchmark\u2019s returns', text: say(other) + more(other) }); return out;
   }
   /** What a column of dates may be called, when it isn\u2019t \u201cDate\u201d. */
   var NAMED = /^\W*(unnamed\W*\d+|index|((week|month|quarter|period|year)\W*)?(end|ending|ended|closing)|week( of)?|(return|performance|valuation) date|time ?stamp|date ?time|datum|time|when)?\W*$/i;
   var WHEN = /\b(date|month|quarter|period|day|as.?of)\b|_date/i;
   function pick(text, roles, what, o) {
-    text = dated(text); notYearly(text, what); o = o || {}; var g = settled(text, roles, what, o.map), a = !o.map ? g : (function () { try { return settled(text, roles, what, o.map.when >= 0 ? { when: o.map.when } : null); } catch (e) { if (e instanceof P.ProofError) return g; throw e; } })(), wide = function (r) { return a.map[r.key] >= 0 && r.avoid && r.avoid.indexOf(MANY) >= 0 && MANY.test(a.head[a.map[r.key]].toLowerCase()); };
+    text = dated(text); notYearly(text, what); o = o || {}; var g = settled(text, roles, what, o.map), cells = g.rows.map(function (r) { return r.c; }), said = o.map && o.map.when >= 0 ? o.map.when : undefined, w = I.whichDates(g.head, cells, said);
+    if (w && w.how && w.c !== g.map.when) { o = Object.assign({}, o, { map: Object.assign({}, o.map, { when: w.c }) }); g = settled(text, roles, what, o.map); } var a = !o.map ? g : (function () { try { return settled(text, roles, what, o.map.when >= 0 ? { when: o.map.when } : null); } catch (e) { if (e instanceof P.ProofError) return g; throw e; } })(), wide = function (r) { return a.map[r.key] >= 0 && r.avoid && r.avoid.indexOf(MANY) >= 0 && MANY.test(a.head[a.map[r.key]].toLowerCase()); };
     // two columns that could fill one role, or only a rolling one: the person says
-    g.open = []; roles.forEach(function (r) { var d = a.doubts.filter(function (d) { return d.key === r.key; })[0], m = o.map && o.map[r.key]; if (r.kind !== 'ret' || !(d && (r.any || d.close)) && !wide(r)) return; if (m != null) return; g.open.push({ key: r.key, label: r.label, guess: wide(r) ? -1 : a.map[r.key], from: [a.map[r.key]].concat(d ? d.other : []) }); });
+    g.days = w && w.how ? w : null; g.open = w && !w.how ? [{ key: 'when', label: 'Date', guess: w.c, from: w.cols }] : []; roles.forEach(function (r) { var d = a.doubts.filter(function (d) { return d.key === r.key; })[0], m = o.map && o.map[r.key]; if (r.kind !== 'ret' || !(d && (r.any || d.close)) && !wide(r)) return; if (m != null) return; g.open.push({ key: r.key, label: r.label, guess: wide(r) ? -1 : a.map[r.key], from: [a.map[r.key]].concat(d ? d.other : []) }); });
     return g;
   }
   function settled(text, roles, what, map) {
@@ -190,7 +193,13 @@
   /** The question under such a file, as fileslot.js shows it. */
   function whoQ(R) { var n = R && R.names, fee = n && I.feeRows(n.list); return n ? [{ id: 'who', label: fee ? 'Before or after fees?' : 'Whose returns?', value: n.who || '?', options: (n.who ? [] : [['?', 'Choose']]).concat(n.list.map(function (x) { return [x, x]; })), ask: !n.who, must: true, hint: fee ? 'Your file has rows for returns before fees and rows for returns after fees. Choose which to use. To use both, put them in two columns.' : 'Your file has rows for ' + n.list.length.toLocaleString('en-US') + ' names. Choose the one this is about.' }] : []; }
   /** A return far larger than the others, before anything is made of it. R: {D, gross, net, ppy}; o.large: what was confirmed. */
-  function largeQ(R, o) {
+  function largeQ(R, o) { return ownQ(R, o).concat(bigQ(R, o)); }
+  /** A column that moves like a running total under a heading that doesn\u2019t say so. */
+  function ownQ(R, o) {
+    if (!R || !R.grid || R.converted) return []; var each = ['net', 'gross'].map(function (k) { if (!R[k] || o.what === 'benchmark') return null; var a = I.startsAgain(R[k], R.D, R.ppy), t = a || R[k].length > 29 && I.analyzeInput(R[k]).kind === 'total' && 'since'; return t ? { k: k, a: a, head: R.grid.head[R.grid.map[k]] || '' } : null; }).filter(Boolean)[0]; if (!each) return [];
+    var key = each.head + '|' + (each.a || 'since'), ok = o.own === key; return [{ id: 'own', label: 'Is each number the return of its own period?', value: ok ? key : '?', options: (ok ? [] : [['?', 'Choose']]).concat([[key, 'Yes, each is the return of its own period']]), ask: !ok, must: true, hint: (each.a ? I.againText(each.head, each.a) : 'The numbers under \u201c' + each.head + '\u201d look like a running total since the start, not the return of each period.') + ' If that is so, add a column with each period\u2019s own return, and add the file again.' }];
+  }
+  function bigQ(R, o) {
     var v = R && (R.net || R.gross), l = v ? I.large(v) : []; if (!l.length) return []; var key = l.map(function (x) { return R.D[x.at] + ':' + x.value.toFixed(6); }).join('|'), ok = o.large === key;
     return [{ id: 'large', label: 'Is this right?', value: ok ? key : '?', options: (ok ? [] : [['?', 'Choose']]).concat([[key, 'Yes, this is right']]), ask: !ok, must: true, hint: I.largeAsk(l, R.D, R.ppy) + ' If it is a mistake, correct your file and add it again.' }];
   }

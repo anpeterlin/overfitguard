@@ -11,6 +11,7 @@ import pytest
 from overfitguard import screen, validate
 from overfitguard.cli import _large, _when, _without_best
 from overfitguard.core import autocorrelation_inflation
+from overfitguard.ingest import starts_again
 
 ENGINE = Path(__file__).resolve().parents[1] / "web" / "overfitguard.js"
 JS = """
@@ -85,6 +86,25 @@ def test_the_best_return_and_the_huge_ones_agree():
             said[0] += not holds
             assert holds or _when(r, int(r.argmax()), ppy) in best
     assert said[0] > 10 and said[1] > 30
+
+
+def test_totals_that_start_again_agree():
+    rng, cases = np.random.default_rng(13), []
+    for freq, ppy, n in [("MS", 12, 30), ("MS", 12, 84), ("QS", 4, 32), ("7D", 52, 120), ("B", 252, 300)]:
+        days = pd.date_range("2019-04-01", periods=n, freq=freq) + (pd.offsets.MonthEnd(0) if ppy < 13 else
+                                                                    pd.Timedelta(0))
+        for key in (None, days.year, days.year * 4 + days.quarter, days.year * 12 + days.month):
+            for _ in range(8):
+                v = pd.Series(rng.normal(0.2, 1, n))
+                v = v if key is None else ((1 + v / 100).groupby(np.asarray(key)).cumprod() - 1) * 100
+                cases.append({"v": v.tolist(), "days": [int(d.timestamp() * 1000) for d in days], "ppy": ppy})
+    js = ("const I=require(process.argv[1]);const c=JSON.parse(require('fs').readFileSync(0));"
+          "console.log(JSON.stringify(c.map(x=>I.startsAgain(x.v,x.days,x.ppy))))")
+    out = subprocess.run(["node", "-e", js, str(ENGINE.parent / "ingest.js")], input=json.dumps(cases),
+                         capture_output=True, text=True, check=True)
+    mine = [starts_again(np.array(c["v"]), pd.to_datetime(c["days"], unit="ms"), c["ppy"]) for c in cases]
+    assert json.loads(out.stdout) == mine
+    assert {"January", "quarter", "month", ""} <= set(mine)
 
 
 def test_carry_over_between_periods_lowers_confidence_not_noise():
