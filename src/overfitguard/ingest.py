@@ -677,10 +677,9 @@ _FACT = re.compile(r"\b(status|state|notes?|comments?|remarks?|flag|custodian|br
                    r"source|currency|ccy|final|estimated?|benchmark name|as of)\b|\best\b")
 _NAMED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|strategy|client|household|family|entity|"
                     r"partnership|sleeve|mandate|program(me)?|product|model|series|vehicle|class|name|investor|owner)\b")
-_NUMBERED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|client|household|entity|series|class|ids?|code|"
-                       r"no|number)\b|#")
-_NOT_NUMBERED = re.compile(r"value|balance|asset|amount|return|equity|fees?\b|number of|no\. of|# of|%|accounts$|"
-                           r"portfolios$")
+_CODE = re.compile(r"(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a/c|portfolio|composite|fund|client|household|"
+                   r"entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#).*|"
+                   r".*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$")
 _STATE = re.compile(
     r"\W*(final|actual|estimated?|est|prelim(inary)?|audited|unaudited|revised|confirmed|pending|live|open|closed|yes|"
     r"no|y|n|f|e|p|a|true|false|x|buy|sell|long|short|bought|sold|usd|eur|gbp|chf|cad|aud|jpy)\W*", re.IGNORECASE)
@@ -691,10 +690,34 @@ _CALENDAR = re.compile(
     r"(19|20)\d{2})(\W+|$))+", re.IGNORECASE)
 
 
-def _id_column(said: list[str], head: str) -> bool:
-    """Account numbers and codes: neither a date nor a return."""
-    return bool(said) and all(re.fullmatch("[0-9]+", v) for v in said) and bool(
-        _NUMBERED.search(head)) and not _NOT_NUMBERED.search(head)
+def _id_column(cells: list[str], head: str, days: list[str] | None) -> bool:
+    """Do these whole numbers say whose row it is, as account numbers do? Its heading says number, code or ID; or, under
+    a heading that names something, each comes back once for each date, or stands in one block. A value moves from row
+    to row. `cells`: "" for a blank. `days`: the date of each row."""
+    at = [i for i, v in enumerate(cells) if v]
+    if not at or not all(re.fullmatch("[0-9]+", cells[i]) for i in at):
+        return False
+    when = [(days[i] or "").strip() for i in at] if days else [""] * len(at)
+    pairs = [(d, cells[i]) for d, i in zip(when, at) if d]
+    most = max(Counter(d for d, _ in pairs).values(), default=0)
+    runs = 1 + sum(cells[a] != cells[b] for a, b in zip(at, at[1:]))
+    k = len({cells[i] for i in at})
+    blocks = k == 1 or (k <= 2 * most and len(pairs) - len(set(pairs)) <= 0.05 * len(at) if most > 1 else
+                        runs == k and k <= len(at) / 6)
+    if _CODE.match(head):
+        return blocks or not (_NAMED.search(head) and k > 0.5 * len(at) and len(at) > 3)
+    return blocks
+
+
+def _row_numbers(v: np.ndarray, head: str) -> bool:
+    """Whole numbers that count the rows: each one more than the last, or a clock that runs on. A value that only ever
+    rises is no row number."""
+    step = np.diff(v)
+    if len(v) < 3 or (v % 1 != 0).any() or not ((step > 0).all() or (step < 0).all()):
+        return False
+    return bool(not re.search("[a-z]{2}", head) or v[0] > 1e9 or _CODE.match(head) or re.fullmatch(
+        r"\W*(index|row|rows|sr|line|obs(ervation)?|trades?|bars?|timestamp|time|unix|epoch|seq(uence)?|step)\W*", head)
+        or (abs(step) == 1).all())
 
 
 class _Label(NamedTuple):
@@ -752,10 +775,9 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         cells = [r[c] if c < len(r) else "" for r in data]
         cells = ["" if _BLANK.match(v) else re.sub("\\s*[*\u2020\u2021]+$", "", v.strip()) for v in cells]
         some = [v for v in cells if v]
-        numbers = sum(map(_is_number, some))
-        if not some or numbers > len(some) / 2 and not _id_column(some, h):
+        numbers, strong = sum(map(_is_number, some)), bool(_NAMED.search(h))
+        if not some or numbers > len(some) / 2 and not ((strong or _CODE.match(h)) and _id_column(cells, h, raw)):
             continue
-        strong = bool(_NAMED.search(h))
         add(cells, h, c, strong)
         if strong and len(some) < n and cells[at[0]]:      # typed once, above its other rows
             last, down = "", []
@@ -1512,6 +1534,7 @@ _DATE_HEAD = re.compile(
     r"month|period|quarter|week|year|fiscal|calendar|start|end|begin(ning)?|close|exit|transaction|posting|record|"
     r"ending|iso)\W+)*(dates?|datum|datetime|month|mth|period|week|wk|day|time|timestamp|year|yr|quarter|qtr|"
     r"yyyymm(dd)?|yearmonth|yearmo|caldt)(\W*(end(ing|ed)?|no\.?|num|number|#|of (the )?(month|year)))*\W*")
+_SAYS_DATE = re.compile(r"\b(dates?|months?|period|days?|week|quarter|year|time)\b")
 _DECIMAL = re.compile(r"\bdecimals?\b|\bfraction")
 _BPS = re.compile(r"\bbps?\b|basis points?")
 
@@ -1527,13 +1550,22 @@ def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str
     for i, col in enumerate(cols):
         cells = _date_cells(col)
         said, there = [c for c in cells if not _BLANK.match(c)], list(map(_is_date, cells))
-        if not any(there) or header and _id_column(filled[i], head[i]):
+        if not any(there):
             continue
         # Notes and figures below the last date say nothing about the column.
         top = sum(not _BLANK.match(c) for c in cells[:len(cells) - there[::-1].index(True)])
         if sum(there) <= 0.8 * top or sum(there) <= 0.4 * len(said):
             continue
-        if _column_rank(head[i]) < 9 and not _DATE_HEAD.fullmatch(head[i]) and all(map(_is_number, filled[i])):
+        whole = bool(header) and all(re.fullmatch("[0-9]+", v) for v in filled[i])
+        says = bool(_SAYS_DATE.search(head[i])) and not re.search(r"number of|\$", head[i])
+        if whole and not says:
+            v = [int(x) for x in filled[i]]
+            rises = len(v) > 3 and v in (sorted(set(v)), sorted(set(v), reverse=True))
+            says = rises and all(len(x) == 8 for x in filled[i])
+            if not rises and (_CODE.match(head[i]) or _NAMED.search(head[i])):
+                continue                                       # an account 20190131 is no day
+        if _column_rank(head[i]) < 9 and not _DATE_HEAD.fullmatch(head[i]) and not (whole and says) and all(
+                map(_is_number, filled[i])):
             continue                                           # a balance of 201,801 is not January 2018
         used.append(i)
         closes = [bool(re.search(r"exit|clos|\bend(ing)?\b|\bto\b|through|\bthru\b", head[c])) for c in (i, pick)]
@@ -1863,7 +1895,11 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
         return out
 
     for i in range(width):
-        if i in used or i in hold or not filled[i] or width > 2 and header and _id_column(filled[i], header[i]):
+        if i in used or i in hold or not filled[i]:
+            continue
+        if width > 2 and header and (_NAMED.search(header[i]) or _CODE.match(header[i])) and _id_column(
+                ["" if _BLANK.match(v) else v for v in cols[i]], header[i], raw):
+            unused.append(Left(names[i], "account numbers or codes, not returns", at=i))
             continue
         n = _to_number(cols[i])
         percent, by = _one_unit(cols[i], _is_euro(cols[i]), bool(header) and bool(_PERCENT_NAME.search(header[i])))
@@ -1877,10 +1913,10 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
         # Whole numbers in the first column with anything in it, that only ever climb (or fall), are a row number, never
         # returns.
         lines = n[[bool(c) and (x == x or sum(map(bool, r)) > 1) for c, x, r in zip(cols[i], n, data)]]
-        if not any(filled[:i]) and width > i + 1 and len(lines) > 2 and lines.notna().all() and (lines % 1 == 0).all():
-            step = np.diff(lines.to_numpy())
-            if (step > 0).all() or (step < 0).all():
-                continue
+        if not any(filled[:i]) and width > i + 1 and lines.notna().all() and _row_numbers(
+                lines.to_numpy(), header[i] if header else ""):
+            unused.append(Left(names[i] if header else "", "row numbers", at=i))
+            continue
         it, k = names[i], 2
         while it in out:
             it, k = f"{names[i]} ({k})", k + 1

@@ -1030,3 +1030,37 @@ def test_a_footnote_after_an_empty_first_column_does_not_hide_several_accounts(t
     rows = [f",{n},{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY) for n in (10001234, 10001311)]
     _same(_table(tmp_path, ",Account #,Date,Net Return", *rows, ",Past performance is no guide to the future.,,",
                  name="10001311"))
+
+
+def _grown(shift=0.0, start=10000):
+    v, out = start, []
+    for x in SIXTY:
+        v *= 1 + (x + shift) / 100
+        out.append(round(v))
+    return out
+
+
+def test_whole_numbers_under_fund_or_portfolio_are_a_value_to_choose(tmp_path):
+    for a, b in (("ABC Growth Fund", "S&P 500 TR"), ("Portfolio", "Benchmark"), ("Composite", "Index"),
+                 ("Account", "Deposits"), ("Class A", "Russell 2000")):
+        rows = [f"{d:%m/%d/%Y},{x},{y}" for d, x, y in zip(ENDS, _grown(), _grown(0.2))]
+        assert list(_table(tmp_path, f"Date,{a},{b}", *rows).frame) == [a, b]
+    rows = [f"{10000 + i * i},{d:%m/%d/%Y},{y}" for i, (d, y) in enumerate(zip(ENDS, _grown()))]
+    assert len(_table(tmp_path, "Portfolio,Date,Benchmark", *rows).frame.columns) == 2
+
+
+def test_account_numbers_and_row_numbers_are_left_out_by_name(tmp_path):
+    for head, n, why in (("Account", lambda i: 12345678, "account numbers or codes, not returns"),
+                         ("Trade ID", lambda i: 900 + i * 37 % 61, "account numbers or codes, not returns"),
+                         ("Row", lambda i: i + 1, "row numbers")):
+        table = _same(_table(tmp_path, f"{head},Date,Net", *(f"{n(i)},{d:%Y-%m-%d},{x}%" for i, (d, x) in
+                                                           enumerate(zip(ENDS, SIXTY)))))
+        assert list(table.frame) == ["Net"] and [(u.why, u.stop) for u in table.unused] == [(why, False)]
+    rows = [f"{n},{d:%Y-%m-%d},{x}%" for n in (10001, 10002) for d, x in zip(ENDS, SIXTY)]
+    _same(_table(tmp_path, "Portfolio,Date,Net", *rows, name="10002"))
+
+
+def test_whole_rising_dates_are_dates_under_any_heading(tmp_path):
+    for head, form in (("Date ID", "%Y%m%d"), ("Period ID", "%Y%m"), ("Account Month", "%Y%m"),
+                       ("Portfolio Date", "%Y%m%d"), ("Fund", "%Y%m%d")):
+        _same(_table(tmp_path, f"{head},Net Return", *(f"{d:{form}},{x}%" for d, x in zip(ENDS, SIXTY))))

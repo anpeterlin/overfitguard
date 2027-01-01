@@ -1,5 +1,5 @@
 // The audit page with a file in it, driven as a person would: add the file, answer what it asks, read what it shows, issue the report. The page and the
-// server code are the real ones. For check_worldreturns.mjs and check_audit9.mjs.
+// server code are the real ones. For check_worldreturns.mjs, check_audit9.mjs and check_audit10.mjs.
 import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import { open } from "./page.mjs";

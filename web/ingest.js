@@ -475,8 +475,10 @@
     if (ncol < 2) return o;
     for (c = 0; c < ncol; c++) {
       var plain = said(column(c)), cells = dateCells(column(c)), f = said(cells), is = cells.map(isDay), days = is.filter(Boolean).length, top = said(cells.slice(0, is.lastIndexOf(true) + 1)).length;
-      if (!f.length || header && idColumn(plain, header[c] || '') || days <= 0.8 * top || days <= 0.4 * f.length) continue;
-      if (header && columnRank(header[c]) < 9 && !dateHead(header[c]) && plain.every(function (v) { return isFinite(cleanNum(v)); })) continue;      // a balance of 201,801 is not January 2018
+      if (!f.length || days <= 0.8 * top || days <= 0.4 * f.length) continue;
+      var whole = header && plain.every(function (x) { return /^\d+$/.test(x); }), dates = /\b(dates?|months?|period|days?|week|quarter|year|time)\b/.test(header && header[c] || '') && !/number of|\$/.test(header[c]);
+      if (whole && !dates) { var rises = plain.length > 3 && plain.every(function (x, i) { return !i || (x - plain[i - 1]) * (plain[1] - plain[0]) > 0; }); dates = rises && plain.every(function (x) { return x.length === 8; }); if (!rises && (CODE.test(header[c]) || NAMED.test(header[c]))) continue; }      // an account 20190131 is no day
+      if (header && columnRank(header[c]) < 9 && !dateHead(header[c]) && !(whole && dates) && plain.every(function (v) { return isFinite(cleanNum(v)); })) continue;      // a balance of 201,801 is not January 2018
       o.cols.push(c); if (pick < 0 || closes(c) && !closes(pick)) { pick = c; o.raw = cells; }
     }
     if (pick >= 0) return o;
@@ -940,7 +942,15 @@
   var CALENDAR = /^\W*((fiscal|calendar|year|quarter|qtr|month|week|half|day|fy|cy|ye|yr|q[1-4]|[1-4]q|[hw]\d{1,2}|mon|tue|wed|thu|fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)day|jan[a-z]*|feb[a-z]*|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep[a-z]*|oct(ober)?|nov[a-z]*|dec[a-z]*|\d{1,2}|(fy|cy|ye|q[1-4])?(19|20)?\d{2}([hq][1-4])?|(19|20)\d{2})(\W+|$))+$/i;
   /** Which rows belong to which name: { heads: the headings of the columns with the names, list: [{ name, cells, n, from, to, rows }], renamed: no date comes twice, so it may be one record }, or null.
    *  `title`: the text above the first part, when the names stand on lines of their own. */
-  function idColumn(f, h) { return f.length > 0 && f.every(function (x) { return /^\d+$/.test(x); }) && /\b(accounts?|acct|a\/c|portfolio|composite|fund|client|household|entity|series|class|ids?|code|no|number)\b|#/.test(h) && !/value|balance|asset|amount|return|equity|fees?\b|number of|no\. of|# of|%|accounts$|portfolios$/.test(h); }
+  var CODE = /^(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a\/c|portfolio|composite|fund|client|household|entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#).*|.*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$/;
+  /** Do these whole numbers say whose row it is, as account numbers do? Its heading says number, code or ID; or, under a heading that names something, each comes back once for each date, or stands in
+   *  one block. A value moves from row to row. f: the cells, '' for a blank; days: the date of each row, or nothing. */
+  function idColumn(f, h, days) {
+    var at = [], n = {}, per = {}, pairs = {}, most = 0, twice = 0, runs = 0; f.forEach(function (x, i) { if (x) at.push(i); }); if (!at.length || !at.every(function (i) { return /^\d+$/.test(f[i]); })) return false;
+    at.forEach(function (i, k) { var d = String(days && days[i] || '').trim(), p = d + '\n' + f[i]; n[f[i]] = 1; if (!k || f[i] !== f[at[k - 1]]) runs++; if (!d) return; per[d] = (per[d] || 0) + 1; most = Math.max(most, per[d]); if (pairs[p]) twice++; pairs[p] = 1; });
+    var k = Object.keys(n).length, blocks = k === 1 || (most > 1 ? k <= 2 * most && twice <= 0.05 * at.length : runs === k && k <= at.length / 6);
+    return CODE.test(h) ? blocks || !(NAMED.test(h) && k > 0.5 * at.length && at.length > 3) : blocks;
+  }
   function namesIn(data, header, heads, found, ncol, title) {
     var raw = found.raw, n = data.length, at = []; if (!raw || n < 4) return null;
     data.forEach(function (r, i) { if (isDay(raw[i])) at.push(i); }); if (at.length < 4) return null;
@@ -950,8 +960,8 @@
     for (var c = 0; c < ncol; c++) {
       var h = header && header[c] || ''; if (found.cols.indexOf(c) >= 0 || TRADED.test(h) || FACT.test(h)) continue;
       var v = data.map(function (r) { var x = r[c] === undefined || BLANK.test(r[c]) ? '' : String(r[c]).trim(); return x.replace(/\s*[*\u2020\u2021]+$/, ''); }), f = v.filter(Boolean), num = f.filter(function (x) { return isFinite(cleanNum(x)); }).length; if (!f.length) continue;
-      if (num > 0.5 * f.length && !idColumn(f, h)) continue;
-      var strong = NAMED.test(h); add(v, header && heads[c] || '', c, strong);
+      var strong = NAMED.test(h); if (num > 0.5 * f.length && !((strong || CODE.test(h)) && idColumn(v, h, raw))) continue;
+      add(v, header && heads[c] || '', c, strong);
       if (strong && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong); }      // typed once, above its other rows
     }
     var part = title || '', starts = 0, own = data.map(function (r, i) { var t = r.filter(function (x) { return x !== '' && x !== undefined; }); if (!isDay(raw[i]) && t.length === 1 && !numeric(t[0]) && t[0].length < 80 && at[at.length - 1] > i) { part = t[0]; starts++; } return part; }); if (starts) add(own, null, -1, true);
@@ -980,6 +990,11 @@
   function nameNote(n, you) {
     if (!n.chosen) return (you ? 'The rows of your file' : 'The rows of the file') + ' have more than one name, one after the other: ' + nameList(n.others, 12, n.more) + '. ' + (you ? 'You told us that they are one record.' : 'The issuer says that they are one record.');
     return (you ? 'Your file has rows for ' : 'The file has rows for ') + (n.others.length + (n.more || 0) + 1).toLocaleString('en-US') + ' names. ' + (you ? 'We used the rows ' : 'The issuer chose the rows ') + nameWords(n.heads, n.chosen) + '. Not included: ' + nameList(n.others, 5, n.more) + '.';
+  }
+
+  /** Whole numbers that count the rows: each the same step from the last, or a clock that runs on. A value that only ever rises is no row number. */
+  function rowNumber(v, h) {
+    return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }) && (!/[a-z]{2}/i.test(h) || v[0] > 1e9 || CODE.test(h) || /^\W*(index|row|rows|sr|line|obs(ervation)?|trades?|bars?|timestamp|time|unix|epoch|seq(uence)?|step)\W*$/i.test(h) || v.every(function (x, i) { return !i || Math.abs(x - v[i - 1]) === 1; }));
   }
 
   function headAndData(rows, wide) {
@@ -1077,10 +1092,12 @@
 
     var found = findDates(data, header, ncol), dates = found.raw, notReturns = found.cols;
 
-    var c, list = [], choices = [], counts = function (c) { var v = column(c).filter(function (x, i) { return x && (isFinite(cleanNum(x)) || data[i].filter(Boolean).length > 1); }).map(cleanNum); return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }); };      // a row number
+    var c, list = [], choices = [], counts = function (c) { return rowNumber(column(c).filter(function (x, i) { return x && (isFinite(cleanNum(x)) || data[i].filter(Boolean).length > 1); }).map(cleanNum), header && header[c] || ''); }, tell = function (c, why) { unused.push({ col: c, text: header && rows[head][c] || '', why: why }); };
     var edge = 0; while (edge < ncol - 1 && !column(edge).some(Boolean)) edge++;      // a sheet may begin with empty columns
     for (c = 0; c < ncol; c++) {
-      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || ncol > 2 && idColumn(column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); }), header && header[c] || '') || c === edge && ncol > edge + 1 && counts(c)) continue;
+      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0) continue;
+      if (c === edge && ncol > edge + 1 && counts(c)) { tell(c, 'row numbers'); continue; }
+      if (ncol > 2 && (header && NAMED.test(header[c] || '') || CODE.test(header && header[c] || '')) && idColumn(column(c).map(function (v) { return v === undefined || BLANK.test(v) ? '' : v; }), header[c] || '', dates)) { tell(c, 'account numbers or codes, not returns'); continue; }
       if (ratio(c, function (v) { return isFinite(cleanNum(v)); }) <= 0.5) { if (column(c).filter(numeric).length > 1) unused.push({ col: c, text: header && rows[head][c] || '', why: 'fewer than half of its cells are numbers' }); continue; }
       list.push({ i: c, name: header && header[c] || '' });
       choices.push({ col: c, name: header && rows[head][c] || 'Column ' + (c + 1), eg: column(c).filter(function (v) { return v !== undefined && !BLANK.test(v); })[0] });
@@ -1186,7 +1203,7 @@
       var share = vals.filter(isFinite).length / filled.length; if (share <= 0.8) { if (share > 0.5) seen.dropped.push([names && names[c] || 'Column ' + (c + 1), 'too many of its cells are not numbers']); continue; }
       if (names && ncol > 1 && /^(volume|vol|qty|quantity|trades?|count|# ?trades)$/i.test(names[c])) { seen.dropped.push([names[c], 'it is not a return']); continue; }
       // Whole numbers that only ever climb (or fall) are a row number or a timestamp, never returns.
-      if (c === 0 && vals.length > 2 && vals.every(function (v, i) { return v % 1 === 0 && (i === 0 || (v - vals[i - 1]) * (vals[1] - vals[0]) > 0); })) continue;
+      if (c === 0 && rowNumber(vals, names && names[c] || '')) continue;
       var name = (names && names[c]) || ('cfg_' + c), base = name, n = 2;
       while (Object.prototype.hasOwnProperty.call(cols, name)) name = base + ' (' + (n++) + ')';
       cols[name] = vals; seen.signed[name] = cells.some(function (v, i) { return hasPct(v) && isFinite(vals[i]); });
