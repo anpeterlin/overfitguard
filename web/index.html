@@ -276,9 +276,9 @@ nav a{white-space:nowrap}
 
 <header>
   <div class="wrap bar">
-    <a class="brand" href="../"><span class="dot"></span>OverfitGuard</a>
+    <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
     <nav>
-      <a href="../" class="nav-home">Home</a>
+      <a href="/" class="nav-home">Home</a>
       <a href="/how-to-use" class="nav-how">How to use</a>
       <span class="acct-wrap">
         <a href="#pro" id="navSignin" aria-haspopup="true" aria-expanded="false">Sign in</a>
@@ -286,7 +286,7 @@ nav a{white-space:nowrap}
           <div class="acct-who" id="acctWho"></div>
           <a class="acct-item" id="miAttest" href="#attestCard" role="menuitem" style="display:none">Your Verified Reports<span class="acct-sub">Signed reports you've issued</span></a>
           <button class="acct-item" id="miBilling" role="menuitem" type="button">Manage subscription &amp; billing<span class="acct-sub">Cancel, update card, or view invoices</span></button>
-          <a class="acct-item" id="miRefund" href="refund.html" role="menuitem">Request a refund<span class="acct-sub">Refund policy &amp; how to ask</span></a>
+          <a class="acct-item" id="miRefund" href="/refund" role="menuitem">Request a refund<span class="acct-sub">Refund policy &amp; how to ask</span></a>
           <button class="acct-item" id="miSignout" role="menuitem" type="button">Sign out</button>
         </div>
       </span>
@@ -471,8 +471,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           </div>
           <p class="sub" style="margin-top:8px">We’ll email you a code to sign in, so that Pro goes to this address. After that you go straight to secure payment (Stripe).</p>
         </div>
-        <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
-        <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
+        <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="/refund">Refund policy</a>.</p>
+        <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="/terms">Terms</a> &amp; <a href="/refund">Refund Policy</a>.</p>
         <div id="signinBox" style="display:none">
           <div class="keybox">
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email address for your sign-in link">
@@ -538,7 +538,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b faq">
       <details>
         <summary>Is my data private?</summary>
-        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="privacy.html">Privacy Policy</a>.</div>
+        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="/privacy">Privacy Policy</a>.</div>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
@@ -546,7 +546,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>How do I cancel or get a refund?</summary>
-        <div class="fa-a">Click <b>Account</b> in the top-right corner, then <b>&ldquo;Manage subscription &amp; billing&rdquo;</b> — it opens Stripe's secure portal where you can cancel, update your card, or download invoices. Cancelling keeps Pro through the end of the period you've already paid for, with no cancellation fee. For a refund, pick <b>&ldquo;Request a refund&rdquo;</b> in the same Account menu or email <a href="mailto:support@overfitguard.com">support@overfitguard.com</a> — full details in our <a href="refund.html">Refund Policy</a>.</div>
+        <div class="fa-a">Click <b>Account</b> in the top-right corner, then <b>&ldquo;Manage subscription &amp; billing&rdquo;</b> — it opens Stripe's secure portal where you can cancel, update your card, or download invoices. Cancelling keeps Pro through the end of the period you've already paid for, with no cancellation fee. For a refund, pick <b>&ldquo;Request a refund&rdquo;</b> in the same Account menu or email <a href="mailto:support@overfitguard.com">support@overfitguard.com</a> — full details in our <a href="/refund">Refund Policy</a>.</div>
       </details>
       <details>
         <summary>How do I sign in?</summary>
@@ -554,7 +554,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>Is this financial advice?</summary>
-        <div class="fa-a">No. OverfitGuard is a statistical due-diligence tool for research and education. Verdicts like <span class="mono">LIKELY_REAL</span> are not recommendations to trade. See our <a href="terms.html">Terms</a>.</div>
+        <div class="fa-a">No. OverfitGuard is a statistical due-diligence tool for research and education. Verdicts like <span class="mono">LIKELY_REAL</span> are not recommendations to trade. See our <a href="/terms">Terms</a>.</div>
       </details>
       <details>
         <summary>What do I need to run an audit?</summary>
@@ -569,18 +569,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The audit runs locally in your browser — returns are not uploaded or stored. Issuing a Verified Report is opt-in and sends your returns once to be re-checked and signed; they are not stored.</p>
     <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
     <div class="links">
-      <a href="../">Home</a><a href="/for-managers">For managers</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refund.html">Refunds</a><a href="mailto:support@overfitguard.com">Contact</a><a href="/sitemap">Sitemap</a><a href="https://github.com/anpeterlin/overfitguard">GitHub</a><a href="https://github.com/anpeterlin/overfitguard/tree/main/course">Course</a>
+      <a href="/">Home</a><a href="/for-managers">For managers</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@overfitguard.com">Contact</a><a href="/sitemap">Sitemap</a><a href="https://github.com/anpeterlin/overfitguard">GitHub</a><a href="https://github.com/anpeterlin/overfitguard/tree/main/course">Course</a>
     </div>
   </div>
 </footer>
 
-<script src="config.js"></script>
-<script src="auth.js"></script>
-<script src="overfitguard.js"></script>
-<script src="ingest.js"></script>
-<script src="vendor/qrcode.js"></script>
-<script src="qr.js"></script>
-<script src="report.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/vendor/qrcode.js"></script>
+<script src="/web/qr.js"></script>
+<script src="/web/report.js"></script>
 <!-- Lightweight error reporter: best-effort, privacy-preserving. Posts uncaught errors (and errors
      explicitly reported from key flows via window.OGReport) to /api/log-client-error, which stores
      them in Supabase. NEVER sends the user's audit input — only an error message, stack, the action
@@ -1521,7 +1521,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var el=$('renewNote'); if(!el) return;
     el.innerHTML = (PLAN_RENEW[selectedPlan()] || PLAN_RENEW.pro_annual)
       + ' — cancel anytime from the billing portal, no fee. Plus applicable taxes. '
-      + 'See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.';
+      + 'See our <a href="/terms">Terms</a> &amp; <a href="/refund">Refund Policy</a>.';
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name="plan"]'), function(r){ r.addEventListener('change', updateRenewNote); });
   updateRenewNote();

@@ -247,7 +247,7 @@ def _emit(result, html_path: str | None, kfold=None) -> None:
     # CLI -> hosted-product bridge: point library users to the browser app (screener UI, saved
     # history, shareable reports). The free library stays fully functional without it.
     print("\n→ Screen a whole grid or keep a shareable audit history in your browser: "
-          "https://overfitguard.com/web")
+          "https://www.overfitguard.com/web/")
 
 
 def main(argv: list[str] | None = None) -> int:

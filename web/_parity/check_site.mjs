@@ -24,7 +24,7 @@ test("every link inside the site leads somewhere, and every named place on a pag
 });
 
 test("no page asks for a file by a relative address: pages are served at short addresses, where those break", () => {
-  for (const p of [...readdirSync(new URL("web/", R)).filter((f) => f.endsWith(".html") && f !== "index.html").map((f) => "web/" + f), "index.html", "404.html"])
+  for (const p of [...readdirSync(new URL("web/", R)).filter((f) => f.endsWith(".html")).map((f) => "web/" + f), "index.html", "404.html"])
     for (const m of read(p).replace(/<script(?! src)[^>]*>[\s\S]*?<\/script>/g, "").matchAll(/\b(?:href|src)="([^"]*)"/g)) assert.match(m[1], /^(\/|#|https:|mailto:|tel:|data:)/, `${p}: ${m[1]}`);
 });
 
