@@ -131,3 +131,13 @@ test("a yearly total headed Yr settles that 0.04 is 0.04%", async () => {
   const q8 = R.map((x) => +(x / 8).toFixed(2)), t = (h) => file(`Year,${MON},${h}`, Array.from({ length: 8 }, (_, k) => { const l = q8.slice(12 * k, 12 * k + 12); return [2019 + k, ...Array.from({ length: 12 }, (_, m) => l[m] ?? ""), ((l.reduce((a, x) => a * (1 + x / 100), 1) - 1) * 100).toFixed(2)].join(","); }));
   for (const h of ["YTD", "Yr"]) { const r = await p.go("quiet.csv", t(h), (q) => (/percents\?/.test(q.text) ? "noticePct" : null)); assert.equal(r.asked.length, 1, h); reads(r, q8); }
 });
+test("the fact sheet and the track record check let the person choose one portfolio, and never take the first in silence", () => {
+  const two = (late = 0) => file("Date,Account,Gross,Net", R.flatMap((x, i) => [`${day(i)},Smith IRA,${pct(x + 0.1)},${pct(x)}`, ...(i < late ? [] : [`${day(i)},Jones Trust,${pct(B[i] + 0.1)},${pct(B[i])}`])])), t = two(), is = (r, l) => l.forEach((x, i) => assert.ok(Math.abs(r.net[i] - x / 100) < 1e-9));
+  assert.throws(() => T.read(t, {}), /has rows for 2 names under “Account”: “Smith IRA”, “Jones Trust”\. Keep the rows of one/); assert.throws(() => sheet(t), /has rows for 2 names/);
+  const q = T.whoQ(T.read(t, { who: "?" }))[0]; assert.ok(q.must && q.ask); assert.equal(q.value, "?"); assert.deepEqual(q.options.map((o) => o[0]), ["?", "Smith IRA", "Jones Trust"]);
+  const a = T.read(t, { who: "Jones Trust" }), b = T.read(two(30), { who: "Jones Trust" }); is(a, B); is(b, B.slice(30)); assert.equal(T.whoQ(a)[0].ask, false); is(T.read(t, { who: "Smith IRA" }), R); assert.deepEqual(T.whoQ(T.read(list().join("\n"), { who: "?" })), []);
+  const s = sheet(t, { read: { who: "Jones Trust" } }).findings.find((f) => f.id === "names"), c = T.check({ returns: t, who: "Jones Trust", fee: 0.01, asOf: "2026-09-30", today: "2026-12-10", ad: { gross: { 1: 0.1 }, net: { 1: 0.09 } } }).findings.find((f) => f.id === "names");
+  for (const f of [s, c]) { assert.equal(f.level, "check"); assert.equal(f.title, "These are the returns of “Jones Trust”"); assert.equal(f.text, "Your file has rows for 2 names. We used the rows where “Account” is “Jones Trust”. Not included: “Smith IRA”."); }
+  const old = file("Date,Account,Net", R.flatMap((x, i) => [...(i < 40 ? [`${day(i)},Old Fund,${pct(x)}`] : []), `${day(i)},New Fund,${pct(B[i])}`])); assert.equal(T.read(old, { who: "?" }).D.length, N, "the longest is shown first");
+  assert.throws(() => T.asking(old, { who: "Old Fund" }, (o) => S.endings(old, "2026-12-10", o)), (e) => e.more[0].value === "Old Fund" && e.more[0].options.length === 2);
+});
