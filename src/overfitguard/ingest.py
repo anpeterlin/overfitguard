@@ -24,7 +24,8 @@ FREQUENCY = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly"}
 _UNIT = {252: "trading day", 52: "week", 12: "month", 4: "quarter"}
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MON = "(" + "|".join(_MONTHS) + r")[a-z]*\.?"
-_BLANK = re.compile(r"(|-+|\u2013|\u2014|\.|n\.?/?a\.?|#n/a|nan|null|none)$", re.IGNORECASE)
+_BLANK = re.compile("(|-+|[*\u2022\u00b7\u2219\u25cf\u2013\u2014]|" r"\.|n\.?/?a\.?|#n/a|nan|null|none)$",
+                    re.IGNORECASE)
 _SUMMARY_ROW = re.compile(r"(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|"
                           r"sharpe|min|max)\b", re.IGNORECASE)
 _PERCENT_NAME = re.compile(r"%|percent|\bpct\b")
@@ -143,6 +144,8 @@ def _is_euro(cells: list[str]) -> bool:
     yes = False
     for cell in cells:
         s = re.sub(r"[^\d.,]", "", cell)
+        if not re.fullmatch(r"\d*([.,]\d{3})*([.,]\d+)?", s):
+            continue                                           # "0.4.6" and "n.a." say nothing
         c, d = s.rfind(","), s.rfind(".")
         if d > c and (c >= 0 or not re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", s)):
             return False
@@ -151,12 +154,31 @@ def _is_euro(cells: list[str]) -> bool:
     return yes
 
 
+def _one_unit(cells: list[str], euro: bool = False, headed: bool = False) -> tuple[bool, int]:
+    """Some cells with a percent sign and others without: 0.9 beside 1.2% is 0.9%, and 0.009 beside it is 0.9% too.
+    (percent signs?, what a cell without one is divided by)."""
+    with_sign, without = [], []
+    for c in cells:
+        x = _clean_number(c, euro)
+        if x == x and x:
+            (with_sign if "%" in c else without).append(abs(x))
+    if not with_sign or not without:
+        return bool(with_sign), 1
+    k = sorted(without)[len(without) // 2] / sorted(with_sign)[len(with_sign) // 2]
+    return True, 100 if headed or abs(math.log(k / 100)) < abs(math.log(k)) else 1
+
+
+def _share(x: float, by: int) -> float:
+    return float(f"{x / by:.15g}")
+
+
 # A return as people mark it: an estimate, or a note below the table. "-14.80% (e)", "1.2*", "0.4% est." and a date such
 # as "Oct 2026 (e)".
 _NOTE_MARK = re.compile("\\s*(\\*+|[\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3\u2070-\u207f\u1d43-\u1d6a\u1d9c-\u1dbf]+|"
                         r"[(\[](?:est\.?|estimated?|prelim\.?|preliminary|[a-z]|\d{1,2})[)\]])$", re.IGNORECASE)
 _WORD_MARK = re.compile(r"\s*\b(est\.?|estimated?|prelim\.?|preliminary)$", re.IGNORECASE)
-_LETTER_MARK = re.compile(r"(.*[.,]\d+%?|.*%\)?)\s*e$", re.IGNORECASE)
+_LETTER_MARK = re.compile(r"(.*[.,]\d+%?\)?|.*%\)?)\s*e$", re.IGNORECASE)
+_ACTUAL = re.compile("(\\(?[-+\u2212]?\\d[\\d.,]*\\s?%?\\)?%?)\\s?A$")      # A: actual, not an estimate
 _INNER_MARK = re.compile("\\((.*\\d%?)[*\u2020\u2021]+\\)$")
 _MARK_END = re.compile(r"[^\d%.,\-]$|est\.$|prelim\.$", re.IGNORECASE)
 _BARE_YEAR = re.compile(r"(19|20)\d{2}$")
@@ -301,7 +323,7 @@ def _parse_day(s: str, day_first: bool) -> int | None:
 def _looks_like_date(s: str) -> bool:
     s = _WEEKDAY.sub("", s.strip())
     if re.fullmatch(r"\d+(\.\d+)?", s):
-        return bool(re.fullmatch(r"\d{8}", s))
+        return bool(re.fullmatch(r"(19|20)\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])", s))
     return bool(_LOOKS_DATED.match(s)) or _is_date(s)
 
 
@@ -329,6 +351,9 @@ def _gap(days: list[int | None]) -> int:
     return steps[len(steps) // 2] if steps else 0
 
 
+_SPAN = re.compile("(\\S.*?\\d)\\s*(?:\\bto\\b|through|\u2013|\u2014| - )\\s*(\\S.*\\d)$", re.IGNORECASE)
+
+
 def _date_cells(cells: list[str]) -> list[str]:
     """Styles that only a whole column can settle: 201801, 18-Jan (a year or a day?), 01/18 (which half is the year?),
     180131, 01312018, and 2018.1 for October where a spreadsheet dropped the zero. Two-digit styles are read only when
@@ -349,6 +374,10 @@ def _date_cells(cells: list[str]) -> list[str]:
 
     def year(yy):
         return ("20" if int(yy) < 70 else "19") + yy
+
+    spans = [_SPAN.match(c) for c in filled]
+    if len(filled) > 1 and sum(bool(m and _is_date(m[1]) and _is_date(m[2])) for m in spans) > 0.8 * len(filled):
+        return written(_SPAN.pattern, lambda m: m[2])      # 1/1/2019 - 1/31/2019 is the return up to its last day
 
     if share(r"(19|20)\d{2}(0[1-9]|1[0-2])"):
         return written(r"(\d{4})(\d{2})", lambda m: f"{m[1]}-{m[2]}")
@@ -427,6 +456,9 @@ def _rows(text: str) -> tuple[list[list[str]], bool]:
     def row(i, cells):
         out, marks = _Row(cells), set()
         for k, c in enumerate(out):
+            actual = _ACTUAL.match(c)
+            if actual:
+                c = out[k] = actual[1].strip()
             plain = _unmark(c)
             if plain is not None:
                 out[k] = plain
@@ -463,6 +495,21 @@ def _dates_of(data: list[_Row], names: list[str] | None) -> list[str] | None:
     return _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)[1]
 
 
+_ESTIMATE = re.compile(r"\W*(e|est|estimated?|p|prelim|preliminary|provisional|flash)\W*", re.IGNORECASE)
+_SURE = re.compile(r"\W*(f|a|final|actual|confirmed|official)\W*", re.IGNORECASE)
+
+
+def _estimates(cols: list[list[str]], header: list[str] | None) -> list[bool]:
+    """Which rows a column of its own marks as estimates: "Status: Estimate", or E beside F under "Est/Final"."""
+    for i, col in enumerate(cols):
+        said = [v for v in col if not _BLANK.match(v)]
+        if any(map(_ESTIMATE.fullmatch, said)) and all(_ESTIMATE.fullmatch(v) or _SURE.fullmatch(v) for v in said) and (
+                any(re.search(r"\w{3}", v) for v in said) or header and re.search(
+                    r"\b(stat(us|e)?|est(imated?)?|final|prelim(inary)?|actual|flag)\b", header[i])):
+            return [bool(_ESTIMATE.fullmatch(v)) for v in col]
+    return []
+
+
 # Rows for several names in one list: the accounts of a household, a fund and its index, a composite that was renamed.
 # Headings of what was traded, whose rows add up; of facts that aren't names; and of names.
 _TRADED = re.compile(r"\b(symbol|ticker|instrument|market|contract|security|cusip|isin|sedol|sector|asset class|side|"
@@ -473,7 +520,8 @@ _NAMED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|strategy|cl
                     r"partnership|sleeve|mandate|program(me)?|product|model|series|vehicle|class|name|investor|owner)\b")
 _NUMBERED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|client|household|entity|series|class|ids?|code|"
                        r"no|number)\b|#")
-_NOT_NUMBERED = re.compile(r"value|balance|asset|amount|return|equity|fees?\b|number of|# of|%")
+_NOT_NUMBERED = re.compile(r"value|balance|asset|amount|return|equity|fees?\b|number of|no\. of|# of|%|accounts$|"
+                           r"portfolios$")
 _STATE = re.compile(
     r"\W*(final|actual|estimated?|est|prelim(inary)?|audited|unaudited|revised|confirmed|pending|live|open|closed|yes|"
     r"no|y|n|f|e|p|a|true|false|x|buy|sell|long|short|bought|sold|usd|eur|gbp|chf|cad|aud|jpy)\W*", re.IGNORECASE)
@@ -482,6 +530,12 @@ _CALENDAR = re.compile(
     r"fri|sat|sun|(mon|tues|wednes|thurs|fri|satur|sun)day|jan[a-z]*|feb[a-z]*|mar(ch)?|apr(il)?|may|june?|july?|"
     r"aug(ust)?|sep[a-z]*|oct(ober)?|nov[a-z]*|dec[a-z]*|\d{1,2}|(fy|cy|ye|q[1-4])?(19|20)?\d{2}([hq][1-4])?|"
     r"(19|20)\d{2})(\W+|$))+", re.IGNORECASE)
+
+
+def _id_column(said: list[str], head: str) -> bool:
+    """Account numbers and codes: neither a date nor a return."""
+    return bool(said) and all(re.fullmatch("[0-9]+", v) for v in said) and bool(
+        _NUMBERED.search(head)) and not _NOT_NUMBERED.search(head)
 
 
 class _Label(NamedTuple):
@@ -522,7 +576,9 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     def add(cells, head, c, strong):
         here = [cells[i] for i in at]
         said, kinds = [v for v in here if v], set(here)
-        if (len(kinds) < 2 or len(kinds) > 0.6 * len(at) or not strong and sum(map(_statistic, kinds)) > len(kinds) / 2
+        few = len(kinds) <= 0.2 * len(at)
+        if (len(kinds) < 2 or len(kinds) > 0.6 * len(at)
+                or not strong and not few and sum(map(_statistic, kinds)) > len(kinds) / 2
                 or all(map(_STATE.fullmatch, said))
                 or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said)):
             return
@@ -538,8 +594,7 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         cells = ["" if _BLANK.match(v) else re.sub("\\s*[*\u2020\u2021]+$", "", v.strip()) for v in cells]
         some = [v for v in cells if v]
         numbers = sum(map(_is_number, some))
-        if not some or numbers > len(some) / 2 and not (
-                all(re.fullmatch("[0-9]+", v) for v in some) and _NUMBERED.search(h) and not _NOT_NUMBERED.search(h)):
+        if not some or numbers > len(some) / 2 and not _id_column(some, h):
             continue
         strong = bool(_NAMED.search(h))
         add(cells, h, c, strong)
@@ -552,8 +607,8 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     part, starts, own = title, 0, []
     for i, r in enumerate(data):
         said = [c for c in r if c]
-        if i < at[-1] and not _is_date(raw[i]) and len(said) == 1 and not _numeric(said[0]) and not _statistic(
-                said[0]) and len(said[0]) < 80:
+        if i < at[-1] and not _is_date(raw[i]) and len(said) == 1 and not _numeric(said[0]) and len(
+                said[0]) < 80:
             part, starts = said[0], starts + 1
         own.append(part)
     if starts:
@@ -1029,7 +1084,9 @@ def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = N
         by_year = t.years
         every = [c for y in sorted(by_year) for c in by_year[y]]
         euro = _is_euro(every)
-        values = {y: [_clean_number(c, euro) for c in by_year[y]] for y in sorted(by_year)}
+        percent, by = _one_unit(every, euro)
+        values = {y: [_share(_clean_number(c, euro), 1 if "%" in c else by) for c in by_year[y]]
+                  for y in sorted(by_year)}
         flat = [(y, m, v) for y, vs in values.items() for m, v in enumerate(vs, 1) if not math.isnan(v)]
         if len(flat) < 2:
             short += [Left(_row_text(r), "only one return under this name", r.line, stop=True) for r in t.rows
@@ -1039,7 +1096,7 @@ def _fund_table(rows: list[_Row], split: bool, path: str, column: str | None = N
         if any(name == other for other, *_ in found):
             name += f" ({len(found) + 1})"
         frame = pd.DataFrame({name: [v for _, _, v in flat]})
-        signed = frozenset([name]) if _has_pct(every) else frozenset()
+        signed = frozenset([name]) if percent else frozenset()
         twelve = all(len(vs) == 12 for vs in values.values())
         unread, marks = [], []
         for y, vs in values.items():
@@ -1135,8 +1192,15 @@ def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[
     if not header or len(cols) < 2:
         return None
 
-    def most(cells, ok):
-        return len(cells) > 1 and sum(bool(ok(v)) for v in cells) / len(cells) > 0.8
+    rows = list(zip(*cols))
+
+    def most(cells, ok):      # notes and figures below the record, and lines without a number, say nothing about dates
+        fits = [bool(ok(v)) for v in cells]
+        if not any(fits):
+            return False
+        w = [f for k, f in enumerate(fits[:len(fits) - fits[::-1].index(True)])
+             if any(_is_number(c) and c != cells[k] for c in rows[k])]
+        return len(w) > 1 and sum(w) / len(w) > 0.8 and sum(fits) > 0.4 * len(fits)
 
     def find(name):
         shape = re.compile(name + (r"( ?(no\.?|num|number))?" if "day" not in name and "year|" not in name else ""))
@@ -1215,13 +1279,17 @@ def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str
     used, pick, raw = [], -1, None
     for i, col in enumerate(cols):
         cells = _date_cells(col)
-        said = [c for c in cells if not _BLANK.match(c)]
-        if not said or sum(map(_is_date, said)) <= 0.8 * len(said):
+        said, there = [c for c in cells if not _BLANK.match(c)], list(map(_is_date, cells))
+        if not any(there) or header and _id_column(filled[i], head[i]):
             continue
-        if _column_rank(head[i]) < 9 and all(map(_is_number, filled[i])):
+        # Notes and figures below the last date say nothing about the column.
+        top = sum(not _BLANK.match(c) for c in cells[:len(cells) - there[::-1].index(True)])
+        if sum(there) <= 0.8 * top or sum(there) <= 0.4 * len(said):
+            continue
+        if _column_rank(head[i]) < 9 and not _DATE_HEAD.fullmatch(head[i]) and all(map(_is_number, filled[i])):
             continue                                           # a balance of 201,801 is not January 2018
         used.append(i)
-        closes = [bool(re.search(r"exit|clos", head[c])) for c in (i, pick)]
+        closes = [bool(re.search(r"exit|clos|\bend(ing)?\b|\bto\b|through|\bthru\b", head[c])) for c in (i, pick)]
         if pick < 0 or closes[0] and not closes[1]:
             pick, raw = i, cells
     if pick >= 0:
@@ -1486,7 +1554,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
     if split and sum(len(r) == usual for r in data) < 0.8 * len(data):
         raise SystemExit(f"Could not read {path} as a table. Save it as a CSV with one header row, or one number "
                          "per line.")
-    header = [n.lower().replace("_", " ") for n in names] if names else None
+    header = [n.lower().replace("_", " ") for n in names] + [""] * (width - len(names)) if names else None
     for r in data:
         r.extend([""] * (width - len(r)))
     before = data
@@ -1530,6 +1598,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
 
     out, signed, sparse, marked = {}, set(), [], {}
     dated = [bool(raw) and _is_date(raw[k]) for k in range(len(data))]
+    early = _estimates(cols, header) or [False] * len(data)
 
     def table(*args, **more):
         out = Table(*args, sparse=sparse, unused=unused, marked=marked, **more)
@@ -1537,9 +1606,12 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
         return out
 
     for i in range(width):
-        if i in used or i in hold or not filled[i]:
+        if i in used or i in hold or not filled[i] or width > 2 and header and _id_column(filled[i], header[i]):
             continue
         n = _to_number(cols[i])
+        percent, by = _one_unit(cols[i], _is_euro(cols[i]), bool(header) and bool(_PERCENT_NAME.search(header[i])))
+        if by > 1:
+            n = pd.Series([_share(x, by) if x == x and "%" not in c else x for c, x in zip(cols[i], n)], dtype=float)
         share = n.notna().sum() / len(filled[i])
         if share <= 0.5:
             if sum(map(_numeric, cols[i])) > 1:
@@ -1556,13 +1628,13 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
         out[it] = n
         if share <= 0.8:
             sparse.append(it)
-        if _has_pct(cols[i]):
+        if percent:
             signed.add(it)
         # Text where a return should be. Without a date and without a digit it is a note.
         for k, (cell, x) in enumerate(zip(cols[i], n)):
             r = data[k]
             if x == x:
-                if i in r.marks or any(c in r.marks for c in used):
+                if early[k] or i in r.marks or any(c in r.marks for c in used):
                     marked.setdefault(it, []).append(raw[k] if raw else f"row {r.line}")
             elif _said(cell) and (dated[k] or re.search(r"\d", cell) and (not raw or any(map(_numeric, r)))):
                 unused.append(Left(cell, "not a number we can read", r.line, at=i, cell=split and width > 1, stop=True,
