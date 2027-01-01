@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), G = require("../grid.js"), T = require("../trackrecord.js"), C = require("../composite.js"), S = require("../factsheet.js"), F = require("../feecheck.js"), P = require("../proof.js"), I = require("../ingest.js"), X = require("../vendor/xlsx.full.min.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const near = (a, b, m, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${m || ""} ${a} vs ${b}`), me = (y, m) => new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 const months = (y0, n, f, head = "Month,Gross") => head + "\n" + Array.from({ length: n }, (_, i) => me(y0, i + 1) + "," + f(i)).join("\n") + "\n", stops = (f, re) => assert.throws(f, (e) => e instanceof P.ProofError && re.test(e.message), String(re));
 const base = { today: "2026-12-24", asOf: "2026-09-30", firm: "F", strategy: "Core", about: "x", risks: "y", dividends: "yes", cover: "all", fee: 0.01 }, go = (x) => S.build({ ...base, ...x }), has = (s, id) => s.findings.some((f) => f.id === id);
@@ -37,7 +38,7 @@ test("accounts: totals, transfers, and every way of leaving an account out", () 
 });
 
 test("choosing columns: contents matter as well as names, close calls are reported, and a choice overrides the guess", () => {
-  const f = "Account,Fee,Total Fee,Value\nA,1250,1300,500000\nB,1000,1040,400000\n", asked = (() => { try { F.billing(f); } catch (x) { return x; } })(); assert.ok(asked && asked.ask); assert.deepEqual(asked.grid.must, ["fee"]); assert.deepEqual(asked.grid.mustCols, [1, 2]); assert.equal(F.billing(f, { fee: 2 }).map.fee, 2); assert.equal(F.billing(f, { fee: 2 }).doubts.length, 0);
+  const f = "Account,Fee,Total Fee,Value\nA,1250,1300,500000\nB,1000,1040,400000\n", asked = (() => { try { F.unasked.billing(f); } catch (x) { return x; } })(); assert.ok(asked && asked.ask); assert.deepEqual(asked.grid.must, ["fee"]); assert.deepEqual(asked.grid.mustCols, [1, 2]); assert.equal(F.billing(f, { fee: 2 }).map.fee, 2); assert.equal(F.billing(f, { fee: 2 }).doubts.length, 0);
   assert.equal(F.billing("Account,Value,Fee,Custodian\nA,1,1,Schwab").map.cust, -1); assert.equal(F.billing("Account Owner,Account Number,Value,Fee\nPat,77,1,1").map.account, 1); assert.equal(F.billing("Account,Value,Fee,Household\nDay,1,1,Day\nB,1,1,Day").line, 1);
   let e; try { F.billing("Account,Value\nA,1"); } catch (x) { e = x; } assert.match(e.message, /Fee charged column .*Choose it below/); assert.equal(e.grid.rows.length, 1);
   const k = G.keyer([["00123", "7-1"], ["123", "71"]]); assert.equal(k("00123"), k("123")); assert.equal(k("7-1"), k("71")); const j = G.keyer([["0012", "12"]]); assert.notEqual(j("0012"), j("12"));

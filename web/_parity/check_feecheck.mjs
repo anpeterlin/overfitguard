@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), P = require("../proof.js"), T = require("../trackrecord.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const near = (a, b, m, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${m || ""} ${a} vs ${b}`);
 const S = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 3e6, rate: 0.008 }, { upTo: Infinity, rate: 0.006 }] };
 const base = { ppy: 4, days: "period", from: "2026-07-01", to: "2026-09-30", households: true, schedule: S, minimum: 0, tolerance: 1 };
@@ -71,7 +72,7 @@ test("deposits and withdrawals are adjusted for by the day, on opening or closin
 test("ordinary exports that once gave a wrong answer without saying so", () => {
   const T2 = (rows) => rows.join("\n"), B = (rows, x) => F.check({ ...base, ...x, billing: T2(rows) });
   let r = go([["A", 5e5, 1875]], "Account,Agreed rate\nA,"), n = F.check({ ...base, billing: "Account,Value,Rate,Fee\nA,500000,1.50%,1875" }); assert.equal(Math.round(r.over), 625); assert.equal(Math.round(n.over), 625); assert.ok(n.notes.some((x) => /own rates/.test(x)));   // the billing file's rate is not the agreed rate
-  assert.equal(Math.round(B(["Account,Value,Prior Quarter Fee,Current Fee", "A,500000,1250,3000"]).over), 1750); assert.equal(Math.round(B(["Account,Annual Fee,Quarterly Fee,Prior Value,Current Value", "A,5000,1250,1,500000"]).expected), 1250); stops(() => B(["Account,Assets Held Away,Market Value,Gross Fee,Net Fee", "A,9,500000,1500,1250"]), /for A, \u201cNet Fee\u201d is \$1,250\.00 and \u201cGross Fee\u201d is \$1,500\.00\. Choose the advisory fee for this period, without planning fees, taxes or amounts from earlier periods/);
+  assert.equal(Math.round(B(["Account,Value,Prior Quarter Fee,Current Fee", "A,500000,1250,3000"]).over), 1750); assert.equal(Math.round(B(["Account,Annual Fee,Quarterly Fee,Prior Value,Current Value", "A,5000,1250,1,500000"]).expected), 1250); stops(() => F.unasked.billing("Account,Assets Held Away,Market Value,Gross Fee,Net Fee\nA,9,500000,1500,1250\n", null, "end"), /^Account A has \$1,500\.00 under \u201cGross Fee\u201d and \$1,250\.00 under \u201cNet Fee\u201d\. Which amount should your agreed rate give\?/);
   r = B(["Household,Account,Value,Fee", "Smith,A,1000000,2500", ",B,1000000,2500", "Jones,C,500000,1250"]); assert.equal(Math.round(r.over), 500); assert.ok(r.notes.some((x) => /row above/.test(x)));                                          // a merged cell
   r = F.check({ ...base, billing: "Account,Value,Fee,Custodian value\nA,500000,1250,0" }); assert.deepEqual([r.bad[0].cause, Math.round(r.over)], ["stale", 1250]);
   r = B(["Client Fee Summary", "Run date,10/2/2026", "Account,Value,Fee", "A,500000,1250", "Smith Total,500000,1250", "Report Total,500000,1250", "", "Account Fees are calculated on the last day of each quarter and are for information only."]); assert.equal(r.rows.length, 1); near(r.billed, 1250); assert.equal(r.reads.billing.skipped.length, 3); assert.equal(r.loose.length, 0);

@@ -82,7 +82,9 @@ export function open(path, o = {}) {
   win.add = async (e, ...files) => { e = win.$(e); e.files = files.map(([n, t]) => new File([t], n)); e.fire("input"); e.fire("change"); await win.settle(); };
   win.press = async (e) => { (typeof e === "string" ? win.$(e) : e).click(); await win.settle(); };
   /** Presses "This is right" under every file that waits for it. */
-  win.right = async () => { for (let i = 0; i < 12; i++) { const b = win.document.querySelector(".right .btn"); if (!b) return; b.click(); await win.settle(); if (win.document.querySelector(".right .btn") === b) return; } };
+  /** Answers the questions above the tables of columns: said = {part of the question: part of the answer}, else the one marked as likely. */
+  win.answer = async (said = {}) => { for (let i = 0; i < 30; i++) { const s = win.document.querySelectorAll("select[data-z]").find((x) => x.value === "?"); if (!s) return; const ask = s.parentNode.textContent, k = Object.keys(said).find((q) => ask.includes(q)), o = s.options.find((x) => (k ? x.textContent.includes(said[k]) : /\(likely\)/.test(x.textContent))); if (!o) throw new Error("no such answer: " + ask); s.value = o.value; s.fire("input"); s.fire("change"); await win.settle(); } };
+  win.right = async () => { await win.answer(); for (let i = 0; i < 12; i++) { const b = win.document.querySelector(".right .btn"); if (!b) return; b.click(); await win.settle(); if (win.document.querySelector(".right .btn") === b) return; } };
   /** Works out the result. as = "is": without confirming the columns first. */
   win.submit = async (as) => { if (as !== "is") await win.right(); win.$("f").querySelector("button[type=submit]").click(); await win.settle(); };
   win.shown = (id) => { for (let e = win.$(id); e; e = e.parentNode) if (e.hidden) return false; return !!win.$(id); };

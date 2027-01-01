@@ -40,9 +40,11 @@
         if (t) { t.files.push(i); t.names.push(f.name); auto.forEach(function (q, k) { if (q.need && !t.auto[k].need) { t.auto[k] = q; } }); } else T.list.push(t = { files: [i], names: [f.name], auto: auto, rest: g.rest, also: f.also || '' }); (t.grids = t.grids || []).push.apply(t.grids, g.pieces || [g]);
       });
       if (C.every) T.list.forEach(function (t) { t.auto = C.columns(t.grids[0], null, Object.assign({ grids: t.grids }, about())); });
-      if (C.every) { var all = [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok && x.touched; }).map(function (x) { return answered(x).map(function (q) { q.t = 1; return q; }); }))); all.sets = T.kept; T.list.forEach(function (t) { var r = T.sample ? { l: t.auto } : C.recall(t.auto, all); t.l = r.l; t.ok = T.sample; t.maybe = r.same; t.by = null; }); return; }
+      if (C.every) { var all = [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok && x.touched; }).map(function (x) { return answered(x).map(function (q) { q.t = 1; return q; }); }))); all.sets = T.kept; T.list.forEach(function (t) { var r = T.sample ? { l: likely(t.auto) } : C.recall(t.auto, all); t.l = r.l; t.ok = T.sample; t.maybe = r.same; t.by = null; }); return; }
       T.list.forEach(function (t) { var hit = null; T.kept.forEach(function (k) { var r = C.recall(t.auto, k); if (r.same) { hit = r; t.by = k; } }); t.plain = !hit && !!C.plain && C.plain(t.auto); t.ok = T.sample || !!hit || t.plain; t.l = hit ? hit.l : T.sample ? t.auto : C.recall(t.auto, [].concat.apply([], T.kept.concat(was.filter(function (x) { return !x.ok; }).map(answered)))).l; });
     };
+    /** Our own example comes with its answers. */
+    function likely(l) { for (var i = 0; i < 20; i++) { var q = (l.quiz || []).filter(function (x) { return !x.v; })[0]; if (!q) break; l = C.reply(l, q.id, q.likely); } return l; }
     T.map = function (i) { var t = T.list.filter(function (x) { return x.files.indexOf(i) >= 0; })[0]; return t ? C.mapOf(t.l) : null; };
     /** Fills in each table from what the reading really uses: the entries of every file, and the accounts of the whole box. Says then whether an earlier answer covers it. */
     T.fill = function (look, list) {
@@ -52,13 +54,13 @@
     /** What to put the focus on for it. */
     T.at = function () { var t = T.open(); return t && t.el ? asked1(t.el) || t.el.querySelector('.right .btn') : null; };
     /** The first question of a table: which use, or how often when the use is known. */
-    function asked1(el) { var r = el.querySelector('tr.ask'), s = r && r.querySelector('select'); return s && s.value !== '?' && r.querySelector('select[data-e]') || s; }
+    function asked1(el) { var z = el.querySelector('.quiz.ask select'); if (z) return z; var r = el.querySelector('tr.ask'), s = r && r.querySelector('select'); return s && s.value !== '?' && r.querySelector('select[data-e]') || s; }
     /** look(t) -> the grid of its first file as read with the choices so far, or null. */
     T.draw = function (id, look) {
       T.list.forEach(function (t, n) {
         var d = t.el = document.createElement('div'); d.className = 'map'; d.id = id + '-t' + n; el.appendChild(d); var g = C.every ? null : look(t.files[0], C.mapOf(t.l)), l = C.every ? t.l : t.l = g ? C.columns(g, t.l) : t.l, again = function (at, msg) { redo(); var x = at && document.getElementById(at); if (x) x.focus({ preventScroll: true }); void msg; };
-        OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, ok: t.ok, sample: T.sample, plain: t.plain, skipped: g ? g.skipped : t.skipped || [], how: t.ok && t.by ? 'Read the way you confirmed on ' + long(lastOn(t.by)) + ': ' : '', said: t.l.gone ? 'Last time there was also ' + t.l.gone.map(function (x) { return '\u201c' + x + '\u201d'; }).join(', ') + '. It isn\u2019t in this file.' : '', rest: t.rest, msg: t.msg }, {
-          use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); },
+        OGGrid.table(d, { id: d.id, name: t.names[0], also: t.names.length > 1 ? ' and ' + (t.names.length - 1) + (t.names.length === 2 ? ' more file' : ' more files') + ' with the same columns' : t.also, l: l, quiz: l.quiz, ok: t.ok, sample: T.sample, plain: t.plain, skipped: g ? g.skipped : t.skipped || [], how: t.ok && t.by ? 'Read the way you confirmed on ' + long(lastOn(t.by)) + ': ' : '', said: t.l.gone ? 'Last time there was also ' + t.l.gone.map(function (x) { return '\u201c' + x + '\u201d'; }).join(', ') + '. It isn\u2019t in this file.' : '', rest: t.rest, msg: t.msg }, {
+          use: function (j, k, at) { t.l = C.choose(t.l, j, k === '?' ? null : k); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); }, reply: function (q, v, at) { t.l = C.reply(t.l, q, v); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); }, often: function (j, n, at) { t.l = C.choose(t.l, j, null, n); t.ok = t.plain = false; t.by = null; t.touched = true; t.msg = ''; T.touched = true; again(at); },
           right: function () { t.msg = C.unsaid(t.l) || t.bad || ''; if (t.msg) { redo(); var x = asked1(t.el) || t.el.querySelector('.right .btn'); if (x) x.focus(); return; } keep1(t); redo(); var y = T.at() || t.el.querySelector('summary'); if (y) y.focus({ preventScroll: true }); } });
       });
     };

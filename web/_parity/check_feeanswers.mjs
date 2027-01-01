@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), B = require("../feebill.js"), Y = require("../feeyear.js"), P = require("../proof.js"), { open } = await import("./page.mjs");
+(await import("./clerk.mjs")).likely(F, {}, false);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const S = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 3e6, rate: 0.008 }, { upTo: Infinity, rate: 0.006 }] }, base = { ppy: 4, days: "period", from: "2026-07-01", to: "2026-09-30", households: true, schedules: [S], minimum: 0, tolerance: 1, basis: "end" }, M = { firm: "Firm A", prepared: "2026-10-01", files: [] };
 const check = (billing, x = {}) => F.check({ ...base, billing, ...x }), bill = (billing, x = {}) => B.run({ ...base, billing, ...x }), stop = (f) => { try { f(); } catch (e) { assert.ok(e instanceof P.ProofError, e.stack); return e; } assert.fail("it went ahead"); }, bad = (r) => r.bad.map((x) => [x.id, x.charged, x.expected]), fees = (b) => Object.fromEntries(b.r.rows.map((x) => [x.id, x.charged])), csv = (l) => l.map((r) => r.join()).join("\n") + "\n";
 const filled = async (at) => { const w = await open(at); w.type("from", "2026-07-01"); w.type("to", "2026-09-30"); [["1000000", "1"], ["3000000", "0.8"], ["", "0.6"]].forEach(([u, r], i) => { w.type(w.document.querySelectorAll("[data-u]")[i], u); w.type(w.document.querySelectorAll("[data-r]")[i], r); }); return w; };
@@ -20,14 +21,16 @@ test("assets left out are held against the billing file's own columns, and never
   }
 });
 
-test("when nothing settles it and the heading says billable or net, we ask, in the fee check, fee billing and the yearly test", async () => {
+test("when nothing settles it we ask, whatever the heading says, in the fee check, fee billing and the yearly test", async () => {
   const q = stop(() => check(one("Billable Value"), { terms: LEFT })); assert.match(q.message, /leaves out \$50,000\.00 for 1001, and \u201cBillable Value\u201d is \$900,000\.00\. Does that still include the assets left out\?/); assert.deepEqual(stop(() => bill(csv([["Account", "Billable Value"], ...net.map((l) => [l[0], l[2]])]), { terms: LEFT })).left, q.left);
   const off = { terms: LEFT, notSaid: ["left=off|Billable Value"] }, still = { terms: LEFT, notSaid: ["left=in|Billable Value"] }, r = check(one("Billable Value"), off); assert.deepEqual(bad(r), []); assert.equal(check(one("Billable Value"), still).over, 375); assert.deepEqual(fees(bill(one("Billable Value").replace(/,[^,\n]*$/gm, ""), off)), right);
   // the answer is kept with the record, and the heading it was about decides whether it still counts
   const s = F.readSnapshot(F.reportHtml(r, { ...M, full: true })); assert.deepEqual(s.settings.notSaid, off.notSaid); assert.ok(stop(() => check(one("Billed Value"), off)).left);
   const files = [0, 1, 2, 3].map((i) => ({ name: `Q${i + 1} 2026.csv`, csv: one("Billable Value") })), yr = { ...base, first: "2026-01-01", files }; assert.ok(stop(() => Y.test({ ...yr, terms: LEFT })).left); const y = Y.test({ ...yr, ...off }); assert.deepEqual([y.over, y.under], [0, 0]);
-  // plain headings, a file with its own column, and a list with nothing left out: no question
-  assert.equal(check(one("Market Value", net.map((l) => [l[0], 0, l[1], l[3]])), { terms: LEFT }).bad.length, 0); assert.equal(check(one("Billable Value"), { terms: "Account,Assets Left Out\n1001,\n1002,\n1003,0\n" }).bad.length, 0);
+  // a plain heading is asked about too: both readings are possible, and the fees differ
+  for (const h of ["Market Value", "Value", "Account Value", "AUM", "Managed Assets", "Supervised Assets", "Eligible Assets", "Adjusted Value", "Total Managed Value"]) { const f = one(h); assert.ok(stop(() => check(f, { terms: LEFT })).left, h); assert.deepEqual(bad(check(f, { terms: LEFT, notSaid: ["left=off|" + h] })), [], h); assert.equal(check(f, { terms: LEFT, notSaid: ["left=in|" + h] }).over, 375, h); assert.ok(stop(() => bill(csv([["Account", h], ...net.map((l) => [l[0], l[2]])]), { terms: LEFT })).left, h); }
+  // a file with its own column, and a list with nothing left out: no question
+  assert.equal(check(one("Billable Value"), { terms: "Account,Assets Left Out\n1001,\n1002,\n1003,0\n" }).bad.length, 0);
   assert.equal(check("Account,Total Value,Excluded Assets,Billable Value,Fee\n1001,950000,50000,900000,2250\n1002,400000,0,400000,1000\n1003,700000,100000,600000,1500\n", { terms: LEFT }).bad.length, 0);
   for (const [at, file, done] of [["/fee-check", one("Billable Value"), /All 3 fees match/], ["/fee-billing", one("Billable Value").replace(/,[^,\n]*$/gm, ""), /\$4,750\.00/]]) {
     const w = await filled(at); await w.add("bill", ["f.csv", file]); await w.add("terms", ["t.csv", LEFT]); if (at === "/fee-billing") w.type("firm", "Firm A"); await w.submit(); const s = w.$("termsMap").querySelector('[data-id="left"]') || [...w.$("termsMap").querySelectorAll("select")].find((x) => [...x.querySelectorAll("option")].some((o) => o.getAttribute("value") === "off")); assert.ok(s, at + w.$("termsMap").textContent); assert.match(w.$("termsMap").textContent, /Does \u201cBillable Value\u201d still include the assets left out\?/);

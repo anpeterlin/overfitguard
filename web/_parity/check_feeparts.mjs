@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), B = require("../feebill.js"), Y = require("../feeyear.js"), P = require("../proof.js"), { open } = await import("./page.mjs");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const S = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 3e6, rate: 0.008 }, { upTo: Infinity, rate: 0.006 }] }, base = { ppy: 4, days: "period", from: "2026-07-01", to: "2026-09-30", households: true, schedules: [S], minimum: 0, tolerance: 1, basis: "end" }, M = { firm: "Firm A", prepared: "2026-10-01", files: [] };
 const check = (billing, x = {}) => F.check({ ...base, billing, ...x }), stop = (f) => { try { f(); } catch (e) { assert.ok(e instanceof P.ProofError, e.stack); return e; } assert.fail("it went ahead"); }, plain = (h) => h.replace(/<\/(p|tr|h3|li|td|th)>/g, "\n").replace(/<[^>]+>/g, " ").replace(/ +/g, " ");
 /** 1002 has the amount e beside a fee that is d away from the right $1,000. */
@@ -18,7 +19,7 @@ test("an amount for an earlier period is set aside: it neither makes a right fee
     assert.ok(n.includes(`We set aside $150.00 charged under \u201c${p}\u201d (1002), which is for an earlier period.`) && n.includes(`The fees we tested, $6,000.00, and what we set aside, $150.00, make $6,150.00, the total under \u201c${t}\u201d.`), n);
     // in the result, in the table of columns and in the sealed record, with the same answer when the record is opened again
     const html = F.reportHtml(up, { ...M, full: true }), s = F.readSnapshot(html); assert.match(plain(F.body(up, M)), new RegExp(`Set aside, and not tested: \\$150\\.00 charged under \u201c${p}\u201d\\.`)); assert.match(plain(html), /Set aside\n/); assert.deepEqual(s.rows.at(-1), ["Set aside, and not tested", `$150.00 charged under \u201c${p}\u201d`]); assert.match(F.csv(up), /,set_aside\n[^]*\n1002,.*,150\.00\n/);
-    const l = F.columns(up.reads.billing), q = l.find((z) => z.name === p); assert.equal(F.label(q.use), "From an earlier period, set aside"); assert.match(q.note, /\$150\.00 charged/); assert.equal(F.unsaid(l), "");
+    const l = F.columns(up.reads.billing), q = l.find((z) => z.name === p); assert.match(q.says, /^Set aside/); assert.match(q.note, /\$150\.00 charged/); assert.equal(F.unsaid(l), "");
   }
   // no total beside it: a correction stands beside the fee, and the fee is tested as it is
   assert.deepEqual(brief(check(file("Management Fee", "Prior Period Adjustment", "", 0, 150))), [[], [], [["Prior Period Adjustment", 150, 0]]]); assert.deepEqual(brief(check(file("Management Fee", "Prior Period Adjustment", "", 150, -150)))[0], [["1002", 1150, 1000]]);
@@ -27,7 +28,8 @@ test("an amount for an earlier period is set aside: it neither makes a right fee
 test("planning fees, taxes and late charges are not the advisory fee, and the question names the fee to choose", () => {
   for (const [p, t] of [["Financial Planning Fee", "Total Fee"], ["Sales Tax", "Total Due"], ["Late Charge", "Total Due"], ["Performance Fee", "Total Fees"]]) { const r = check(file("Advisory Fee", p, t, 0, 300)); assert.deepEqual(brief(r), [[], [], [[p, 300, 0]]], p); assert.deepEqual(brief(check(file("Advisory Fee", p, t, 300, -300)))[0], [["1002", 1300, 1000]], p); }
   // two columns of fees with nothing that joins them
-  const two = "Account,Value,Advisory Fee,Total Billed\n1001,900000,2250,2250\n1002,400000,1000,1300\n"; assert.match(stop(() => check(two)).message, /for 1002, .*Choose the advisory fee for this period, without planning fees, taxes or amounts from earlier periods/);
+  const two = "Account,Value,Advisory Fee,Total Billed\n1001,900000,2250,2250\n1002,400000,1000,1300\n"; assert.match(stop(() => F.unasked.check({ ...base, billing: two })).message, /^Account 1002 has \$1,000\.00 under \u201cAdvisory Fee\u201d and \$1,300\.00 under \u201cTotal Billed\u201d\. Which amount should your agreed rate give\? Answer below\.$/);
+  const both = check(two); assert.deepEqual([both.bad.length, both.loose.map((x) => [x.id, x.cause, x.gap])], [0, [["1002", "gap", 300]]]);
   // less, when it is taken off
   assert.ok(check("Account,Value,Gross Fee,Prior Period Credit,Net Fee\n1001,900000,2250,100,2150\n1002,400000,1000,0,1000\n").notes.some((n) => n.includes("\u201cGross Fee\u201d less \u201cPrior Period Credit\u201d")));
 });
@@ -43,7 +45,7 @@ test("an adjustment for money that moved belongs to the period before when fees 
 test("a heading that can mean two things is asked about once, only when it changes an answer, and the page follows the button", async () => {
   const ask = check(file("Net Fees", "Adjustments", "Net Due", 0, 150)); assert.deepEqual([ask.over, ask.partAsks.map((q) => [q.head, q.how, q.fits.length])], [0, [["Adjustments", "when", 1]]]); const t = plain(F.body(ask, M)); assert.match(t, /What is \u201cAdjustments\u201d for\?/); assert.doesNotMatch(t, /fees match/); assert.equal(F.letters(ask, M, 0, "2026-10-01"), null);
   // a credit that hides a wrong fee, and one this period's fee needed
-  const hid = check(file("Net Fees", "Adjustments", "Net Due", 150, -150)); assert.equal(hid.partAsks.length, 1); assert.deepEqual(brief(check(file("Net Fees", "Adjustments", "Net Due", 150, -150), { maps: { billing: roles(file("Net Fees", "Adjustments", "Net Due", 150, -150), { Adjustments: "past" }) } }))[0], [["1002", 1150, 1000]]);
+  const hides = file("Net Fees", "Adjustments", "Net Due", 150, -150), told = (u) => check(hides, { maps: { billing: roles(hides, u) } }); assert.match(stop(() => F.unasked.check({ ...base, billing: hides })).message, /Which amount should your agreed rate give/); assert.equal(told({ "Net Fees": "fee" }).partAsks.length, 1); assert.equal(told({ "Net Due": "fee" }).bad.length, 0); assert.deepEqual(brief(told({ "Net Fees": "fee", Adjustments: "past" }))[0], [["1002", 1150, 1000]]);
   // nothing in the column, or nothing it could change: no question
   for (const c of [file("Net Fees", "Adjustments", "Net Due", 0, 0), file("Net Fees", "Adjustments", "Net Due", 0, 0.5), file("Management Fee", "Discount", "Net Fee", 100, -100), "Account,Value,Fee\n1001,900000,2250\n1002,400000,1000\n"]) { const r = check(c); assert.deepEqual([r.bad.length, r.loose.length, r.partAsks.length], [0, 0, 0], c); }
   // on the page

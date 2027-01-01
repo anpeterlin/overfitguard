@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), B = require("../feebill.js"), Y = require("../feeyear.js"), P = require("../proof.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const S = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: Infinity, rate: 0.008 }] }, base = { ppy: 4, days: "period", from: "2026-07-01", to: "2026-09-30", households: true, schedules: [S], minimum: 0, tolerance: 1, basis: "end" }, M = { firm: "Firm A", prepared: "2026-10-01", files: [], full: true }, Q = [["2026-01-01", "2026-03-31"], ["2026-04-01", "2026-06-30"], ["2026-07-01", "2026-09-30"], ["2026-10-01", "2026-12-31"]], PS = Y.periods("2026-01-01", 4);
 const bill = (billing, terms = null, x = {}) => B.run({ ...base, billing, terms, ...x }), check = (billing, terms = null, x = {}) => F.check({ ...base, billing, terms, ...x }), record = (b) => F.readSnapshot(B.reportHtml(b, M)), at = (q) => ({ from: Q[q][0], to: Q[q][1] }), notes = (r) => r.notes.join("\n"), says = (b) => b.problems.map((p) => p.id + ": " + p.text).join("\n");
 const year = (recs, x = {}) => Y.run({ ...base, terms: null, ...x, periods: Y.gather(recs.map((r, i) => Y.sort({ ...Y.fromRecord(r, "r" + i), sha256: "h" + i }, PS, x.basis || "end", {})), PS, x.basis || "end") }), way = (y, name) => y.ways.find((w) => w[0] === name)[1];
