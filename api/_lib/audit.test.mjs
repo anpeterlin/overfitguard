@@ -166,3 +166,11 @@ test('a refunded subscription is not a sale, and our own test orders are not cus
   const many = [1, 2, 3, 4, 5, 6, 7].map((n) => sub(n)), w = world({ now: NOW, sessions: many, charges }); assert.equal((await overview({ env: ENV, db: dbFrom(ENV, w.fetch), now: NOW, fetchImpl: w.fetch })).customers.find((c) => c.id === 'cs_s1').state, 'refunded');      // many buyers: one list instead of a question for each
   const a = world({ now: NOW, sessions: [sub(1)], charges }), r = resp(); await account({ method: 'GET', headers: signed }, r, { env: ENV, verify: async () => ({ email: 's1@firm.com', sub: 'u1', amr: [{ method: 'otp' }] }), fetchImpl: a.fetch, now: NOW }); assert.deepEqual(r.body.payments.map((p) => [p.state, p.refunded]), [['refunded', '$149.00']]);
 });
+
+test('the same browser error three times in a day is worth an email that day; two, or old ones, wait for Monday; what the browser wrote is not repeated', () => {
+  const sec = Date.parse('2027-01-15T15:17:00Z') / 1000, e = (h, page_url = 'https://www.overfitguard.com/web?signin=1', message = 'OGIngest is not defined') => ({ created_at: new Date((sec - h * 3600) * 1000).toISOString(), message, page_url });
+  const said = (errors) => alerts({ customers: [], emails: [], errors, lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec }).filter((a) => a.today);
+  assert.match(said([e(1), e(2, 'https://www.overfitguard.com/web'), e(25)])[0].text, /A page may be broken.* 3 times in the last day on \/web\./);
+  assert.equal(said([e(1), e(2)]).length, 0); assert.equal(said([e(1), e(2), e(30)]).length, 0); assert.equal(said([e(1), e(2), e(3, 'https://www.overfitguard.com/proof')]).length, 0);
+  const odd = said([1, 2, 3].map((h) => e(h, 'https://x.test/<b>pay here</b>', 'Call 555'))); assert.equal(odd.length, 1); assert.doesNotMatch(odd[0].text, /pay here|555/);
+});
