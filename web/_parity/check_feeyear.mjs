@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url), Y = require("../feeyear.js"), F = require("../feecheck.js"), B = require("../feebill.js"), P = require("../proof.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const near = (a, b, m, e = 0.0051) => assert.ok(Math.abs(a - b) < e, `${m || ""} ${a} vs ${b}`), DAY = 864e5, iso = (d) => new Date(d).toISOString().slice(0, 10), cents = (x) => Math.round(x * 100) / 100;
 const S = { method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: 3e6, rate: 0.008 }, { upTo: Infinity, rate: 0.006 }] }, base = { first: "2026-01-01", ppy: 4, days: "period", households: true, schedules: [S], minimum: 0, tolerance: 1, basis: "end" }, PS = Y.periods("2026-01-01", 4), PM = Y.periods("2026-01-01", 12), M = { firm: "Firm A", prepared: "2027-01-10", files: [] };
 const q = (...rows) => "Account,Value,Fee\n" + rows.map((r) => r.join(",")).join("\n") + "\n", go = (qs, terms, x = {}) => Y.test({ ...base, terms, files: qs.map((c, i) => c && { name: `Q${i + 1} 2026.csv`, csv: c }).filter(Boolean), ...x }), stops = (f, re) => assert.throws(f, (e) => e instanceof P.ProofError && re.test(e.message), String(re));

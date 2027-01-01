@@ -116,11 +116,18 @@
   var SUMMED = /^\W*(grand |sub)?total( (weight|weights|allocation|portfolio|invested|investments|exposure|holdings|positions))?s?\W*(%|\(%\))?\W*$/i;
   /** Commas as decimal marks, going by every number in the file. */
   function pointed(t, dc) { var c = []; t.rows.forEach(function (r) { r.forEach(function (x, j) { if (j !== dc && isFinite(I.cleanNum(x))) c.push(x); }); }); var euro = I.commaIsPoint(c, t.semi); return function (s) { return I.cleanNum(s, euro); }; }
+  /** The column of dates to use when a file has several, and what was done; the file is refused when the dates don't say it. Weights stand at the start of a period as well as at its end, so there only columns that say the same will do. */
+  function dateCol(t, dc, what, either) {
+    var w = I.whichDates(t.head, t.rows), q = function (h) { return h ? '\u201c' + h + '\u201d' : 'one without a heading'; }; if (!w) return { c: dc, note: '' };
+    if (!w.how || either && w.how !== 'same') fail('The ' + what + ' file has several columns of dates: ' + [w.used].concat(w.others).map(q).join(' and ') + '. Keep only the column with the date of each ' + (either ? 'holding' : 'price') + ', and add the file again.');
+    return { c: w.c, note: I.dateNote(w, true).replace(/^Your file has \d+ columns of dates\. /, '') };
+  }
   /** Holdings: one column per symbol (weights), or rows of date, symbol, weight. -> [{day, w:{SYM:weight}}] ascending. `dayFirst` = how to read dates that fit both ways. */
   function readHoldings(text, dayFirst) {
     var t = table(text, 'holdings', 1), low = t.head.map(function (h) { return h.toLowerCase(); });
     var find = function (re) { return low.findIndex(function (h) { return re.test(h); }); };
     var sc = find(TICK) >= 0 ? find(TICK) : find(SYMBOL), open = [], left = null, used = null, wc = find(/weight|alloc|%|percent/), dc = Math.max(0, find(/date|day|month/)), money = wc < 0 && sc >= 0 ? find(/^(market|position|ending|current|mkt)?[\s_.]*(value|val|mv)([\s_(]*(usd|\$|base|local)\)?)?$/) : -1;
+    var many = dateCol(t, dc, 'holdings', true); dc = many.c;
     if (sc >= 0 && wc < 0 && money < 0) fail('The holdings file lists symbols but has no column of weights or market values.');
     var ds = days(t.rows.map(function (r) { return r[dc]; }), 'holdings', dayFirst, t.rows), by = {}, max = 0, num = pointed(t, dc), dates = { order: ds.order, open: ds.open };
     if (sc >= 0) used = [t.head[sc], t.head[money >= 0 ? money : wc]];                    // said on the page: with one row for each symbol we choose the column
@@ -161,7 +168,7 @@
 
   /** Prices or periodic returns, one column per symbol. -> {days, r:{SYM:[return|NaN]}, kind} ascending */
   function readMarket(text, dayFirst) {
-    var t = table(text, 'price', 2), dc = Math.max(0, t.head.findIndex(function (h) { return /date|day|month/i.test(h); }));
+    var t = table(text, 'price', 2), dc = Math.max(0, t.head.findIndex(function (h) { return /date|day|month/i.test(h); })), many = dateCol(t, dc, 'price'); dc = many.c;
     var low = t.head.map(function (h) { return h.toLowerCase(); }), sc = low.findIndex(function (h) { return SYMBOL.test(h); }), used = null;
     if (sc >= 0) {                                                           // one row per symbol per date: turn it into one column per symbol
       var when = days(t.rows.map(function (r) { return r[dc]; }), 'price', dayFirst, t.rows), tot = t.head.map(function (h, j) { return j !== dc && running(h, pace(when), t.rows.map(function (r) { return r[j] || ''; })); }), pc = [/adj/, /total return|^(monthly |daily |weekly )?(return|ret)s?$/, /close|price|nav|value/, /return|\bret\b/].reduce(function (f, re) { return f >= 0 ? f : low.findIndex(function (h, j) { return re.test(h) && !tot[j]; }); }, -1);
@@ -196,7 +203,7 @@
       still[s].forEach(function (x, i) { if (x && (!levels || i && cols[s][i - 1] > 0)) cols[s][i] = levels ? cols[s][i - 1] : 0; });        // one column blank on a closed day: it didn't move
       r[s] = levels ? cols[s].map(function (x, i) { return i && cols[s][i - 1] > 0 ? x / cols[s][i - 1] - 1 : NaN; }) : cols[s].map(function (x, i) { return signed[s] ? (signed[s][i] ? x : x / 100) : percent ? x / 100 : x; });
     });
-    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates, totals: totals, used: used };
+    return { days: idx.map(function (i) { return ds[i]; }), r: r, kind: levels ? 'prices' : 'returns', asPercent: percent && plain, asFraction: !levels && plain && !percent, doubt: !levels && plain && mid > line / 2 && mid < line * 7, dates: dates, totals: totals, used: used, dateNote: many.note };
   }
 
   var isCash = function (s) { return /^(CASH|USD|CASH (&|AND) .*|US DOLLARS?|\$CASH)$/.test(s); };       // earns nothing unless the price file says otherwise
@@ -329,6 +336,7 @@
     // 4. costs, fees, luck
     var drag = S.same.annual - S.net.annual;
     if (lag && S.same.annual - S.next.annual > 0.005 && !F.some(function (f) { return f.id === 'timing'; })) F.push({ level: 'check', id: 'lagnote', title: 'The result depends heavily on trade timing', text: 'Trading the same ' + unit + ' would show ' + pct(S.same.annual) + ' instead of ' + pct(S.next.annual) + '. State clearly when trades are assumed to happen.' });
+    if (M.dateNote) F.push({ level: 'check', id: 'dates', title: 'Your price file has more than one column of dates', text: M.dateNote });
     if (!lag) F.push({ level: 'check', id: 'open', title: 'You told us the holdings were in place before each ' + unit + ' began', text: 'We took that as given. Keep evidence of when each signal was calculated and traded. If they were chosen at the end of the ' + unit + ', the result is wrong.' });
     var active = B ? rows.net.map(function (x, i) { return x - B[i]; }) : rows.net, V = OG.validate(active, { nTrials: a.trials, periodsPerYear: py }), one = OG.validate(active, { nTrials: 1, periodsPerYear: py });
     var luck = { verdict: V.verdict, confidence: V.deflatedSharpe, ifOne: one.deflatedSharpe, n: active.length, against: B ? bs : 'zero' };

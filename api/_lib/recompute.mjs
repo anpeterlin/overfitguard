@@ -84,6 +84,8 @@ export function checkSubmission(body, now = Date.now()) {
   if ((answers.closed && !ok.closed) || (answers.open && !ok.open)) throw new IssueError('Your answer about days without trading doesn\u2019t belong to these returns. Run the audit again and answer the question that appears.');
 
   const big = OGIngest.large(returns); if (big.length && answers.large !== big.length) throw new IssueError(`${OGIngest.largeAsk(big, days, ppy)} Run the audit again and say whether this is right.`);
+  // A total that starts again each January can stand under any heading. The page asks, and so does this.
+  const again = read.from === 'returns' ? OGIngest.startsAgain(returns, days, ppy) : '', headed = typeof read.column === 'string' ? words(read.column) : ''; if (again && answers.own !== true) throw new IssueError(`${OGIngest.againText(headed, again)} Run the audit again and say whether this is right.`);
   // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
   const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
   if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || (table ? !Array.isArray(read.above) || !Array.isArray(read.names) : read.column === undefined || read.rows === undefined)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
@@ -103,6 +105,11 @@ export function checkSubmission(body, now = Date.now()) {
     + (others.length ? ` The table also has rows named ${OGIngest.tableWords([], others).replace(/^, in the rows (named|that say) /, '')}, which this report doesn\u2019t cover.` : more > 0 && more < 1000 ? ` The table has ${more + 1} rows for each year, and the issuer chose one of them.` : '')
     + (tables > 1 && tables < 1000 && Number.isSafeInteger(tables) ? ` The file has ${tables} such tables, and the issuer chose this one.` : ''));
   else text.push(column ? `The ${what} come from a column that the issuer headed \u201c${column}\u201d.` : `The column of ${what} had no heading.`);
+  // Several columns of dates: which one was used, and which weren't.
+  if (!table && read.when !== undefined) {
+    const w = read.when, l = w && Array.isArray(w.others) ? w.others.slice(0, 12).map((x) => (x ? words(x) : null)) : []; if (!l.length || !['later', 'same', 'named', 'chosen'].includes(w.how)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+    const d = { used: w.used ? words(w.used) : null, how: w.how, others: l }; out.dates_from = { column: d.used, chosen_by: d.how === 'chosen' ? 'issuer' : 'the dates themselves', not_used: l }; text.push(OGIngest.dateNote(d));
+  }
   // Rows for several names, such as the accounts of a household: which of them, and what else the file holds.
   const rows = !table && read.rows && typeof read.rows === 'object' ? read.rows : null, row = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x) || '') : []);
   if (rows) {
@@ -119,7 +126,12 @@ export function checkSubmission(body, now = Date.now()) {
     const l = Array.isArray(read.joined) ? read.joined.map((x) => words(x)).filter(Boolean) : []; if (sheet || l.length < 2 || l.length > 60 || l.length !== read.joined.length) throw new IssueError('We can\u2019t put the names of these sheets into a report. Put the whole record on one sheet, and run the audit again.');
     out.joined_sheets = l; text.push(`The issuer\u2019s file has one sheet for each year. ${l.length} sheets were joined into one record: ${l.map((x) => `\u201c${x}\u201d`).join(', ')}.`);
   }
+  // Sheets with numbers that aren't part of this record, and what the joined ones say: named, each with what sets it apart.
+  const past = () => new IssueError('We can\u2019t put the names and headings of your sheets into a report. Put the whole record on one sheet, and run the audit again.'), each = (l, f) => { if (l === undefined) return []; if (!Array.isArray(l) || l.length > 250) throw past(); return l.map((x) => { const o = x && typeof x === 'object' ? f(x) : null; if (!o || Object.values(o).some((v) => v === null)) throw past(); return o; }); };
+  const around = { out: each(read.sheets_left, (x) => ({ name: words(x.name) || null, why: ['head', 'hidden', 'rows', 'undated', 'years', 'twice', 'name', 'apart'].includes(x.why) ? x.why : null, ...(x.why === 'head' ? { head: words(x.head) || null } : {}) })),
+    heads: read.joined === undefined ? [] : each(read.joined_heads, (x) => ({ head: words(x.head) || null, names: Array.isArray(x.names) && x.names.length && x.names.length <= 60 ? x.names.map((y) => words(y) || '') : null })), above: read.joined === undefined ? [] : each(read.joined_above, (x) => ({ name: words(x.name) || null, text: words(x.text) || null })) };
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
+  const joinsaid = OGIngest.joinNote(around); if (joinsaid) { text.push(joinsaid); if (around.out.length) out.sheets_left_out = around.out; if (around.above.length) out.above_on_sheets = around.above; }
   text.push({
     returns: 'They were submitted as returns.',
     balances: flows === 'unit' ? 'The returns were worked out from them. The issuer says that these are values per share or an index, so that money added or taken out doesn\u2019t change them. ' + OGIngest.PAYOUT
@@ -130,6 +142,7 @@ export function checkSubmission(body, now = Date.now()) {
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
   if (big.length) { out.large_returns = big.length; text.push(`${big.length === 1 ? 'One return is' : `${many(big.length)} returns are`} far larger than the others. ${OGIngest.largeList(big, days, ppy)}. The issuer says that ${big.length === 1 ? 'it is' : 'they are'} right.`); }
+  if (again) { out.like_a_total = again; text.push(OGIngest.againNote(headed, again)); }
   const tucked = Number(read.hidden_columns); if (Number.isSafeInteger(tucked) && tucked > 0 && tucked < 1e4) { out.hidden_columns = tucked; text.push(`${many(tucked)} ${tucked === 1 ? 'column was' : 'columns were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${tucked === 1 ? 'it' : 'them'} are included.`); }
   const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
   if (moved >= 0) out.moved_dates = true;

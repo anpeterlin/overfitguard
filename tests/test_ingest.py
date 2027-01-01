@@ -710,7 +710,8 @@ def test_the_table_is_chosen_by_name_on_the_command_line(tmp_path, capsys):
                                *(_year_row(y, 0.2) for y in years)]))
     with pytest.raises(SystemExit, match="'Gross of fees', 2014 to 2021, first entry 1.0%"):
         main(["validate", str(path), "--trials", "1"])
-    assert main(["validate", str(path), "--trials", "1", "--column", "net of fees"]) == 0
+    # These numbers climb through each year and start again, so they are said to be each month's own.
+    assert main(["validate", str(path), "--trials", "1", "--column", "net of fees", "--period-returns"]) == 0
     assert "Read 96 monthly returns from 'Net of fees', 2014-01-01 to 2021-12-31" in capsys.readouterr().out
 
 
@@ -796,7 +797,7 @@ def test_a_benchmark_or_a_loss_is_never_left_out_in_silence(tmp_path, capsys):
 
     def run(kind, *more):
         path.write_text(files[kind])
-        code = main(["validate", str(path), "--trials", "1", *more])
+        code = main(["validate", str(path), "--trials", "1", "--period-returns", *more])
         return code, capsys.readouterr()
 
     with pytest.raises(SystemExit, match="'S&P 500', 2019 to 2026.*\n.*'Fund', 2019 to 2026"):

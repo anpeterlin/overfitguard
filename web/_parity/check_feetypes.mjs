@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), B = require("../feebill.js"), Y = require("../feeyear.js"), P = require("../proof.js"), DAY = 864e5, cents = (x) => Math.round(x * 100) / 100, iso = (d) => new Date(d).toISOString().slice(0, 10);
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const near = (a, b, m, e = 0.0051) => assert.ok(Math.abs(a - b) < e, `${m || ""} ${a} vs ${b}`), stops = (f, re) => assert.throws(f, (e) => e instanceof P.ProofError && re.test(e.message)), M = { firm: "Firm A", prepared: "2027-01-05", contact: "", custodian: "", files: [] };
 const S = { name: "", method: "tiered", tiers: [{ upTo: 1e6, rate: 0.01 }, { upTo: Infinity, rate: 0.008 }] }, BO = { name: "Bonds", covers: "Bonds, BND", count: "own", method: "tiered", tiers: [{ upTo: 5e5, rate: 0.005 }, { upTo: Infinity, rate: 0.0035 }] };
 const base = { ppy: 4, days: "period", households: true, schedules: [S, BO], minimum: 0, basis: "end", from: "2026-07-01", to: "2026-09-30" }, bill = (billing, terms, x = {}) => B.run({ ...base, billing, terms, ...x }), fees = (b) => Object.fromEntries(b.r.rows.map((r) => [r.id, r.charged]));

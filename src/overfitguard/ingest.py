@@ -18,7 +18,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from .market_days import _1986, day_check, early_gap
+from .market_days import _1986, day_check, early_gap, trading_day
 from .market_days import day as _day
 
 FREQUENCY = {252: "daily", 52: "weekly", 12: "monthly", 4: "quarterly"}
@@ -817,10 +817,31 @@ class Name(NamedTuple):
         return ", ".join(filter(None, self.cells)) or "rows without a name"
 
 
-def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: list[str] | None, title: str
-              ) -> _Names | None:
+_ONE_NAME = re.compile(
+    r"\W*(the )?(account|acct|a/c|portfolio|composite|fund|client|strategy|mandate|sleeve|program(me)?|vehicle|"
+    r"entity)\W*")
+
+
+def _counting(cells: list[str], head: str) -> str:
+    """Whole numbers in date order that stay for a while and then move a little are a count, such as 5, 6 and 7
+    accounts, whatever the heading. Numbers of accounts jump. 'count', 'ask' when it could be either, or ''."""
+    v = [c for c in cells if c]
+    if len(v) < 4 or not all(re.fullmatch(r"(?!0\d)[0-9]{1,5}", c) for c in v):
+        return ""
+    n = list(map(int, v))
+    moves = [(a, b) for a, b in zip(n, n[1:]) if a != b]
+    small = sum(abs(b - a) <= max(5, 0.25 * max(a, b)) for a, b in moves)
+    k, runs = len(set(n)), len(moves) + 1
+    if k < 2 or runs > 0.6 * len(v) or small < 0.8 * len(moves) or runs == 2 and _CODE.match(head):
+        return ""
+    sure = _COUNTED.search(head) or (k > 2 or runs > k) and not _CODE.match(head) and not _ONE_NAME.fullmatch(head)
+    return "count" if sure else "ask"
+
+
+def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: list[str] | None, title: str,
+              counted: dict[int, tuple[str, str] | None] | None = None) -> _Names | None:
     """Which rows belong to which name. `title`: the text above the first part, when the names stand on lines of their
-    own."""
+    own. `counted` is told which columns count something (None), or may: from what to what."""
     at = [i for i, v in enumerate(raw or []) if _is_date(v)]
     if len(at) < 4:
         return None
@@ -842,6 +863,7 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
                              len(said) >= 0.95 * len(at), poor, code))
 
     twice, slack = repeats([]), int(0.05 * len(at))
+    by_date = [i for _, i in sorted((d or 0, i) for d, i in zip(_read_days([raw[i] for i in at])[0], at))]
     for c in range(max(map(len, data))):
         h = header[c] if header and c < len(header) else ""
         if c in used:
@@ -856,6 +878,13 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         digits = sum(map(_is_number, some)) > len(some) / 2
         if digits:
             if not _id_column(cells, h, raw):
+                continue
+            kind = _counting([cells[i] for i in by_date], h) if header and not twice and counted is not None else ""
+            if kind == "ask" and (_NAMED.search(h) or _CODE.match(h)):
+                v = [cells[i] for i in by_date if cells[i]]
+                counted[c] = (v[0], v[-1])
+            if kind == "count":
+                counted[c] = None
                 continue
             poor = poor or not _NAMED.search(h) and not _CODE.match(h)
         # 8123-4567, U1234567, C01 or ****1234 under "Account" is a name too.
@@ -2130,9 +2159,9 @@ def _ended(table: Table, ppy: int | None) -> Table:
     return table
 
 
-def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[int], list[str]] | None:
+def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[int], list[str] | dict] | None:
     """Dates that don't look like dates: Excel day numbers, Unix timestamps, Year and Month columns.
-    Returns (the columns used, one date string per row)."""
+    Returns (the columns used, one date string per row, or for each column of day numbers its own)."""
     if not header or len(cols) < 2:
         return None
 
@@ -2190,6 +2219,7 @@ def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[
             return [year, day], [f"{date(int(y), 1, 1) + timedelta(days=x - 1)}" if x and x <= 366 else ""
                                  for y, x in zip(ys, numbers(day))]
         return [year], [f"{y}-01" for y in ys]
+    every = {}
     for c, h in enumerate(header):
         if not re.search(r"date|time|\bday\b|\bts\b", h) or _column_rank(h) < 9:
             continue
@@ -2198,9 +2228,10 @@ def _hidden_days(cols: list[list[str]], header: list[str] | None) -> tuple[list[
             def ok(s, lo=lo, hi=hi):
                 return bool(re.fullmatch(r"\d+(\.\d+)?", s)) and lo <= float(s) < hi
             if most(cols[c], ok):
-                return [c], [f"{pd.to_datetime(float(s), unit=unit, origin=origin):%Y-%m-%d}" if ok(s) else ""
-                             for s in cols[c]]
-    return None
+                every[c] = [f"{pd.to_datetime(float(s), unit=unit, origin=origin):%Y-%m-%d}" if ok(s) else ""
+                            for s in cols[c]]
+                break
+    return (list(every), every) if every else None
 
 
 # A heading that can only mean a date. Its column is never a return, and a file that has one but no dates we can use
@@ -2215,14 +2246,104 @@ _DECIMAL = re.compile(r"\bdecimals?\b|\bfraction")
 _BPS = re.compile(r"\bbps?\b|basis points?")
 
 
-def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str] | None
-                ) -> tuple[list[int], list[str] | None, str]:
-    """(the columns dates take up, one date string per row or None, what is wrong when a heading promises dates that
-    can't be used). A trade's result belongs to the day it closed."""
+# Several columns of dates: which one holds the day a return ends? The numbers decide, or the person. A heading may only
+# suggest the first choice, and a heading that speaks against the numbers means a question.
+_CLOSES = re.compile(r"exit|clos|\bend(ing)?\b|end ?dates?\b|\bto\b|through|\bthru\b")
+_OPENS = re.compile(r"begin|start|from|prior|prev|open|since|first|last")
+_PLAIN_DAY = re.compile(
+    r"\W*((as of|month|quarter|period|week|year|valuation|value|pricing|price|nav|performance|returns?|reporting)\W*)*"
+    r"(dates?|end(ing|ed)?( date)?|day|month|datum)\W*")
+_ELSE_DAY = re.compile(r"next|settl|publi|report|paid|\bpay|post|\bdue\b|print|creat|updat|receiv|entered|expir|matur")
+
+
+class _Dated(NamedTuple):
+    """How one of several columns of dates was chosen. `how`: 'later' (one period after another), 'same' (each says the
+    same), 'named' (an end by its heading that never comes before the others), 'chosen', 'only', or '': ask."""
+    at: int
+    how: str
+    cols: list[tuple[int, list[str]]]
+
+
+class _Found(NamedTuple):
+    """The columns dates take up, one date string per row or None, what is wrong when a heading promises dates that
+    can't be used, and which of several columns it is."""
+    used: list[int]
+    raw: list[str] | None
+    unread: str
+    of: _Dated | None = None
+
+
+def _ends_at(a: list[int | None], b: list[int | None]) -> bool:
+    """Does each stretch from a to b end where the next begins? Then b is its end: the same column moved by one row, or
+    the start and the end of each period."""
+    to: dict[int, int] = {}
+    both = [(x, y) for x, y in zip(a, b) if x is not None and y is not None]
+    clash = sum(to.setdefault(x, y) != y for x, y in both)
+    line = sorted(to.items())
+    if len(line) < 3 or clash > 0.02 * len(both):
+        return False
+    over = sum(y < x or y > after for (x, y), (after, _) in zip(line, [*line[1:], (math.inf, 0)]))
+    # Nothing between them but a weekend or a holiday.
+    near = sum(y <= after and after - y <= 8 and not any(trading_day(d) for d in range(y + 1, after))
+               for (_, y), (after, _) in zip(line, line[1:]))
+    return over <= 0.02 * len(line) and near >= 0.8 * (len(line) - 1) and sum(y > x for x, y in line) > len(line) / 2
+
+
+def _end_dates(cols: list[tuple[int, list[str]]], head: list[str]) -> _Dated:
+    """Which of these columns holds the day a return ends."""
+    days = {c: _read_days([v if _is_date(v) else "" for v in v_])[0] for c, v_ in cols}
+    coarse = {c: all(_NO_DAY.match(v.strip()) for v in v_ if _is_date(v)) for c, v_ in cols}
+    count = {c: len({d for d in v if d is not None}) for c, v in days.items()}
+    most = max(count.values())
+    # The quarter of each month, or the day the fund began, isn't the day of a return.
+    some = [c for c, _ in cols if count[c] >= 0.5 * most and (count[c] > 1 or most < 2)]
+    monthly = spacing_of(list({d for d in days[some[0]] if d is not None}))[0] == 12
+
+    def both(a, b, ok):
+        pairs = [(x, y) for x, y in zip(days[a], days[b]) if x is not None and y is not None]
+        return len(pairs) > 2 and sum(ok(x, y) for x, y in pairs) >= 0.98 * len(pairs)
+
+    def month(d):
+        return (date(1970, 1, 1) + timedelta(days=d)).strftime("%Y-%m")
+
+    def same(a, b):
+        loose = monthly or coarse[a] or coarse[b]
+        return both(a, b, lambda x, y: x == y or loose and month(x) == month(y))
+
+    first = next((c for c in some if _CLOSES.search(head[c])), some[0])
+    some = [c for c in some if not coarse[c] or not any(not coarse[x] and same(c, x) for x in some)]
+    if len(some) == 1:
+        return _Dated(some[0], "same", cols)
+    ends = {(a, b): _ends_at(days[a], days[b]) for a in some for b in some if a != b}
+    end = [b for b in some if all(a == b or ends[a, b] or same(a, b) for a in some)]
+    last = next((b for b in end if not any(x != b and ends[b, x] for x in end)), None)
+    if last is not None:
+        before = [a for a in some if a != last and ends[a, last]]
+        if not before:
+            return _Dated(last, "same", cols)
+        against = _ELSE_DAY.search(head[last]) or not _PLAIN_DAY.fullmatch(head[last]) and not _CLOSES.search(
+            head[last]) and any(_PLAIN_DAY.fullmatch(head[a]) and not _OPENS.search(head[a]) for a in before)
+        return _Dated(last, "later", cols) if not against or all(same(a, last) for a in before) else _Dated(
+            first, "", cols)
+    if _CLOSES.search(head[first]) and all(a == first or not _CLOSES.search(head[a]) and both(
+            a, first, lambda x, y: y >= x) for a in some):
+        return _Dated(first, "named", cols)
+    return _Dated(first, "", cols)
+
+
+def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str] | None, when: int | None = None
+                ) -> _Found:
+    """Where the dates are. A trade's result belongs to the day it closed. `when`: the column the person chose."""
     if len(cols) < 2:
-        return [], None, ""
+        return _Found([], None, "")
     head = (header or []) + [""] * (len(cols) - len(header or []))
-    used, pick, raw = [], -1, None
+    used, every = [], []
+
+    def choose(some):
+        if len(some) < 2:
+            return _Dated(some[0][0], "only", some)
+        return _Dated(when, "chosen", some) if when in [c for c, _ in some] else _end_dates(some, head)
+
     for i, col in enumerate(cols):
         cells = _date_cells(col)
         said, there = [c for c in cells if not _BLANK.match(c)], list(map(_is_date, cells))
@@ -2244,14 +2365,16 @@ def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str
                 map(_is_number, filled[i])):
             continue                                           # a balance of 201,801 is not January 2018
         used.append(i)
-        closes = [bool(re.search(r"exit|clos|\bend(ing)?\b|\bto\b|through|\bthru\b", head[c])) for c in (i, pick)]
-        if pick < 0 or closes[0] and not closes[1]:
-            pick, raw = i, cells
-    if pick >= 0:
-        return used, raw, ""
+        every.append((i, cells))
+    if every:
+        of = choose(every)
+        return _Found(used, dict(every)[of.at], "", of)
     hidden = _hidden_days(cols, header)
+    if hidden and isinstance(hidden[1], dict):
+        of = choose(list(hidden[1].items()))
+        return _Found(hidden[0], hidden[1][of.at], "", of)
     if hidden:
-        return hidden[0], hidden[1], ""
+        return _Found(hidden[0], hidden[1], "")
     unread = ""
     for i, h in enumerate(header or []):
         strict, v = bool(_DATE_HEAD.fullmatch(h)), filled[i]
@@ -2262,7 +2385,7 @@ def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str
         if strict or re.search(r"\b(date|month|period|week|day|year|quarter|datum)\b", h) \
                 and sum(map(_is_number, v)) < 0.2 * len(v):
             unread = f"The dates in the column {h!r} could not be read (the first is {v[0]!r})."
-    return ([] if len(used) == len(cols) else used), None, unread
+    return _Found([] if len(used) == len(cols) else used, None, unread)
 
 
 _OPENING = re.compile(r"(entry|open|in)( (long|short|buy|sell|trade|position))?$", re.IGNORECASE)
@@ -2653,11 +2776,47 @@ def _list_notes(rows: list[_Row], above: list[_Row], names: list[str] | None, ev
     return out, loose, quoted
 
 
-def read_table(path: str, column: str | None = None, name: str | None = None, first_month: str | None = None) -> Table:
+def _date_names(of: _Dated, names: list[str] | None) -> dict[int, str]:
+    return {c: names[c] if names and c < len(names) and names[c] else f"column {c + 1}" for c, _ in of.cols}
+
+
+def _date_choice(of: _Dated | None, names: list[str] | None, chosen: str | None, path: str, any_will_do: bool
+                 ) -> int | None:
+    """The column of dates the person chose, or None when the dates say it themselves. Stops when nothing does."""
+    if of is None:
+        if chosen:
+            raise SystemExit(f"{path} has no column of dates named {chosen!r}.")
+        return None
+    called = _date_names(of, names)
+    if chosen:
+        hit = [c for c, n in called.items() if n.strip().lower() == chosen.strip().lower()]
+        if len(hit) != 1:
+            raise SystemExit(f"{path} has no column of dates named {chosen!r}. It has: "
+                             f"{', '.join(map(repr, called.values()))}.")
+        return hit[0]
+    if of.how or any_will_do:
+        return None
+    raise SystemExit(f"{path} has several columns of dates: {' and '.join(map(repr, called.values()))}. Say which one "
+                     "holds the day on which the period of each return ends, with --date-column NAME.")
+
+
+def _date_note(of: _Dated, names: list[str] | None, path: str) -> str:
+    called = {c: f"\u201c{n}\u201d" for c, n in _date_names(of, names).items()}
+    rest = [n for c, n in called.items() if c != of.at]
+    said = f"You chose {called[of.at]}." if of.how == "chosen" else f"The dates come from {called[of.at]}" + (
+        ", which is one period later and so ends each period." if of.how == "later" else ".")
+    return (f"{path} has {len(called)} columns of dates. {said} Not used: "
+            f"{', '.join(rest[:-1]) + ' and ' * (len(rest) > 1) + rest[-1]}.")
+
+
+def read_table(path: str, column: str | None = None, name: str | None = None, first_month: str | None = None,
+               date_column: str | None = None, count: str | None = None) -> Table:
     """Read a CSV: numeric columns only, dates taken out, oldest row first. `column`: the table to read, when
     the file has several year-by-month tables. `name`: whose rows to read, when the file has rows for several names,
     or 'all' for one record that was renamed; '' for a screener, which compares columns. `first_month`: the
-    month that the last row of a table begins with, when its years don't begin in January."""
+    month that the last row of a table begins with, when its years don't begin in January. `date_column`: the column
+    with the day each return ends, when the file has several columns of dates and they don't say it themselves. `count`:
+    a column of whole numbers that counts something, where it could be the number of an account."""
     try:
         with open(path, "rb") as fh:
             blob = fh.read()
@@ -2714,10 +2873,13 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
     unused = [Left(_row_text(r), "money in or out, not a result", r.line) for r in before
               if id(r) not in kept and any(map(_CASH_MOVE.match, r))]
     unused += [Left(_row_text(r), "figures about the record", r.line) for r in tail]
-    hold, notes, every, renamed, added = [], [], data, None, False
+    hold, notes, every, renamed, added, when, days_from = [], [], data, None, False, None, None
+    counted: dict[int, tuple[str, str] | None] = {}
     if split:
         cols = [list(c) for c in zip(*data)]
-        used, raw, _ = _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)
+        found_days = _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)
+        when = _date_choice(found_days.of, header and names, date_column, path, name == "")
+        used, raw = _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header, when)[:2]
         if raw:      # totals and figures between the rows of the record or below it, without a date
             drop = _figures(data, used, raw)
             unused += [Left(_row_text(r), x[0], r.line, stop=x[1]) for r, x in zip(data, drop) if x]
@@ -2728,7 +2890,18 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
             cols = [list(c) for c in zip(*data)]
             over = [c for r in [r for r in above if any(r)][-1:] for c in r if c]
             found = _names_in(data, header, _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols],
-                                                        header)[0], raw, over[0] if len(over) == 1 else "")
+                                                        header, when)[0], raw, over[0] if len(over) == 1 else "",
+                              counted)
+            for c, span in counted.items():
+                if span is None or count and names and names[c].strip().lower() == count.strip().lower():
+                    counted[c] = None
+                    if found and found.cols == [c]:
+                        found = None
+                elif name is None:
+                    raise SystemExit(f"Are the numbers under {names[c]!r} in {path} account numbers, or a count? They "
+                                     f"change over time, from {span[0]} to {span[1]}.\nIf they are a count or a score, "
+                                     f"add --count {names[c]!r}. If they are the numbers of accounts or funds, add "
+                                     f"--name all when it is one record, or choose one with --name {span[1]}.")
             if found:
                 days = _read_days([v if _is_date(v) else "" for v in raw])[0]
                 sums_up, journal = _journal(found, header, days, data)
@@ -2750,7 +2923,9 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
              for i in range(width)]
     filled = [[v for v in c if not _BLANK.match(v)] for c in cols]
 
-    used, raw, unread = _find_dates(cols, filled, header)
+    used, raw, unread, days_from = _find_dates(cols, filled, header, when)
+    if days_from and len(days_from.cols) > 1:
+        notes.insert(0, _date_note(days_from, names if header else None, path))
     stamps = raw
 
     out, signed, sparse, marked, places = {}, set(), [], {}, {}
@@ -2779,6 +2954,9 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
 
     for i in range(width):
         if i in used or i in hold or not filled[i] or added and header and _is_value(header[i]):
+            continue
+        if i in counted and counted[i] is None:
+            unused.append(Left(names[i], "a count, not returns", at=i))
             continue
         if width > 2 and header and (_NAMED.search(header[i]) or _CODE.match(header[i])) and _id_column(
                 ["" if _BLANK.match(v) else v for v in cols[i]], header[i], raw):
@@ -3011,6 +3189,33 @@ FACTOR = ("looks like growth factors, such as 1.004 for a gain of 0.4%, not retu
           "1.004%, add percent signs.")
 
 
+def starts_again(values: np.ndarray, dates: pd.DatetimeIndex, ppy: int | None, many: bool = False) -> str:
+    """Do these numbers start afresh each January, each quarter, each month or with a fiscal year, and add up in
+    between, as "YTD" does? Whatever the heading says: each way of adding up is measured against ordinary returns, in
+    which one month may also lean on the last. 'January', 'quarter', 'month', or the month a fiscal year begins in; ''
+    when nothing speaks for it. `many`: one column among many, where chance has as many tries."""
+    v, n = np.asarray(values, dtype=float), len(values)
+    if n < 12 or len(dates) != n or not np.isfinite(v).all():
+        return ""
+    at = np.array([d.year * 12 + d.month - 1 for d in _closing([d.date() for d in dates], ppy or 0)])
+    was, now = v[:-1] - v[:-1].mean(), v[1:] - v[1:].mean()
+    plain = (now @ now) - ((was @ now) ** 2 / (was @ was) if was.any() else 0.0)
+    parts = [(calendar.month_name[k + 1], (at - k) // 12) for k in range(0, 12, 3 if ppy == 4 else 1)]
+    parts += [("quarter", (at - k) // 3) for k in range(3 if ppy != 4 else 0)]
+    parts += [("month", at)] if ppy not in (4, 12) else []
+    best, name = 0.0, ""
+    for called, part in parts:
+        fresh = part[1:] != part[:-1]
+        if plain <= 0 or not fresh.any() or fresh.all():
+            continue
+        step = np.where(fresh, v[1:], np.diff(v))
+        left = ((step - step.mean()) ** 2).sum()
+        speaks = (n - 1) / 2 * math.log(plain / max(left, 1e-12 * plain))
+        if speaks > best:
+            best, name = speaks, called
+    return name if best > (14 if many else 5 if n < 48 else 4 if n < 72 else 3) else ""
+
+
 def kind_of(values: np.ndarray) -> str:
     """Are these returns, or 'factor's (1.004 for a gain of 0.4%, or 100.4), 'levels' (balances, prices, growth of
     $1), a running 'total', 'money' or whole 'percent's? Same rules as the website."""
@@ -3141,6 +3346,11 @@ def candidates_as_returns(frame: pd.DataFrame, table: Table | None = None) -> tu
         basis = None if basis == "mtd" and monthly else basis
         basis = "cum" if table and table.sums else basis
         kinds[c] = kind = "total" if basis == "cum" else basis or kind_of(nums.to_numpy())
+        again = "" if basis or kind == "levels" or table is None or table.dates is None or nums.size != len(
+            table.dates) else starts_again(nums.to_numpy(), table.dates, check_dates(table.dates)[0], many=True)
+        if again:
+            raise SystemExit(f"Column {str(c)!r} looks like a running total that starts again each {again}. Leave it "
+                             "out, or replace it with each period's own return.")
         if kind in ("ytd", "qtd", "mtd", "cumpnl"):
             raise SystemExit(f"Column {str(c)!r} is a running total. Leave it out, or replace it with each period's "
                              "own return.")

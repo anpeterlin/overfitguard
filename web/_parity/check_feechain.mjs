@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url), F = require("../feecheck.js"), B = require("../feebill.js"), Y = require("../feeyear.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 const DAY = 864e5, T = Date.parse, iso = (d) => new Date(d).toISOString().slice(0, 10), cents = (x) => (x < 0 ? -1 : 1) * Math.floor(Math.abs(x) * 100 + 0.5 + 1e-6) / 100, leap = (y) => new Date(Date.UTC(y, 1, 29)).getUTCMonth() === 1;
 
 // ---- the calculator ----

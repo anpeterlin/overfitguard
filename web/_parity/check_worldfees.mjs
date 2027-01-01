@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url), WEB = process.env.WEB || fileURLToPath(new URL("../", import.meta.url));
 const F = require(WEB + "feecheck.js"), B = require(WEB + "feebill.js"), Y = require(WEB + "feeyear.js"), S = require(WEB + "factsheet.js"), C = require(WEB + "composite.js"), P = require(WEB + "proof.js");
+(await import("./clerk.mjs")).likely(F);      // the questions on a billing file get the answer marked as likely; check_feeblind.mjs tests the questions
 
 // ---- chance, always the same for the same seed ----
 const dice = (seed) => { let s = seed | 0; const r = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; r.of = (l) => l[Math.floor(r() * l.length)]; r.p = (x) => r() < x; r.n = (a, b) => a + Math.floor(r() * (b - a + 1)); r.mix = (l) => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; }; return r; };
@@ -122,14 +123,16 @@ function mistake(r, W, a, right, val) {
 }
 /** What the check says about each account, against the truth. */
 function judge(W, rows, r, id = (x) => x.a.id) {
-  const says = JSON.stringify(r.asks || []) + JSON.stringify(r.loose || []) + (r.notes || []).join(" ");
+  const says = JSON.stringify(r.asks || []) + JSON.stringify(r.loose || []) + (r.notes || []).join(" "); let beside = 0;
   for (const x of rows) {
     const y = r.rows.find((z) => z.id === id(x)), aside = !y || near(y.charged, x.paid) ? 0 : F.asideOf(y), d = cent(x.paid - aside - x.right), held = says.includes(x.a.id); if (!y) { if (held || x.paid === 0) continue; return `${x.a.id} is missing without a word`; }
+    // what was taken beside the tested amount is named as unexplained, or still asked about: the tested amount is then judged as it is
+    const gap = (r.gaps || []).find((z) => z.id === x.a.id), open = (r.partAsks || []).some((q) => q.fits.some((z) => z.id === x.a.id)); if (!near(y.charged, x.paid) && (gap && near(y.charged + aside + gap.gap, x.paid) || open && near(y.charged + x.adj, x.paid))) { beside += x.paid - y.charged - (open ? 0 : aside); if (!near(y.charged, x.gross)) return `${x.a.id} was charged ${x.gross} and ${x.adj}, and it says ${y.charged}`; const d1 = cent(x.gross - x.right), b1 = r.bad.find((z) => z.id === x.a.id); if (Math.abs(d1) <= 1 && b1 || Math.abs(d1) > 1.02 && !b1 && !held || b1 && !near(b1.diff, d1, 0.04)) return `${x.a.id} is ${d1} off beside what is unexplained, and it says ${b1 ? b1.diff : 0}`; continue; }
     if (!near(y.charged + aside, x.paid)) return `${x.a.id} was charged ${x.paid}, and it says ${y.charged}`; const bad = r.bad.find((z) => z.id === x.a.id);
     if (Math.abs(d) <= 1 && bad) return `${x.a.id} was charged right (${x.paid}), and it says ${bad.diff} wrong, expecting ${bad.expected}`; if (Math.abs(d) > 1.02 && !bad && !held) return `${x.a.id} was charged ${d} wrong, and it says nothing`; if (Math.abs(d) > 1.02 && bad && !near(bad.diff, d, 0.04)) return `${x.a.id} was charged ${d} wrong, and it says ${bad.diff}`;
   }
   // what the check set aside by a column's name, it says
-  const n = rows.reduce((s, x) => s + x.paid, 0), rest = r.rows.reduce((s, y) => s + F.asideOf(y), 0); if (r.asides.length && !(r.notes || []).some((t) => /We set aside/.test(t))) return 'it set money aside without a word'; return near(r.billed, n, 0.05) || near(r.billed + rest, n, 0.05) ? "" : `the fees add up to ${cent(n)}, and it says ${r.billed}`;
+  const n = rows.reduce((s, x) => s + x.paid, 0) - beside, rest = r.rows.reduce((s, y) => s + F.asideOf(y), 0); if (r.asides.length && !(r.notes || []).some((t) => /We set aside/.test(t))) return 'it set money aside without a word'; return near(r.billed, n, 0.05) || near(r.billed + rest, n, 0.05) ? "" : `the fees add up to ${cent(n)}, and it says ${r.billed}`;
 }
 /** The rows of one quarter: the right fee, what was asked for, and what the client paid. */
 function quarter(r, W, q, K) {

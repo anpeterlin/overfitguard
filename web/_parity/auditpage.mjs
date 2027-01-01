@@ -24,7 +24,7 @@ export async function auditPage() {
     w.$("file").files = [{ name, bytes: typeof bytes === "string" ? Buffer.from(bytes, "utf8") : bytes }]; w.$("file").fire("change"); const out = { asked: [], err: say("err") };
     if (!out.err) w.$("run").click();
     for (let i = 0; i < 9 && on("inputNotice"); i++) {
-      const n = w.$("inputNotice"), radios = n.querySelectorAll("label"), go = n.querySelectorAll("button"), text = flat(n.textContent), pick = go.filter((b) => /^notice(Sheet|Name|Column)$/.test(b.id))[0];
+      const n = w.$("inputNotice"), radios = n.querySelectorAll("label"), go = n.querySelectorAll("button"), text = flat(n.textContent), pick = go.filter((b) => /^notice(Sheet|Name|Column|When)$/.test(b.id))[0];
       const q = { kind: pick ? pick.id.slice(6).toLowerCase() : "form", text, options: pick ? radios.map((l) => ({ id: l.querySelector("input").at.value, text: flat(l.textContent), name: flat(l.querySelector("b").textContent) })) : go.map((b) => ({ id: b.id || b.at["data-unit"], text: flat(b.textContent) })) };
       const a = await answer(q); out.asked.push({ ...q, answer: a }); if (a == null) { out.stopped = true; break; }
       const lost = n.innerHTML; if (pick) { radios.forEach((l) => { const x = l.querySelector("input"); x.checked = x.at.value === String(a); }); pick.click(); } else go.filter((b) => (b.id || b.at["data-unit"]) === a)[0].click();

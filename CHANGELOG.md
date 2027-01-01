@@ -31,6 +31,21 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.6] — 2027-01-01
+
+### Changed
+- **Two columns of dates**: the one that ends the period gives the dates, and the other is named. When the days
+  themselves don't decide it, you are asked. Before, the first column won. The same holds for the price file of the
+  backtest, for benchmark files, and on the command line (`--date-column`, `--benchmark-date-column`).
+- **A total that starts again each year or quarter is recognized by its numbers**, not by its heading. You are asked
+  whether each number is the return of its own period (`--period-returns` on the command line).
+- **A count is no longer taken for a name.** "Accounts in Composite: 5, 6, 7" says nothing about whose record it is.
+  When a whole number could be either, you are asked (`--count`).
+- **A workbook with a sheet for each year**: every sheet with numbers that is not part of the record is named with the
+  reason, on the page and in the signed text. Sheets headed "Returns" and "Return", sheets with one more column, and
+  sheets with a line above the headings can be joined now, and that line is quoted. Returns before fees and after fees
+  are offered as two records, side by side.
+
 ## [0.7.5] — 2027-01-01
 
 ### Added
