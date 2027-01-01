@@ -99,6 +99,7 @@
       if (g || S.sheets) { var open = o.panel.querySelector('details'), was = open && open.open; OGGrid.panel(o.panel, g && !wait ? g : { head: [], rows: [], map: {}, roles: [], doubts: [], skipped: [] }, function (map) { S.opts.map = map; show(); o.changed(); }, more, answer); if (was || r.err || wait) o.panel.querySelector('details').open = true; } else o.panel.hidden = true;
       if (r.info && !wait && o.loaded) o.loaded();
     }
+    S.draw = function () { if (S.csv) show(); };
     if (T) { S.confirmed = function () { return !!S.info && !T.open(); }; S.at = function () { return T.at(); }; S.answer = function (names, use) { return T.answer(names, use); }; S.keep = function (l) { T.kept = l || []; }; S.said = function () { return T.said(); }; }
     S.clear = function () { turn++; S.given = null; if (T) { T.list = []; T.sample = false; } S.reading = S.failed = false; S.csv = S.info = null; S.opts = {}; S.pending = false; S.name = S.sha256 = S.note = ''; S.parts = S.raw = S.sheets = null; S.example = false; o.input.value = ''; o.input.mine = false; o.panel.hidden = true; say(o.hint); };
     S.set = function (f) { turn++; S.reading = S.failed = false; o.input.mine = false; S.opts = Object.assign({}, f.opts); S.fresh = true; if (T) { S.given = S.opts.map || null; delete S.opts.map; } S.csv = f.csv; S.name = f.name; S.sha256 = f.sha256; S.parts = S.raw = S.sheets = null; S.note = f.note || ''; S.example = !!f.example; S.sheet = ''; show(); };
