@@ -31,6 +31,13 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.4] — not published yet
+
+### Fixed
+- **A word such as "Audited" or "Hypothetical" beside some years of a year table was carried down to later years with an
+  empty cell.** It is now said only about the years where it stands, with the number of returns and their dates. A column
+  of Yes and No is read as an answer to its heading. Text after the months is read like text before them.
+
 ## [0.7.3] — 2027-01-01
 
 ### Fixed

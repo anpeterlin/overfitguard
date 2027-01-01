@@ -1133,7 +1133,7 @@ def test_what_a_year_table_writes_about_some_of_its_years_is_a_note(tmp_path):
 
     assert notes(*_year_table(lambda y: made.get(y, []) + [str(y)])) == [
         f"'Hypothetical (Backtested)' stands above 2019 to 2020 in the table.{TWO}",
-        "'Actual' stands above 2021 to 2023 in the table."]
+        "'Actual' stands above 2021 to 2023 in the table. That is 36 returns, from January 2021 to December 2023."]
     assert notes(*_year_table(lambda y: [f"{y} (backtest)" if y < 2021 else str(y)])) == [
         f"'(backtest)' stands beside 2019 to 2020 in the table.{TWO}"]
     assert notes(*_year_table(lambda y: [f"{y}*" if y < 2021 else str(y)]), "* Before 2021 hypothetical") == [
@@ -1314,3 +1314,30 @@ def test_a_yearly_total_headed_yr_settles_what_the_months_mean(tmp_path):
         rows = [f"Year,{_MON},{head}", *(",".join(map(str, [2019 + k, *quiet[12 * k:12 * k + 12], round(
             100 * math.prod(1 + x / 100 for x in quiet[12 * k:12 * k + 12]) - 100, 2)])) for k in range(5))]
         assert _table(tmp_path, *rows).fits, head
+
+
+def test_a_text_beside_a_year_says_nothing_about_a_year_where_nothing_stands(tmp_path):
+    def notes(head, texts, after):
+        rows = [f"Year,{_MON},{head}" if after else f"Year,{head},{_MON}"]
+        for k, text in enumerate(texts):
+            months = ",".join(f"{x}%" for x in SIXTY[12 * k:12 * k + 12])
+            rows.append(f"{2019 + k},{months},{text}" if after else f"{2019 + k},{text},{months}")
+        return _same(_table(tmp_path, *rows)).notes
+
+    one = " That is 12 returns, from January {0} to December {0}."
+    for after in (False, True):
+        assert notes("Notes", ["Audited by KPMG"] * 2 + ["Audited by EY", "", ""], after) == [
+            f"'Audited by KPMG' stands beside 2019 to 2020 in the table.{TWO}",
+            f"'Audited by EY' stands beside 2021 in the table.{one.format(2021)}"]
+        assert notes("Status", ["Hypothetical"] * 2 + [""] * 3, after) == [
+            f"'Hypothetical' stands beside 2019 to 2020 in the table.{TWO}"]
+        assert notes("Status", ["", "", "Backtested", "", ""], after) == [
+            f"'Backtested' stands beside 2021 in the table.{one.format(2021)}"]
+        assert notes("Status", ["Audited", "", "", "", ""], after) == [
+            f"'Audited' stands beside 2019, the first row of the table.{one.format(2019)}"]
+        for head, yes, no in (("Backtest", "Yes", "No"), ("Hypothetical", "1", "0"), ("Live", "No", "Yes")):
+            assert notes(head, [yes] * 2 + [no] * 3, after) == [
+                f"the column {head!r} says {yes!r} beside 2019 to 2020 in the table.{TWO}"]
+            assert notes(head, [no] * 5, after) == []
+        assert notes("Notes", ["Fund launched", "", "", "New benchmark", ""], after) == [
+            "'Fund launched' stands beside 2019 in the table.", "'New benchmark' stands beside 2022 in the table."]

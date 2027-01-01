@@ -661,7 +661,7 @@
     var q = function (x) { return '\u201c' + x + '\u201d'; };
     return l.map(function (n) {
       if (n.at === 'line') return 'The file says: ' + q(n.text) + '.'; if (n.at === 'loose') return 'The file says: ' + q(n.text) + '. ' + (you ? 'Check whether it is about these returns.' : 'It may not be about these returns.');
-      var rest = n.rest ? n.rest.toLocaleString('en-US') : '', what = n.years ? n.years + ' in the table.' + (n.n ? ' That is ' + countText(n) + '.' : '') : countText(n) + (!rest ? '' : n.at === 'column' ? ', and nothing beside the other ' + rest : ', and not above the other ' + rest) + '.';
+      var rest = n.rest ? n.rest.toLocaleString('en-US') : '', what = n.years ? n.years + (n.first ? ', the first row of the table.' : ' in the table.') + (n.n ? ' That is ' + countText(n) + '.' : '') : countText(n) + (!rest ? '' : n.at === 'column' ? ', and nothing beside the other ' + rest : ', and not above the other ' + rest) + '.';
       return n.at === 'column' ? (n.head ? 'The column ' + q(n.head) : 'A column without a heading') + ' says ' + n.texts.map(q).join(' or ') + ' beside ' + what : n.at === 'mark' ? 'The file puts a mark beside ' + what : q(n.text) + ' stands ' + (n.at === 'above' ? 'above' : 'beside') + ' ' + what;
     }).join(' ');
   }
@@ -673,25 +673,37 @@
     var c = row[yc] || '', own = yearOf(c) ? besideYear(c) : BLANK.test(c) || isFinite(cleanNum(c)) ? '' : c; if (yearOf(c) && (YEAR_NOTE.test(own) || unreal(own) && row.slice(yc + 1, lo).some(function (x) { return !BLANK.test(x) && !isFinite(cleanNum(x)); }))) own = '';
     return (before || []).concat(own, delim ? row.slice(yc + 1, lo).filter(function (v) { return !!v && !isFinite(cleanNum(v)) && !BLANK.test(v); }) : []).filter(Boolean).map(function (v) { return v.replace(/\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$/, ''); }).filter(Boolean);
   }
-  /** Rows of one heading, as one or more tables: a year that comes twice starts another. `list`: { y, cells, label, parts, i, row, at }. A row's own name,
-   *  such as "Net" or "S&P 500", is always part of the table's. `title`: the cells above a row. `part`: which table of the file it is, whatever the rows are named. */
-  function apart(list, title) {
-    var seen = {}, twice = false, labels = {}; list.forEach(function (r) { if (seen[r.y]) twice = true; seen[r.y] = 1; labels[r.label] = r.parts; });
-    var names = Object.keys(labels), partsOf = function (l) { return l.map(function (n) { return labels[n]; }); }, named = names.filter(Boolean), index = named.filter(function (n) { return beside(n.toLowerCase()); }).length;
-    var out = [], by = {}, add = function (k, part, r, name, head) { if (!by[k]) out.push(by[k] = Object.assign(name, { part: part, head: head, years: {}, rows: [], at: {} })); by[k].years[r.y] = r.cells; by[k].at[r.y] = r.at; by[k].rows.push(r.row); };
-    if (names.length > 1 && (twice || index && index < named.length)) {      // 2020 Gross, 2020 Net, 2021 Gross
-      list.forEach(function (r) { var over = title(list[0].i, true); add(r.label, 0, r, r.label ? called([], [r.parts]) : called(over, []), r.label && over); });
-      if (Object.keys(by).every(function (k) { return by[k].rows.length === Object.keys(by[k].years).length; })) return out; out = []; by = {};
+  var REMARK = /\b(notes?|comments?|remarks?|events?)\b/i, AUDITED = /\b(un-?)?audited\b/i, YES = /^\W*(y|yes|true|t|x|1|\u2713|\u2714)\W*$/i, NO = /^\W*(n|no|false|f|0)\W*$/i, plainText = function (v) { return v.replace(/\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$/, ''); };
+  /** The cells of text beside a year, each in its column: v: what stands there, c: what stands there or was typed once above it, before the years. */
+  function textCells(row, yc, from, lo, hi, own, carry) {
+    var o = {}; row.forEach(function (v, k) { if (k >= from && k !== yc && (k < lo || k > hi) && v && !numeric(v) && !BLANK.test(v) && plainText(v)) o[k] = { v: plainText(v) }; }); if (own) o[yc] = { v: plainText(own) };
+    if (carry) Object.keys(carry).forEach(function (i) { var k = from + +i; if (carry[i]) (o[k] = o[k] || { v: '' }).c = plainText(carry[i]); }); return o;
+  }
+  /** Rows of one heading, as one or more tables: a year that comes twice starts another. `list`: { y, cells, texts, own, i, row, at }. A text in every row, such as "Net" or "S&P 500", is part of the table's name, and so is
+   *  what tells two rows of a year apart. Any other text says something about the years where it stands, and about no others. `title`: the cells above a row. `head`: the headings. `part`: which table of the file it is, whatever the rows are named. */
+  function apart(list, title, head, yc) {
+    var seen = {}, twice = false, cols = [], answers = {}; list.forEach(function (r) { if (seen[r.y]) twice = true; seen[r.y] = 1; Object.keys(r.texts).forEach(function (k) { if (cols.indexOf(+k) < 0) cols.push(+k); }); });
+    // A column of Yes and No is about its heading.
+    (head || []).forEach(function (h, k) { var v = list.map(function (r) { return r.row[k] || ''; }).filter(function (c) { return c && !BLANK.test(c); }), about = unreal(h) || LIVE.test(h) || AUDITED.test(h); if (k !== yc && v.length && h && (about ? !/return|perf|%/i.test(h) : !v.some(numeric) && v.some(function (c) { return c.length > 1; })) && v.every(function (c) { return YES.test(c) || NO.test(c); })) { answers[k] = about ? h : ''; cols = cols.filter(function (c) { return c !== k; }); } }); cols.sort(function (a, b) { return a - b; });
+    var text = function (r, k) { var t = r.texts[k]; return !t ? '' : twice && !r.plain && t.c || t.v; }, by = function (keys) { var g = {}, o = []; list.forEach(function (r) { var n = keys.map(function (k) { return text(r, k); }).join('\n'); if (!g[n]) o.push(g[n] = []); g[n].push(r); }); return o; };
+    var once = function (g) { return g.every(function (l) { return l.every(function (r, i) { return !l.some(function (x, j) { return j < i && x.y === r.y; }); }); }); }, varies = function (g, k) { return g.some(function (l) { return l.some(function (r) { return text(r, k) !== text(l[0], k); }); }); };
+    var out = [], make = function (l, part, over, sub) {
+      var names = [], notes = [], put = function (n, r) { var s = notes.filter(function (x) { return x.col === n.col && (n.at === 'column' || x.text === n.text); })[0]; if (!s) notes.push(s = Object.assign(n, { years: [], rows: [] })); if (n.texts && s.texts.indexOf(n.texts[0]) < 0) s.texts.push(n.texts[0]); s.years.push(r.y); s.rows.push(r.row); };
+      cols.forEach(function (k) {
+        var v = l.map(function (r) { return sub ? text(r, k) : (r.texts[k] || {}).v || ''; }), same = v[0] && v.every(function (x) { return x === v[0]; }), first = v[0] && k !== yc && !REMARK.test(head[k] || '') && !v.slice(1).some(Boolean);      // a name typed once, in the first row
+        if (same || first || sub && sub.indexOf(k) >= 0) { if (v[0]) names.push(v[0]); } else l.forEach(function (r, i) { var s = (r.texts[k] || {}).v; if (s) put({ at: 'beside', col: k, text: k === yc && r.own || s }, r); });
+      });
+      Object.keys(answers).forEach(function (k) { var h = answers[k], no = !unreal(h) && LIVE.test(h), re = no ? NO : YES; if (h) l.forEach(function (r) { var c = r.row[k] || ''; if (c && !BLANK.test(c) && re.test(c)) put({ at: 'column', col: +k, head: h, texts: [c], unreal: no || unreal(h) }, r); }); });
+      var t = Object.assign(sub && names.length ? called([], [names]) : called(over, names.length ? [names] : []), { part: part, head: sub && names.length && over, years: {}, rows: [], at: {}, notes: notes });
+      l.forEach(function (r) { t.years[r.y] = r.cells; t.at[r.y] = r.at; t.rows.push(r.row); }); out.push(t);
+    };
+    if (twice && cols.length && once(by(cols))) {      // 2020 Gross, 2020 Net, 2021 Gross
+      var keys = cols; cols.slice().reverse().forEach(function (k) { var less = keys.filter(function (x) { return x !== k; }), g = by(less); if (once(g) && varies(g, k)) keys = less; });
+      by(keys).forEach(function (l) { make(l, 0, title(list[0].i, true), keys); }); return out;
     }
-    // Each year stands there once: what changes beside them is a note about those years, unless it is a name typed once, in the first row.
-    var notes = []; if (!twice && names.length > 1 && !(named.length === 1 && list[0].label && !list[0].own)) { var now = ''; list.forEach(function (r) { var l = r.label = r.label || (r.own === undefined && !list.some(function (x) { return x.own; }) ? now : ''); if (now !== l || !l) notes.push({ at: 'beside', text: l && r.own || l, years: [], rows: [] }); now = l; notes[notes.length - 1].years.push(r.y); notes[notes.length - 1].rows.push(r.row); }); notes = notes.filter(function (n) { return n.text; }); named = []; }
-    var side = twice && list.some(function (r, i) { return i && r.y === list[i - 1].y; }), count = {}, k = 0, up = list.length > 1 && list[1].y > list[0].y, own = partsOf(named);
-    list.forEach(function (r, i) {
-      if (side) { count[r.y] = (count[r.y] || 0) + 1; return add(count[r.y], 0, r, called([], own)); }
-      if (twice && i && (r.y > list[i - 1].y) !== up) { k++; up = list[i + 1] ? list[i + 1].y > r.y : up; }
-      add(k, k, r, called(title(k ? r.i : list[0].i, !k), own));
-    });
-    if (out[0]) out[0].notes = notes; return out;
+    if (twice && list.some(function (r, i) { return i && r.y === list[i - 1].y; })) { var count = {}, rounds = []; list.forEach(function (r) { var n = count[r.y] = (count[r.y] || 0) + 1; (rounds[n - 1] = rounds[n - 1] || []).push(r); }); rounds.forEach(function (l, i) { make(l, i + 1, []); }); return out; }
+    var up = list.length > 1 && list[1].y > list[0].y, parts = [[]]; list.forEach(function (r, i) { if (twice && i && (r.y > list[i - 1].y) !== up) { parts.push([]); up = list[i + 1] ? list[i + 1].y > r.y : up; } parts[parts.length - 1].push(r); });
+    parts.forEach(function (l, k) { make(l, k, title(l[0].i, !k)); }); return out;
   }
   /** Does another table begin in row `r`? Two or more headings that aren't months, above the numbers of the row that comes next: "1 Month, 3 Month, YTD". */
   function otherHeads(rows, r, end, delim, yc) {
@@ -705,7 +717,7 @@
   var TOTALS = /^\W*((ytd|fytd|financial|year|yr|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$/i;
   /** What stands between the rows of a table, or beside its years: "Hypothetical" above 2019, "2019 (backtest)", "2019*". */
   function aboutYears(t, list, inner, yc) {
-    var mine = list.filter(function (x) { return t.rows.indexOf(x.row) >= 0; }), put = function (at, text, l) { return { at: at, text: text, years: spans(l.map(function (x) { return x.y; })), rows: l.map(function (x) { return x.row; }) }; }, o = (t.notes || []).map(function (n) { return { at: n.at, text: n.text, years: spans(n.years), rows: n.rows }; }), marks = {}, last = mine.length ? mine[mine.length - 1].i : -1;
+    var mine = list.filter(function (x) { return t.rows.indexOf(x.row) >= 0; }), put = function (at, text, l) { return { at: at, text: text, years: spans(l.map(function (x) { return x.y; })), rows: l.map(function (x) { return x.row; }) }; }, o = (t.notes || []).map(function (n) { return Object.assign({}, n, { years: spans(n.years) }); }), marks = {}, last = mine.length ? mine[mine.length - 1].i : -1;
     inner.forEach(function (l, k) { if (l.i > last || t.above.indexOf(l.text) >= 0 || t.head && flat(t.head).indexOf(l.text) >= 0) return; var next = inner[k + 1] ? inner[k + 1].i : Infinity, under = mine.filter(function (x) { return x.i > l.i && x.i < next; }); if (under.length) o.push(put('above', l.text, under)); });
     mine.forEach(function (x) { var c = x.row[yc] || '', own = yearOf(c) && besideYear(c), m = yearOf(c) && /^\s*([*\u2020\u2021\u00a7]+|[\u00b9\u00b2\u00b3])/.exec(c.slice(4)), s = m ? m[1] : own && /^(est(imated?)?|e|p|prelim(inary)?|final|(un)?audited)\b/i.test(own) || own && unreal(own) && !o.some(function (n) { return n.text === c.slice(4).trim(); }) ? c.slice(4).trim() : ''; if (s) (marks[s] = marks[s] || []).push(x); });
     Object.keys(marks).forEach(function (m) { var n = put(/[a-z]/i.test(m) ? 'beside' : 'mark', /[a-z]/i.test(m) ? m : '', marks[m]); o.push(n); inner.forEach(function (l) { if (!/^[a-z]/i.test(m) && l.i > last && l.text.indexOf(m) === 0 && l.text.charAt(m.length) !== m) { o.push({ at: 'line', text: l.text }); n.unreal = n.unreal || unreal(l.text); } }); });
@@ -740,7 +752,7 @@
           H.cols.forEach(function (c) { var cells = [], at = []; for (var m = 0; m < 12; m++) { cells.push(p[m] === undefined ? '' : rows[p[m]][c] || ''); at.push(p[m] === undefined ? null : [rows[p[m]], c]); } t.years[rows[H.h][c]] = cells; t.at[rows[H.h][c]] = at; }); p.forEach(function (r) { t.rows.push(rows[r]); }); blocks.push(t);
         });
       } else H.sets.forEach(function (cols, s) {
-        var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), from = s ? Math.max.apply(null, H.sets[s - 1].filter(function (c) { return c < lo; }).concat(-1)) + 1 : 0, yc = from, best = 0, carry = {}, many = H.sets.length > 1, list = [], inner = [], over = 0, orphan = false;
+        var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), from = s ? Math.max.apply(null, H.sets[s - 1].filter(function (c) { return c < lo; }).concat(-1)) + 1 : 0, yc = from, best = 0, carry = [], many = H.sets.length > 1, list = [], inner = [], over = 0, orphan = false;
         // The column of the years: the one before the months with the most of them. A blank column, or the names of the rows, may stand before it.
         for (var k = from; k < lo; k++) { var has = rows.slice(H.h + 1, end).filter(function (r) { return yearOf(r[k]) && (twoYears(r[k]) || !/^\d{4}[-\/.]\d/.test(r[k])) && cols.some(function (c) { return numeric(r[c]); }); }).length; if (has > best) { best = has; yc = k; } } if (!best) yc = s ? 0 : from; named = naming(rows[H.h][yc]);
         for (var r = H.h + 1; r < end; r++) {
@@ -765,16 +777,16 @@
           } else carried = null;
           if (!delim && row.length < rows[H.h].length) { cells = row.slice(1); if (rows[H.h].length > 13) cells = cells.slice(0, cells.length - (rows[H.h].length - 13)); at = cells.map(function (_, i) { return [row, i + 1]; }); }      // pasted with spaces: blank months collapsed
           else { cells = cols.map(function (c) { return row[c]; }); at = cols.map(function (c) { return [row, c]; }); }
-          last = Math.max(last, r); list.push({ y: y, cells: cells, at: at, i: r, row: row, label: label, parts: parts, carried: carried, own: y && !carried && yearOf(row[yc]) && besideYear(row[yc]) ? row[yc].slice(4).trim() : undefined });
+          last = Math.max(last, r); list.push({ y: y, cells: cells, at: at, i: r, row: row, label: label, parts: parts, carried: carried, own: y && !carried && yearOf(row[yc]) && besideYear(row[yc]) ? row[yc].slice(4).trim() : undefined, texts: delim ? textCells(row, yc, from, lo, s === H.sets.length - 1 ? hi : Infinity, rowNames(row, yc, yc + 1, delim)[0], y && !carried && carry.slice()) : {} });
         }
         // A row without a year belongs to the year above when its name comes back under other years, or it fills exactly the same months.
         list = list.filter(function (x) { if (!x.carried || x.carried.same || list.some(function (z) { return z.label === x.label && z.y !== x.y; })) return true; miss[x.i] = x.carried.why; return false; });
         // Names before the years, typed once: they go down to the next one, unless that would give one name two rows for a year.
-        var once = {}; if (yc > from && list.some(function (x) { var k = x.y + '\n' + x.label, was = once[k]; once[k] = 1; return was; })) list.forEach(function (x) { x.parts = rowNames(x.row, yc, lo, delim, x.row.slice(from, yc).filter(function (v) { return v && !numeric(v) && !BLANK.test(v); })); x.label = x.parts.join(' '); });
+        var once = {}; if (yc > from && list.some(function (x) { var k = x.y + '\n' + x.label, was = once[k]; once[k] = 1; return was; })) list.forEach(function (x) { x.parts = rowNames(x.row, yc, lo, delim, x.row.slice(from, yc).filter(function (v) { return v && !numeric(v) && !BLANK.test(v); })); x.label = x.parts.join(' '); x.plain = true; });
         // Figures for whole years below the table: the same years again with one or two numbers each.
         var full = {}, count = function (x) { return x.cells.filter(said).length; }; list = list.filter(function (x) { if (!x.label && full[x.y] > 5 && count(x) < 4 && full[x.y] > count(x) + 3) { miss[x.i] = 1; return false; } full[x.y] = Math.max(full[x.y] || 0, count(x)); return true; });
         list.forEach(function (x) { used[x.i] = 1; });
-        if (list.length) apart(list, function (i, first) { return first || many ? cellsAbove(rows, H.h, start, many ? yc : 0, many ? hi + 1 : undefined).concat(!many && named ? [[named]] : []) : cellsAbove(rows, i, H.h + 1, 0); }).forEach(function (t) {
+        if (list.length) apart(list, function (i, first) { return first || many ? cellsAbove(rows, H.h, start, many ? yc : 0, many ? hi + 1 : undefined).concat(!many && named ? [[named]] : []) : cellsAbove(rows, i, H.h + 1, 0); }, delim ? rows[H.h] : [], yc).forEach(function (t) {
           t.part += '/' + s; t.cols = cols; t.lo = lo; t.sets = H.sets; t.yc = yc; t.notes = aboutYears(t, list, inner, yc); blocks.push(t);
         });
       });
@@ -872,16 +884,22 @@
     return o;
   }
   /** What the file writes about the returns of this table: in its title and the names of its rows, beside and above its years, and in loose lines. The title of another table says nothing about it. */
+  function STATUS(s) { return unreal(s) || LIVE.test(s || '') || AUDITED.test(s || ''); }
   function tableNotes(rows, delim, read, tables, all) {
     var t = read.t, at = [], of = [], sign = [], end = read.days ? read.days[read.days.length - 1] : Infinity; Object.keys(t.years).sort().forEach(function (y) { t.years[y].forEach(function (v, m) { var d = Date.UTC(+y, m + 1, 0); if (isFinite(cleanNum(v)) && d <= end) { at.push(read.days ? new Date(d).toISOString().slice(0, 7) : ''); var c = t.at[y][m]; of.push(c && c[0]); sign.push(c && c[0].marks && c[0].marks[c[1]]); } }); });
     var some = function (l) { return counted(at.map(function (_, i) { return i; }).filter(function (i) { return !l || l.indexOf(of[i]) >= 0; }), at, 'returns'); }, live = (t.notes || []).some(function (n) { return LIVE.test(n.text || '') && !unreal(n.text); }), out = [], said = [], tell = function (where, text) { if (said.indexOf(text) >= 0 || !unreal(text)) return; said.push(text); out.push(titled(text) ? Object.assign({ at: where, text: text, unreal: true }, some()) : { at: 'loose', text: text }); };
-    var notes = (t.notes || []).map(function (n) { var x = { at: n.at, text: n.text, years: n.years }; said.push(n.text); if (n.unreal || n.at !== 'line' && unreal(n.text, live)) Object.assign(x, { unreal: true }, n.rows && some(n.rows)); return x; });
-    flat([t.above].concat(t.head || [])).forEach(function (c) { tell('above', c); }); t.names.forEach(function (l) { l.forEach(function (c) { tell('beside', c); }); });
+    var notes = (t.notes || []).map(function (n) { var x = { at: n.at, text: n.text, years: n.years }, bad = n.unreal || n.at !== 'line' && unreal(n.text, live); if (n.texts) Object.assign(x, { head: n.head, texts: n.texts.slice(0, 3) }); else said.push(n.text); if (bad) x.unreal = true; if (n.rows && (bad || n.texts || STATUS(n.text))) Object.assign(x, some(n.rows)); return x; });
+    flat([t.above].concat(t.head || [])).forEach(function (c) { tell('above', c); }); // A word such as "Audited" or "Backtest" beside the first year only, where a name would stand, is quoted with its place.
+    read.table.names = t.names.map(function (l) { return l.filter(function (c) {
+      var on = t.rows.filter(function (r) { return r.some(function (x) { return x.indexOf(c) >= 0; }); }), ys; if (!STATUS(c) || !on.length || on.length === t.rows.length) { tell('beside', c); return true; }
+      ys = spans(Object.keys(t.years).filter(function (y) { return t.at[y].some(function (x) { return x && on.indexOf(x[0]) >= 0; }); })); if (said.indexOf(c) < 0) { said.push(c); notes.push(Object.assign({ at: 'beside', text: c, years: ys }, on.length === 1 && on[0] === t.rows[0] ? { first: true } : {}, unreal(c, live) ? { unreal: true } : {}, some(on))); } return false;
+    }); }).filter(function (l) { return l.length; });
     var place = function (x) { return x.h + '/' + x.part; }, h0 = Math.min.apply(null, tables.map(function (x) { return x.h; })), one = tables.every(function (x) { return x.h === t.h; }), filled = rows.map(function (r, i) { return r.some(Boolean) ? i : -1; }).filter(function (i) { return i >= 0; }), near = filled.filter(function (i) { return i < h0; }).pop();
     filled.forEach(function (i) {
       var r = rows[i], c = (delim ? r : [r.join(' ')]).filter(function (x) { return unreal(x); }), whole = delim ? lineText(r, all) : r.join(' '); if (!c.length || r.filter(numeric).length && r.filter(Boolean)[0].split(' ').length < 4 || c.some(function (x) { return said.indexOf(x) >= 0; }) || !unreal(whole)) return;
+      if (i === t.h) return (delim ? [r[t.yc] || ''] : c.filter(titled)).forEach(function (x) { tell('above', x); });      // the heading of a column beside the months is no title
       if (i < h0 && c.every(titled)) { if (one) return c.forEach(function (x) { tell('above', x); }); if (i === near) return; }
-      else if (i >= h0 && c.every(titled)) { var next = filled.filter(function (k) { return k > i; }), b = next.filter(function (k) { return rows[k].some(numeric); })[0]; if (i === t.h) return c.forEach(function (x) { tell('above', x); }); if (b !== undefined) return; }
+      else if (i >= h0 && c.every(titled)) { var next = filled.filter(function (k) { return k > i; }), b = next.filter(function (k) { return rows[k].some(numeric); })[0]; if (b !== undefined) return; }
       if (said.indexOf(whole) >= 0) return; said.push(whole); var m = SIGN.exec(whole), k = m ? at.map(function (_, i) { return i; }).filter(function (i) { return sign[i] === m[1]; }) : [];
       if (k.length) out.push(Object.assign({ at: 'mark', text: '', unreal: true }, counted(k, at, 'returns')), { at: 'line', text: whole }); else out.push({ at: 'loose', text: whole });
     });
@@ -1157,7 +1175,8 @@
   /** Headings in two rows, "Class A" over "Gross" and "Net": each column gets both, "Class A Gross". Not for a line of text above the table, which begins in the first column. */
   function twoHeads(rows, head, width) {      // true when it did
     var h = rows[head], up = head > 0 && rows[head - 1]; if (!up || h.both || h.length !== width || up.length !== width || up.filter(Boolean).length < 2 || up.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c) || /:/.test(c); })) return; var seen = {}, twice = h.slice(1).some(function (c) { var k = '$' + c.toLowerCase(), was = c && seen[k]; seen[k] = 1; return was; });
-    if (up[0] && !twice || up.some(function (c, i) { return c && !h[i]; })) return; var over = ''; h.both = 1;
+    var at = !h[0] && !(rows[head + 1] || [''])[0] ? 1 : 0;      // an empty column may stand before everything
+    if (up[at] && !twice || up.some(function (c, i) { return c && !h[i]; })) return; var over = ''; h.both = 1;
     h.forEach(function (c, i) { if (up[i]) over = up[i]; if (i && c && over && (up[i] || !beside(c.toLowerCase())) && c.toLowerCase().indexOf(over.toLowerCase()) < 0) h[i] = over + ' ' + c; }); return true;
   }
   function headAndData(rows, wide) {
@@ -1233,7 +1252,7 @@
     if (dated) { pts.forEach(function (p, i) { p.day = d[i]; }); pts.sort(function (a, b) { return a.day - b.day; }); if (info.left) pts.pop(); }
     var at = pts.map(function (p) { return !dated ? p.line : new Date(p.day).toISOString().slice(0, month ? 7 : 10); }), of = info.trades ? 'trades' : info.rank < 4 ? 'returns' : 'rows', out = [], said = [], used = pts.map(function (p) { return p.row; });
     var tell = function (note, ok, rest) { var k = []; pts.forEach(function (p, i) { if (ok(p, i)) k.push(i); }); if (k.length) out.push(Object.assign(note, counted(k, at, of), rest && k.length < pts.length ? { rest: pts.length - k.length } : {})); return k.length; };
-    var YES = /^\W*(y|yes|true|t|x|1|\u2713|\u2714)\W*$/i, NO = /^\W*(n|no|false|f|0)\W*$/i, lines = [], codes = {}, clean = function (c) { c = c === undefined || BLANK.test(c) ? '' : c.replace(/\s*[*\u2020\u2021]+$/, ''); return c; };
+    var lines = [], codes = {}, clean = function (c) { c = c === undefined || BLANK.test(c) ? '' : c.replace(/\s*[*\u2020\u2021]+$/, ''); return c; };
     // The lines of text between the rows: each stands above the rows that come next.
     var over = [], open = false; rows.forEach(function (r, i) { var c = r.filter(Boolean); if (i <= head && header || !c.length || r.figure) return; if (r.some(numeric) && c[0].split(' ').length < 4 || c.some(looksLikeDate)) { open = true; over.forEach(function (l) { l.under = true; }); r.over = over; return; } var l = { i: i, text: how.split ? lineText(r, text) : r.join(' '), cells: how.split ? c : [r.join(' ')], col: c.length > 1 ? clean(r[info.col]) : '' }; lines.push(l); over = open ? [l] : over.concat(l); open = false; });
     var placed = function (row) { return row.over || []; };

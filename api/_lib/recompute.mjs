@@ -40,7 +40,7 @@ function fileNote(x, most) {
   if (at === 'line' || at === 'loose') return { at, text };
   const years = x.years && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? { years: x.years } : {}, day = /^(\d{4}-(0[1-9]|1[0-2])(-\d\d)?|\d{1,7})?$/, texts = at === 'column' ? (Array.isArray(x.texts) ? x.texts.slice(0, 3).map(quote) : ['']) : null;
   if (x.n === undefined ? !years.years : !whole(x.n) || !['returns', 'rows'].includes(x.of) || !day.test(x.from) || !day.test(x.to)) return null; if (texts && (!texts.length || texts.includes(''))) return null;
-  return { at, ...(texts ? { head: quote(x.head), texts } : { text }), ...years, ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
+  return { at, ...(texts ? { head: quote(x.head), texts } : { text }), ...years, ...(x.first === true && years.years ? { first: true } : {}), ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
 }
 
 /**

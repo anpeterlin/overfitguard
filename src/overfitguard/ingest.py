@@ -996,7 +996,8 @@ def _two_heads(rows: list[_Row], head: int, width: int) -> None:
     if len(low) != width or len(up) != width or sum(map(bool, up)) < 2 or any(
             _is_number(c) or _looks_like_date(c) or ":" in c for c in up if c):
         return
-    if up[0] and len(set(names)) == len(names) or any(a and not b for a, b in zip(up, low)):
+    at = int(not low[0] and not (head + 1 < len(rows) and rows[head + 1][0]))      # an empty column before everything
+    if up[at] and len(set(names)) == len(names) or any(a and not b for a, b in zip(up, low)):
         return
     over, both = "", list(low)
     for i, c in enumerate(low):
@@ -1098,6 +1099,7 @@ class _YearTable:
     head: str = ""                   # the title above it, when its own name is a row's
     over: str = ""                   # the text above it
     name: str = ""                   # what its rows are named
+    names: list[str] = field(default_factory=list)      # the same, cell by cell
     cols: list[int] = field(default_factory=list)
     sets: list[list[int]] = field(default_factory=list)
     yc: int = 0
@@ -1231,22 +1233,21 @@ class _About(NamedTuple):
     text: str = ""
     rows: tuple = ()
     unreal: bool | None = None
+    counted: bool = False
 
 
-def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]], changes: list[tuple[str, list, list]]
-                 ) -> list[_About]:
+def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]]) -> list[_About]:
     """What stands between the rows of a table, or beside its years: "Hypothetical" above 2019, "2019 (backtest)",
     "2019*"."""
     mine = [x for x in found if any(x[5] is r for r in t.rows)]
     end = mine[-1][4] if mine else -1
-    out = [_About(f"{text!r} stands beside {_spans(years)} in the table.", text, tuple(rows))
-           for text, years, rows in changes]
+    out = list(t.notes)
     for k, (r, text) in enumerate(inner):
         below = inner[k + 1][0] if k + 1 < len(inner) else math.inf
         under = [x for x in mine if r < x[4] < below]
         if r < end and under and text not in t.title and text not in t.head:
             out.append(_About(f"{text!r} stands above {_spans([x[0] for x in under])} in the table.", text,
-                              tuple(x[5] for x in under)))
+                              tuple(x[5] for x in under), counted=_status(text)))
     marks: dict[str, list[tuple]] = {}
     for x in mine:
         c = x[5][t.yc] if t.yc < len(x[5]) else ""
@@ -1256,13 +1257,13 @@ def _about_years(t: _YearTable, found: list[tuple], inner: list[tuple[int, str]]
         own = c[4:].strip()
         said = m[1] if m else own if re.match(r"(est(imated?)?|e|p|prelim(inary)?|final|(un)?audited)\b",
                                               _beside_year(c), re.IGNORECASE) or (
-            _unreal(own) and own not in [text for text, *_ in changes]) else ""
+            _unreal(own) and own not in [n.text for n in t.notes]) else ""
         if said:
             marks.setdefault(said, []).append(x)
     for m, some in marks.items():
         years, rows = _spans([x[0] for x in some]), tuple(x[5] for x in some)
         if re.search("[A-Za-z]", m):
-            out.append(_About(f"{m!r} stands beside {years} in the table.", m, rows))
+            out.append(_About(f"{m!r} stands beside {years} in the table.", m, rows, counted=_status(m)))
             continue
         says = [text for r, text in inner if r > end and text.startswith(m) and text[len(m):len(m) + 1] != m]
         out.append(_About(f"the file puts a mark beside {years} in the table.", "", rows, any(map(_unreal, says))))
@@ -1396,59 +1397,126 @@ def _row_name(row: _Row, yc: int, lo: int, split: bool, before: list[str]) -> st
     return re.sub("\\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$", "", " ".join(filter(None, [*before, own, *between])))
 
 
-def _apart(found: list[tuple], title, yc: int, changes: list[tuple[str, list, list]]) -> list[_YearTable]:
-    """The rows under one heading as one or more tables: a year that comes twice starts another. `found`: (year, cells,
-    where they stand, label, row number, row). A row's own name, such as "Net" or "S&P 500", is always part of the
-    table's. `changes` gets what stands beside some of the years only."""
-    twice = len({y for y, *_ in found}) < len(found)
-    names = list(dict.fromkeys(label for _, _, _, label, _, _ in found))
-    named = [n for n in names if n]
-    index = sum(_beside(n.lower()) for n in named)
+_REMARK = re.compile(r"\b(notes?|comments?|remarks?|events?)\b", re.IGNORECASE)
+_AUDITED = re.compile(r"\b(un-?)?audited\b", re.IGNORECASE)
 
-    def add(t, y, cells, at, row):
-        t.years[y], t.at[y] = cells, at
-        t.rows.append(row)
 
-    if len(names) > 1 and (twice or index and index < len(named)):      # 2020 Gross, 2020 Net, 2021 Gross
-        by: dict[str, _YearTable] = {}
-        for y, cells, at, label, _, row in found:
-            head = title(found[0][4], True)
-            add(by.setdefault(label, _YearTable(label or head, head=head if label else "", over=head, name=label)),
-                y, cells, at, row)
-        if all(len(t.rows) == len(t.years) for t in by.values()):
-            return list(by.values())
-    # Each year stands there once: what changes beside them is a note about those years, unless it is a name typed once,
-    # in the first row.
-    raw = [x[5][yc][4:].strip() if _YEAR.match(x[5][yc]) and _beside_year(x[5][yc]) else "" for x in found]
-    if not twice and len(names) > 1 and not (len(named) == 1 and found[0][3] and not raw[0]):
-        now = ""
-        for (y, _, _, label, _, row), own in zip(found, raw):
-            label = label or ("" if any(raw) else now)
-            if label and label == now:
-                changes[-1][1].append(y)
-                changes[-1][2].append(row)
-            elif label:
-                changes.append((own or label, [y], [row]))
-            now = label
-        named = []
-    own = " / ".join(named[:3])
-    if twice and any(a[0] == b[0] for a, b in zip(found, found[1:])):
-        rounds: dict[int, _YearTable] = {}
-        seen: dict[int, int] = {}
-        for y, cells, at, _, _, row in found:
-            seen[y] = seen.get(y, 0) + 1
-            add(rounds.setdefault(seen[y], _YearTable(own, name=own)), y, cells, at, row)
-        return list(rounds.values())
-    out: list[_YearTable] = []
-    up = len(found) > 1 and found[1][0] > found[0][0]
-    for i, (y, cells, at, _, r, row) in enumerate(found):
-        if not i or twice and (y > found[i - 1][0]) != up:
-            if i and i + 1 < len(found):
-                up = found[i + 1][0] > y
-            over = title(r, not i)
-            out.append(_YearTable(", ".join(filter(None, [over, own])), over=over, name=own))
-        add(out[-1], y, cells, at, row)
+def _status(s: str) -> bool:
+    """Words such as "Backtest", "Live" and "Audited": they say what returns are, and name no series."""
+    return bool(_unreal(s) or _LIVE.search(s) or _AUDITED.search(s))
+
+
+def _plain_text(v: str) -> str:
+    return re.sub("\\s*[*\u2020\u2021\u00b9\u00b2\u00b3]+$", "", v)
+
+
+def _text_cells(row: _Row, yc: int, since: int, lo: int, hi: float, before: list[str]) -> dict[int, tuple[str, str]]:
+    """The cells of text beside a year, each in its column: what stands there, and what stands there or was typed once
+    above it, before the years."""
+    own = _row_name(row, yc, yc + 1, True, [])
+    out = {k: (_plain_text(v), _plain_text(v)) for k, v in enumerate(row)
+           if k >= since and k != yc and (k < lo or k > hi) and v and not _numeric(v) and not _BLANK.match(v)
+           and _plain_text(v)}
+    if own:
+        out[yc] = (own, own)
+    for k, v in enumerate(before, since):
+        if v:
+            out[k] = (out.get(k, ("", ""))[0], _plain_text(v))
     return out
+
+
+def _apart(found: list[tuple], title, yc: int, head: list[str]) -> list[_YearTable]:
+    """The rows under one heading as one or more tables: a year that comes twice starts another. `found`: (year, cells,
+    where they stand, label, row number, row, cells of text). A text in every row, such as "Net" or "S&P 500", is part
+    of the table's name, and so is what tells two rows of a year apart. Any other text says something about the years
+    where it stands, and about no others. `head`: the headings."""
+    twice = len({x[0] for x in found}) < len(found)
+    cols = sorted({k for x in found for k in x[6]})
+    answers: dict[int, str] = {}                               # a column of Yes and No is about its heading
+    for k, h in enumerate(head):
+        v = [c for c in (x[5][k] if k < len(x[5]) else "" for x in found) if c and not _BLANK.match(c)]
+        if k == yc or not v or not h or not all(_YES.match(c) or _NO.match(c) for c in v):
+            continue
+        if _status(h):
+            if re.search("return|perf|%", h, re.IGNORECASE):
+                continue
+            answers[k] = h
+        elif any(map(_numeric, v)) or not any(len(c) > 1 for c in v):
+            continue
+        cols = [c for c in cols if c != k]
+
+    def text(x, k):
+        return x[6].get(k, ("", ""))[1 if twice else 0]
+
+    def by(keys) -> list[list[tuple]]:
+        groups: dict[tuple, list[tuple]] = {}
+        for x in found:
+            groups.setdefault(tuple(text(x, k) for k in keys), []).append(x)
+        return list(groups.values())
+
+    def once(groups):
+        return all(len({x[0] for x in g}) == len(g) for g in groups)
+
+    def make(some: list[tuple], over: str, keys: list[int] | None = None) -> _YearTable:
+        names: list[str] = []
+        notes: dict[tuple, tuple[list[str], list[int], list]] = {}
+        for k in cols:
+            v = [text(x, k) if keys else x[6].get(k, ("", ""))[0] for x in some]
+            once_named = k != yc and not _REMARK.search(head[k] if k < len(head) else "") and not any(v[1:])
+            if v[0] and (once_named or len(set(v)) == 1) or keys and k in keys:
+                names += [v[0]] if v[0] else []
+                continue
+            for x in some:
+                said = x[6].get(k, ("", ""))[0]
+                if said:
+                    own = x[5][yc][4:].strip() if k == yc and _YEAR.match(x[5][yc]) and _beside_year(x[5][yc]) else ""
+                    _, years, rows = notes.setdefault((k, own or said), ([], [], []))
+                    years.append(x[0])
+                    rows.append(x[5])
+        out = []
+        for (_, said), (_, years, rows) in notes.items():
+            out.append(_About(f"{said!r} stands beside {_spans(years)} in the table.", said, tuple(rows),
+                              counted=_status(said)))
+        for k, h in answers.items():
+            no = not _unreal(h) and bool(_LIVE.search(h))
+            on = [x for x in some if k < len(x[5]) and x[5][k] and not _BLANK.match(x[5][k])
+                  and (_NO if no else _YES).match(x[5][k])]
+            if on:
+                says = " or ".join(map(repr, list(dict.fromkeys(x[5][k] for x in on))[:3]))
+                out.append(_About(f"the column {h!r} says {says} beside {_spans([x[0] for x in on])} in the table.", "",
+                                  tuple(x[5] for x in on), no or _unreal(h), True))
+        own = " ".join(names)
+        t = _YearTable(own or over if keys else ", ".join(filter(None, [over, own])), over=over, name=own, names=names,
+                       head=over if keys and own else "", notes=out)
+        for y, cells, at, _, _, row, _ in some:
+            t.years[y], t.at[y] = cells, at
+            t.rows.append(row)
+        return t
+
+    if twice and cols and once(by(cols)):                      # 2020 Gross, 2020 Net, 2021 Gross
+        keys = cols
+        for k in reversed(cols):
+            less = [x for x in keys if x != k]
+            groups = by(less)
+            if once(groups) and any(len({text(x, k) for x in g}) > 1 for g in groups):
+                keys = less
+        return [make(g, title(found[0][4], True), keys) for g in by(keys)]
+    if twice and any(a[0] == b[0] for a, b in zip(found, found[1:])):
+        rounds: dict[int, list[tuple]] = {}
+        seen: dict[int, int] = {}
+        for x in found:
+            seen[x[0]] = seen.get(x[0], 0) + 1
+            rounds.setdefault(seen[x[0]], []).append(x)
+        return [make(g, "") for g in rounds.values()]
+    parts: list[list[tuple]] = [[]]
+    up = len(found) > 1 and found[1][0] > found[0][0]
+    for i, x in enumerate(found):
+        if twice and i and (x[0] > found[i - 1][0]) != up:
+            parts.append([])
+            if i + 1 < len(found):
+                up = found[i + 1][0] > x[0]
+        parts[-1].append(x)
+    return [make(g, title(g[0][4], not i)) for i, g in enumerate(parts)]
 
 
 def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_YearTable]:
@@ -1526,7 +1594,8 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                 yc = since + has.index(max(has)) if any(has) else 0 if s else since
                 named = naming(yc)
                 inner: list[tuple[int, str]] = []
-                found = _year_rows(rows, h, end, cols, yc, split, not s, miss, since, inner)
+                found = _year_rows(rows, h, end, cols, yc, split, not s, miss, since, inner,
+                                   hi if s == len(sets) - 1 else math.inf)
                 if found:
                     last = max(last, *(f[4] for f in found))
                     used.update(f[4] for f in found)
@@ -1538,10 +1607,9 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                     return _title_above(rows, i, h + 1)
 
                 if found:
-                    changes: list[tuple[str, list, list]] = []
-                    for i, t in enumerate(_apart(found, title, yc, changes)):
+                    for t in _apart(found, title, yc, rows[h] if split else []):
                         t.cols, t.sets, t.yc = cols, sets, yc
-                        t.notes = _about_years(t, found, inner, [] if i else changes)
+                        t.notes = _about_years(t, found, inner)
                         blocks.append(t)
 
         def plain(t):
@@ -1598,8 +1666,10 @@ def _other_heads(rows: list[_Row], r: int, end: int, split: bool, yc: int) -> bo
 
 
 def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, split: bool, first: bool,
-               miss: dict[int, str], since: int = 0, inner: list[tuple[int, str]] | None = None) -> list[tuple]:
-    """The rows below heading `h` that hold a year's months: (year, cells, where they stand, label, row number, row).
+               miss: dict[int, str], since: int = 0, inner: list[tuple[int, str]] | None = None,
+               hi: float = math.inf) -> list[tuple]:
+    """The rows below heading `h` that hold a year's months: (year, cells, where they stand, label, row number, row,
+    the cells of text beside them). `hi`: the last column of this table, if none stands to the right of it.
     `miss` gets why another row with numbers isn't one. `since`: the first column of this table. `inner` gets the lines
     of text between them."""
     found: list[tuple] = []
@@ -1682,7 +1752,7 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
             at = [(row, i + 1) for i in range(len(cells))]
         else:
             cells, at = [cell(row, c) for c in cols], [(row, c) for c in cols]
-        found.append((y, cells, at, label, r, row))
+        found.append((y, cells, at, label, r, row, _text_cells(row, yc, since, min(cols), hi, before) if split else {}))
     # A row without a year belongs to the year above when its name comes back under other years, or it fills exactly the
     # same months.
     for x in list(found):
@@ -1691,8 +1761,8 @@ def _year_rows(rows: list[_Row], h: int, end: int, cols: list[int], yc: int, spl
             found.remove(x)
     # Names before the years go down to the next one, unless that would give one name two rows for a year.
     if yc > since and len({(x[0], x[3]) for x in found}) < len(found):
-        found = [(*x[:3], _row_name(x[5], yc, min(cols), split, [c for c in x[5][since:yc] if own(c)]), *x[4:])
-                 for x in found]
+        found = [(*x[:3], _row_name(x[5], yc, min(cols), split, [c for c in x[5][since:yc] if own(c)]), *x[4:6],
+                  {k: (v, v) for k, (v, _) in x[6].items()}) for x in found]
     # Figures for whole years below the table: the same years again with one or two numbers each.
     full: dict[int, int] = {}
     out = []
@@ -1807,7 +1877,7 @@ def _table_notes(rows: list[_Row], split: bool, t: _YearTable, last: date | None
     for n in t.notes:
         some = [i for i in every if any(of[i] is r for r in n.rows)]
         unreal = _unreal(n.text, live) if n.unreal is None else n.unreal
-        out.append(n.says + (f" That is {_counted(some, at, 'returns')}." if unreal and some else ""))
+        out.append(n.says + (f" That is {_counted(some, at, 'returns')}." if (unreal or n.counted) and some else ""))
 
     def tell(where, text):
         if text not in said and _unreal(text):
@@ -1816,7 +1886,17 @@ def _table_notes(rows: list[_Row], split: bool, t: _YearTable, last: date | None
                         _loose_line(text))
 
     tell("above", t.over)
-    tell("beside", t.name)
+    for name in t.names:
+        on = [r for r in t.rows if any(name in c for c in r)]
+        if not _status(name) or not on or len(on) == len(t.rows):
+            tell("beside", name)
+        elif name not in said:                                 # quoted with its place: it says nothing about the others
+            said.append(name)
+            years = _spans([y for y in t.years if any(w and any(w[0] is r for r in on) for w in t.at[y])])
+            first = len(on) == 1 and on[0] is t.rows[0]
+            some = [i for i in every if any(of[i] is r for r in on)]
+            out.append(f"{name!r} stands beside {years}{', the first row of the table.' if first else ' in the table.'}"
+                       f" That is {_counted(some, at, 'returns')}.")
     top, alone = min(x.h for x in tables), all(x.h == t.h for x in tables)
     filled = [i for i, r in enumerate(rows) if any(r)]
     near = max((i for i in filled if i < top), default=-1)
@@ -1826,6 +1906,9 @@ def _table_notes(rows: list[_Row], split: bool, t: _YearTable, last: date | None
         cells = [c for c in (r if split else [whole]) if _unreal(c)]
         if not cells or any(c in said for c in cells) or not _unreal(whole) or any(map(_numeric, r)) and len(
                 next(filter(None, r)).split()) < 4:
+            continue
+        if split and i == t.h:                                 # the heading of a column beside the months is no title
+            tell("above", r[t.yc])
             continue
         if all(map(_titled, cells)):
             if i < top and alone or i == t.h:
