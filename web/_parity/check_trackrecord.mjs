@@ -265,6 +265,11 @@ test("a year table shows its rows as columns under their own names; marks, notes
   const FY = "Jul,Aug,Sep,Oct,Nov,Dec,Jan,Feb,Mar,Apr,May,Jun", fy = (f) => one("Net of fees", f).replace(MON, FY); assert.throws(() => T.read(fy((y) => y)), /whether the row \u201c2024\u201d begins in 2023 or in 2024\. Write each year as 2023\/24, with the year it begins in first/); assert.equal(new Date(T.read(fy((y) => `${y}/${y - 1999}`)).D[0]).toISOString().slice(0, 7), "2022-07");
 });
 
+test("headings in two rows give each column both, so two columns called Gross can be told apart", () => {
+  const t = ",Class A,,Class I,\nDate,Gross,Net,Gross,Net\n" + Array.from({ length: 24 }, (_, i) => `${2023 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}-28,${i % 5}.3%,${i % 5}.2%,${i % 5}.3%,${i % 5}.25%`).join("\n") + "\n"; let g; try { g = T.read(t).grid; } catch (e) { g = e.grid; }
+  assert.deepEqual(T.columnTable.columns(g).map((q) => [q.name, q.use]), [["Date", "when"], ["Class A Gross", null], ["Class A Net", null], ["Class I Gross", null], ["Class I Net", null]]);
+});
+
 test("rows for two portfolios, and a row without a date, are named", () => {
   const two = (n) => `Portfolio,Date,Gross,Net\n` + n.flatMap((p, k) => Array.from({ length: 24 }, (_, i) => `${p},${2023 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}-28,${i % 5}.${k}%,${i % 5 - 1}.${k}%`)).join("\n") + "\n";
   assert.throws(() => T.read(two(["Smith IRA", "Acme LCG"])), /^ProofError: Your returns file has rows for 2 names under \u201cPortfolio\u201d: \u201cSmith IRA\u201d, \u201cAcme LCG\u201d\. Keep the rows of one of them/);

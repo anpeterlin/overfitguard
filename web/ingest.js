@@ -1070,10 +1070,10 @@
   }
 
   /** Headings in two rows, "Class A" over "Gross" and "Net": each column gets both, "Class A Gross". Not for a line of text above the table, which begins in the first column. */
-  function twoHeads(rows, head, width) {
+  function twoHeads(rows, head, width) {      // true when it did
     var h = rows[head], up = head > 0 && rows[head - 1]; if (!up || h.both || h.length !== width || up.length !== width || up.filter(Boolean).length < 2 || up.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c) || /:/.test(c); })) return; var seen = {}, twice = h.slice(1).some(function (c) { var k = '$' + c.toLowerCase(), was = c && seen[k]; seen[k] = 1; return was; });
     if (up[0] && !twice || up.some(function (c, i) { return c && !h[i]; })) return; var over = ''; h.both = 1;
-    h.forEach(function (c, i) { if (up[i]) over = up[i]; if (i && c && over && (up[i] || !beside(c.toLowerCase())) && c.toLowerCase().indexOf(over.toLowerCase()) < 0) h[i] = over + ' ' + c; });
+    h.forEach(function (c, i) { if (up[i]) over = up[i]; if (i && c && over && (up[i] || !beside(c.toLowerCase())) && c.toLowerCase().indexOf(over.toLowerCase()) < 0) h[i] = over + ' ' + c; }); return true;
   }
   function headAndData(rows, wide) {
     var width = mode(rows.map(function (r) { return r.length; }));
@@ -1594,7 +1594,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, tableWords: tableWords, nameNote: nameNote, fileNotes: fileNotes, fiscalNote: fiscalNote, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, asideNote: asideNote, told: told, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, tableWords: tableWords, nameNote: nameNote, fileNotes: fileNotes, fiscalNote: fiscalNote, twoHeads: twoHeads, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, asideNote: asideNote, told: told, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });
