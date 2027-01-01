@@ -107,3 +107,33 @@ test("account numbers are no dates and no returns", async () => {
   const r = await p.go("ids.csv", ["Account #,As Of,Net", ...R.map((x, i) => `20011231,${us(i)},${pct(B[i])}`), ...R.map((x, i) => `10001235,${us(i)},${pct(x)}`)].join("\n"), choose("10001235")); reads(r); signed(r);
   const one = await p.go("id.csv", ["Account Number,As Of,Net", ...R.map((x, i) => `10001234,${us(i)},${x}`)].join("\n"), choose("noticePct")); reads(one);
 });
+
+const list = (f, head = "Date,Net Return") => [head, ...R.map((x, i) => f(x, i))].join("\n"), told = (r) => signed(r).join(" ");
+test("a column that says which returns are estimates is disclosed like a mark beside the number; an A for actual is not", async () => {
+  for (const [head, a, b] of [["Status", "Final", "Estimate"], ["Est/Final", "F", "E"], ["Data Status", "Actual", "Preliminary"]]) { const r = await p.go("e.csv", list((x, i) => `${us(i)},${pct(x)},${i > 92 ? b : a}`, "Date,Net Return," + head), none); reads(r); assert.match(told(r), /marks 2 returns as estimates or with a note: October 2026; November 2026/, head); }
+  const r = await p.go("a.csv", list((x, i) => `${us(i)},${pct(x)}${i > 92 ? "A" : ""}`), none); reads(r); assert.doesNotMatch(told(r), /marks/);
+});
+
+test("bullets and stars are blank months, the end of a period is its date, and a year on a line of its own counts for its months", async () => {
+  for (const mark of ["•", "*"]) { const t = table(); t[1] = `2019,${mark},${mark},${months(2019).split(",").slice(2).join(",")}`; const r = await p.go("b.csv", t.join("\n"), none); reads(r, R.slice(2)); signed(r); assert.equal(r.unused, ""); }
+  const first = (i) => us(i).replace(/\/\d+\//, "/1/");
+  for (const text of [list((x, i) => `${first(i)},${us(i)},${pct(x)}`, "Start Date,End Date,Net TWR"), list((x, i) => `${first(i)} - ${us(i)},${pct(x)}`, "Period,Net Return")]) { const r = await p.go("s.csv", text, none); reads(r); assert.equal(r.days[0], "2019-01-31"); assert.equal(r.days[94], "2026-11-30"); signed(r); }
+  const r = await p.go("y.csv", ["Month,Net Return", ...YEARS.flatMap((y) => [`${y},`, ...MON.split(",").map((m, k) => [m, R[(y - 2019) * 12 + k]]).filter((x) => x[1] !== undefined).map(([m, x]) => `${m},${pct(x)}`)]), "Best Month,4.21%"].join("\n"), none); reads(r); signed(r); assert.equal(r.days[94].slice(0, 7), "2026-11");
+});
+
+test("the growth of $1,000 beside the same table is no second record; another record still stops the report", async () => {
+  const grown = (l) => { let g = 1000; return l.map((x, i) => `${day(i).slice(0, 7)},${(g *= 1 + x / 100).toFixed(2)}`); };
+  const r = await p.go("g.csv", [...table(), "", "Date,Growth of $1000", ...grown(R)].join("\n"), none); reads(r); signed(r); assert.match(r.unused, /the same record as a value for each month/);
+  const o = await p.go("g.csv", [...table(), "", "Date,Growth of $1000", ...grown(B)].join("\n"), none); assert.match(o.why, /rows with dates, beside the table/);
+});
+
+test("yearly totals that only fit percents raise the question, with the reason", async () => {
+  const q = R.map((x) => +(x / 9).toFixed(2)), rows = YEARS.map((y) => { const l = q.slice((y - 2019) * 12, (y - 2019) * 12 + 12); return [y, ...Array.from({ length: 12 }, (_, i) => l[i] ?? ""), (100 * (l.reduce((a, x) => a * (1 + x / 100), 1) - 1)).toFixed(2)].join(","); });
+  const r = await p.go("q.csv", [`Year,${MON},YTD`, ...rows].join("\n"), choose("noticePct")); reads(r, q); assert.match(r.asked[0].text, /your totals for the year fit percents/); assert.doesNotMatch(r.asked[0].text, /large/);
+});
+
+test("files with a column for each month say so, a pasted table says why it can’t be dated, and fees are not offered first", async () => {
+  const cols = (f) => ["Name,Ticker," + R.map((_, i) => f(day(i).slice(0, 7))).join(","), "Core,LSCEX," + R.join(",")].join("\n"); for (const f of [(m) => m, (m) => `Monthly Return ${m} Base Currency`]) { const r = await p.go("m.csv", cols(f), none); assert.match(r.err, /a column for each month/); }
+  const r = await p.go("p.txt", table().join("\n").replace(/,+/g, " "), none); assert.ok(r.shown); assert.match(r.why, /fewer than twelve cells.*copy the table from a spreadsheet/);
+  let v = 2e5; const f = await p.go("f.csv", list((x, i) => { const a = v; v *= 1 + x / 100; return `${us(i)},$${a.toFixed(2)},$${(v - a).toFixed(2)},$0.00,$${v.toFixed(2)}`; }, "Month,Beginning balance,Market change,Net advisory fees,Ending balance"), (q) => { assert.notEqual(q.options[0].name, "Net advisory fees"); return null; }); assert.equal(f.asked[0].kind, "column");
+});
