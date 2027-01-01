@@ -85,3 +85,25 @@ test("a discount off the yearly rate holds in families, with own rates, limits a
 test("only fee billing says that each family gets one bill", () => {
   const g = F.terms("Account,Household\n1,Lee\n2,Lee\n", null, []), note = (o) => F.columns(g, null, o).find((q) => q.name === "Household").note; assert.match(note({ bills: true }), /Each family gets one bill\./); assert.doesNotMatch(note({ bills: false }), /one bill/); assert.match(note({ bills: false }), /one family: Lee \(1, 2\)\.$/);
 });
+
+// ---- several bills in one period ----
+test("a row for each month of a quarter is never added into one value", () => {
+  const rows = (h, d, fee = true) => csv([["Account", "Market Value", ...(fee ? ["Fee"] : []), h], ...[[1001, 900000, 750], [1001, 930000, 775], [1001, 960000, 800], [1002, 400000, 333.33], [1002, 400000, 333.33], [1002, 400000, 333.34]].map((x, i) => [x[0], x[1], ...(fee ? [x[2]] : []), d[i % 3]])]), names = [["Month", ["Jul 2026", "Aug 2026", "Sep 2026"]], ["Period", ["July", "August", "September"]], ["Billing Period", ["7/1/2026 - 7/31/2026", "8/1/2026 - 8/31/2026", "9/1/2026 - 9/30/2026"]]], days = [["Month End", ["7/31/2026", "8/31/2026", "9/30/2026"]], ["Billing Date", ["7/31/2026", "8/31/2026", "9/30/2026"]]];
+  for (const [h, d] of [...names, ...days]) { const e = stop(() => check(rows(h, d))); assert.match(e.message, /more than one row for the same accounts within Q3 2026/); assert.ok(e.message.includes(`\u201c${d[1]}\u201d`) && e.message.includes(`under \u201c${h}\u201d`)); assert.deepEqual(bad(check(rows(h, d), { ppy: 12, from: "2026-08-01", to: "2026-08-31" })), [], h); }
+  for (const [h, d] of names) assert.match(stop(() => bill(rows(h, d, false))).message, /^Your values file has more than one row/, h);
+  // the average of dated values, a year with its quarters named, and a part of a few accounts in the same period are what they were
+  for (const [h, d] of days) assert.deepEqual(bad(check(rows(h, d), { basis: "average" })), [], h);
+  assert.equal(check("Account,Value,Fee,Billing Period\n1001,900000,2250,7/1/2026 - 9/30/2026\n1002,400000,1000,7/1/2026 - 9/30/2026\n1003,600000,1500,7/1/2026 - 9/30/2026\n").bad.length, 0);
+  assert.equal(check("Account,Description,Value,Fee,Month\n1001,Fee,900000,750,Jul 2026\n1001,Credit,,-50,Jul 2026\n1002,Fee,400000,333.33,Jul 2026\n", { ppy: 12, to: "2026-07-31" }).rows.length, 2);
+});
+
+// ---- blank family names in a year's files ----
+test("in a year's billing files, blank family names are asked about when nothing settles them", async () => {
+  const sch = (v) => v < 1e6 ? v * 0.01 : 1e4 + (v - 1e6) * 0.008, year = (who, slip) => [0, 1, 2, 3].map((i) => { const k = 1 + i / 50, A = who.map(([id, h, v, g]) => [id, h, v * k, g]), T = {}; A.forEach((x) => { T[x[3]] = (T[x[3]] || 0) + x[2]; }); return { name: `Q${i + 1} 2026.csv`, csv: csv([["Account", "Household", "Value", "Fee"], ...A.map((x) => [x[0], x[1], x[2].toFixed(2), (x[2] / T[x[3]] * sch(T[x[3]]) / 4 + (x[0] === slip ? 90 : 0)).toFixed(2)])]) }; }), go = (files, x = {}) => Y.test({ ...base, first: "2026-01-01", files, ...x });
+  const mixed = [["1001", "Ng", 9e5, 0], ["1002", "", 6e5, 0], ["1003", "", 4e5, 1], ["1004", "Lee", 3e5, 2], ["1005", "", 1.2e6, 2], ["1006", "", 1.1e6, 3]], merged = mixed.map((x) => x[0] === "1003" ? [x[0], x[1], x[2], 0] : x[0] === "1006" ? [x[0], x[1], x[2], 2] : x), none = mixed.map((x, i) => [x[0], x[1], x[2], i]);
+  assert.match(stop(() => go(year(mixed))).message, /Do those rows belong to the family above, or to no family\?/); assert.ok(stop(() => go(year(none))).blank); assert.ok(go(year(mixed), { carryBilling: true }).over > 0);
+  // the fees themselves settle it, with or without one wrong fee
+  const g = go(year(merged)); assert.deepEqual([g.over, g.under], [0, 0]); const s = go(year(merged, "1002")); assert.equal(s.clients.filter((c) => c.over || c.under).length, 1); assert.equal(go(year(none), { carryBilling: false }).over, 0);
+  const w = await open("/fee-year"); w.type("first", "2026-01-01"); [["1000000", "1"], ["3000000", "0.8"], ["", "0.6"]].forEach(([u, r], i) => { w.type(w.document.querySelectorAll("[data-u]")[i], u); w.type(w.document.querySelectorAll("[data-r]")[i], r); }); await w.add("bill", ...year(none).map((f) => [f.name, f.csv])); await w.submit(); assert.ok(w.$("res").hidden);
+  const q = () => [...w.$("billList").querySelectorAll("select")].find((x) => [...x.querySelectorAll("option")].some((o) => o.textContent === "Belong to no family")); assert.ok(q()); await w.submit(); assert.match(w.$("err").textContent, /rows with no family name/i); w.type(q(), "no"); await w.submit(); assert.ok(!w.$("res").hidden); assert.doesNotMatch(w.$("out").textContent, /charged the wrong fee/); assert.deepEqual(w.errors, []);
+});
