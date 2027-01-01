@@ -998,11 +998,11 @@
     if (head < 0 && rows[0].some(function (c) { return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); })) head = 0;
     var header = head >= 0 && rows[head].length === width ? rows[head].map(function (c) { return c.toLowerCase().replace(/_/g, ' '); }) : null;
     var data = rows.slice(head + 1), tail = [], ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0), found = wide ? findDates(data, header, ncol) : {}, first = {};
-    data.forEach(function (r) { first[r[0]] = (first[r[0]] || 0) + 1; });
+    var lead = function (r) { return r.filter(Boolean)[0] || ''; }; data.forEach(function (r) { first[lead(r)] = (first[lead(r)] || 0) + 1; });      // a sheet may begin with an empty column
     // Below the record: totals, statistics and notes. A row with a date where the others have theirs is a row of the record, whatever it is called: "Total Portfolio", "Max Growth".
     while (data.length > 1) {
-      var r = data[data.length - 1]; if (found.raw && isDay(found.raw[data.length - 1]) && !(first[r[0]] === 1 && data.length > 12 && statistic(r[0]) && found.raw.indexOf(found.raw[data.length - 1]) < data.length - 1)) break;
-      var sum = SUMMARY_ROW.test(r[0] || '') || wide && !looksLikeDate(r[0] || '') && statistic(r[0]), note = wide && r[0] && !r.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c); });
+      var r = data[data.length - 1], w = lead(r); if (found.raw && isDay(found.raw[data.length - 1]) && !(first[w] === 1 && data.length > 12 && statistic(w) && found.raw.indexOf(found.raw[data.length - 1]) < data.length - 1)) break;
+      var sum = SUMMARY_ROW.test(w) || wide && !looksLikeDate(w) && statistic(w), note = wide && w && !r.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c); });
       if (!sum && !note) break; data.pop(); if (sum && r.some(numeric)) tail.unshift(r);
     }
     return { head: head, header: header, names: head >= 0 ? rows[head] : null, data: data, tail: tail };

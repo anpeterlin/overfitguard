@@ -195,5 +195,6 @@ export function world(seed) {
   else grid = { long, years, turned, values, across, broker }[kind](d, w, rec);
   Object.assign(w, { kind, grid, truth: { v: rec.net.map((x) => x / 100), when: rec.when.map(iso), ppy: rec.ppy } }); if (w.skip) { w.truth.v = w.truth.v.slice(1); w.truth.when = w.truth.when.slice(1); }
   const long1 = Math.max(...grid.map((r) => r.length)), sep = w.semi ? ";" : d.may(0.1) ? "\t" : ",", pad = d.may(0.5), cell = (c) => (c.includes(sep) || c.includes('"') ? '"' + c.replace(/"/g, '""') + '"' : c), end = d.may(0.3) ? "\r\n" : "\n";
-  w.text = grid.map((r) => { const c = r.map(cell); while (pad && c.length < long1) c.push(""); return c.join(sep); }).join(end) + (d.may(0.7) ? end : ""); w.name = `f${seed}.${sep === "\t" ? "txt" : "csv"}`; w.book = d.may(0.15); return w;
+  w.text = grid.map((r) => { const c = r.map(cell); while (pad && c.length < long1) c.push(""); return c.join(sep); }).join(end) + (d.may(0.7) ? end : ""); w.name = `f${seed}.${sep === "\t" ? "txt" : "csv"}`; w.book = d.may(0.15); if (!w.book && d.may(0.08)) w.text = w.text.split(end).map((l) => (l || pad ? sep + l : l)).join(end);      // an empty column before everything
+  return w;
 }

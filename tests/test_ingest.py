@@ -1024,3 +1024,9 @@ def test_a_return_before_its_date_with_a_tab_between_is_not_one_number(tmp_path)
 def test_row_numbers_after_an_empty_first_column_are_no_returns(tmp_path):
     rows = [f",{i},{x}%,{d:%Y-%m-%d}" for i, (d, x) in enumerate(zip(ENDS, SIXTY), 1)]
     assert list(_same(_table(tmp_path, ",,Composite Net Return,Date", *rows)).frame) == ["Composite Net Return"]
+
+
+def test_a_footnote_after_an_empty_first_column_does_not_hide_several_accounts(tmp_path):
+    rows = [f",{n},{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY) for n in (10001234, 10001311)]
+    _same(_table(tmp_path, ",Account #,Date,Net Return", *rows, ",Past performance is no guide to the future.,,",
+                 name="10001311"))

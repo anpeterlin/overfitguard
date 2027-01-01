@@ -859,16 +859,17 @@ def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list
         head = 0
     data, tail = rows[head + 1:], []
     raw = _dates_of(data, rows[head] if head >= 0 and len(rows[head]) == width else None) if wide else None
-    first = [r[0] for r in data]
+    first = [next(filter(None, r), "") for r in data]      # a sheet may begin with an empty column
     # Below the record: totals, statistics and notes. A row with a date where the others have theirs is a row of the
     # record, whatever it is called: "Total Portfolio", "Max Growth".
     while len(data) > 1:
         r, k = data[-1], len(data) - 1
-        if raw and _is_date(raw[k]) and not (first.count(r[0]) == 1 and k > 11 and _statistic(r[0])
+        w = first[k]
+        if raw and _is_date(raw[k]) and not (first.count(w) == 1 and k > 11 and _statistic(w)
                                              and raw.index(raw[k]) < k):
             break
-        total = _SUMMARY_ROW.match(r[0]) or wide and not _looks_like_date(r[0]) and _statistic(r[0])
-        note = wide and r[0] and not any(_is_number(c) or _looks_like_date(c) for c in r)
+        total = _SUMMARY_ROW.match(w) or wide and not _looks_like_date(w) and _statistic(w)
+        note = wide and w and not any(_is_number(c) or _looks_like_date(c) for c in r)
         if not total and not note:
             break
         data.pop()

@@ -159,3 +159,7 @@ test("returns before their dates, with a tab between, under the name of each acc
 test("row numbers after an empty first column are no second column of returns", async () => {
   for (const lead of ["", ","]) { const r = await p.go("n.csv", list((x, i) => `${lead}${i + 1},${pct(x)},${us(i)}`, lead + ",Composite Net Return,Date"), none); reads(r); signed(r); }
 });
+
+test("a footnote below account numbers, on a sheet that begins with an empty column, does not hide that there are several accounts", async () => {
+  const rows = R.flatMap((x, i) => [`10001234,${us(i)},${pct(x)}`, `10001311,${us(i)},${pct(B[i])}`]), r = await p.go("a.csv", [",Account #,Date,Net Return", ...rows.map((l) => "," + l), ",Past performance is not indicative of future results.,,"].join("\n"), choose("10001311")); assert.equal(r.asked[0].kind, "name"); reads(r, B); signed(r);
+});
