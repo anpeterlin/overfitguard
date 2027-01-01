@@ -27,7 +27,7 @@
     function changed(){ turn++; if(!$('doneStep').hidden) show(); }
     function show(){ sealed=null; turn++; var s=o.state(); $('steps').hidden=true; offers(); $('getFile').hidden=!!s.sample; if(!s.sample) countOnce(); }
     /** The free files are for when nothing is on sale, not for when we couldn't ask (onSale is null). */
-    function offers(){ var none=onSale===false&&!OB; o.free.hidden=!none; $('paid').hidden=none; o.check.hidden=none; if(OB&&onSale===false){ $('pay').disabled=true; $('pay').textContent='Not on sale yet'; $('paidBtn').hidden=true; } if(onSale!==null) $('noAnswer').hidden=true; }
+    function offers(){ var none=onSale===false&&!OB; o.free.hidden=!none; $('paid').hidden=none; o.check.hidden=none; if(OB&&onSale===false){ $('pay').disabled=true; $('pay').textContent='Not on sale yet'; $('paidBtn').hidden=true; document.querySelector('#buyStep .hint').hidden=true; if(!$('soon')) $('price').insertAdjacentHTML('afterend','<p class="note" id="soon">It isn\u2019t on sale yet. If you already have OverfitGuard\u2019s Adviser toolkit, sign in here with the same email address: it covers these files.</p>'); } if(onSale!==null) $('noAnswer').hidden=true; }
     function ask(){ asking=true; return OGSeal.offer().then(function(v){ asking=false; onSale=v; offers(); return true; }, function(){ asking=false; offers(); $('noAnswer').hidden=false; return false; }); }
     /** Signed out in another tab, or the sign-in ran out. */
     function signIn(){ step('signin'); throw new Error('You are signed out. Please sign in again.'); }
@@ -46,7 +46,7 @@
       });
     }
     $('newCode').onclick=function(){ $('code').value=''; step('signin'); };
-    $('getFile').onclick=function(){ var b=this; busy(b, function(){ return onSale===null?ask().then(function(ok){ if(ok&&onSale){ $('steps').hidden=false; return route(); } }):($('steps').hidden=false, route()); }); };
+    $('getFile').onclick=function(){ var b=this; busy(b, function(){ return onSale===null?ask().then(function(ok){ if(ok&&(onSale||OB)){ $('steps').hidden=false; return route(); } }):($('steps').hidden=false, route()); }); };
     $('askAgain').onclick=function(){ busy(this, ask); }; window.addEventListener('online', function(){ if(onSale===null&&!asking) ask(); });
     $('signin').addEventListener('submit', function(e){ e.preventDefault(); var v=$('email').value.trim(); busy(this.querySelector('button'), function(){ return OGAuth.sendLink(v, 'account').then(function(r){ step('codeForm'); $('codeMsg').textContent=r.note?r.note:r.code?'Sent to '+v+'. It can take a minute.':'Open the link we sent to '+v+', then come back to this tab.'; $('code').focus(); }, function(e){ throw new Error(e.message==='rate limit'?'Too many emails. Wait a few minutes and try again.':e.message); }); }); });
     $('codeForm').addEventListener('submit', function(e){ e.preventDefault(); busy(this.querySelector('button'), function(){ return OGAuth.verifyCode($('email').value.trim(), $('code').value).then(route, function(e){ throw new Error(e.refused?'That code didn\u2019t work. Check it, or ask for a new one.':'We couldn\u2019t sign you in just now. Please try again in a minute.'); }); }); });

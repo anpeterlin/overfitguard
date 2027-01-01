@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check a sealed file | Obeloro</title>
+<meta name="description" content="See whether a file saved from Obeloro has changed since it was sealed. Free, no account, and the file stays on your computer.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://www.obeloro.com/check-seal">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obeloro">
+<meta property="og:title" content="Check a sealed file | Obeloro">
+<meta property="og:description" content="See whether a file saved from Obeloro has changed since it was sealed. Free, no account, and the file stays on your computer.">
+<meta property="og:url" content="https://www.obeloro.com/check-seal">
+<meta property="og:image" content="https://www.obeloro.com/obeloro/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/obeloro/favicon.ico" sizes="32x32">
+<link rel="icon" href="/obeloro/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/obeloro/apple-touch-icon.png">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<link rel="stylesheet" href="/obeloro/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="14" width="26" height="4" rx="1"/><circle cx="16" cy="6.5" r="3.5"/><circle cx="16" cy="25.5" r="3.5"/></svg><span>Obeloro<small>Fee billing and fee checks for investment advisers</small></span></a>
+  <nav aria-label="Main">
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
+  </nav>
+</div></header>
+
+<main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
+  <p class="eyebrow">Sealed files</p><h1>Check a sealed file</h1>
+  <p class="lead">See whether a file saved from Obeloro has changed since it was sealed. It is free, needs no account, and the files stay on your computer.</p>
+  <div class="box"><div class="fld"><label for="files">Files to check</label><input type="file" id="files" multiple aria-describedby="filesHint"><p class="hint" id="filesHint">Add the sealed record (its name ends in <b>-sealed.html</b>). You can add the files saved with it, such as the bills and spreadsheets, and the files it was made from: we check that they are the ones it describes. If you have a zip file, open it first.</p></div><p id="msg" class="hint" role="status"></p></div>
+  <div id="results" aria-live="polite"></div>
+  <h2>What a seal shows</h2>
+  <p>It shows that a file existed on the date of the seal and hasn’t changed since. It doesn’t show that the numbers in it are right, and it isn’t an audit. We never received the file, only its fingerprint: a code that changes if one character changes.</p>
+  <h2 id="without-us">Checking without our website</h2>
+  <p>A sealed file holds its own fingerprint, date and signature, so an IT person can check it even if Obeloro no longer exists:</p>
+  <ol><li>Take everything in the file before the line <code>&lt;!-- overfitguard-seal --&gt;</code>, leaving out the line break just before it. Its SHA-256 must equal the fingerprint in the file.</li>
+  <li>Everything after that line must be only the seal: its date, a short statement of what it shows, the seal number, the fingerprint, any outside timestamp, how to check it, and the seal data. The date shown must be the date in the seal data. Don’t rely on any other text there, because the fingerprint doesn’t cover it.</li>
+  <li>The signature is Ed25519, over the seal record written as JSON with its keys in alphabetical order. Our public key, k1, is <a href="https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json">on GitHub</a>, outside our own servers.</li>
+  <li>If the file names an outside timestamp, its token (RFC 3161) can be checked with <code>openssl ts -verify</code> and that company’s own certificate, so the date doesn’t depend on us. The name of the company in the file is not signed: only the token proves it.</li></ol>
+  <p>A short script that does the first three steps is <a href="https://github.com/anpeterlin/overfitguard/blob/main/tools/check-seal.mjs">here</a>. The script checks files from Obeloro and from OverfitGuard, and so does this page.</p>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>Obeloro</b><p>Fee billing and fee checks for investment advisers. Said “oh-beh-LOR-oh”.</p></div>
+    <div><b>Tools</b><a href="/fee-check">Fee check</a><a href="/fee-year">Yearly fee test</a><a href="/fee-billing">Fee billing</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+  </div>
+  <p class="disc">Obeloro is run by Overfitguard, LLC, which also runs <a href="https://www.overfitguard.com/">OverfitGuard</a> &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Obeloro is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+
+<script src="/web/brand.js"></script>
+<script src="/web/repick.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/check-seal.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/web/visit.js"></script>
+</body>
+</html>

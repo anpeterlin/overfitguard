@@ -22,7 +22,7 @@
     { "source": "/refund", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/obeloro/refund.html" },
     { "source": "/robots.txt", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/obeloro/robots.txt" },
     { "source": "/sitemap.xml", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/obeloro/sitemap.xml" },
-    { "source": "/(.*)", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/api/not-found" },
+    { "source": "/((?!_vercel/).*)", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/api/not-found" },
     { "source": "/", "destination": "/web/home.html" },
     { "source": "/robots.txt", "destination": "/web/robots.txt" },
     { "source": "/sitemap.xml", "destination": "/web/sitemap.xml" },

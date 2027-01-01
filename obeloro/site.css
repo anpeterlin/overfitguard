@@ -1,0 +1,55 @@
+/* Obeloro's look. Loaded after the shared styles in /web (legal.css, check.css, site.css): it changes the colors and the headings and adds
+   the margin with the mark. Dark values are written twice, as in legal.css: once for the system setting, once for a chosen theme. */
+:root{
+  --ground:#f7f2e7; --surface:#fffdf8; --surface-2:#f2ebdc; --ink:#231d14; --muted:#5f5645; --faint:#675d4a; --line:#ddd3bf; --line-strong:#c9bda4; --field:#857a64;
+  --accent:#76560f; --accent-bright:#6a4d0c; --on-accent:#fffaf0; --real:#23602f; --mirage:#9a2a1a; --shadow:0 1px 2px rgba(60,44,12,.05), 0 10px 26px -18px rgba(60,44,12,.35);
+  --serif:"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Charter, Georgia, "Times New Roman", serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --ground:#17140e; --surface:#1f1b14; --surface-2:#262118; --ink:#f0e9db; --muted:#b9ae98; --faint:#aa9f89; --line:#383124; --line-strong:#4d4433; --field:#8b7f68;
+  --accent:#dcb455; --accent-bright:#e6c373; --on-accent:#1b1404; --real:#77bf83; --mirage:#f08a74; --shadow:0 1px 2px rgba(0,0,0,.35);
+}}
+:root[data-theme="dark"]{
+  --ground:#17140e; --surface:#1f1b14; --surface-2:#262118; --ink:#f0e9db; --muted:#b9ae98; --faint:#aa9f89; --line:#383124; --line-strong:#4d4433; --field:#8b7f68;
+  --accent:#dcb455; --accent-bright:#e6c373; --on-accent:#1b1404; --real:#77bf83; --mirage:#f08a74; --shadow:0 1px 2px rgba(0,0,0,.35);
+}
+@media print{ :root:root:root{--ink:#231d14; --muted:#4f4738; --faint:#4f4738; --line:#ddd3bf; --line-strong:#c9bda4; --accent:#76560f; --accent-bright:#6a4d0c; --surface-2:#f7f2e7; --on-accent:#fffaf0; --real:#23602f; --mirage:#9a2a1a} }
+
+h1,h2,h3,legend,.lead,.brand{font-family:var(--serif)}
+h1{font-weight:600; font-size:clamp(30px,4.4vw,42px); letter-spacing:-.012em; line-height:1.14; margin:6px 0 12px; text-wrap:balance}
+h2{font-weight:600; font-size:24px; letter-spacing:-.005em; line-height:1.25; margin:40px 0 10px} h3{font-weight:600; font-size:18.5px; margin:24px 0 6px} legend{font-weight:600; font-size:20px}
+.box h2{font-weight:600; font-size:22px} .lead{font-size:19.5px; line-height:1.5; color:var(--ink)}
+.eyebrow{font-family:var(--sans); font-size:14px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--accent); margin:0}
+.updated,.mono{font-family:var(--sans)} .mono{font-family:var(--mono)}
+.toc{box-shadow:none; border-radius:4px} .toc h2{font-family:var(--serif); font-size:18px; letter-spacing:0; text-transform:none; color:var(--ink)}
+fieldset,.box,.card,.shot,#out{border-radius:4px; box-shadow:none} .btn,.fld input,.fld select,.fld textarea{border-radius:4px} .note,.cov,.map details{border-radius:4px}
+.btn[aria-disabled=true],.btn:disabled{background:var(--surface-2); border-color:var(--line-strong); color:var(--muted); opacity:1; cursor:default} .btn[aria-disabled=true]:hover{filter:none}
+td,th{font-variant-numeric:tabular-nums} a[href^="tel:"]{white-space:nowrap}
+
+/* header and footer */
+header.site{position:static; background:none; backdrop-filter:none} header.site .wrap{min-height:76px; gap:6px 24px}
+header.site .brand{font-family:var(--serif); font-weight:600; font-size:25px; line-height:1.05; letter-spacing:-.01em; gap:11px; padding:10px 0}
+.brand svg{width:27px; height:27px; flex:none; fill:var(--accent)} .brand small{display:block; font-family:var(--sans); font-size:13px; font-weight:400; letter-spacing:0; line-height:1.35; color:var(--muted); margin-top:3px}
+header.site nav a{padding:9px 10px; border-radius:4px} header.site nav a[aria-current]{text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:6px} header.site nav a[href="/account"]{border-radius:4px}
+@media (max-width:900px){ header.site nav{margin-left:-10px; width:calc(100% + 20px); flex-wrap:wrap; gap:0} header.site .wrap{padding-bottom:8px} header.site nav a[href="/account"]{border:0; margin:0} }
+@media (max-width:560px){ .brand small{font-size:12px} header.site .wrap{gap:0 24px} header.site nav a{padding:5px 10px} }
+footer.site{margin-top:72px} footer.site .cols{grid-template-columns:1.5fr 1fr 1fr 1fr; gap:28px} footer.site .cols p{margin:0 0 8px; color:var(--muted)} footer.site .cols b{font-family:var(--serif); font-size:17px; font-weight:600}
+@media (max-width:760px){ footer.site .cols{grid-template-columns:1fr 1fr} footer.site .cols > :first-child{grid-column:1/-1} }
+
+/* the front page */
+main.front{max-width:1040px} main.front section{margin:0 0 76px} main.front h2{font-size:30px; margin:0 0 14px; padding:0}
+.open{display:grid; grid-template-columns:minmax(0,5fr) minmax(0,7fr); gap:52px; align-items:center; padding:34px 0 0} .open h1{font-size:clamp(42px,6vw,66px); line-height:1.02; letter-spacing:-.025em; margin:0 0 20px} .open .lead{margin:0 0 26px} .open .btn{font-size:17px; padding:14px 26px} .open .hint{margin-top:14px}
+/* The page an editor marks: a ruled margin on the left, and the obelos beside the one wrong line. */
+.sheet{margin:0; background:var(--surface); border:1px solid var(--line); padding:20px 22px 22px 0; position:relative; --m:58px} .sheet::before{content:""; position:absolute; left:var(--m); top:0; bottom:0; border-left:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.sheet figcaption{padding-left:calc(var(--m) + 18px); font-size:14px; color:var(--muted); margin-bottom:10px} .sheet figcaption b{color:var(--ink)}
+.sheet table{width:100%; border-collapse:collapse; font-size:15px} .sheet th,.sheet td{padding:10px 0 10px 12px; text-align:right; font-weight:400; white-space:nowrap} .sheet thead th{font-size:13px; color:var(--muted); vertical-align:bottom; white-space:normal; line-height:1.3}
+.sheet tr > .mk{width:var(--m); min-width:var(--m); padding:0; text-align:center} .sheet tr > .mk + *{text-align:left; padding-left:18px} .sheet .mk svg{width:28px; height:28px; fill:var(--accent); vertical-align:middle}
+.sheet tbody tr > :not(.mk){border-top:1px solid var(--line)} .sheet tr.bad > :not(.mk){font-weight:600} .sheet tr.bad .off{color:var(--mirage)} .sheet tr.why > :not(.mk){border-top:0; padding-top:0; padding-bottom:14px; white-space:normal; font-family:var(--serif); font-style:italic; font-size:16px; line-height:1.4; color:var(--ink)}
+@media (max-width:900px){ .open{grid-template-columns:1fr; gap:40px; padding-top:14px} main.front section{margin-bottom:60px} }
+@media (max-width:560px){ .sheet{--m:38px; padding-right:12px} .sheet .mk svg{width:22px; height:22px} .sheet tr > .mk + *,.sheet figcaption{padding-left:12px} .sheet figcaption{padding-left:calc(var(--m) + 12px)} .sheet .opt{display:none} .sheet th,.sheet td{padding-left:6px} .sheet table{font-size:14.5px} .sheet thead th{font-size:12.5px} }
+/* the three tools, in the order of a firm's year */
+.tools{border-top:1px solid var(--line-strong)} .tools > div{display:grid; grid-template-columns:minmax(0,4fr) minmax(0,8fr); gap:6px 40px; padding:24px 0; border-bottom:1px solid var(--line)} .tools h3{font-size:23px; margin:0} .tools p{margin:0 0 8px; max-width:62ch} .tools p:last-child{margin:0}
+.split{display:grid; grid-template-columns:minmax(0,4fr) minmax(0,8fr); gap:10px 40px} .split > div > :first-child{margin-top:0} .split p,.split li{max-width:62ch}
+@media (max-width:760px){ .tools > div,.split{grid-template-columns:1fr} }
+.sum{display:flex; gap:20px; align-items:flex-start; border-top:1px solid var(--line-strong); border-bottom:1px solid var(--line-strong); padding:22px 0; margin:26px 0; flex-wrap:wrap} .sum .price{font-family:var(--serif); font-weight:600; font-size:46px; line-height:1; letter-spacing:-.02em; margin:0} .sum div{flex:1 1 300px} .sum p{margin:0 0 6px} .sum .btn{margin-top:10px}
+.lost{padding:30px 0} .lost svg{width:64px; height:64px; fill:var(--accent)}

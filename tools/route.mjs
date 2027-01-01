@@ -3,7 +3,7 @@
 export function pattern(source) {
   const names = []; let re = '', i = 0;
   while (i < source.length) {
-    const m = /^(\/?):([a-zA-Z]+)(\((?:\\.|[^()\\]|\((?:\\.|[^()\\])*\))*\))?(\*)?/.exec(source.slice(i)), g = !m && /^\((?:\\.|[^()\\])*\)/.exec(source.slice(i));
+    const m = /^(\/?):([a-zA-Z]+)(\((?:\\.|[^()\\]|\((?:\\.|[^()\\])*\))*\))?(\*)?/.exec(source.slice(i)), g = !m && /^\((?:\\.|[^()\\]|\((?:\\.|[^()\\])*\))*\)/.exec(source.slice(i));
     if (m) { names.push(m[2]); re += m[4] ? `(?:${m[1]}([^/]+(?:/[^/]+)*))?` : `${m[1]}${m[3] || '([^/]+?)'}`; i += m[0].length; }
     else if (g) { names.push(String(names.length + 1)); re += g[0]; i += g[0].length; }
     else re += source[i++].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
