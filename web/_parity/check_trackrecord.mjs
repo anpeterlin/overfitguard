@@ -208,7 +208,7 @@ test("the first of each month written day first is read as months, in either ord
 
 test("the page is wired, sends nothing, and quotes the detection rate this file measures", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/track-record-check.html"), v = JSON.parse(read("vercel.json"));
-  assert.ok(v.rewrites.some((r) => r.source === "/track-record-check" && r.destination === "/web/track-record-check.html") && read("sitemap.xml").includes("/track-record-check<") && read("web/proof.html").includes('href="/track-record-check"'));
+  assert.ok(v.rewrites.some((r) => r.source === "/track-record-check" && r.destination === "/web/track-record-check.html") && read("web/sitemap.xml").includes("/track-record-check<") && read("web/proof.html").includes('href="/track-record-check"'));
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h)); assert.ok(h.indexOf("OGTrack.sample(today()).returns).then") > 0, "the example's fingerprint is made when the page opens"); for (const w of ["1,000 made-up ads", "all 500 planted mistakes", "not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w), w);
   assert.match(read("web/terms.html"), /covers one strategy, in the fact sheet builder and in both performance checks, and fee billing and fee checks for one advisory firm, for 12 months/);
 });

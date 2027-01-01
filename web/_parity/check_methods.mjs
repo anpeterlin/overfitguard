@@ -41,7 +41,7 @@ test("methods page cites the load-bearing literature (incl. the ones the audit f
 test("the clean /methods URL is wired and discoverable", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/methods" && /methods\.html$/.test(r.destination)), "vercel /methods rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/methods<\/loc>/, "sitemap must list /methods");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/methods<\/loc>/, "sitemap must list /methods");
   const home = read("web/backtest.html");
   assert.ok((home.match(/href="\/methods"/g) || []).length >= 2, "homepage should link to /methods (nav + footer/body)");
 });
@@ -60,7 +60,7 @@ test("for-allocators.html exists, addresses the recipient, and is honest about l
 test("the /for-allocators URL is wired and discoverable", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/for-allocators" && /for-allocators\.html$/.test(r.destination)), "vercel /for-allocators rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-allocators<\/loc>/, "sitemap must list /for-allocators");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-allocators<\/loc>/, "sitemap must list /for-allocators");
   assert.ok((read("web/backtest.html").match(/href="\/for-allocators"/g) || []).length >= 2, "homepage should link to /for-allocators");
   assert.ok(read("web/verify.html").includes('href="/for-allocators"'), "the verify page (where allocators land) should link to /for-allocators");
 });
@@ -79,7 +79,7 @@ test("learn.html surfaces the course on-site with the load-bearing numbers", () 
 test("the /learn URL is wired and the course links point on-site (not only GitHub)", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/learn" && /learn\.html$/.test(r.destination)), "vercel /learn rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/learn<\/loc>/, "sitemap must list /learn");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/learn<\/loc>/, "sitemap must list /learn");
   assert.ok((read("web/backtest.html").match(/href="\/learn"/g) || []).length >= 2, "homepage should link to /learn (course CTA + footer)");
 });
 
@@ -115,7 +115,7 @@ test("glossary.html defines the core terms and every jump-link resolves", () => 
 test("the /glossary URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/glossary" && /glossary\.html$/.test(r.destination)), "vercel /glossary rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/glossary<\/loc>/, "sitemap must list /glossary");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/glossary<\/loc>/, "sitemap must list /glossary");
   assert.ok(read("web/backtest.html").includes('href="/glossary"'), "homepage should link to /glossary");
 });
 
@@ -138,7 +138,7 @@ test("trust.html makes the trust-by-verification case without authority claims",
 test("the /about URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/about" && /about\.html$/.test(r.destination)), "vercel /about rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/about<\/loc>/, "sitemap must list /about");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/about<\/loc>/, "sitemap must list /about");
   assert.ok(read("web/backtest.html").includes('href="/about"'), "homepage should link to /about");
 });
 
@@ -158,7 +158,7 @@ test("transparency.html publishes a recomputable, honestly-scoped hash-chain log
 test("the /transparency URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/transparency" && /transparency\.html$/.test(r.destination)), "vercel /transparency rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/transparency<\/loc>/, "sitemap must list /transparency");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/transparency<\/loc>/, "sitemap must list /transparency");
   assert.ok(read("web/backtest.html").includes('href="/transparency"'), "homepage should link to /transparency");
   // the API handler and its lib must exist
   assert.ok(existsSync(join(repo, "api/transparency.mjs")), "api/transparency.mjs missing");
@@ -184,7 +184,7 @@ test("security.txt (RFC 9116) and the disclosure policy are present and consiste
 test("the /security URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/security" && /security\.html$/.test(r.destination)), "vercel /security rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/security<\/loc>/, "sitemap must list /security");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/security<\/loc>/, "sitemap must list /security");
   assert.ok(read("web/backtest.html").includes('href="/security"'), "homepage footer should link to /security");
 });
 
@@ -219,7 +219,7 @@ test("the homepage has a working mobile menu to its key destinations", () => {
 test("the /faq URL is wired and discoverable on-site", () => {
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/faq" && /faq\.html$/.test(r.destination)), "vercel /faq rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/faq<\/loc>/, "sitemap must list /faq");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/faq<\/loc>/, "sitemap must list /faq");
   assert.ok(read("web/backtest.html").includes('href="/faq"'), "homepage footer should link to /faq");
 });
 
@@ -241,7 +241,7 @@ test("for-managers.html targets the ICP, wires the lead form, and is discoverabl
   // wiring + discoverability
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/for-managers" && /for-managers\.html$/.test(r.destination)), "vercel /for-managers rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-managers<\/loc>/, "sitemap must list /for-managers");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/for-managers<\/loc>/, "sitemap must list /for-managers");
   assert.ok((read("web/backtest.html").match(/href="\/for-managers"/g) || []).length >= 2, "homepage should link to /for-managers (nav + footer)");
 });
 
@@ -300,7 +300,7 @@ test("the business phone number is published consistently and clickable", () => 
   }
   // Only the business phone, mailing address and company mailboxes may be published. This is an allowlist on
   // purpose: a list of forbidden private details would itself publish them, since this repository is public.
-  const pages = ["index.html", "404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`),
+  const pages = ["404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`),
     ...readdirSync(join(repo, "examples")).filter((n) => n.endsWith(".html")).map((n) => `examples/${n}`)];
   for (const f of pages) {
     const h = read(f);
@@ -356,7 +356,7 @@ test("homepage desktop nav is lean and names both audiences", () => {
 });
 
 test("nothing on the site, in the emails or in the policies offers or requires a call", () => {
-  const files = [...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => "web/" + n), "index.html", "api/_lib/sale.mjs", "api/_lib/lead.mjs"];
+  const files = [...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => "web/" + n), "api/_lib/sale.mjs", "api/_lib/lead.mjs"];
   for (const f of files) assert.doesNotMatch(read(f), /calendar\.app\.google|book a (founding-cohort )?call|request a call|review call|30-minute|schedule calls|Book 20 minutes/i, f);
   const fm = read("web/for-managers.html"), sale = read("api/_lib/sale.mjs");
   assert.ok(fm.includes('id="leadForm"') && fm.includes("within 5 business days") && /REVIEW_DAYS = 5/.test(sale), "the page and the email must promise the same turnaround");
@@ -498,7 +498,7 @@ test("vercel.json: security headers and trailing-slash redirects for every clean
   assert.match(hdr["Content-Security-Policy"], /frame-ancestors 'self'/);
   assert.ok(hdr["Referrer-Policy"] && hdr["Permissions-Policy"] && hdr["X-Frame-Options"]);
   const redir = new Set(v.redirects.map((r) => r.source));
-  for (const r of v.rewrites.filter((r) => !r.source.includes(":"))) assert.ok(redir.has(r.source + "/"), `missing ${r.source}/ redirect`);
+  for (const r of v.rewrites.filter((r) => /^\/[a-z]/.test(r.source) && !/[:.]/.test(r.source))) assert.ok(redir.has(r.source + "/"), `missing ${r.source}/ redirect`);
 });
 
 test("app and legal pages declare canonical URLs", () => {
@@ -563,7 +563,7 @@ test("the Sharpe calculator does not claim more than one statistic can show", ()
 });
 
 test("no page claims the manager never saw the holdout; short records get a way forward", () => {
-  const files = ["index.html", "web/backtest.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/index.html", "web/how-to-use.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
+  const files = ["web/home.html", "web/backtest.html", "web/for-managers.html", "web/for-allocators.html", "web/verify.html", "web/index.html", "web/how-to-use.html", "web/faq.html", "web/methods.html", "docs/METHODS.md", "examples/sample_allocator_packet.html"];
   for (const f of files) assert.doesNotMatch(read(f), /can(?:'t|not) be the product of fitting|on data it (?:never saw|had never seen)|surveys consistently find|never touched until judgment|which the search never touched|sealed before the result was seen|half of such mirages/, f);
   for (const f of ["web/backtest.html", "web/verify.html", "web/for-allocators.html", "web/for-managers.html", "examples/sample_allocator_packet.html"]) assert.match(read(f), /hadn't already seen or tuned on/, `${f} must state the limit`);
   const app = read("web/index.html"), src = app.slice(app.indexOf("function tooShort("), app.indexOf("// Interest earned on cash looks"));
@@ -576,11 +576,11 @@ test("the website doesn't serve internal project files", () => {
   for (const p of ["/docs", "/tests", "/src", "/course", "/.github", "/web/_parity", "/*.md"]) assert.ok(ig.includes(p), `.vercelignore must list ${p}`);
   for (const p of ["/api", "/examples", "/.well-known", "/web"]) assert.ok(!ig.includes(p), `${p} must be served`);
   // nothing on the site may link to a file it no longer serves
-  const pages = ["index.html", "404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)];
+  const pages = ["404.html", ...readdirSync(join(repo, "web")).filter((n) => n.endsWith(".html")).map((n) => `web/${n}`)];
   for (const f of pages) assert.doesNotMatch(read(f), /(href|src)="(\.\.)?\/?(docs|tests|src|course|web\/_parity)\/|(href|src)="\/?[A-Z]+\.md"/, f);
 });
 
-const HTML_PAGES = ["index.html", "404.html", ...["web", "examples"].flatMap(d =>
+const HTML_PAGES = ["404.html", ...["web", "examples"].flatMap(d =>
   readdirSync(new URL(`../../${d}/`, import.meta.url)).filter(f => f.endsWith(".html")).map(f => `${d}/${f}`))];
 const page = f => readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
 const plainText = h => h.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&mdash;/g, "—").replace(/&ndash;/g, "–")

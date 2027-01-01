@@ -148,7 +148,7 @@ test('a bounced email is marked, only when Resend signed the news', async () => 
 
 test('saved history needs Pro on the server too; the pages we count are the pages we have', async () => {
   const r = resp(); await history({ method: 'POST', headers: signed, body: { verdict: 'LIKELY_REAL' } }, r, { env: {}, verify: as('a@b.co'), entitlements: { get: async () => null }, store: { add: async () => assert.fail('must not be saved') } }); assert.equal(r.code, 402);
-  const v = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url))); for (const { source } of v.rewrites) if (!source.includes(':') && source !== '/admin') assert.ok(PAGES.has(source), source);
+  const v = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url))); for (const { source } of v.rewrites) if (!/[:.]/.test(source) && source !== '/admin') assert.ok(PAGES.has(source), source);
 });
 
 test('the owner hears before the daily email limit is reached', () => {

@@ -12,20 +12,20 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(repo, p), "utf8");
 
 test("robots.txt exists, is crawl-open, and points at the sitemap", () => {
-  const r = read("robots.txt");
+  const r = read("web/robots.txt");
   assert.match(r, /User-agent:\s*\*/i);
   assert.match(r, /^\s*Allow:\s*\/\s*$/im);
   assert.match(r, /Sitemap:\s*https:\/\/www\.overfitguard\.com\/sitemap\.xml/i);
 });
 
 test("robots.txt does NOT disallow /verify/ (social-preview bots must reach it)", () => {
-  const r = read("robots.txt");
+  const r = read("web/robots.txt");
   assert.doesNotMatch(r, /Disallow:\s*\/verify/i, "disallowing /verify/ would break Verified Report link previews");
   // and no blanket Disallow: / that would block everything
   assert.doesNotMatch(r, /^\s*Disallow:\s*\/\s*$/im);
 });
 
-const sitemap = read("sitemap.xml");
+const sitemap = read("web/sitemap.xml");
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
 
 test("sitemap.xml is a well-formed urlset with the expected indexable pages", () => {
@@ -48,7 +48,7 @@ test("sitemap excludes every noindex page (notably /verify/)", () => {
   // Any listed page that maps to a repo .html file must not itself be noindex.
   for (const loc of locs) {
     const path = loc.replace("https://www.overfitguard.com/", "");
-    const base = path === "" ? "index.html" : path;
+    const base = path === "" ? "web/home.html" : path;
     const candidates = base.endsWith("/") ? [base + "index.html"] : [base, base + "/index.html"];
     const isFile = (c) => existsSync(join(repo, c)) && statSync(join(repo, c)).isFile();
     const file = candidates.find(isFile);
@@ -127,7 +127,7 @@ test("the PBO, walk-forward and options concept/segment pages are wired", () => 
     ["web/options-strategy-backtest-overfitting.html", "/options-strategy-backtest-overfitting"],
   ];
   const vercel = JSON.parse(read("vercel.json"));
-  const sm = read("sitemap.xml");
+  const sm = read("web/sitemap.xml");
   for (const [file, route] of pages) {
     const page = read(file);
     assert.match(page, new RegExp(`<link rel="canonical" href="https://www\\.overfitguard\\.com${route}">`), `${file} canonical`);
@@ -166,7 +166,7 @@ test("every content page carries valid JSON-LD with a BreadcrumbList", () => {
 
 test("indexable pages: titles fit in search results (<=65 chars) and descriptions aren't truncated (<=160)", () => {
   const un = (x) => x.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
-  const files = ["index.html", ...readdirSync(join(repo, "web")).filter((f) => f.endsWith(".html")).map((f) => "web/" + f)];
+  const files = [...readdirSync(join(repo, "web")).filter((f) => f.endsWith(".html")).map((f) => "web/" + f)];
   for (const f of files) {
     const s = readFileSync(join(repo, f), "utf8");
     if (s.includes("noindex")) continue;

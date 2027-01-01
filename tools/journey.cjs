@@ -5,7 +5,7 @@ const U = `http://localhost:${process.argv[2] || 8000}`, D = fs.mkdtempSync(path
 (async () => {
   const b = await chromium.launch(), bad = [], say = (...a) => console.log(...a);
   const watch = (p, n) => { p.setDefaultTimeout(12000); p.on('pageerror', (e) => bad.push(`${n} ${e.message}`)); p.on('console', (m) => m.type() === 'error' && !/404|402|_vercel/.test(m.text() + (m.location().url || '')) && bad.push(`${n} ${m.text().slice(0, 200)}`)); };
-  const urls = ['/', '/web/', '/nope', ...JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8')).rewrites.map((r) => r.source).filter((s) => !s.includes(':'))];
+  const urls = ['/', '/web/', '/nope', ...JSON.parse(fs.readFileSync(path.join(__dirname, '../vercel.json'), 'utf8')).rewrites.filter((r) => !r.has).map((r) => r.source).filter((s) => !/[:.]/.test(s) && s !== '/')];
   for (let i = 0; i < urls.length; i += 6) await Promise.all(urls.slice(i, i + 6).map(async (u) => { for (const w of [375, 1280]) { const p = await b.newPage({ viewport: { width: w, height: 900 } }); watch(p, u); await p.goto(U + u); const x = await p.evaluate(() => document.documentElement.scrollWidth); if (x > w) bad.push(`${u} is ${x} wide at ${w}`); await p.close(); } }));
   say('pages', urls.length, 'problems', bad.length);
 

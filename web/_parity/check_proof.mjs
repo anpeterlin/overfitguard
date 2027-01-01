@@ -135,7 +135,7 @@ test("prices, money or returns are never accepted as weights, and weights are ne
 test("the page is wired and promises only what it does", () => {
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/proof.html"), v = JSON.parse(read("vercel.json"));
   assert.ok(v.rewrites.some((r) => r.source === "/proof" && r.destination === "/web/proof.html") && v.redirects.some((r) => r.source === "/proof/"));
-  assert.match(read("sitemap.xml"), /overfitguard\.com\/proof</); assert.match(read("index.html"), /href="\/proof"/);
+  assert.match(read("web/sitemap.xml"), /overfitguard\.com\/proof</); assert.match(read("web/home.html"), /href="\/proof"/);
   for (const w of ["not legal advice", "Nothing is uploaded", "reads your file wrongly"]) assert.ok(h.includes(w), w);
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/proof.js")), "the customer's files must never leave the page");
   const seal = read("web/proof-seal.js"), bodies = [...seal.matchAll(/signed\('[^']+', (\{[^}]*\})/g)].map((x) => x[1]);       // everything we ever send
@@ -307,7 +307,7 @@ test("the guide's worked example is what the calculator gives, and its links and
   const shown = [...g.slice(g.indexOf('id="ex"')).matchAll(/<td class="n">([^<]+)</g)].slice(0, 5).map((m) => m[1]);
   assert.deepEqual(shown, [S.same, S.next, S.cost, S.net, S.bench].map((x) => P.pct(x.annual))); assert.ok(g.includes(`change on ${p.rebalances} dates`));
   const v = JSON.parse(read("vercel.json")), slug = "/sec-risk-alert-backtested-performance";
-  assert.ok(v.rewrites.some((r) => r.source === slug && r.destination === "/web/sec-backtest-alert.html") && read("sitemap.xml").includes(slug + "<") && read("web/proof.html").includes(`href="${slug}"`));
+  assert.ok(v.rewrites.some((r) => r.source === slug && r.destination === "/web/sec-backtest-alert.html") && read("web/sitemap.xml").includes(slug + "<") && read("web/proof.html").includes(`href="${slug}"`));
   for (const w of ["not a substitute for the advice of an attorney", "no legal force", 'href="/proof"', "made-up strategy"]) assert.ok(g.includes(w), w);
 });
 
