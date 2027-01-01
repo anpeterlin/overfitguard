@@ -83,6 +83,7 @@ export function checkSubmission(body, now = Date.now()) {
   refuse(problem);
   if ((answers.closed && !ok.closed) || (answers.open && !ok.open)) throw new IssueError('Your answer about days without trading doesn\u2019t belong to these returns. Run the audit again and answer the question that appears.');
 
+  const big = OGIngest.large(returns); if (big.length && answers.large !== big.length) throw new IssueError(`${OGIngest.largeAsk(big, days, ppy)} Run the audit again and say whether this is right.`);
   // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
   const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
   if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || (table ? !Array.isArray(read.above) || !Array.isArray(read.names) : read.column === undefined || read.rows === undefined)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
@@ -128,6 +129,7 @@ export function checkSubmission(body, now = Date.now()) {
     factors: 'The returns were worked out from them: a factor of 1.004 is a gain of 0.4%.' }[from]);
   if (flows && from !== 'returns' && from !== 'totals') out.flows = flows; if (from === 'profits') out.start = value;
   if (Number.isSafeInteger(hidden) && hidden > 0 && hidden < 1e6) { out.hidden_rows = hidden; text.push(`${many(hidden)} ${hidden === 1 ? 'row was' : 'rows were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${hidden === 1 ? 'it' : 'them'} are included.`); }
+  if (big.length) { out.large_returns = big.length; text.push(`${big.length === 1 ? 'One return is' : `${many(big.length)} returns are`} far larger than the others. ${OGIngest.largeList(big, days, ppy)}. The issuer says that ${big.length === 1 ? 'it is' : 'they are'} right.`); }
   const tucked = Number(read.hidden_columns); if (Number.isSafeInteger(tucked) && tucked > 0 && tucked < 1e4) { out.hidden_columns = tucked; text.push(`${many(tucked)} ${tucked === 1 ? 'column was' : 'columns were'} hidden in the issuer\u2019s spreadsheet. The numbers in ${tucked === 1 ? 'it' : 'them'} are included.`); }
   const month = ppy === 12 ? OGIngest.monthsOf(days) : [], moved = month.findIndex((m, i) => m % 12 !== new Date(days[i]).getUTCMonth());
   if (moved >= 0) out.moved_dates = true;
@@ -186,7 +188,7 @@ export function recomputeForAttestation(returns, opts = {}) {
       n_last: res.nHoldout,
       periods_per_year: ppy,
     },
-    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy) : [],
+    notes: res.verdict === 'LIKELY_REAL' ? OG.readerNotes(nums, nTrials, ppy, (i) => (opts.dates ? OGIngest.whenText(opts.dates.map(realDay), i, ppy) : '')) : [],
     commitment,
     sealed,
   };

@@ -542,6 +542,17 @@
   /** The day that says whether each period has ended: for months, the end of the month the date stands for. */
   function closing(days, ppy) { return ppy === 12 ? monthsOf(days).map(function (m) { return Date.UTC(Math.floor(m / 12), m % 12 + 1, 0); }) : days; }
   function monthText(m) { return new Date(Date.UTC(Math.floor(m / 12), m % 12, 1)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }); }
+  /** The month of a return, or its day, in words: for a month its name, even when its date is the 1st of the next. */
+  function whenText(days, i, ppy) { return !days || !isFinite(days[i]) ? '' : ppy === 12 || ppy === 4 ? monthText(monthsOf(days)[i]) : new Date(days[i]).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' }); }
+  /** Returns so much larger than the others that they may be a slip: above 50%, and more than ten times the typical size. -> [{at, value, typical}] */
+  function large(v) {
+    var some = v.map(Math.abs).filter(function (x) { return x > 0; }).sort(function (a, b) { return a - b; }); if (some.length < 12) return []; var mid = some.length % 2 ? some[some.length >> 1] : (some[some.length / 2] + some[some.length / 2 - 1]) / 2;
+    return v.map(function (x, i) { return { at: i, value: x, typical: mid }; }).filter(function (o) { return Math.abs(o.value) > 0.5 && Math.abs(o.value) > 10 * mid; });
+  }
+  function signedPct(x) { return (x < 0 ? '\u2212' : '+') + Math.abs(x * 100).toFixed(1) + '%'; }
+  /** The same as a list: "March 2021: +312.5%". */
+  function largeList(l, days, ppy) { return l.slice(0, 5).map(function (o) { return (whenText(days, o.at, ppy) || 'return ' + (o.at + 1).toLocaleString('en-US')) + ': ' + signedPct(o.value); }).join('; ') + (l.length > 5 ? '; and ' + (l.length - 5) + ' more' : ''); }
+  function largeAsk(l, days, ppy) { return (l.length === 1 ? 'One return is' : l.length.toLocaleString('en-US') + ' returns are') + ' far larger than the others, which are usually around ' + (l[0].typical * 100).toFixed(1) + '%. ' + largeList(l, days, ppy) + '.'; }
   /** Every month or week once, or what is wrong. One rule for the page and the server. */
   function periodProblem(days, ppy) {
     var iso = function (d) { return new Date(d).toISOString().slice(0, 10); }, i;
@@ -1125,8 +1136,8 @@
       var h = header && header[c] || ''; if (found.cols.indexOf(c) >= 0) continue; var poor = TRADED.test(h) || FACT.test(h);
       var v = data.map(function (r) { var x = r[c] === undefined || BLANK.test(r[c]) ? '' : String(r[c]).trim(); return x.replace(/\s*[*\u2020\u2021]+$/, ''); }), f = v.filter(Boolean), num = f.filter(function (x) { return isFinite(cleanNum(x)); }).length; if (!f.length) continue;
       var strong = !header || !h || NAMED.test(h) && !/benchmark|index|\b(number|no\.?) of|# of|\btype\b/.test(h); if (num > 0.5 * f.length) { if (!idColumn(v, h, raw)) continue; if (!NAMED.test(h) && !CODE.test(h)) poor = true; }
-      add(v, header && heads[c] || '', c, strong, poor, NAMED.test(h));      // 8123-4567, U1234567, C01 or ****1234 under \u201cAccount\u201d is a name too
-      if (strong && h && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong, poor, NAMED.test(h)); }      // typed once, above its other rows
+      add(v, header && heads[c] || '', c, strong, poor, NAMED.test(h) && !COUNTED.test(h));      // 8123-4567, U1234567, C01 or ****1234 under \u201cAccount\u201d is a name too
+      if (strong && h && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong, poor, NAMED.test(h) && !COUNTED.test(h)); }      // typed once, above its other rows
     }
     var part = title || '', starts = 0, own = data.map(function (r, i) { var t = r.filter(function (x) { return x !== '' && x !== undefined; }); if (!isDay(raw[i]) && t.length === 1 && !numeric(t[0]) && t[0].length < 80 && at[at.length - 1] > i) { part = t[0]; starts++; } return part; }); if (starts) add(own, null, -1, true);
     var every = {}, pick = null, tell = function (labels) {
@@ -1596,9 +1607,9 @@
   // What is known about the text in a box: how it was read, the frequency the person chose, the column, the file it came from. All of it
   // belongs to that text. Converting the numbers keeps it; any other change drops it.
   function memory() {
-    var m = { text: '', read: null, freq: null, sure: false, col: null, who: null, start: null, file: null, seen: false, said: {}, flows: null, figures: false }, next = null, mine = false, wrote = null;      // wrote: the frequency the page last put in the list
+    var m = { text: '', read: null, freq: null, sure: false, col: null, who: null, start: null, file: null, seen: false, said: {}, flows: null, figures: false, large: false }, next = null, mine = false, wrote = null;      // wrote: the frequency the page last put in the list
     function at(text) {
-      if (m.text !== text) m = { text: text, read: null, freq: null, sure: false, col: null, who: null, start: null, file: next && next.text === text ? next : null, seen: false, said: {}, flows: null, figures: false };
+      if (m.text !== text) m = { text: text, read: null, freq: null, sure: false, col: null, who: null, start: null, file: next && next.text === text ? next : null, seen: false, said: {}, flows: null, figures: false, large: false };
       return m;
     }
     // Rows without a date that the person calls figures about the record: no return is missing.
@@ -1608,7 +1619,7 @@
       figures: function (text, yes) { at(text).figures = yes; },
       // A file starts afresh, also the same one again. So does another column: answers given for the old one say nothing about it.
       loaded: function (text, file) { next = Object.assign({}, file, { text: text }); m.text = null; return at(text); },
-      column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.flows = null; k.seen = false; },
+      column: function (text, col) { var k = at(text); k.col = col; k.said = {}; k.sure = false; k.large = false; k.flows = null; k.seen = false; },
       name: function (text, who) { this.column(text, null); at(text).who = who; },
       fiscal: function (text, start) { at(text).start = start; },
       // `left`: how many empty columns stand before the first one, so that a cell is named as the sheet names it.
@@ -1789,6 +1800,6 @@
   }
 
   return { cleanNum: cleanNum, tableWords: tableWords, nameNote: nameNote, fileNotes: fileNotes, fiscalNote: fiscalNote, twoHeads: twoHeads, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, asideNote: asideNote, figureNote: figureNote, told: told, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
-    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook, sheetNote: sheetNote, BPS: BPS, UNIT: UNIT, PAYOUT: PAYOUT, feeRows: feeRows, modelFee: modelFee, abroad: abroad, oneRecord: oneRecord, hiddenCols: hiddenCols, hiddenColsNote: hiddenColsNote,
+    parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook, sheetNote: sheetNote, whenText: whenText, large: large, largeList: largeList, largeAsk: largeAsk, BPS: BPS, UNIT: UNIT, PAYOUT: PAYOUT, feeRows: feeRows, modelFee: modelFee, abroad: abroad, oneRecord: oneRecord, hiddenCols: hiddenCols, hiddenColsNote: hiddenColsNote,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });

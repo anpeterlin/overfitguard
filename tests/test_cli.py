@@ -83,6 +83,22 @@ def test_main_validate_end_to_end(tmp_path, capsys):
     assert "INSUFFICIENT_DATA" not in out
 
 
+def test_a_pass_that_hangs_on_one_return_says_so_and_a_huge_one_is_asked_about(tmp_path, capsys):
+    i = np.arange(60)
+    r = np.round(0.25 + 2.2 * np.sin(i * 1.7) + 0.6 * np.cos(i * 0.61), 2)
+    r[26] = 62
+    csv = tmp_path / "one.csv"
+    days = pd.date_range("2019-01-31", periods=60, freq="ME")
+    csv.write_text("Date,Net Return\n" + "".join(f"{d:%Y-%m-%d},{x}%\n" for d, x in zip(days, r)))
+    with pytest.raises(SystemExit, match=r"One return is far larger.*March 2021: \+62\.0%.*--confirm-large"):
+        main(["validate", str(csv), "--trials", "1"])
+    capsys.readouterr()
+    assert main(["validate", str(csv), "--trials", "1", "--confirm-large"]) == 0
+    got = capsys.readouterr()
+    assert "LIKELY_REAL" in got.out
+    assert "note: without its best month (March 2021, +62.0%), this record would not pass." in got.err
+
+
 def test_main_demo_runs_without_files(capsys):
     rc = main(["demo", "--trials", "50"])
     out = capsys.readouterr().out

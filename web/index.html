@@ -772,6 +772,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var near1=OGIngest.analyzeInput(raw).base===1;
       html='<b>These look like growth factors, not returns.</b> '+(near1 ? 'Does 1.004 mean up 0.4%, or up 1.004%?' : 'Does 100.4 mean up 0.4%?')
         +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeFactor">'+(near1 ? '1.004 means up 0.4%' : 'Yes, convert &amp; run')+'</button><button type="button" class="linklike" id="noticePct">'+(near1 ? '1.004 means up 1.004%' : 'No, 100.4 means up 100.4%')+'</button></div>';
+    } else if(kind==='large'){
+      html='<b>Is this right?</b> '+esc(ready)+' If it is a mistake, correct your file and add it again.'
+        +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticeLarge">Yes, this is right</button></div>';
     } else if(kind==='huge'){
       html='<b>These don\u2019t look like the returns of a strategy.</b> Their Sharpe ratio would be '+Math.round(ready).toLocaleString('en-US')+', far above almost any real record. Check that you added the column of returns, not a win rate, a price or a score.'
         +'<div class="inote-act"><button type="button" class="linklike" id="noticeAsis">They are returns. Show the result</button></div>';
@@ -809,6 +812,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       if(!r.values){ showErr('The losses are larger than a starting value of ' + cap.toLocaleString('en-US') + ': nothing would be left ' + (when ? 'on ' + new Date(when).toISOString().split('T')[0] : 'after ' + (r.broke+1).toLocaleString('en-US') + ' of the ' + raw.length.toLocaleString('en-US') + ' rows') + '. Enter the account value you really started with. If money was added later, use the return of each period instead.'); return; }
       $('err').style.display='none'; lastRead.moved=!!cash; convert(r.values, false, cap); };
     if($('noticeFactor')) $('noticeFactor').onclick=function(){ convert(OGIngest.factorToReturns(raw), false, 'factors'); };
+    if($('noticeLarge')) $('noticeLarge').onclick=function(){ box.at($('data').value).large=true; hideNotice(); run(); };
     if($('noticeAsis')) $('noticeAsis').onclick=function(){ box.at($('data').value).sure=true; hideNotice(); run(); };
     if($('noticePct')) $('noticePct').onclick=function(){ convert(raw.map(function(x){ return x/100; }), false, 'percents'); };
     if($('noticeDecimal')) $('noticeDecimal').onclick=function(){ box.at($('data').value).units='decimal'; hideNotice(); run(); };
@@ -863,6 +867,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     try {
       read = lastRead = OGIngest.judged(read, returns);      // the days are judged on what is audited, as the server does
+      var big = OGIngest.large(returns); if(big.length && !known.large){ $('result').style.display='none'; showNotice('large', returns, OGIngest.largeAsk(big, read.days, ppy)); return; }      // a slip of the pen can earn a pass
       var res = OverfitGuard.validate(returns, { nTrials: trials, periodsPerYear: ppy });
       if(!known.sure && OverfitGuard.tooGood(res)){ $('result').style.display='none'; showNotice('huge', returns, Math.max(res.fullSharpe, res.outOfSampleSharpe)); return; }
       var kf = OverfitGuard.kfoldOosSharpe(returns, 5, { periodsPerYear: ppy });
@@ -870,6 +875,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       var dates = OGIngest.dateProblem(read, known.said); if(dates) res.notes.unshift('About your dates: ' + dates.trim()); OGIngest.dayStatements(read, known.said, true).forEach(function(t){ res.notes.push(t); });      // the downloaded report carries it too
       showUnused(read).reverse().forEach(function(t){ res.notes.unshift(t); });
       if(res.verdict!=='INSUFFICIENT_DATA') res.notes.push(OverfitGuard.ZERO_NOTE);
+      if(res.verdict==='LIKELY_REAL'){ var best = OverfitGuard.bestNote(returns, trials, ppy, function(i){ return OGIngest.whenText(read.days, i, ppy); }); if(best) res.notes.push(best); }
       addTrialsNote(res, returns, trials, ppy);
       addCashNote(res, returns, trials, ppy); lastUnits = read.converted==='percents' ? 'percent' : known.units || (read.decimal ? 'decimal' : 0) || (info.scaled || read.signed ? 'signed' : undefined);
       res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
@@ -1069,7 +1075,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     var hiddenColumn = OGIngest.hiddenCols(lastRead, known.file && known.file.hiddenCols);
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
-      dates: dates, said: known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
+      dates: dates, said: OGIngest.large(lastReturns).length ? Object.assign({}, known.said, { large: OGIngest.large(lastReturns).length }) : known.said, read: Object.assign({ layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, fact: lastRead.names.fact || undefined, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates), 
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined }, known.file && known.file.parts ? { joined: known.file.parts } : {}, hiddenColumn.length ? { hidden_columns: hiddenColumn.length } : {}, OGIngest.told(lastRead)),

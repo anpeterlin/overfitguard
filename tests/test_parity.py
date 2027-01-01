@@ -5,9 +5,11 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from overfitguard import screen, validate
+from overfitguard.cli import _large, _when, _without_best
 from overfitguard.core import autocorrelation_inflation
 
 ENGINE = Path(__file__).resolve().parents[1] / "web" / "overfitguard.js"
@@ -47,6 +49,42 @@ def test_python_and_browser_engines_agree():
         assert [n for n in res.notes if "running total" not in n] == notes
         adjusted += any("autocorrelation" in n for n in res.notes)
     assert 50 < adjusted < 120
+
+
+BEST_JS = """
+const OG = require(process.argv[1]), I = require(process.argv[1].replace('overfitguard.js', 'ingest.js'));
+const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(cases.map(c => { const v = OG.validate(c.r, { nTrials: 1, periodsPerYear: c.ppy }).verdict,
+  l = I.large(c.r), days = c.d.map(Date.parse), when = i => I.whenText(days, i, c.ppy);
+  return [v === 'LIKELY_REAL' ? OG.bestNote(c.r, 1, c.ppy, when) : '',
+    l.length ? I.largeAsk(l, days, c.ppy) : '']; })));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not ENGINE.exists(), reason="needs node and the web/ engine")
+def test_the_best_return_and_the_huge_ones_agree():
+    rng, cases = np.random.default_rng(12), []
+    for k in range(120):
+        ppy, n = (12, int(rng.integers(60, 110))) if k % 2 else (252, int(rng.integers(60, 400)))
+        x = rng.normal(0.004, 0.02, n)
+        for at in rng.integers(0, n, k % 4):
+            x[at] = rng.uniform(0.3, 1.5) * rng.choice([1, 1, -0.6])
+        days = pd.date_range("2015-01-01", periods=n, freq=["MS", "ME", "B"][0 if k % 3 and k % 2 else k % 2 or 2])
+        cases.append({"r": x.tolist(), "ppy": ppy, "d": [f"{d:%Y-%m-%d}" for d in days]})
+    out = subprocess.run(["node", "-e", BEST_JS, str(ENGINE)], input=json.dumps(cases), capture_output=True, text=True,
+                         check=True)
+    said = [0, 0]
+    for case, (best, big) in zip(cases, json.loads(out.stdout)):
+        r, ppy = pd.Series(case["r"], index=pd.DatetimeIndex(case["d"])), case["ppy"]
+        mine = _large(r, ppy)
+        assert (mine[:1].upper() + mine[1:]).replace("-", "\u2212") == big
+        said[1] += bool(big)
+        if validate(r, n_trials=1, periods_per_year=ppy).verdict == "LIKELY_REAL":
+            holds = _without_best(r, lambda s, ppy=ppy: validate(s, n_trials=1, periods_per_year=ppy).verdict)
+            assert holds == (best == "")
+            said[0] += not holds
+            assert holds or _when(r, int(r.argmax()), ppy) in best
+    assert said[0] > 10 and said[1] > 30
 
 
 def test_carry_over_between_periods_lowers_confidence_not_noise():

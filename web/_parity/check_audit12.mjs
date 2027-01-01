@@ -118,3 +118,25 @@ test("under a heading for an account, a portfolio or a composite every change of
   }
   for (const [head, a, b] of [["Account Number", "8123-4567", "8123-4567"], ["Currency", "USD", "EUR"], ["Status", "Final", "Estimate"]]) { const t = file(`Date,${head},Net Return`, R.map((x, i) => `${day(i)},${i < 50 ? a : b},${pct(x)}`)); reads(await p.go("c.csv", t, none)); assert.ok(!adOf(t, { feeKind: "paid" }).some((y) => /one record/.test(y[1]))); }
 });
+
+test("a pass that hangs on one return says so, and a return far larger than the others is asked about first", async () => {
+  const OG = need("../overfitguard.js"), { checkSubmission } = await import("../../api/_lib/recompute.mjs"), L = Array.from({ length: 60 }, (_, i) => +(0.25 + 2.2 * Math.sin(i * 1.7) + 0.6 * Math.cos(i * 0.61)).toFixed(2) || 0); L[26] = 62;
+  const want = "Without its best month (March 2021, +62.0%), this record would not pass.", ask = /One return is far larger than the others, which are usually around \d\.\d%\. March 2021: \+62\.0%\./, t = file(list("", undefined, L)), r = await p.go("one.csv", t, (q) => q.options[0].id);
+  assert.equal(r.asked.length, 1); assert.match(r.asked[0].text, /^Is this right\?/); assert.match(r.asked[0].text, ask); reads(r, L); assert.equal(r.verdict, "LIKELY REAL"); assert.ok(r.notes.includes(want), r.notes.join(" "));
+  const text = signed(r); assert.ok(r.signed.attestation.notes.includes(want)); assert.ok(text.includes("One return is far larger than the others. March 2021: +62.0%. The issuer says that it is right."), text.join(" ")); assert.equal(r.signed.attestation.verdict, "LIKELY_REAL");
+  // The dates of the 1st, the day in a daily record, and the least length.
+  const firsts = L.map((_, i) => Date.UTC(2019, i + 1, 1)); assert.equal(I.whenText(firsts, 26, 12), "April 2021"); assert.equal(I.whenText(L.map((_, i) => Date.UTC(2019, i + 1, 0)), 26, 12), "March 2021"); assert.equal(I.whenText(L.map((_, i) => Date.UTC(2019, 0, i + 1)), 26, 252), "January 27, 2019");
+  // Every month 1% up and down around a real edge: nothing hangs on the best one.
+  const good = R.map((x) => x / 100); assert.equal(OG.validate(good, { nTrials: 1, periodsPerYear: 12 }).verdict, "LIKELY_REAL"); assert.equal(OG.bestNote(good, 1, 12), ""); assert.deepEqual(I.large(good), []);
+  assert.deepEqual(I.large([...good.slice(1), 0.49]), []); assert.equal(I.large([...good.slice(1), -0.6]).length, 1); assert.deepEqual(I.large(good.map((x) => x * 20)), []);
+  // The fact sheet and the track record check ask the same, and a changed number is asked about again.
+  for (const X of [T.read(t, {}), S.endings(t, "2024-01-15", {}).src.R]) { const [q] = T.largeQ(X, {}); assert.ok(q.must && q.ask && q.value === "?"); assert.match(q.hint, ask); const key = q.options[1][0]; assert.equal(T.largeQ(X, { large: key })[0].ask, false); assert.equal(T.largeQ(T.read(t.replace("62.00%", "63.00%"), {}), { large: key })[0].ask, true); }
+  assert.deepEqual(T.largeQ(T.read(file(list()), {}), {}), []);
+  // A page that says nothing about it gets no report.
+  const body = r.sent; assert.deepEqual(body.said, { large: 1 }); assert.equal(checkSubmission(body).large_returns, 1); assert.throws(() => checkSubmission({ ...body, said: {} }), /March 2021: \+62\.0%\. Run the audit again and say whether this is right\./);
+});
+
+test("a holding whose numbers end halfway may have changed its symbol", () => {
+  const P = need("../proof.js"), prices = "Date,FB,META\n2022-05-31,100,\n2022-06-30,90,\n2022-07-29,,80\n2022-08-31,,85\n", h = "Date,Symbol,Weight\n2022-05-31,FB,100%\n"; let said = "";
+  try { P.build({ holdings: h, market: prices, dateMeans: "close", cost: 0, fee: 0, trials: 1 }); } catch (e) { said = e.message; } assert.match(said, /FB was held on 2022-07-29 but has no price .*If it only changed its symbol, put both symbols’ numbers in one column/);
+});

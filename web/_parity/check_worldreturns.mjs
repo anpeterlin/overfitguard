@@ -52,7 +52,7 @@ export function faults(w, r) {
 }
 const p = await auditPage(), T = createRequire(import.meta.url)("../trackrecord.js");
 export async function trial(seed, book) {
-  const w = world(seed); let file = w.text, name = w.name; if (w.book || book) { const b = workbook(w); file = b.bytes; name = b.name; Object.assign(w, { name, sheet: b.sheet, cells: b.cells }); }
+  const w = world(seed); let file = w.text, name = w.name; if (w.book || book) { const b = workbook(w); file = b.bytes; name = b.name; Object.assign(w, { name, sheet: b.sheet, cells: b.cells }, w.tabSays ? { clean: false, quoted: [`The sheet is named “${w.tab}”`] } : {}); }
   let r; try { r = await p.go(name, file, honest(w)); } catch (e) { return { w, r: { asked: [] }, bad: [/ReferenceError|TypeError|RangeError/.test(e.name) || !/^(asked|no true|sheet|name|table|column|one record|running)/.test(e.message) ? "crash: " + e.stack.slice(0, 300) : e.message] }; } return { w, r, bad: faults(w, r) };
 }
 if (!process.env.LIB) test("random files of returns: read right, asked about, or refused for the real reason", async () => {

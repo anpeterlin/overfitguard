@@ -189,6 +189,11 @@
   }
   /** The question under such a file, as fileslot.js shows it. */
   function whoQ(R) { var n = R && R.names, fee = n && I.feeRows(n.list); return n ? [{ id: 'who', label: fee ? 'Before or after fees?' : 'Whose returns?', value: n.who || '?', options: (n.who ? [] : [['?', 'Choose']]).concat(n.list.map(function (x) { return [x, x]; })), ask: !n.who, must: true, hint: fee ? 'Your file has rows for returns before fees and rows for returns after fees. Choose which to use. To use both, put them in two columns.' : 'Your file has rows for ' + n.list.length.toLocaleString('en-US') + ' names. Choose the one this is about.' }] : []; }
+  /** A return far larger than the others, before anything is made of it. R: {D, gross, net, ppy}; o.large: what was confirmed. */
+  function largeQ(R, o) {
+    var v = R && (R.net || R.gross), l = v ? I.large(v) : []; if (!l.length) return []; var key = l.map(function (x) { return R.D[x.at] + ':' + x.value.toFixed(6); }).join('|'), ok = o.large === key;
+    return [{ id: 'large', label: 'Is this right?', value: ok ? key : '?', options: (ok ? [] : [['?', 'Choose']]).concat([[key, 'Yes, this is right']]), ask: !ok, must: true, hint: I.largeAsk(l, R.D, R.ppy) + ' If it is a mistake, correct your file and add it again.' }];
+  }
   /** f(options) for a page that can ask it. A file that can\u2019t be read for one name still gets the question, so that another can be chosen. */
   function asking(text, o, f) {
     try { return f(Object.assign({ who: '?' }, o)); } catch (e) { var n = e instanceof P.ProofError && several(text), on = n && n.list.some(function (x) { return x.name === o.who; }); if (n) e.more = whoQ({ names: { who: on ? o.who : null, list: n.list.map(function (x) { return x.name; }) } }); throw e; }
@@ -433,6 +438,6 @@
     var y = new Date(Date.parse(today)).getUTCFullYear(), text = rows.join('\n') + '\n', f = figures(read(text), Date.UTC(y - 2, 11, 31)), r = function (x) { return Math.round(x * 1e4) / 1e4; };
     return { firm: 'Example Advisers (not a real firm)', strategy: 'Core Equity Composite', returns: text, fee: 0.0125, feeKind: 'paid', asOf: (y - 2) + '-12-31', kind: 'accounts', today: today, ad: { gross: { '1': r(f.rows['1'].gross), '10': r(f.rows['10'].grossTotal / 10) }, net: { '1': r(f.rows['1'].net) } } };
   }
-  var API = { colTable: colTable, columnTable: colTable(COLS, needReturns), dated: dated, NAMED: NAMED, asking: asking, whoQ: whoQ, side: side, aside: aside, payouts: payouts, partNote: partNote, fillNote: fillNote, pick: pick, chosen: chosen, COLS: COLS, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, closed: closed, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
+  var API = { colTable: colTable, columnTable: colTable(COLS, needReturns), dated: dated, NAMED: NAMED, asking: asking, whoQ: whoQ, largeQ: largeQ, side: side, aside: aside, payouts: payouts, partNote: partNote, fillNote: fillNote, pick: pick, chosen: chosen, COLS: COLS, settle: settle, leftOut: leftOut, read: read, taken: taken, judge: judge, rates: rates, missing: missing, closed: closed, short: short, whole: whole, LAST: LAST, columns: columns, readAs: readAs, figures: figures, check: check, body: body, reportHtml: reportHtml, readSnapshot: readSnapshot, changes: changes, reminder: reminder, sample: sample, PERIODS: PERIODS };
   return API;
 });

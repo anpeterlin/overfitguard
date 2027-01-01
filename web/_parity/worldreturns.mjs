@@ -259,6 +259,16 @@ function funds(d, w, rec) {
   return [["Date", ...head, h, ...(shares ? ["Shares Outstanding"] : [])], ...(d.may(0.5) ? lists.flat() : lists.flat().sort((a, b) => a[0] - b[0])).map((x) => x[1])];
 }
 
+/** An account whose code changes, or never does; dates under a heading of no kind; a workbook whose sheet's name says what the returns are. */
+const CODES = [["Account Number", "8123-4567", "9911-2345"], ["Account", "U1234567", "U7654321"], ["Composite Code", "C01", "C02"], ["Account #", "Z23-456789", "X12-345678"], ["Account", "****1234", "****5678"], ["Portfolio ID", "P-7", "P-8"], ["Fund Code", "LCE", "LCG"], ["Acct No.", "00417", "00932"], ["Portfolio Number", "4", "9"], ["Composite", "A", "B"], ["Fund ID", "F2019", "F2022"], ["Account ID", "1001-A", "1001-B"]];
+const TABS = { says: ["Backtest", "Hypothetical Returns", "Simulated", "Pro Forma", "Backtest 2019-2026", "Simulated Returns (Net)"], silent: ["Returns", "Sheet1", "Lakeside Core", "Live Returns", "Net 2026", "Data"] };
+function coded(d, w, rec) {
+  const num = numbers(d, false), t = DATES[d.one(["iso", "us", "dmy"])], kind = d.one(["change", "change", "same", "heading", "heading", "tab", "tab"]), h = "Net Return" + (num.head ? " (%)" : ""), rows = (f = () => []) => rec.when.map((x, i) => [t(x), ...f(i), num.put(rec.net[i])]); w.units = num.units; w.column = h; w.single = true;
+  if (kind === "change" || kind === "same") { const [head, a, b] = d.one(CODES), cut = d.int(3, rec.when.length - 3); if (kind === "same") w.clean = true; else { w.renamed = [a, b]; w.names = 2; } return [["Date", head, h], ...rows((i) => [kind === "same" || i < cut ? a : b])]; }
+  w.clean = true; if (kind === "heading") { w.single = false; const g = d.may(0.5); return [[d.one(["", "Unnamed: 0", "Return Date", "Period Ending", "Ending", "Timestamp", "Datum", "Time"]), ...(g ? ["Gross Return"] : []), h], ...rows((i) => (g ? [num.put(rec.gross[i])] : []))]; }
+  const says = d.may(0.6); w.tab = d.one(says ? TABS.says : TABS.silent); w.tabSays = says; w.forced = true; return [["Date", h], ...rows()];
+}
+
 // ---- damage: a file with something wrong, which must be said ----
 const DAMAGE = {
   month: { does: (rec, d) => { const i = d.int(5, rec.when.length - 5); for (const k of ["when", "net", "gross", "bench"]) rec[k].splice(i, 1); }, says: /missing|no return for|no row for|gap/ },
@@ -269,7 +279,8 @@ const DAMAGE = {
 export function world(seed) {
   const d = dice(seed), w = { seed, tables: 0, names: 0, marks: 0 }, k = d.next(), ppy = k < 0.3 || k > 0.62 ? 12 : d.one([12, 12, 12, 52, 252, 4]); let rec = record(d, k > 0.55 && k < 0.95 ? 12 : ppy), grid, kind; const make = rec.make;
   kind = k < 0.3 ? "long" : k < 0.38 ? "damaged" : k < 0.55 ? "names" : k < 0.6 ? "renamed" : k < 0.86 ? "years" : k < 0.9 ? "turned" : k < 0.96 ? "values" : k < 0.98 ? "across" : "broker"; if (["damaged", "renamed", "across", "broker"].includes(kind) && rec.ppy !== 12) rec = record(d, 12); void make;
-  const e = dice(seed + 7000003), words = dice(seed + 9000011), side = dice(seed + 11000027), aside = side.may(0.07), odd = aside ? "" : e.may(0.3) ? e.one(Object.keys(ODDLY)) : ""; if (odd) { if (rec.ppy !== 12) rec = record(d, 12); grid = ODDLY[odd](e, w, rec); kind = odd; }
+  const e = dice(seed + 7000003), words = dice(seed + 9000011), side = dice(seed + 11000027), code = dice(seed + 13000027), aside = side.may(0.07), odd = aside ? "" : e.may(0.3) ? e.one(Object.keys(ODDLY)) : ""; if (odd) { if (rec.ppy !== 12) rec = record(d, 12); grid = ODDLY[odd](e, w, rec); kind = odd; }
+  else if (code.may(0.1)) { rec = record(code, 12); grid = coded(code, w, rec); kind = "codes"; }
   else if (aside) { rec = record(side, 12); grid = beside(side, w, rec); kind = "side"; }
   else if (words.may(0.2)) { if (rec.ppy !== 12) rec = record(d, 12); grid = wordy(words, w, rec); kind = w.kind || "words"; }
   else if (words.may(0.06)) { rec = record(words, 252); grid = funds(words, w, rec); kind = "funds"; }
@@ -280,6 +291,6 @@ export function world(seed) {
   if (kind === "words" && words.may(0.4)) { const [y, m] = iso(rec.when[words.int(0, rec.when.length - 1)]).split("-"); grid.push([words.one(["Year to Date", "Current Drawdown", "Since Inception", "Life to Date", "Last 12 Months", "AUM (current)", `Best Month (${SHORT[m - 1]} ${y})`, `Worst Month - ${SHORT[m - 1]} ${y}`, "Current NAV"]), w.units === "percent" ? "3.41" : w.units === "decimal" ? "0.0341" : "3.41%"]);}
   Object.assign(w, { kind, grid, truth: { v: rec.net.map((x) => x / 100), gross: rec.gross, bench: rec.bench, when: rec.when.map(iso), ppy: rec.ppy } }); if (w.skip) { w.truth.v = w.truth.v.slice(1); w.truth.when = w.truth.when.slice(1); }
   const long1 = Math.max(...grid.map((r) => r.length)), sep = w.semi ? ";" : d.may(0.1) ? "\t" : ",", pad = d.may(0.5), cell = (c) => (c.includes(sep) || c.includes('"') ? '"' + c.replace(/"/g, '""') + '"' : c), end = d.may(0.3) ? "\r\n" : "\n";
-  w.text = grid.map((r) => { const c = r.map(cell); while (pad && c.length < long1) c.push(""); return c.join(sep); }).join(end) + (d.may(0.7) ? end : ""); w.name = `f${seed}.${sep === "\t" ? "txt" : "csv"}`; w.book = d.may(0.15); if (!w.book && d.may(0.08)) w.text = w.text.split(end).map((l) => (l || pad ? sep + l : l)).join(end);      // an empty column before everything
+  w.text = grid.map((r) => { const c = r.map(cell); while (pad && c.length < long1) c.push(""); return c.join(sep); }).join(end) + (d.may(0.7) ? end : ""); w.name = `f${seed}.${sep === "\t" ? "txt" : "csv"}`; w.book = d.may(0.15) || !!w.forced; if (!w.book && d.may(0.08)) w.text = w.text.split(end).map((l) => (l || pad ? sep + l : l)).join(end);      // an empty column before everything
   return w;
 }

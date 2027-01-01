@@ -858,7 +858,8 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
             if not _id_column(cells, h, raw):
                 continue
             poor = poor or not _NAMED.search(h) and not _CODE.match(h)
-        named = bool(_NAMED.search(h))      # 8123-4567, U1234567, C01 or ****1234 under "Account" is a name too
+        # 8123-4567, U1234567, C01 or ****1234 under "Account" is a name too.
+        named = bool(_NAMED.search(h)) and not _COUNTED.search(h)
         add(cells, h, c, strong, poor, named)
         if strong and h and len(some) < n and cells[at[0]]:      # typed once, above its other rows
             last, down = "", []
