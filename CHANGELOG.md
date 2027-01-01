@@ -31,6 +31,20 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.3] — not published yet
+
+### Fixed
+- **Words such as "hypothetical" or "backtest" are tied to the returns they stand beside**: how many returns, and from
+  when to when. Words about a part of the file that isn't used are no longer said about the record. A loose line of text
+  is quoted in full for you to check, with no claim.
+- **Prices, NAVs and account values of several funds in one daily file are never added up.** You are asked which to read.
+- Account numbers that change during one record are asked about.
+- Statistics below the record, such as "Average Month" or a later NAV, no longer stop the run. They are named.
+- Empty years at the start or end of a year table are no longer counted as missing months.
+- Years written FY2020, FY20 or "Fiscal 2020" are read in tables whose months begin in July or another month.
+- A yearly total headed "Yr" now settles whether the months are percents, as "YTD" did.
+- "USD Gross" and "USD Net" are read as "Gross" and "Net". A number of accounts is called a count.
+
 ## [0.7.2] — 2027-01-01
 
 ### Fixed
