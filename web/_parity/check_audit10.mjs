@@ -33,3 +33,17 @@ test("a column of whole, rising dates is the dates, whatever its heading adds", 
   for (const [head, f] of [["Date ID", c], ["Period ID", (i) => c(i).slice(0, 6)], ["Account Month", (i) => c(i).slice(0, 6)], ["Portfolio Date", c], ["Date Code", c], ["Month No.", (i) => c(i).slice(0, 6)], ["Fund", c]]) { const r = I.parseInput([`${head},Net Return`, ...R.map((x, i) => `${f(i)},${pct(x)}`)].join("\n")); assert.equal(r.ppy, 12, head); assert.equal(r.to, "2026-11-30", head); }
   const acct = I.parseInput(["Account,Date,Net", ...R.map((x, i) => `20190131,${us(i)},${pct(x)}`)].join("\n")); assert.equal(acct.from, "2019-01-31"); assert.equal(acct.ppy, 12);
 });
+
+test("the last month under a word we can’t place is named and stops a report; words that name figures don’t", async () => {
+  const f = (last) => ["Month,Net Return", ...R.slice(0, 94).map((x, i) => `${us(i)},${pct(x)}`), ...last].join("\n");
+  for (const w of ["November", "Nov", "Nov*", "Nov Est", "Nov. Est.", "November (est)", "Estimate", "Estimated", "Flash", "Preliminary", "Unaudited", "Period to date", "Most recent", "Newest", "Month", "Final month"]) { const r = I.parseInput(f([w + ",0.86%"])); assert.equal(r.values.length, 94, w); assert.match(I.unusedNote(r).stop, /row 96 .*0\.86%/, w); assert.match(I.reportProblem({ ppy: 12, dated: true, unused: r.unused }), /didn\u2019t use everything/); }
+  const r = await p.go("nov.csv", f(["November,0.86%"]), none); assert.ok(r.shown); assert.match(r.unused, /row 96 “November, 0.86%”.*without a date/); assert.match(r.why, /didn’t use everything/); assert.ok(!r.signed);
+  for (const w of ["Average", "Information ratio", "Sharpe ratio", "Best month", "Win rate", "Profit factor", "Management fee", "% positive months", "Since inception", "Risk-free rate", "Expense ratio", "Minimum investment"]) assert.equal(I.unusedNote(I.parseInput(f([w + ",1.2%"]))).stop, "", w);
+});
+
+test("In and Out, Open and Close beside one return a month are no pairs of a trade list", async () => {
+  for (const [head, a, b] of [["Data", "In", "Out"], ["Sample", "In-Sample", "Out-of-Sample"], ["Period", "In-sample", "Out-of-sample"], ["Position", "In", "Out"], ["Market", "In market", "Out of market"], ["Signal", "Open", "Close"]]) for (const mix of [(i) => i < 60, (i) => i % 3 > 0]) {
+    const r = I.parseInput([`Date,Net Return,Index Price,${head}`, ...R.map((x, i) => `${us(i)},${pct(x)},${3000 + i * ((i % 3) - 1)},${mix(i) ? a : b}`)].join("\n")); assert.equal(r.values.length, N, head); assert.equal(r.tradeLog, false, head);
+  }
+  const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2024, 0, 1 + 3 * i)).toISOString().slice(0, 10)), tv = I.parseInput(["Trade #,Type,Date,Profit %", ...days.flatMap((d, i) => [`${i + 1},Entry long,${d},1.${i}%`, `${i + 1},Exit long,${d},1.${i}%`])].join("\n")); assert.equal(tv.trades, 60);
+});

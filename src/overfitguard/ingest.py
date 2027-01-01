@@ -546,18 +546,22 @@ def _figures(data: list[_Row], used: list[int], raw: list[str]) -> list[tuple[st
                        ("a total of months that aren't in the file", True))
             elif _SUMMARY_ROW.match(w) or _statistic(w):
                 why = "figures about the record", False
-            # Below the record a number beside words is a figure about it. Beside a month, or "current", it may be a
-            # return.
+            # Below the record, only words we know to be figures are. Anything else may be the last return: "November",
+            # "Estimate", "Most recent".
             elif i >= fine[-1] and re.search("[a-z]{2}", w, re.IGNORECASE) and not (
                     _numeric(w) and not re.match("19|20", w)):
-                why = (("a row without a date we can read", True) if _MAY_BE.search(w) else
-                       ("figures about the record", False))
+                why = (("figures about the record", False) if _FIGURE.search(w) and not _LATEST.search(w) else
+                       ("a row without a date we can read", True))
         out.append(why)
     return out
 
 
-_MAY_BE = re.compile(r"\b(mtd|month to date|current|this|latest|stub|partial)\b|\b(" + "|".join(_MONTHS)
-                     + r")[a-z]*\b.*\d|\d{4}|\d[-/.]\d", re.IGNORECASE)
+_FIGURE = re.compile(r"\b(ratio|rates?|factor|capture|annual(i[sz]ed)?|compound|turnover|leverage|exposure|expenses?|"
+                     r"yield|size|minimum|investment|subscription|redemption|wins?|loss(es)?|var|months|squared)\b",
+                     re.IGNORECASE)
+_LATEST = re.compile(r"\b(mtd|to date|current|this|latest|recent|stub|partial|est|estimated?|flash|prelim|preliminary|"
+                     r"(un)?audited|sept|" + "|".join(_MONTHS) + "|" + "|".join(calendar.month_name[1:])
+                     + r")\b|\d{4}|\d[-/.]\d", re.IGNORECASE)
 
 
 def _as_row(cells: list[str], like: _Row) -> _Row:
@@ -677,9 +681,9 @@ _FACT = re.compile(r"\b(status|state|notes?|comments?|remarks?|flag|custodian|br
                    r"source|currency|ccy|final|estimated?|benchmark name|as of)\b|\best\b")
 _NAMED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|strategy|client|household|family|entity|"
                     r"partnership|sleeve|mandate|program(me)?|product|model|series|vehicle|class|name|investor|owner)\b")
-_CODE = re.compile(r"(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a/c|portfolio|composite|fund|client|household|"
-                   r"entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#).*|"
-                   r".*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$")
+_CODE = re.compile(r"(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a/c|portfolio|composite|fund|client|"
+                   r"household|entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#)"
+                   r".*|.*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$")
 _STATE = re.compile(
     r"\W*(final|actual|estimated?|est|prelim(inary)?|audited|unaudited|revised|confirmed|pending|live|open|closed|yes|"
     r"no|y|n|f|e|p|a|true|false|x|buy|sell|long|short|bought|sold|usd|eur|gbp|chf|cad|aud|jpy)\W*", re.IGNORECASE)
@@ -1589,20 +1593,35 @@ def _find_dates(cols: list[list[str]], filled: list[list[str]], header: list[str
     return ([] if len(used) == len(cols) else used), None, unread
 
 
-_OPENING = re.compile(r"(?:entry|open|in)\b", re.IGNORECASE)
-_CLOSING = re.compile(r"(?:exit|close|out|in/out)\b", re.IGNORECASE)
+_OPENING = re.compile(r"(entry|open|in)( (long|short|buy|sell|trade|position))?$", re.IGNORECASE)
+_CLOSING = re.compile(r"(exit|close|out|in/out)( (long|short|buy|sell|trade|position))?$", re.IGNORECASE)
+_TRADE_WORDS = re.compile(r"#|\b(trades?|deals?|ticket|order|symbol|ticker|instrument|market|asset|contracts?|price|"
+                          r"qty|quantity|lots?|size|shares|volume|commission|swap|type|p ?& ?l|pnl|profit)\b")
 _CASH_MOVE = re.compile(r"(?:balance|credit|deposit|withdrawal)\b", re.IGNORECASE)
 _TRADE_HEADER = re.compile(r"(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$")
+
+
+def _one_per_period(days: list[int | None]) -> bool:
+    """One row for each day, week, month or quarter, hardly any left out: a record of returns, not a list of trades."""
+    d, ppy = [x for x in days if x is not None], spacing_of(days)[0]
+    return bool(ppy) and len(d) >= 0.9 * len(days) and len(set(d)) == len(d) and (
+        max(d) - min(d)) / 365.25 * (261 if ppy == 252 else ppy) < 1.3 * len(d)
 
 
 def _result_rows(data: list[list[str]], header: list[str] | None) -> tuple[list[list[str]], bool]:
     """(rows that are results, is this a trade list?). TradingView repeats the profit on the entry row, and
     MetaTrader books deposits in the Profit column."""
     trades = any(_TRADE_HEADER.match(h) for h in header or [])
+
+    def paired():
+        raw = _dates_of(data, header)      # a signal beside each month's return opens and closes nothing
+        return (not header or any(map(_TRADE_WORDS.search, header))) and not (
+            raw and _one_per_period(_read_days(raw)[0]))
+
     for col in zip(*data):
         opening, closing = [bool(_OPENING.match(v)) for v in col], [bool(_CLOSING.match(v)) for v in col]
         cash = [bool(_CASH_MOVE.match(v)) for v in col]
-        if any(opening) and any(closing) and sum(opening) + sum(closing) > 0.8 * len(data):
+        if any(opening) and any(closing) and sum(opening) + sum(closing) > 0.8 * len(data) and paired():
             return [r for r, o, c in zip(data, opening, cash) if not o and not c], True
         if 0 < sum(cash) < len(data) / 2 and any(re.match(r"(?:buy|sell|long|short)\b", v, re.IGNORECASE) for v in col):
             return [r for r, c in zip(data, cash) if not c], trades

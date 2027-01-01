@@ -858,13 +858,20 @@
 
   // Rows of a trade list or account statement that aren't results: the opening half of a trade (TradingView
   // repeats the profit on it), and deposits or withdrawals (MetaTrader books them in the Profit column).
-  function tradeRows(data, ncol) {
+  function tradeRows(data, ncol, header) {
+    if (header && !header.some(function (h) { return TRADE_WORDS.test(h); })) return null; var when = null;
     for (var c = 0; c < ncol; c++) {
       var v = data.map(function (r) { return String(r[c] == null ? '' : r[c]).trim(); });
       var open = v.filter(function (x) { return OPENING.test(x); }).length, close = v.filter(function (x) { return CLOSING.test(x); }).length;
+      if (open && close && open + close > 0.8 * v.length) { when = when || findDates(data, header, ncol); if (when.raw && onePerPeriod(readDays(when.raw).days)) return null; }      // a signal beside each month's return
       if (open && close && open + close > 0.8 * v.length) return { rows: data.filter(function (r, i) { return !OPENING.test(v[i]) && !CASH_MOVE.test(v[i]); }), pairs: true };
     }
     return null;
+  }
+  /** One row for each day, week, month or quarter, hardly any left out: a record of returns, not a list of trades. */
+  function onePerPeriod(days) {
+    var d = days.filter(isFinite).sort(function (a, b) { return a - b; }), ppy = spacingOf(d).ppy; if (!ppy || d.length < 0.9 * days.length || d.some(function (x, i) { return i && Math.floor(x / DAY) === Math.floor(d[i - 1] / DAY); })) return false;
+    return (d[d.length - 1] - d[0]) / DAY / 365.25 * (ppy === 252 ? 261 : ppy) < 1.3 * d.length;
   }
   function cashMoves(data, ncol) {
     for (var c = 0; c < ncol; c++) {
@@ -887,9 +894,11 @@
     return { values: values, from: lo, to: hi };
   }
 
-  var OPENING = /^(entry|open|in)\b/i, CLOSING = /^(exit|close|out|in\/out)\b/i, CASH_MOVE = /^(balance|credit|deposit|withdrawal)\b/i;
+  var OPENING = /^(entry|open|in)( (long|short|buy|sell|trade|position))?$/i, CLOSING = /^(exit|close|out|in\/out)( (long|short|buy|sell|trade|position))?$/i, TRADE_WORDS = /#|\b(trades?|deals?|ticket|order|symbol|ticker|instrument|market|asset|contracts?|price|qty|quantity|lots?|size|shares|volume|commission|swap|type|p ?& ?l|pnl|profit)\b/, CASH_MOVE = /^(balance|credit|deposit|withdrawal)\b/i;
   var BLANK = /^(|-+|[*\u2022\u00b7\u2219\u25cf]|\u2013|\u2014|\.|n\.?\/?a\.?|#n\/a|nan|null|none)$/i;
   var SUMMARY_ROW = /^(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|sharpe|min|max)\b/i;
+
+  var FIGURE = /\b(ratio|rates?|factor|capture|annual(i[sz]ed)?|compound|turnover|leverage|exposure|expenses?|yield|size|minimum|investment|subscription|redemption|wins?|loss(es)?|var|months|squared)\b/i, LATEST = /\b(mtd|to date|current|this|latest|recent|stub|partial|est|estimated?|flash|prelim|preliminary|(un)?audited|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b|\d{4}|\d[-\/.]\d/i;
 
   function isDay(v) { return !!v && (isFinite(parseDay(v, false)) || isFinite(parseDay(v, true))); }
 
@@ -909,9 +918,9 @@
       if (isFinite(days[i]) || !r.some(numeric)) return null; var p = whole[i], w = r.filter(Boolean)[0] || '';
       if (p) { for (var m = p.from; m <= p.to; m++) if (there[m]) return { why: 'a total of months that are in the file' }; return { why: 'a total of months that aren\u2019t in the file', stop: true }; }
       if (SUMMARY_ROW.test(w) || statistic(w)) return { why: 'figures about the record' };
-      // Below the record a number beside words is a figure about it. Beside a month, or "current", it may be a return.
+      // Below the record, only words we know to be figures are. Anything else may be the last return: "November", "Estimate", "Most recent".
       if (i < last || !/[a-z]{2}/i.test(w) || numeric(w) && !/^(19|20)/.test(w)) return null;
-      return /\b(mtd|month to date|current|this|latest|stub|partial)\b/i.test(w) || /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b.*\d|\d{4}|\d[-\/.]\d/i.test(w) ? { why: 'a row without a date we can read', stop: true } : { why: 'figures about the record' };
+      return FIGURE.test(w) && !LATEST.test(w) ? { why: 'figures about the record' } : { why: 'a row without a date we can read', stop: true };
     });
   }
 
@@ -1070,7 +1079,7 @@
     if (!data.length) return none;
 
     var ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0);
-    var pairs = tradeRows(data, ncol), listed = !!header && header.some(function (h) { return /^(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$/.test(h || ''); });
+    var pairs = tradeRows(data, ncol, header), listed = !!header && header.some(function (h) { return /^(trade ?(#|no\.?|num|number)|ticket|deal|exit (time|price|date)|close (time|price))$/.test(h || ''); });
     var whole = pairs ? pairs.rows : data, unused = []; data = cashMoves(whole, ncol);
     if (!data.length) return none;
     whole.forEach(function (r) { if (data.indexOf(r) < 0) unused.push({ line: r.line, text: rowText(r), why: 'money in or out, not a result' }); });

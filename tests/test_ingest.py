@@ -1064,3 +1064,20 @@ def test_whole_rising_dates_are_dates_under_any_heading(tmp_path):
     for head, form in (("Date ID", "%Y%m%d"), ("Period ID", "%Y%m"), ("Account Month", "%Y%m"),
                        ("Portfolio Date", "%Y%m%d"), ("Fund", "%Y%m%d")):
         _same(_table(tmp_path, f"{head},Net Return", *(f"{d:{form}},{x}%" for d, x in zip(ENDS, SIXTY))))
+
+
+def test_the_last_month_under_a_word_we_cannot_place_is_named_and_stops(tmp_path):
+    rows = ["Month,Net Return", *(f"{d:%m/%d/%Y},{x}%" for d, x in zip(ENDS[:-1], SIXTY))]
+    for word in ("November", "Nov", "Nov Est", "November (est)", "Estimate", "Flash", "Preliminary", "Unaudited",
+                 "Period to date", "Most recent", "Newest"):
+        table = _table(tmp_path, *rows, f"{word},0.86%")
+        assert len(table.frame) == 59 and [u.stop for u in table.unused] == [True], word
+    for word in ("Average", "Information ratio", "Best month", "Win rate", "Management fee", "Expense ratio"):
+        assert [u.stop for u in _table(tmp_path, *rows, f"{word},1.2%").unused] == [False], word
+
+
+def test_in_and_out_beside_one_return_a_month_are_no_trades(tmp_path):
+    for head, a, b in (("Market", "In", "Out"), ("Market", "In-sample", "Out-of-sample"), ("Signal", "Open", "Close")):
+        rows = [f"{d:%Y-%m-%d},{x}%,{3000 + i * (i % 3 - 1)},{a if i % 3 else b}" for i, (d, x) in
+                enumerate(zip(ENDS, SIXTY))]
+        assert _table(tmp_path, f"Date,Net Return,Index Price,{head}", *rows).trades == 0
