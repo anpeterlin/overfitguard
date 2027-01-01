@@ -240,6 +240,7 @@ test("a table with a row for each year and a column for each month is read; one 
   let e; try { T.read(table("Harbor", 0)); } catch (x) { e = x; } assert.match(e.message, /^Are the returns in your table of years and months before or after fees\?/); assert.ok(e.grid); same(T.read(table("Harbor", 0), { map: { when: 0, gross: -1, net: 1 } }).net, flat(0));
   assert.throws(() => T.read(table("", 0) + "\n" + table("", 0.1)), /2 tables with a row for each year, and we can\u2019t tell which returns are before fees/); assert.throws(() => T.read(table("Net", 0).replace(row(2024, 0), row(2024, 0).replace(/,[^,]*%/, ",x1"))), /Line 4 has \u201cx1\u201d: not a number we can read/);
   for (const h of ["Year,Composite Gross Return,Composite Net Return", "Calendar Year,Gross,Net", "Date,Gross,Net", "Period,Gross,Net"]) assert.throws(() => T.read(h + "\n2021,9%,8%\n2022,-4%,-5%\n2023,12%,11%\n2024,7%,6%\n"), /Your returns file has one row for each year\. We need a return for each month or each quarter/, h);
+  assert.throws(() => T.read("Year,Q1,Q2,Q3,Q4,YTD\n" + Y3.map((y) => y + ",1%,2%,-1%,0.5%,2%").join("\n") + "\n"), /a column for each quarter\. Put the quarters in one column, such as 2019 Q1/); assert.equal(T.read("Quarter,Gross\n" + Y3.flatMap((y) => [1, 2, 3, 4].map((q) => `${y} Q${q},1%`)).join("\n") + "\n").D.length, 12);
   // a file by quarter or month that also has a year column is no yearly file
   assert.equal(T.read("Year,Quarter,Gross\n" + Y3.flatMap((y) => [1, 2, 3, 4].map((q) => `${y},Q${q},1%`)).join("\n") + "\n").D.length, 12);
 });

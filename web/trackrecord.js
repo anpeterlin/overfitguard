@@ -50,6 +50,7 @@
   /** One row for each year can't give the returns to a quarter's end, nor show what a year hides. */
   function notYearly(text, what) {
     var R = G.records(text), h = R.slice(0, 40).findIndex(function (r) { return r.c.length > 1 && r.c.some(function (x) { return /^\W*((calendar|fiscal) )?(year|period|date)( ?end(ed|ing)?)?\W*$/i.test(x); }); }); if (h < 0 || R[h].c.some(function (x) { return /month|quarter|\bqtr\b/i.test(x); })) return; var j = R[h].c.findIndex(function (x) { return /year|period|date/i.test(x); }), seen = {}, l = R.slice(h + 1).map(function (r) { return (r.c[j] || '').trim(); }).filter(Boolean), y = l.filter(function (x) { return /^((fy|cy) ?)?(19|20)\d\d\*?$/i.test(x); });
+    if (['1', '2', '3', '4'].every(function (q) { return R[h].c.some(function (x) { return new RegExp('^\\W*(q' + q + '|' + q + 'q)\\W*$', 'i').test(x); }); })) fail('Your ' + what + ' file has a row for each year and a column for each quarter. Put the quarters in one column, such as 2019 Q1, and the returns beside them, one row for each quarter.');
     if (y.length < 2 || y.length < l.length * 0.6 || y.some(function (x) { var again = seen[x]; seen[x] = 1; return again; })) return; fail('Your ' + what + ' file has one row for each year. We need a return for each month or each quarter, with its date, so that we can work out the returns to a quarter\u2019s end. Export it by month, with columns named Date' + (what === 'benchmark' ? ' and Return.' : ', Gross and Net.'));
   }
   var kept = []; function dated(text) {

@@ -100,3 +100,12 @@ test("months and years that are dates in Excel are months and years; quarters ac
   for (const y of [(x) => x, (x) => `${x}-01-01`, (x) => `${x}-12-31`]) for (const h of [head, MON]) { const r = I.parseInput([`Year,${h},YTD`, ...YEARS.map((x) => `${y(x)},${months(x)},5%`)].join("\n")); assert.equal(r.values.length, N); assert.equal(new Date(r.days[0]).toISOString().slice(0, 10), "2019-01-31"); assert.deepEqual(r.unused, []); }
   for (const q of ["Q1,Q2,Q3,Q4,Year", "1Q,2Q,3Q,4Q", "1st Quarter,2nd Quarter,3rd Quarter,4th Quarter,Total"]) assert.match(I.parseInput(`Year,${q}\n` + YEARS.map((y) => `${y},1%,2%,3%,-1%${/Y|T/.test(q) ? ",5%" : ""}`).join("\n")).hint, /a row for each year and a column for each quarter\. .*such as 2019 Q1/, q);
 });
+
+test("headings in two rows are one name for each column; a line of text above the table is none; money added is no return", () => {
+  const f = (...heads) => [...heads, ...R.map((x, i) => `${us(i)},${pct(x + 0.0008)},${pct(x)},${pct(x + 0.001)},${pct(x + 0.0005)}`)].join("\n"), names = (t) => I.parseInput(t).choices.map((c) => c.name).sort();
+  assert.deepEqual(names(f(",Class A,,Class I,", "Date,Gross,Net,Gross,Net")), ["Class A Gross", "Class A Net", "Class I Gross", "Class I Net"]);
+  assert.deepEqual(names(f(",Composite,,Benchmark,", "Date,Gross,Net,Return,S&P 500")), ["Benchmark Return", "Composite Gross", "Composite Net", "S&P 500"]);
+  assert.deepEqual(names(f("Price,Close,High,Low,Open", "Ticker,ACME,ACME,ACME,ACME")), ["Close ACME", "High ACME", "Low ACME", "Open ACME"]);
+  for (const top of ["Acme Fund,,,,", "Acme Fund,Monthly returns,,,", "Client: Smith,Currency: USD,,,"]) assert.deepEqual(names(f(top, "Date,Gross,Net,Model,Other")), ["Gross", "Model", "Net", "Other"], top);
+  assert.match(I.parseInput(f("Date,Net Additions,Net TWR,Gross TWR,Ending Value")).choices[0].name, /Net TWR/);
+});

@@ -1171,3 +1171,18 @@ def test_a_backtest_beside_the_year_of_a_named_row_is_a_note_not_a_name(tmp_path
     table = _table(tmp_path, *lines, column="Gross")
     _same(table)
     assert table.notes == ["'(simulated)' stands beside 2019 to 2020 in the table."]
+
+
+def test_headings_in_two_rows_are_one_name_for_each_column(tmp_path):
+    def names(*heads):
+        return list(_table(tmp_path, *heads, *(f"{d:%Y-%m-%d},{x + 1}%,{x}%,{x + 2}%,{x + 3}%" for d, x in
+                                               zip(ENDS, SIXTY))).frame)
+
+    assert names(",Class A,,Class I,", "Date,Gross,Net,Gross,Net") == [
+        "Class A Gross", "Class A Net", "Class I Gross", "Class I Net"]
+    assert names(",Composite,,Benchmark,", "Date,Gross,Net,Return,S&P 500") == [
+        "Composite Gross", "Composite Net", "Benchmark Return", "S&P 500"]
+    assert names("Price,Close,High,Low,Open", "Ticker,ACME,ACME,ACME,ACME") == [
+        "Close ACME", "High ACME", "Low ACME", "Open ACME"]
+    for top in ("Acme Fund,,,,", "Acme Fund,Monthly returns,,,", "Client: Smith,Currency: USD,,,"):
+        assert names(top, "Date,Gross,Net,Model,Other") == ["Gross", "Net", "Model", "Other"]

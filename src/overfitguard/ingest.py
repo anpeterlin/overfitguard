@@ -920,6 +920,26 @@ def _chosen(found: _Names, name: str | None, path: str, sums: bool) -> tuple[lis
                      + (" For all of them, added up by day, add --name all." if sums else ""))
 
 
+def _two_heads(rows: list[_Row], head: int, width: int) -> None:
+    """Headings in two rows, "Class A" over "Gross" and "Net": each column gets both, "Class A Gross". Not for a line of
+    text above the table, which begins in the first column."""
+    if head < 1:
+        return
+    low, up = rows[head], rows[head - 1]
+    names = [c.lower() for c in low[1:] if c]
+    if len(low) != width or len(up) != width or sum(map(bool, up)) < 2 or any(
+            _is_number(c) or _looks_like_date(c) or ":" in c for c in up if c):
+        return
+    if up[0] and len(set(names)) == len(names) or any(a and not b for a, b in zip(up, low)):
+        return
+    over, both = "", list(low)
+    for i, c in enumerate(low):
+        over = up[i] or over
+        if i and c and over and (up[i] or not _beside(c.lower())) and over.lower() not in c.lower():
+            both[i] = f"{over} {c}"
+    rows[head] = _as_row(both, low)
+
+
 def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list[_Row], list[_Row], list[_Row]]:
     """(headings, data rows, the totals below the data, the rows above the headings)."""
     width, head = _mode([len(r) for r in rows]), -1
@@ -940,6 +960,8 @@ def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list
             break                                              # data started
     if head < 0 and any(c and not _is_number(c) and not _looks_like_date(c) for c in rows[0]):
         head = 0
+    if wide:
+        _two_heads(rows, head, width)
     data, tail = rows[head + 1:], []
     raw = _dates_of(data, rows[head] if head >= 0 and len(rows[head]) == width else None) if wide else None
     first = [next(filter(None, r), "") for r in data]      # a sheet may begin with an empty column
@@ -1908,7 +1930,7 @@ _END = r"( of" + _FEES + r")?( ?\(?%\)?)?$"
 _IS_RETURN = re.compile(r"returns?\b|\brets?\b|\btwrr?\b|time[ -]weighted|performance(?! fee)|\bnav\b|"
                         r"\b(net|gross)" + _END)
 _NO_RETURN = re.compile(r"asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|"
-                        r"dividend")
+                        r"dividend|addition|withdraw|deposit|transfer")
 _BENCHMARK = re.compile(
     r"(the )?(bench(mark)?|index|market|risk ?free|rf|s ?& ?p( ?500)?|sp ?500|nasdaq([ -]?100| composite)?|"
     r"(msci )?(acwi|eafe)|msci( all country)? (world|em|emerging markets|usa)|russell ?[123],?000|"

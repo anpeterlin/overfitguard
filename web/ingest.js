@@ -854,7 +854,7 @@
   function isReturn(name) { return /returns?\b|\brets?\b|\btwrr?\b|time[ -]weighted|performance(?! fee)|\bnav\b|\b(net|gross)( of( all| advisory| management)* fees?)?( ?\(?%\)?)?$/.test(name); }
   function beside(name) { return MARKET.test(name) || BENCHMARK.test(name.trim()) || OTHER.test(name.replace(/\b(net|gross|after|before)( of)?( all| advisory| management)* fees?\b/g, '$1')) && !isReturn(name); }
   // "Net", "Composite Net", "Net of fees", "Dividend Growth Net": what clients earned. Not net assets, net flows or net profit in money.
-  var NO_RETURN = /asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|dividend/;
+  var NO_RETURN = /asset|liq|flow|exposure|position|income|worth|value|p ?& ?l|pnl|profit|contribut|sales|dividend|addition|withdraw|deposit|transfer/;
   function isNet(name) { return (/\bnet( of( all| advisory| management)* fees?)?( ?\(?%\)?)?$/.test(name) || /\bnet\b|after( all| advisory| management)* fees?/.test(name) && !NO_RETURN.test(name)) && !basisOf(name) && !beside(name); }
   // Does a heading say the column is a running total? 'cum' since the start, 'cumpnl' the same in money, 'ytd', 'qtd'
   // or 'mtd' for the year, quarter or month so far. Only a month-end 'mtd' figure is a period's own return.
@@ -1067,6 +1067,12 @@
     return v.length > 2 && v.every(function (x, i) { return x % 1 === 0 && (i === 0 || (x - v[i - 1]) * (v[1] - v[0]) > 0); }) && (!/[a-z]{2}/i.test(h) || v[0] > 1e9 || CODE.test(h) || /^\W*(index|row|rows|sr|line|obs(ervation)?|trades?|bars?|timestamp|time|unix|epoch|seq(uence)?|step)\W*$/i.test(h) || v.every(function (x, i) { return !i || Math.abs(x - v[i - 1]) === 1; }));
   }
 
+  /** Headings in two rows, "Class A" over "Gross" and "Net": each column gets both, "Class A Gross". Not for a line of text above the table, which begins in the first column. */
+  function twoHeads(rows, head, width) {
+    var h = rows[head], up = head > 0 && rows[head - 1]; if (!up || h.both || h.length !== width || up.length !== width || up.filter(Boolean).length < 2 || up.some(function (c) { return isFinite(cleanNum(c)) || looksLikeDate(c) || /:/.test(c); })) return; var seen = {}, twice = h.slice(1).some(function (c) { var k = '$' + c.toLowerCase(), was = c && seen[k]; seen[k] = 1; return was; });
+    if (up[0] && !twice || up.some(function (c, i) { return c && !h[i]; })) return; var over = ''; h.both = 1;
+    h.forEach(function (c, i) { if (up[i]) over = up[i]; if (i && c && over && (up[i] || !beside(c.toLowerCase())) && c.toLowerCase().indexOf(over.toLowerCase()) < 0) h[i] = over + ' ' + c; });
+  }
   function headAndData(rows, wide) {
     var width = mode(rows.map(function (r) { return r.length; }));
     // Header = the last all-text row in the preamble. Rows above it are titles and account details.
@@ -1080,7 +1086,7 @@
       if (texty && (!wide || (rows[i].length === width && filled.length >= Math.min(2, width)))) head = i;
       else if (filled.some(looksLikeDate) && rows[i].length === width && filled.some(function (c) { return isFinite(cleanNum(c)); })) break;   // data started
     }
-    if (head < 0 && rows[0].some(function (c) { return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); })) head = 0;
+    if (head < 0 && rows[0].some(function (c) { return c !== '' && !isFinite(cleanNum(c)) && !looksLikeDate(c); })) head = 0; if (wide) twoHeads(rows, head, width);
     var header = head >= 0 && rows[head].length === width ? rows[head].map(function (c) { return c.toLowerCase().replace(/_/g, ' '); }) : null;
     var data = rows.slice(head + 1), tail = [], ncol = data.reduce(function (n, r) { return Math.max(n, r.length); }, 0), found = wide ? findDates(data, header, ncol) : {}, first = {};
     var lead = function (r) { return r.filter(Boolean)[0] || ''; }; data.forEach(function (r) { first[lead(r)] = (first[lead(r)] || 0) + 1; });      // a sheet may begin with an empty column
