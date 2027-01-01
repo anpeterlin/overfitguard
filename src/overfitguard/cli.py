@@ -111,7 +111,8 @@ def _as_returns(values: pd.Series, args: argparse.Namespace, table: Table, *, be
     if not benchmark and args.as_is:
         return values
     ready = prepare(values, str(values.name) in table.signed,
-                    check_dates(table.dates)[0] if table.dates is not None else None)
+                    check_dates(table.dates)[0] if table.dates is not None else None, table.sums,
+                    table.fits)
     values, kind, units = ready.values, ready.kind, ready.units
     if kind in _TO_DATE:
         raise SystemExit(f"Column {name} is {_TO_DATE[kind]}, not each period's own result. Add --column to read "

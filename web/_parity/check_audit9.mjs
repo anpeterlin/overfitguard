@@ -137,3 +137,8 @@ test("files with a column for each month say so, a pasted table says why it canâ
   const r = await p.go("p.txt", table().join("\n").replace(/,+/g, " "), none); assert.ok(r.shown); assert.match(r.why, /fewer than twelve cells.*copy the table from a spreadsheet/);
   let v = 2e5; const f = await p.go("f.csv", list((x, i) => { const a = v; v *= 1 + x / 100; return `${us(i)},$${a.toFixed(2)},$${(v - a).toFixed(2)},$0.00,$${v.toFixed(2)}`; }, "Month,Beginning balance,Market change,Net advisory fees,Ending balance"), (q) => { assert.notEqual(q.options[0].name, "Net advisory fees"); return null; }); assert.equal(f.asked[0].kind, "column");
 });
+
+test("PortfolioAnalystâ€™s comparison with a market, whose headings are written together, is read", async () => {
+  const part = "Time Period Benchmark Comparison", run = (r) => ["Introduction,Header,Name,Account,Alias,BaseCurrency", "Introduction,Data,J Smith,U1234567,,USD", `${part},Header,Date,BM1,BM1Return,U1234567,U1234567Return`, ...R.map((x, i) => `${part},Data,${us(i)},SPXTR,${B[i]},U1234567,${x}`), ...r].join("\n");
+  for (const more of [[], ["Allocation by Asset Class,Header,Date,Cash,Equities,NAV", "Allocation by Asset Class,Data,11/30/26,1000,139000,140000"]]) { const r = await p.go("ib.csv", run(more), (q) => (q.kind === "column" ? choose("U1234567Return")(q) : q.options.find((o) => o.id === "noticePct").id)); reads(r); assert.equal(r.days.length, 95); }
+});

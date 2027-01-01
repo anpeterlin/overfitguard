@@ -1030,7 +1030,7 @@
     var parts = [], cut = function (r) { var c = r.slice(2); c.line = r.line; return c; };
     rows.forEach(function (r) { var l = parts[parts.length - 1]; if (kind(r) === 'header') parts.push({ name: r[0], rows: [cut(r)] }); else if (kind(r) === 'data' && l && l.name === r[0]) l.rows.push(cut(r)); });
     var listed = function (re) { return parts.filter(function (p) { var h = p.rows[0], at = h.findIndex(function (c) { return /^(date|month|period)$/i.test(c); }), d = p.rows.slice(1).map(function (r) { return r[at]; }); return at >= 0 && h.some(function (c) { return re.test(c); }) && d.length > 2 && d.every(function (c, i) { return isDay(c) && d.indexOf(c) === i; }); }); };
-    var found = listed(/\breturn|\btwr\b|\bmwr\b/i); if (!found.length) found = listed(/\bnav\b|net asset value/i); if (found.length !== 1) return []; found[0].rows.sums = /cumulative/i.test(found[0].name); return found[0].rows;
+    var found = listed(/returns?\b|\btwr\b|\bmwr\b/i); if (!found.length) found = listed(/\bnav\b|net asset value/i); if (found.length !== 1) return []; found[0].rows.sums = /cumulative/i.test(found[0].name); return found[0].rows;
   }
   /** Files that hold no single record of returns in their rows: what to do instead, or ''. */
   function cannotRead(rows) {
