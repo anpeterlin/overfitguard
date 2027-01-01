@@ -124,6 +124,7 @@ test("bullets and stars are blank months, the end of a period is its date, and a
 test("the growth of $1,000 beside the same table is no second record; another record still stops the report", async () => {
   const grown = (l) => { let g = 1000; return l.map((x, i) => `${day(i).slice(0, 7)},${(g *= 1 + x / 100).toFixed(2)}`); };
   const r = await p.go("g.csv", [...table(), "", "Date,Growth of $1000", ...grown(R)].join("\n"), none); reads(r); signed(r); assert.match(r.unused, /the same record as a value for each month/);
+  const left = await p.go("g.csv", [...table().map((l) => ",," + l), "", ",Date,Growth of $1000", ...grown(R).map((l) => "," + l.replace(",", "-01,"))].join("\n"), none); reads(left); signed(left); assert.match(left.unused, /the same record as a value for each month/);      // its dates stand left of the years
   const o = await p.go("g.csv", [...table(), "", "Date,Growth of $1000", ...grown(B)].join("\n"), none); assert.match(o.why, /rows with dates, beside the table/);
 });
 

@@ -968,6 +968,10 @@ def test_years_may_stand_in_any_column_and_returns_to_date_below_are_no_table(tm
     for lines in ([head, *_years(), *block], ["," + head, *_years(",")], ["Calendar Year,1,2,3,4,5,6,7,8,9,10,11,12",
                                                                           *_years()]):
         assert not [u for u in _same(_table(tmp_path, *lines)).unused if u.stop]
+    worth = 1000 * np.cumprod([1 + x / 100 for x in SIXTY])
+    grown = [f",{d:%Y-%m-%d},{v:.2f}" for d, v in zip(ENDS, worth)]      # its dates stand left of the years
+    table = _same(_table(tmp_path, ",," + head, *_years(",,"), "", ",Date,Growth of $1000", *grown))
+    assert [u.why for u in table.unused] == ["the same record as a value for each month"]
 
 
 def test_a_total_of_a_year_between_the_months_is_left_out_and_named_when_its_months_are_gone(tmp_path):

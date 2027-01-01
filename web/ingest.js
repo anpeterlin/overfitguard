@@ -678,7 +678,7 @@
       } else H.sets.forEach(function (cols, s) {
         var lo = Math.min.apply(null, cols), hi = Math.max.apply(null, cols), from = s ? Math.max.apply(null, H.sets[s - 1].filter(function (c) { return c < lo; }).concat(-1)) + 1 : 0, yc = from, best = 0, carry = {}, many = H.sets.length > 1, list = [], over = 0, orphan = false;
         // The column of the years: the one before the months with the most of them. A blank column, or the names of the rows, may stand before it.
-        for (var k = from; k < lo; k++) { var has = rows.slice(H.h + 1, end).filter(function (r) { return yearOf(r[k]); }).length; if (has > best) { best = has; yc = k; } } if (!best) yc = s ? 0 : from; named = naming(rows[H.h][yc]);
+        for (var k = from; k < lo; k++) { var has = rows.slice(H.h + 1, end).filter(function (r) { return yearOf(r[k]) && !/^\d{4}[-\/.]\d/.test(r[k]) && cols.some(function (c) { return numeric(r[c]); }); }).length; if (has > best) { best = has; yc = k; } } if (!best) yc = s ? 0 : from; named = naming(rows[H.h][yc]);
         for (var r = H.h + 1; r < end; r++) {
           var row = rows[r], y = yearOf(row[yc]), prev = list[list.length - 1], before = delim ? row.slice(from, yc).map(function (v, i) { return y && v && !numeric(v) && !BLANK.test(v) ? carry[i] = v : y && carry[i] || ''; }).filter(Boolean) : [], parts = rowNames(row, yc, lo, delim, before), label = parts.join(' '), nums = cols.filter(function (c) { return numeric(row[c]); }), cells, at;
           // Another table begins: figures for whole years, or months in other columns.

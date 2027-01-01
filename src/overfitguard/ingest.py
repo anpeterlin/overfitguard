@@ -1057,7 +1057,9 @@ def _year_tables(rows: list[_Row], split: bool, loose: list[_Loose]) -> list[_Ye
                 since = max([c for c in sets[s - 1] if c < lo], default=-1) + 1 if s else 0
                 # The column of the years: the one before the months with the most of them. A blank column, or the names
                 # of the rows, may stand before it.
-                has = [sum(k < len(r) and bool(_YEAR.match(r[k])) for r in rows[h + 1:end]) for k in range(since, lo)]
+                full = [r for r in rows[h + 1:end] if any(c < len(r) and _numeric(r[c]) for c in cols)]
+                has = [sum(bool(_YEAR.match(r[k]) and not re.match(r"\d{4}[-/.]\d", r[k])) for r in full)
+                       for k in range(since, lo)]
                 yc = since + has.index(max(has)) if any(has) else 0 if s else since
                 named = naming(yc)
                 found = _year_rows(rows, h, end, cols, yc, split, not s, miss, since)
