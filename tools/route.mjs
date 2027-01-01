@@ -20,7 +20,7 @@ const fill = (to, parts) => to.replace(/:([a-zA-Z]+)\*?(?!\/\/)/g, (all, n) => (
 /** -> { redirect, permanent } | { file } | { api } | { missing: true }. `isFile(path)` says whether the project has that file. */
 export function route(v, host, path, isFile) {
   for (const r of v.redirects) { const p = match(r, host, path); if (p) return { redirect: fill(r.destination, p), permanent: r.permanent }; }
-  const at = (p) => (p.startsWith('/api/') ? { api: p } : isFile(p) ? { file: p } : p.endsWith('/') && isFile(`${p}index.html`) ? { file: `${p}index.html` } : null), real = at(path); if (real) return real;
+  const at = (p) => (p.startsWith('/api/') ? { api: p } : isFile(p) ? { file: p } : isFile(`${p.replace(/\/$/, '')}/index.html`) ? { file: `${p.replace(/\/$/, '')}/index.html` } : null), real = at(path); if (real) return real;
   for (const r of v.rewrites) { const p = match(r, host, path); if (p) return at(fill(r.destination, p)) || { missing: true }; }
   return { missing: true };
 }

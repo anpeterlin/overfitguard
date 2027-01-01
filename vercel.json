@@ -69,6 +69,7 @@
   "redirects": [
     { "source": "/:path(.*)", "has": [{ "type": "host", "value": "^obeloro\\.com$" }], "destination": "https://www.obeloro.com/:path", "permanent": true },
     { "source": "/index.html", "destination": "/", "permanent": true },
+    { "source": "/obeloro", "missing": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/", "permanent": false },
     { "source": "/obeloro/:path(.*)", "missing": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/", "permanent": false },
     { "source": "/obeloro", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/", "permanent": false },
     { "source": "/obeloro/", "has": [{ "type": "host", "value": "((www\\.)?obeloro\\.com|[a-z0-9-]*obeloro[a-z0-9-]*\\.vercel\\.app)" }], "destination": "/", "permanent": false },

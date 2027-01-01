@@ -98,6 +98,8 @@ test('each account page shows what its own tools need, and every payment', async
   const w = world({ now: NOW, sessions: [sale('cs_f', 340, FEES), sale('cs_s', 5, STRAT)] }), ob = (await call(account, w, { method: 'GET' })).body, og = (await call(account, w, { method: 'GET', at: OG })).body;
   assert.deepEqual([ob.toolkit.length, ob.toolkit[0].covers, !!ob.renewable, ob.covered], [1, ['fees'], true, false]); assert.deepEqual([og.toolkit.length, og.toolkit[0].covers, og.renewable, og.covered], [1, ['strategy'], null, true]);
   assert.deepEqual(ob.payments.map((p) => p.what), ['Adviser toolkit, 12 months', 'Obeloro toolkit, 12 months']); assert.deepEqual(og.payments, ob.payments);
+  const part = async (at, l, open = true) => { const b = (await call(account, world({ now: NOW, sessions: l }), { method: 'GET', at, ...(open ? {} : { env: ENV }) })).body; return [!!b.renewable, b.renews_part || false]; };          // a toolkit from before the split: each site renews its own half, and says so
+  for (const at of [OB, OG]) assert.deepEqual(await part(at, [sale('o', 340, OLD)]), [true, true], at); assert.deepEqual(await part(OG, [sale('o', 340, OLD)], false), [true, false]); assert.deepEqual(await part(OB, [sale('f', 340, FEES)]), [true, false]); assert.deepEqual(await part(OG, [sale('o', 340, OLD), sale('f', 1, renew(FEES))]), [true, false]);
   const add = (at, s) => call(account, world({ now: NOW, sessions: s }), { at, body: { action: 'add', person: 'ann@firm.com' } }); assert.equal((await add(OB, [sale('a', 1, STRAT)])).code, 402); assert.match((await add(OG, [sale('a', 1, FEES)])).body.error, /Adviser toolkit/); assert.equal((await add(OB, [sale('a', 1, FEES)])).code, 200);
 });
 

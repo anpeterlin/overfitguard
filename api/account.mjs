@@ -64,13 +64,14 @@ export default async function handler(req, res, deps = {}) {
         db.select('entitlements', { email: mine, select: '*' })]);
       const pro = asOfNow(ent, now), covers = all.filter((p) => overlaps(p.covers, areas)), last = (p) => !areas.some((a) => left(p, a));       // last: a later purchase has taken over what matters here
       // The buyer also sees what colleagues sealed under the firm's purchases: those are the firm's records.
+      const due = covers.find((p) => p.mine && !p.free && !last(p) && daysUntil(p.until, nowSec) <= EARLY_DAYS);          // renews_part: this site's renewal carries on only its own half of it
       const own = [...payments.filter((p) => p.covers).map((p) => p.id), ...all.filter((p) => p.mine).map((p) => p.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
       const [used, firms] = await Promise.all([rulesFor(db, covers.flatMap((p) => [p.id, ...(p.renews || [])])), own.length ? db.select('proof_files', { purchase_id: `in.(${own.join(',')})`, select: 'id,issued_at,tool,email', order: 'issued_at.desc', limit: '500' }) : []]);
       const seals = [...new Map([...files.map((f) => ({ ...f, email })), ...firms].map((f) => [f.id, f])).values()].sort((x, y) => (x.issued_at < y.issued_at ? 1 : -1)).slice(0, 500);
       return res.status(200).json({ email, device, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS, ...(brand.key === 'obeloro' ? { on_sale: obeloroOnSale(env) } : {}),
         toolkit: covers.filter((p) => !last(p)).map((p) => ({ until: iso(p.until), days: daysUntil(p.until, nowSec), strategy_set: strategyOf(p, used) !== null, from: p.mine ? null : p.owner, free: !!p.free, ...(open ? { covers: p.covers } : {}) })),
         // the purchase that "Add 12 months" would carry on from
-        renewable: (covers.filter((p) => p.mine && !p.free && !last(p) && daysUntil(p.until, nowSec) <= EARLY_DAYS).map((p) => iso(p.until))[0]) || null, covered: covers.some((p) => p.mine && !last(p) && daysUntil(p.until, nowSec) > EARLY_DAYS),
+        renewable: due ? iso(due.until) : null, ...(open && due && due.covers.some((x) => left(due, x) && !brand.areas.includes(x)) ? { renews_part: true } : {}), covered: covers.some((p) => p.mine && !last(p) && daysUntil(p.until, nowSec) > EARLY_DAYS),
         pending: payments.some((p) => p.covers && overlaps(p.covers, areas) && p.state === 'processing'),
         payments: payments.map(({ covers: _, ...p }) => p), files: seals.map((f) => ({ id: f.id, date: f.issued_at.slice(0, 10), tool: f.tool || null, by: f.email === email ? null : f.email === 'deleted' ? 'a former colleague' : f.email })),
         people: people.map((p) => ({ email: p.person_email, since: iso(Date.parse(p.added_at) / 1000) })), people_max: PEOPLE_MAX, can_add: covers.some((p) => p.mine),

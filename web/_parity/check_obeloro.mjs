@@ -20,7 +20,7 @@ test('each address opens the right site\'s page', () => {
   for (const f of ['robots.txt', 'sitemap.xml']) { assert.deepEqual(go(OB, `/${f}`), { file: `/obeloro/${f}` }); assert.deepEqual(go(OG, `/${f}`), { file: `/web/${f}` }); }
   assert.deepEqual(go(OG, '/'), { file: '/web/home.html' }); assert.deepEqual(go(OG, '/pricing'), { file: '/web/pricing.html' });
   for (const p of PAGES) assert.equal(go('obeloro.com', `/${p}`).redirect, `https://${OB}/${p}`);
-  for (const h of [OG, 'overfitguard.com', 'overfitguard-git-main-x.vercel.app']) for (const p of ['/obeloro/index.html', '/obeloro/terms.html']) assert.ok(go(h, p).redirect, `${h}${p} must not show Obeloro's page`);
+  for (const h of [OG, 'overfitguard.com', 'overfitguard-git-main-x.vercel.app']) for (const p of ['/obeloro', '/obeloro/', '/obeloro/index.html', '/obeloro/terms.html']) assert.ok(go(h, p).redirect, `${h}${p} must not show Obeloro's page`);
   for (const p of ['/web/fee-check.html', '/obeloro/fee-check.html']) assert.equal(go(OB, p).redirect, '/fee-check');
   for (const p of ['/proof', '/track-record-check', '/fact-sheet', '/methods', '/web/', '/admin', '/verify/abc']) assert.equal(go(OB, p).redirect, `https://${OG}${p}`, p);
   for (const p of ['/nothing-here', '/web/nothing.html2', '/fee-check/x']) assert.deepEqual(go(OB, p), { api: '/api/not-found' }, p);
