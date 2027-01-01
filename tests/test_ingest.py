@@ -1306,3 +1306,11 @@ def test_one_currency_in_every_heading_tells_nothing_apart():
     guess = strategy_column(["USD Gross", "USD Net"])
     assert guess.plain and guess.column == "USD Net"
     assert not strategy_column(["USD Net", "EUR Net"]).plain
+
+
+def test_a_yearly_total_headed_yr_settles_what_the_months_mean(tmp_path):
+    quiet = [round(x / 8, 2) for x in SIXTY]
+    for head in ("YTD", "Yr"):
+        rows = [f"Year,{_MON},{head}", *(",".join(map(str, [2019 + k, *quiet[12 * k:12 * k + 12], round(
+            100 * math.prod(1 + x / 100 for x in quiet[12 * k:12 * k + 12]) - 100, 2)])) for k in range(5))]
+        assert _table(tmp_path, *rows).fits, head

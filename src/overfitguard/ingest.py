@@ -1084,8 +1084,8 @@ _YEAR_NOTE = re.compile(r"\W*(ytd|to date|partial|part|since|from|as of|through|
                         re.IGNORECASE)
 _NO_TITLE = re.compile(r"(\W*(year|yr|month|mon|period|date|fiscal|financial|calendar|return|monthly|time|series|class|"
                        r"type|name|by|and)s?\b\W*)+", re.IGNORECASE)
-_TOTALS = re.compile(r"\W*((ytd|fytd|year|annual|yearly|total|full|calendar|fiscal|financial|cy|fy|q|qtr|quarter|h|"
-                     r"half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$",
+_TOTALS = re.compile(r"\W*((ytd|fytd|year|yr|annual|yearly|total|full|calendar|fiscal|financial|cy|fy|q|qtr|quarter|"
+                     r"h|half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$",
                      re.IGNORECASE)
 
 

@@ -127,3 +127,7 @@ test("the backtest check takes a total of the holdings for a total", () => {
   const long = held("Date,Symbol,Weight", ...["2024-01-31", "2024-02-29"].flatMap((d) => [`${d},SPY,60%`, `${d},BND,40%`, `${d},Total,100%`])); assert.equal(long.rows, "TOTAL"); assert.deepEqual(long.list[1].w, { SPY: 0.6, BND: 0.4 }); const value = held("Date,Symbol,Market Value", "2024-01-31,SPY,600", "2024-01-31,BND,400", "2024-01-31,TOTAL,1000"); assert.deepEqual(value.list[0].w, { SPY: 0.6, BND: 0.4 });
   const ds = Array.from({ length: 24 }, (_, i) => day(i)), run = (h) => P.build({ holdings: h, market: file("Date,SPY,BND", ds.map((d, i) => `${d},${100 + i},${90 + i / 2}`)), dateMeans: "close", cost: 0, fee: 0.01, trials: 1 }); assert.throws(() => run("Date,Symbol,Weight\n2019-01-31,SPY,60%\n2019-01-31,BND,30%\n2019-01-31,TOTAL,100%\n"), /“TOTAL” in the holdings file looks like a total, but the other holdings on its date don’t add up to it/);
 });
+test("a yearly total headed Yr settles that 0.04 is 0.04%", async () => {
+  const q8 = R.map((x) => +(x / 8).toFixed(2)), t = (h) => file(`Year,${MON},${h}`, Array.from({ length: 8 }, (_, k) => { const l = q8.slice(12 * k, 12 * k + 12); return [2019 + k, ...Array.from({ length: 12 }, (_, m) => l[m] ?? ""), ((l.reduce((a, x) => a * (1 + x / 100), 1) - 1) * 100).toFixed(2)].join(","); }));
+  for (const h of ["YTD", "Yr"]) { const r = await p.go("quiet.csv", t(h), (q) => (/percents\?/.test(q.text) ? "noticePct" : null)); assert.equal(r.asked.length, 1, h); reads(r, q8); }
+});

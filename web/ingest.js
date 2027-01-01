@@ -702,7 +702,7 @@
     for (var k = r + 1; k < end && k < r + 4; k++) { var at = []; rows[k].forEach(function (c, i) { if (numeric(c)) at.push(i); }); if (at.length) return at.filter(function (i) { return text(row[i]); }).length > at.length / 2; }
     return false;
   }
-  var TOTALS = /^\W*((ytd|fytd|financial|year|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$/i;
+  var TOTALS = /^\W*((ytd|fytd|financial|year|yr|annual|yearly|total|full|calendar|fiscal|cy|fy|q|qtr|quarter|h|half|[1-4]q|[12]h|\d+|return|returns|net|gross|fund|to|date|end|itd|since|inception|cum|cumulative|%)\W*)+$/i;
   /** What stands between the rows of a table, or beside its years: "Hypothetical" above 2019, "2019 (backtest)", "2019*". */
   function aboutYears(t, list, inner, yc) {
     var mine = list.filter(function (x) { return t.rows.indexOf(x.row) >= 0; }), put = function (at, text, l) { return { at: at, text: text, years: spans(l.map(function (x) { return x.y; })), rows: l.map(function (x) { return x.row; }) }; }, o = (t.notes || []).map(function (n) { return { at: n.at, text: n.text, years: spans(n.years), rows: n.rows }; }), marks = {}, last = mine.length ? mine[mine.length - 1].i : -1;
