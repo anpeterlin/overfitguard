@@ -5,11 +5,12 @@
 //   POST {sha256, strategy}   signed in: sign the fingerprint of a finished file
 import { AWAY, callerOf } from './_lib/auth.mjs';
 import { canonicalJson, publicKeyFingerprint, publicKeyForKeyId, publicKeysFromEnv, signingKeyFromEnv, signRecord, verifyCanonical } from './_lib/attest.mjs';
+import { brandOf } from './_lib/brand.mjs';
 import { granted, requestTimestamp, sha256Hex } from './_lib/timestamp.mjs';
 import { coverageFor } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { localDay } from './_lib/letters.mjs';
-import { choosePurchase, FIRM_KEY, makeSealId, MAX_FILES, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, strategyOf, TOOLS } from './_lib/supportfile.mjs';
+import { areaOf, choosePurchase, FEE_TOOLS, FIRM_KEY, makeSealId, MAX_FILES, OBELORO_SEAL, obeloroOnSale, onSale, PRICE_CENTS, sealRecord, sealStoreConfigured, sealStoreFromEnv, SEAL_VERSION, strategyOf, TOOLS } from './_lib/supportfile.mjs';
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const day = localDay;
@@ -18,10 +19,10 @@ const day = localDay;
 export default async function handler(req, res, deps = {}) {
   const env = deps.env || process.env, method = (req.method || 'GET').toUpperCase();
   const q = req.query || Object.fromEntries(new URL(req.url || '/', 'http://x').searchParams);
-  const down = () => res.status(503).json({ error: 'We couldn\u2019t reach our records just now. Please try again in a minute.' });
+  const obeloro = brandOf(req).key === 'obeloro', down = () => res.status(503).json({ error: 'We couldn\u2019t reach our records just now. Please try again in a minute.' });
   if (res.setHeader) res.setHeader('Cache-Control', 'no-store');
   if (method !== 'GET' && method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
-  if (method === 'GET' && q.offer) return res.status(200).json({ on_sale: onSale(env), price_cents: PRICE_CENTS });
+  if (method === 'GET' && q.offer) return res.status(200).json({ on_sale: obeloro ? obeloroOnSale(env) : onSale(env), price_cents: PRICE_CENTS });
 
   const configured = deps.store || sealStoreConfigured(env);
   if (!configured) return down();
@@ -48,13 +49,15 @@ export default async function handler(req, res, deps = {}) {
   } catch (e) { console.error('seal: lookup failed', e && e.message); return down(); }
 
   if (method === 'GET') {
-    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: strategyOf(p, rules) })),
+    return res.status(200).json({ email, purchases: purchases.map((p) => ({ until: day(p.until), strategy: strategyOf(p, rules), covers: p.covers || ['strategy', 'fees'] })),
       files: files.filter((f) => f.email === email).map((f) => ({ id: f.id, sha256: f.sha256, issued_at: f.issued_at, strategy: f.strategy_key })) });
   }
 
   let b = {}; try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}; } catch { /* refused below */ }
   if (!HEX64.test(b.sha256) || !HEX64.test(b.strategy)) return res.status(400).json({ error: 'a file fingerprint and a strategy key are required' });
-  const none = () => res.status(402).json({ error: purchases.length ? 'Your purchase covers a different strategy. Each strategy needs its own.' : 'no purchase', other: purchases.length > 0 });
+  const area = areaOf(b.strategy); if (TOOLS.includes(b.tool) && FEE_TOOLS.includes(b.tool) !== (area === 'fees')) return res.status(400).json({ error: 'this file and this key don\u2019t belong together' });
+  const fit = purchases.filter((p) => !p.covers || p.covers.includes(area)).length > 0;
+  const none = () => res.status(402).json({ error: fit ? 'Your purchase covers a different strategy. Each strategy needs its own.' : !purchases.length ? 'no purchase' : area === 'fees' ? 'Your Adviser toolkit covers the strategy tools. Fee files need the Obeloro toolkit, at www.obeloro.com.' : 'Your Obeloro toolkit covers the fee tools. Strategy files need the Adviser toolkit, at www.overfitguard.com.', other: fit });
   let p = choosePurchase(purchases, rules, b.strategy); if (!p) return none();
   let saved; try { saved = await store.countFor(p.id); } catch { return down(); }
   if (saved >= MAX_FILES) return res.status(429).json({ error: 'This purchase has reached its file limit. Write to support@overfitguard.com.' });
@@ -69,7 +72,7 @@ export default async function handler(req, res, deps = {}) {
     }
   } catch (e) { console.error('seal: rule failed', e && e.message); return down(); }
 
-  const record = sealRecord({ id: makeSealId(), sha256: b.sha256, issued_at: now.toISOString(), key_id: signer.keyId });
+  const record = sealRecord({ id: makeSealId(), sha256: b.sha256, issued_at: now.toISOString(), key_id: signer.keyId, v: obeloro ? OBELORO_SEAL : SEAL_VERSION });
   const canonical = canonicalJson(record), signature = signRecord(record, signer.privateKey);
   let ts = null;                                                    // an outside clock's word for the date; never blocks a save
   try { ts = await (deps.requestTimestamp || requestTimestamp)(sha256Hex(canonical), env.ATTEST_TSAS ? { tsas: env.ATTEST_TSAS.split(',').map((s) => s.trim()).filter(Boolean) } : {}); } catch { ts = null; }

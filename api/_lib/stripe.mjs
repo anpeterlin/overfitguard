@@ -1,6 +1,7 @@
 // Stripe webhook verification + event → entitlement mapping.
 // No runtime dependencies (Node built-ins only). Unit-tested in _lib/stripe.test.mjs.
 import crypto from 'node:crypto';
+import { BRANDS, toolkitBrand } from './brand.mjs';
 import { chargesAgain, customersOf, isLive, stripeGet } from './coverage.mjs';
 import { ADDRESS } from './email.mjs';
 import { timedFetch } from './net.mjs';
@@ -75,7 +76,7 @@ export function entitlementFromStripeEvent(event) {
   const base = { email, plan: tier, source: 'stripe', customerId };
 
   if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
-    if (obj.metadata?.plan === 'support_file') return null;    // a separate product: it never includes Pro
+    if (toolkitBrand(obj.metadata)) return null;    // separate products: they never include Pro
     // Payment complete at checkout — grant (only if the session is actually paid).
     if (!email) return null;
     if (obj.payment_status && obj.payment_status !== 'paid' && obj.payment_status !== 'no_payment_required') return null;
@@ -198,24 +199,35 @@ export async function onlyOneOpen({ secretKey, email, session, nowSec = Math.flo
   return open[0].url ? open[0] : session;
 }
 
-/** One payment for one support file (see supportfile.mjs). The consent wording is a legal text. */
-export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, fetchImpl = timedFetch }) {
+/** One payment for one toolkit (see supportfile.mjs). The consent wording is a legal text. covers: stamped on OverfitGuard's toolkit once Obeloro sells
+ *  the fee tools by themselves. */
+export async function createSupportFileSession({ secretKey, priceId, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, covers = null, fetchImpl = timedFetch }) {
   const auth = { Authorization: `Bearer ${secretKey}` };
   const pr = await fetchImpl(`https://api.stripe.com/v1/prices/${encodeURIComponent(priceId)}`, { headers: auth }), price = await pr.json().catch(() => ({}));
   if (!pr.ok) throw new Error(price?.error?.message || `stripe price lookup failed (${pr.status})`);
   if (price.recurring || price.unit_amount !== priceCents || price.currency !== 'usd') throw new Error('the Stripe price does not match the advertised price');
-  const metadata = { email, plan: 'support_file', ...(renew ? { renew: 'true' } : {}) };
+  return sellToolkit({ auth, item: { price: priceId, quantity: 1 }, metadata: { email, plan: 'support_file', ...(covers ? { covers } : {}), ...(renew ? { renew: 'true' } : {}) }, email, successUrl, cancelUrl, automaticTax, fetchImpl, brand: BRANDS.overfitguard,
+    agree: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy${covers === 'strategy' ? '' : ', and fee billing and fee checks for one firm,'} for 12 months and does not renew.` });
+}
+/** Obeloro's toolkit. Its price is in the code, so there is no product to set up in Stripe. */
+export async function createObeloroSession({ secretKey, priceCents, email, successUrl, cancelUrl, automaticTax, renew = false, fetchImpl = timedFetch }) {
+  const { site, product } = BRANDS.obeloro;
+  return sellToolkit({ auth: { Authorization: `Bearer ${secretKey}` }, item: { quantity: 1, price_data: { currency: 'usd', unit_amount: priceCents, ...(automaticTax ? { tax_behavior: 'exclusive' } : {}), product_data: { name: `${product}, 12 months` } } },
+    metadata: { email, plan: 'obeloro', ...(renew ? { renew: 'true' } : {}) }, email, successUrl, cancelUrl, automaticTax, fetchImpl, brand: BRANDS.obeloro,
+    agree: `I agree to the [Terms](${site}/terms) and [Refund Policy](${site}/refund), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers the Obeloro fee tools for one firm for 12 months and does not renew.` });
+}
+async function sellToolkit({ auth, item, metadata, email, successUrl, cancelUrl, automaticTax, brand, agree, fetchImpl }) {
   const params = {
-    mode: 'payment', line_items: [{ price: priceId, quantity: 1 }], success_url: successUrl, cancel_url: cancelUrl,
+    mode: 'payment', line_items: [item], success_url: successUrl, cancel_url: cancelUrl,
     customer_email: email, client_reference_id: email, metadata, payment_intent_data: { metadata },
     consent_collection: { terms_of_service: 'required' },
-    custom_text: { terms_of_service_acceptance: { message: `I agree to the [Terms](https://www.overfitguard.com/web/terms.html) and [Refund Policy](https://www.overfitguard.com/web/refund.html), and I am buying for business use. This one payment of $${priceCents / 100}, plus any taxes, covers one strategy, and fee billing and fee checks for one firm, for 12 months and does not renew.` } },
+    custom_text: { terms_of_service_acceptance: { message: agree } },
     billing_address_collection: 'required', invoice_creation: { enabled: true, invoice_data: {     // what a bookkeeper needs: who was paid, for what, for how long
-      description: 'Adviser toolkit for one advisory firm, 12 months from payment. One payment. It does not renew.',
+      description: `${brand.product} for one advisory firm, 12 months from payment. One payment. It does not renew.`,
       footer: `${ADDRESS}. Questions: support@overfitguard.com or (682) 447-1212.` } }, ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
   };
   // How firms buy: by card or bank transfer, with the firm's name on the invoice. If Stripe ever refuses these extras, sell without them.
-  const extras = { payment_method_types: ['card', 'us_bank_account'], name_collection: { business: { enabled: true } }, branding_settings: { button_color: '#8f5609', display_name: 'OverfitGuard' } };
+  const extras = { payment_method_types: ['card', 'us_bank_account'], name_collection: { business: { enabled: true } }, branding_settings: { button_color: brand.color, display_name: brand.name } };
   const create = async (p) => { const r = await fetchImpl('https://api.stripe.com/v1/checkout/sessions', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: encodeStripeForm(p) }); return { r, body: await r.json().catch(() => ({})) }; };
   let { r, body } = await create({ ...params, ...extras });
   if (r.status === 400 && /name_collection|payment_method|branding/.test(`${body?.error?.param || ''} ${body?.error?.message || ''}`)) { console.error('checkout: selling without extras:', body.error.message); ({ r, body } = await create(params)); }

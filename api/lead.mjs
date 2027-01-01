@@ -1,9 +1,10 @@
 // POST /api/lead — receive a question from /for-managers and persist it to
-// Supabase, then (best-effort) email the owner. Public (no auth): prospects aren't signed in.
+// Supabase, then (best-effort) email the owner. Obeloro's contact form uses it too. Public (no auth): prospects aren't signed in.
 // Hardened like /api/log-client-error: small body cap, strict field allow-list + length caps,
 // and a honeypot. Unlike the error logger, this returns a real success/failure to the client so
 // the form can confirm — a prospect needs to know their request went through.
 import { sanitizeLeadPayload, insertLead, notifyLead } from './_lib/lead.mjs';
+import { brandOf } from './_lib/brand.mjs';
 import { deliver, emailLimit, emailsToday, SHARE } from './_lib/email.mjs';
 import { messageReceived } from './_lib/letters.mjs';
 import { dbFrom } from './_lib/db.mjs';
@@ -70,9 +71,9 @@ export default async function handler(req, res, deps = {}) {
   // a flood of them must not use up the day's emails, which customers need to sign in.
   const share = (s) => sent == null || sent < emailLimit(env) * s;
   if (limit.notify && share(SHARE.stranger)) {
-    try { await (deps.notify || notifyLead)({ env, row: decision.row, fetchImpl: deps.fetchImpl }); } catch { /* ignore */ }
+    try { await (deps.notify || notifyLead)({ env, row: decision.row, brand: brandOf(req), fetchImpl: deps.fetchImpl }); } catch { /* ignore */ }
     // Tell the sender it arrived. Only once an hour per address, not at all when we can't count, and nothing they typed is repeated back.
-    if (env.RESEND_API_KEY && sameEmail === 0 && !(sameInbox > 1) && share(SHARE.confirm)) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived() }); } catch { /* ignore */ }
+    if (env.RESEND_API_KEY && sameEmail === 0 && !(sameInbox > 1) && share(SHARE.confirm)) try { await (deps.confirm || ((m) => deliver(env, { fetchImpl: deps.fetchImpl, ...m })))({ kind: 'message received', to: decision.row.email, ...messageReceived({ brand: brandOf(req) }) }); } catch { /* ignore */ }
   }
 
   return res.status(200).json({ ok: true });

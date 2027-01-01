@@ -3,12 +3,12 @@
 // don't know is refused and one we do know is not. On 5xx the browser falls back to Supabase's own email,
 // so a problem here can't lock anyone out.
 import { cleanEmail, createSigninToken, deviceCode, emailHash, isKnown, sendSigninEmail, signinDecision, signinUrl, inboxOf } from './_lib/signin.mjs';
+import { brandOf } from './_lib/brand.mjs';
 import { emailLimit, emailsToday } from './_lib/email.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { visitorCode } from './_lib/ratelimit.mjs';
 
 export const config = { api: { bodyParser: { sizeLimit: '2kb' } } };
-const SITE = 'https://www.overfitguard.com';   // fixed, never taken from the request: this URL carries a credential
 
 /** @param deps - test injection: { env, fetchImpl, db, now } (production passes none). */
 export default async function handler(req, res, deps = {}) {
@@ -40,7 +40,8 @@ export default async function handler(req, res, deps = {}) {
       return res.status(429).json({ error: { wait: 'rate limit', visitor: 'visitor' }[decision.do] || 'busy' });           // never a 5xx: the browser would fall back to a mailer that uses the same daily limit
     }
     const { tokenHash, code } = await createSigninToken({ url, serviceKey, email, fetchImpl });
-    await sendSigninEmail({ env, to: email, link: signinUrl(SITE, tokenHash, body.page), code, fetchImpl });
+    const brand = brandOf(req);          // its address is fixed in the code, never taken from the request: this link carries a credential
+    await sendSigninEmail({ env, to: email, link: signinUrl(brand.site, tokenHash, body.page), code, brand, fetchImpl });
   } catch (e) {
     console.error('[signin]', e && e.message ? e.message : 'failed');   // status only, never the address or token
     if (row) await db.update(table, { id: `eq.${row.id}` }, { kind: 'refused' }).catch(() => {});          // nothing reached the inbox

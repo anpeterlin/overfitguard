@@ -1,9 +1,10 @@
 // /api/admin: the owner's view of the business. Everything is read from Stripe and our own tables, so there is
 // nothing to keep in step by hand. Only addresses in ADMIN_EMAILS, signed in by emailed code or link, may call it.
 //   GET                                      everything the admin page shows
-//   POST {action:'grant', email, months, note}   give free Adviser toolkit access
+//   POST {action:'grant', email, months, note, product?}   give free access: to both sites, or to one once Obeloro is open
 //   POST {action:'revoke', id}                   take it back
 import { AWAY, callerOf } from './_lib/auth.mjs';
+import { BRANDS, grantNote, isOpen } from './_lib/brand.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { overview } from './_lib/overview.mjs';
 import { lastDay } from './_lib/dates.mjs';
@@ -32,7 +33,7 @@ export default async function handler(req, res, deps = {}) {
     if (b.action === 'grant') {
       const email = cleanEmail(b.email), months = Number(b.months); if (!email) return res.status(400).json({ error: 'Enter a valid email address.' });
       if (!Number.isInteger(months) || months < 1 || months > 24) return res.status(400).json({ error: 'Choose 1 to 24 months.' });
-      await db.insert('toolkit_grants', { email, until: new Date(lastDay(Math.floor(now / 1000), months) * 1000).toISOString(), note: String(b.note || '').slice(0, 200) || null });
+      await db.insert('toolkit_grants', { email, until: new Date(lastDay(Math.floor(now / 1000), months) * 1000).toISOString(), note: grantNote(b.note, isOpen(env) && Object.hasOwn(BRANDS, b.product) ? b.product : '').slice(0, 200) || null });
       return res.status(200).json({ ok: true });
     }
     if (b.action === 'revoke') { if (!/^grant_[0-9a-f]{32}$/.test(b.id)) return res.status(400).json({ error: 'unknown grant' }); await db.update('toolkit_grants', { id: `eq.${b.id}` }, { until: new Date(now).toISOString() }); return res.status(200).json({ ok: true }); }

@@ -4,13 +4,14 @@
 // is unauthenticated) with `Origin: https://evil.example` and get back a genuine Stripe Checkout URL
 // for OverfitGuard that redirects the payer to evil.example after they pay. So the Origin is honored
 // ONLY when it is one of our own hosts; anything else falls back to APP_URL, then production.
-const PROD = 'https://www.overfitguard.com';
+import { BRANDS, isObeloroHost } from './brand.mjs';
 
-// Our own hosts: the apex + www production domains, this Vercel team's preview deployments, and a
+// Our own hosts: the apex + www production domains of both sites, this Vercel team's preview deployments, and a
 // local dev server. Vercel embeds the team slug in every preview hostname, and only this team can
 // create deployments under it.
 const OWN_ORIGIN = [
   /^https:\/\/(www\.)?overfitguard\.com$/,
+  /^https:\/\/(www\.)?obeloro\.com$/,
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/,
 ];
 
@@ -23,9 +24,10 @@ export function isOwnOrigin(origin, env = {}) {
   return OWN_ORIGIN.some((re) => re.test(o)) || (env.VERCEL_ENV !== 'production' && PREVIEW.test(o));
 }
 
-export function baseUrlFrom(req, env = {}) {
-  const origin = req?.headers?.origin || req?.headers?.Origin;
-  if (isOwnOrigin(origin, env)) return origin.trim().toLowerCase().replace(/\/+$/, '');
-  if (env.APP_URL && /^https:\/\//.test(env.APP_URL)) return env.APP_URL.replace(/\/+$/, '');
-  return PROD;
+/** brand: the site it has to be on. What was bought for one site never sends its buyer back to the other. */
+export function baseUrlFrom(req, env = {}, brand = BRANDS.overfitguard) {
+  const origin = req?.headers?.origin || req?.headers?.Origin, obeloro = brand.key === 'obeloro';
+  if (isOwnOrigin(origin, env) && isObeloroHost(origin.trim().replace(/^https?:\/\/|\/+$/g, '')) === obeloro) return origin.trim().toLowerCase().replace(/\/+$/, '');
+  if (!obeloro && env.APP_URL && /^https:\/\//.test(env.APP_URL)) return env.APP_URL.replace(/\/+$/, '');
+  return brand.site;
 }
