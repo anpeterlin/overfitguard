@@ -31,6 +31,19 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.2] — 2027-01-01
+
+### Fixed
+- **A column of whole-number values headed Fund, Portfolio or Account was taken for account numbers**, so the benchmark
+  beside it was read instead, without a question. You are asked which column to read.
+- A last month whose date can't be read stops the run; it was left out. Other lines below the record are named.
+- Names in any column that tells rows of one date apart are asked about, and dates are read under any date-like heading.
+- "In" and "Out" beside monthly returns are no longer taken for a list of trades.
+- Words a year table writes about its years ("Hypothetical", "2019*" and its note) are printed with the years they are about.
+
+### Added
+- **`--first-month`** for year tables whose months begin in July or another month, when the file doesn't settle the year.
+
 ## [0.7.1] — 2027-01-01
 
 ### Added

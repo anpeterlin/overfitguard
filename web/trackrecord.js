@@ -62,7 +62,7 @@
   function aside(text, g) {
     dated(text); var k = kept.filter(function (k) { return k.of === text; })[0], A = k && k.about || {}, n = 0, out = []; ['gross', 'net', 'bench'].forEach(function (r) { if (g && g.map[r] >= 0) n += (A.marked || {})[(g.head[g.map[r]] || '').toLowerCase()] || 0; });
     if (n) out.push({ id: 'marked', title: 'Your file marks ' + (n === 1 ? 'a return' : n + ' returns') + ' as an estimate or with a note', text: 'We used the number' + (n === 1 ? ' as it is' : 's as they are') + '. Check that ' + (n === 1 ? 'it is' : 'they are') + ' final.' });
-    if ((A.notes || []).length) out.push({ id: 'filenotes', title: 'Your file says something about these returns', text: I.fileNotes(A.notes) + (/hypothetic|back-?\s?test|simulat|pro[ -]?forma|paper/i.test(I.fileNotes(A.notes)) ? ' These pages are for returns of real accounts. Take out any that aren\u2019t.' : ' Check that it changes nothing for the reader.') }); return out;
+    var unreal = /hypothetic|back-?\s?test|simulat|pro[ -]?forma|paper/i.test(I.fileNotes(A.notes || [])); if ((A.notes || []).length) out.push({ id: 'filenotes', level: unreal ? 'fix' : 'check', title: unreal ? 'Your file says some of these returns aren\u2019t real' : 'Your file says something about these returns', text: I.fileNotes(A.notes) + (unreal ? ' These pages are for returns of real accounts. Take out any that aren\u2019t.' : ' Check that it changes nothing for the reader.') }); return out;
   }
   var WHEN = /\b(date|month|quarter|period|day|as.?of)\b|_date/i;
   function pick(text, roles, what, o) {
@@ -326,7 +326,7 @@
     if (R.modelFee != null) add('check', 'model', 'Returns after fees use a model fee of ' + pct(a.fee) + ' a year', 'A model fee must give a result no higher than your actual fees would, or equal the highest fee charged to the people who will see the ad.');
     if (!fund) add('check', 'accounts', 'Include every account that follows this strategy', 'You may leave some out only if the result isn\u2019t materially better because of it, and the required periods are still shown.');
     if (!R.sure) add('check', 'units', 'Check how we read your numbers', readAs(R)); if (wild(at)) add('fix', 'wild', 'These returns look too large to be real', 'Check whether the numbers in your file are percents, fractions or account values. ' + readAs(R));
-    aside(a.returns, R.grid).forEach(function (t) { add('check', t.id, t.title, t.text); });
+    aside(a.returns, R.grid).forEach(function (t) { add(t.level || 'check', t.id, t.title, t.text); });
     if (R.filled) add('check', 'benchblank', fillNote(R.filled).title, fillNote(R.filled).text);
     leftOut(R).forEach(function (t) { add('check', 'totalcol', t.title, t.text); });
     if (R.guessed) add('check', 'guess', 'We read \u201c' + R.guessed + '\u201d as returns before fees', 'If those returns already have fees taken out, name the column \u201cNet\u201d.');
