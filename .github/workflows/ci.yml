@@ -103,6 +103,8 @@ jobs:
         run: node --test web/_parity/check_pages.mjs
       - name: SEO hygiene (robots, sitemap, structured data)
         run: node --test web/_parity/check_seo.mjs
+      - name: Obeloro's pages (both hosts, links, names, price, shared legal clauses)
+        run: node --test web/_parity/check_obeloro.mjs
 
   backend:
     name: backend tests (node --test)
