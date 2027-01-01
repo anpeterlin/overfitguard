@@ -141,7 +141,7 @@
     <details class="indep">
       <summary>Verify this independently</summary>
       <div class="body">
-        <p>Re-check this report <strong>offline</strong> — two independent checks:</p>
+        <p>Re-check this report <strong>offline</strong>, in independent steps:</p>
         <ol style="margin:4px 0 12px;padding-left:20px">
           <li style="margin:4px 0"><strong>Signature.</strong> Verify the Ed25519 <em>signature</em> over the <em>canonical bytes</em> with the <em>public key</em> (all shown below). This proves the record wasn't altered after signing.</li>
           <li style="margin:4px 0"><strong>Key.</strong> Confirm this is OverfitGuard's genuine signing key — not one a compromised server substituted. Compare the fingerprint below against the <a id="keysSource" href="/api/attest-keys" target="_blank" rel="noopener">copy in our public GitHub repository</a>, served live at <a href="/api/attest-keys"><span class="mono">/api/attest-keys</span></a>. A mismatch means the key was substituted — don't trust the report. (This proves the record is unaltered; it doesn't replace trust in the issuer of the underlying data.)</li>
@@ -151,26 +151,21 @@
         <p><strong>Canonical signed bytes</strong></p><pre id="canon">—</pre>
         <p><strong>Public key (Ed25519)</strong></p><pre id="pub">—</pre>
         <p><strong>Public-key fingerprint (SHA-256 of the SPKI)</strong> — must match <span class="mono">attest-keys.json</span> in the repo:</p><pre id="fp">—</pre>
-        <p style="font-size:12px;color:var(--muted)">Reproduce the fingerprint from the public key above: <span class="mono">openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256</span></p>
+        <p style="font-size:12px;color:var(--muted)">Reproduce the fingerprint from the public key above, saved as <a id="getKey" download="key.pem">key.pem</a>: <span class="mono">openssl pkey -pubin -in key.pem -pubout -outform DER | openssl dgst -sha256</span></p>
         <div id="tsBlock" style="display:none">
           <p><strong>Independent timestamp (RFC 3161)</strong> — a trusted Time-Stamp Authority (<span id="tsTsa" class="mono"></span>) signed this report's bytes, proving it existed by then:</p>
           <pre id="tsToken">—</pre>
-          <p style="font-size:12px;color:var(--muted)">Verify offline with stock tools: base64-decode the token above to <span class="mono">token.tsr</span>, then <span class="mono">openssl ts -verify -digest <span id="tsDigest"></span> -in token.tsr -CAfile &lt;tsa-ca.pem&gt;</span> — the digest is the SHA-256 of the canonical bytes, and the TSA's root is already in your trust store.</p>
+          <p style="font-size:12px;color:var(--muted)">Verify offline with stock tools: save the token as <a id="getToken" download="token.tsr">token.tsr</a> and the canonical bytes as <span class="mono">signed-text.json</span> (below), then run <span class="mono">openssl ts -verify -data signed-text.json -in token.tsr -CAfile roots.pem</span>. Here <span class="mono">roots.pem</span> is the timestamping company’s root certificate, from its own website. On Linux, <span class="mono">/etc/ssl/certs/ca-certificates.crt</span> usually holds it already. The SHA-256 of the canonical bytes is <span class="mono" id="tsDigest"></span>.</p>
         </div>
-        <p><strong>Verify it yourself (Python)</strong> — paste the three values above:</p>
-        <pre>pip install cryptography
-
-import base64
-from cryptography.hazmat.primitives.serialization import load_pem_public_key
-
-canonical  = b"""&lt;paste Canonical signed bytes&gt;"""
-signature  = "&lt;paste Signature&gt;"
-public_pem = b"""&lt;paste Public key&gt;"""
-
-def b64url(s): return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
-
-load_pem_public_key(public_pem).verify(b64url(signature), canonical)
-print("VALID — genuine and unaltered")   # raises an exception if not</pre>
+        <p><strong>Check the signature yourself (Python)</strong></p>
+        <ol style="margin:4px 0 12px;padding-left:20px">
+          <li style="margin:4px 0">Save these two files in one folder: <a id="getText" download="signed-text.json">signed-text.json</a> (the canonical bytes above) and <a id="getScript" download="check.py">check.py</a> (the script below).</li>
+          <li style="margin:4px 0">In that folder, run <span class="mono">pip install cryptography</span> once, and then <span class="mono">python3 check.py</span>.</li>
+        </ol>
+        <p>It prints VALID. If one letter was changed, it stops with <span class="mono">InvalidSignature</span>.</p>
+        <pre id="pyFile">—</pre>
+        <p><strong>The same in one piece</strong>, to paste into Python, with nothing to download but the package:</p>
+        <pre id="pyPaste">—</pre>
       </div>
     </details>
   </section>
@@ -209,6 +204,7 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
 </div></footer>
 
 <script src="/web/overfitguard.js"></script>
+<script src="/web/report.js"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -270,6 +266,13 @@ print("VALID — genuine and unaltered")   # raises an exception if not</pre>
     $('pub').textContent = data.public_key || '(key id not published — cannot verify)';
     $('fp').textContent = data.fingerprint ? ((data.fingerprint_alg || 'sha256') + ':' + data.fingerprint) : '—';
     if (data.keys_source) { var ks = $('keysSource'); if (ks) ks.href = data.keys_source; }
+
+    // The files and the script for checking it without us. The signed text is saved byte for byte.
+    if (typeof OGVReport !== 'undefined') {
+    var save = function(id, parts){ $(id).href = URL.createObjectURL(new Blob(parts, { type:'application/octet-stream' })); };
+    save('getText', [data.canonical || '']); save('getKey', [data.public_key || '']); save('getScript', [OGVReport.script(data)]); $('pyFile').textContent = OGVReport.script(data); $('pyPaste').textContent = OGVReport.script(data, true);
+    if (data.timestamp) save('getToken', [Uint8Array.from(atob(data.timestamp), function(c){ return c.charCodeAt(0); })]);
+    }
 
     // Independent RFC 3161 timestamp (present only on reports that captured one at issue).
     var hasTs = !!data.timestamp;

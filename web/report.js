@@ -126,13 +126,21 @@
       + '</div></body></html>';
   }
 
+  /** A Python script that checks the signature, with this report's own values in it. `paste`: the signed text stands in the script too; otherwise it reads signed-text.json. The text holds curly
+   *  quotes and backslashes, so it must be a raw string, turned into UTF-8. JSON never holds three quotes in a row. */
+  function script(d, paste) {
+    return 'import base64\nfrom cryptography.hazmat.primitives.serialization import load_pem_public_key\n\n'
+      + (paste ? 'signed_text = r"""' + d.canonical + '""".strip().encode("utf-8")\n' : 'signed_text = open("signed-text.json", "rb").read().strip()\n')
+      + 'signature = "' + d.signature + '"\npublic_key = b"""' + String(d.public_key).trim() + '\n"""\n\n'
+      + 'signature = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))\nload_pem_public_key(public_key).verify(signature, signed_text)      # stops with InvalidSignature if anything was changed\nprint("VALID: nothing was changed since this was signed")\n';
+  }
   // Everything needed to check the report when our website is gone.
   function offline(d) {
     if (!d.canonical || !d.public_key) return '';
     var pre = function (t, v) { return '<div class="rk">' + t + '</div><pre>' + esc(v) + '</pre>'; };
-    return '<div class="sig off"><h2 style="font-size:15px;margin:26px 0 6px">To check this report without our website</h2><div class="rk">1. The signature above must be valid for the signed text, using the public key (Ed25519). 2. The key must match the copy at github.com/anpeterlin/overfitguard, in .well-known/attest-keys.json.'
-      + (d.timestamp ? ' 3. Save the timestamp token, base64-decoded, as token.tsr and run: openssl ts -verify -digest ' + esc(d.timestamp_digest) + ' -in token.tsr -CAfile (the timestamping company\u2019s root certificate).' : '') + '</div>'
-      + pre('Signed text', d.canonical) + pre('Public key', d.public_key) + (d.timestamp ? pre('Timestamp token (base64)', d.timestamp) : '') + '</div>';
+    return '<div class="sig off"><h2 style="font-size:15px;margin:26px 0 6px">To check this report without our website</h2><div class="rk">1. The signature above must be valid for the signed text, using the public key (Ed25519). To test that, copy the signed text into a file named signed-text.json, save the script below beside it as check.py, and run: pip install cryptography, then: python3 check.py. 2. The key must match the copy at github.com/anpeterlin/overfitguard, in .well-known/attest-keys.json.'
+      + (d.timestamp ? ' 3. Copy the timestamp token into a file named token.txt and run: openssl base64 -d -A -in token.txt -out token.tsr, then: openssl ts -verify -digest ' + esc(d.timestamp_digest) + ' -in token.tsr -CAfile roots.pem. Here roots.pem is the timestamping company\u2019s root certificate. On Linux, /etc/ssl/certs/ca-certificates.crt usually holds it.' : '') + '</div>'
+      + pre('Signed text', d.canonical) + pre('Public key', d.public_key) + (d.signature ? pre('Script (Python), check.py', script(d)) : '') + (d.timestamp ? pre('Timestamp token (base64)', d.timestamp) : '') + '</div>';
   }
 
   // "March 2018" for a monthly record, whether the file dated the month the 1st or the 31st. Dates that fall elsewhere are given in full.
@@ -143,5 +151,5 @@
   function cell(k, v) { return '<div class="cell"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
   function row(k, v) { return '<div class="row"><div class="rk">' + k + '</div><div class="rv">' + v + '</div></div>'; }
 
-  return { verifiedReportHtml: verifiedReportHtml };
+  return { verifiedReportHtml: verifiedReportHtml, script: script };
 });
