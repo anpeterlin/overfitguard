@@ -165,7 +165,7 @@ test("the example, the record and the page", () => {
   stops(() => F.readSnapshot("<p>"), /not a fee check record/); stops(() => T.readSnapshot(h), /not a track record file/);
   const csv = F.csv(r).trim().split("\n"); assert.equal(csv.length, 62); const evil = F.csv(F.check({ ...base, billing: "Account,Value,Fee\n=cmd(),500000,1250" })); assert.ok(evil.includes("'=cmd()"));
   const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), p = read("web/fee-check.html"), v = JSON.parse(read("vercel.json"));
-  assert.ok(v.rewrites.some((x) => x.source === "/fee-check" && x.destination === "/web/fee-check.html") && read("sitemap.xml").includes("/fee-check<") && read("index.html").includes('href="/fee-check"')); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(p + read("web/feecheck.js")));
+  assert.ok(v.rewrites.some((x) => x.source === "/fee-check" && x.destination === "/web/fee-check.html") && read("sitemap.xml").includes("/fee-check<") && read("web/sitemap.html").includes('href="/fee-check"')); assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(p + read("web/feecheck.js")));
   for (const w of ["Nothing is uploaded", "not a substitute for the advice of an attorney"]) assert.ok(p.includes(w)); assert.match(read("web/terms.html"), /does not decide what anyone owes/);
 });
 

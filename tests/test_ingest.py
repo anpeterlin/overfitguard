@@ -870,3 +870,163 @@ def test_the_name_suggested_for_a_table_is_one_that_says_net(tmp_path):
         with pytest.raises(SystemExit) as stop:
             read_table(str(path))
         assert str(stop.value).endswith(said)
+
+
+def test_trailing_returns_below_a_year_table_are_no_table_of_their_own(tmp_path):
+    path = tmp_path / "t.csv"
+    table = [f"{y},{','.join(['1.00%', '-0.50%'] * 6)}" for y in range(2019, 2025)]
+    for head, name in ((",1 Month,3 Month,YTD", "Fund"), ("Annualized,1 Year,3 Year,Inception", "Lakeside (Net)"),
+                       ("Trailing (%),3M,YTD,1Y", "Net")):
+        path.write_text(_month_table([*table, "", head, f"{name},1.2%,3.1%,8.2%", "S&P 500,0.3%,2.2%,12.3%"], "Year,"))
+        got = read_table(str(path))
+        assert len(got.frame) == 72 and not any(u.stop for u in got.unused), head
+        assert any(name in u.text for u in got.unused), head
+    other = "Period,Alpha,Beta,Gamma,Delta,Eps,Zeta,Eta,Theta,Iota,Kappa,Lambda,Mu"
+    path.write_text(_month_table([*table[:4], "", other, *table[4:]], "Year,"))
+    assert [u.why for u in read_table(str(path)).unused if u.stop] == ["a year below other headings"] * 2
+
+
+def _name_files():
+    n = 60
+    days = [f"{d:%m/%d/%Y}" for d in pd.date_range("2019-01-31", periods=n, freq=pd.offsets.MonthEnd())]
+
+    def rows(name, k):
+        return [f"{name}{',' if name else ''}{d},{((i * k) % 7) - 2.9:.2f}%" for i, d in enumerate(days)]
+    smith, total = rows("Smith IRA", 3), rows("Total Portfolio", 5)
+    head = "Portfolio,Date,Net"
+    pair = [r for two in zip(smith, total) for r in two]
+    return {
+        "one name": [head, *total], "total last": [head, *smith, *total], "mixed": [head, *pair],
+        "newest first": [head, *smith[::-1], *total[::-1]],
+        "numbers": ["Account Number,Date,Net", *rows("10001", 3), *rows("10002", 5)],
+        "two columns": ["Fund,Class,Date,Net", *(r for f in ("Alpha", "Beta") for c in "AI"
+                                                 for r in rows(f"{f},{c}", ord(f[0]) + ord(c)))],
+        "typed once": ["Account,Date,Net", *(r if not i else r[r.index(","):] for a in (smith, total)
+                                             for i, r in enumerate(a))],
+        "own lines": ["Smith IRA,", "Date,Net", *rows("", 3), ",", "Jones Trust,", "Date,Net", *rows("", 5)],
+        "renamed": [head, *rows("Growth Plus", 3)[:50], *rows("Max Growth", 3)[50:]],
+        "status": ["Status,Date,Net", *rows("Final", 3)[:55], *rows("Estimate", 3)[55:]],
+        "a statistic": [head, *smith, f"Best Month,{days[8]},4%", "Total,,99%"],
+        "blank names": [head, *(r for i, r in enumerate(rows("", 3)) for r in [f",{r}", f"Total,{days[i]},12%"]
+                                if not r.startswith("Total") or i % 12 == 11)],
+    }
+
+
+def test_rows_for_several_names_are_told_apart_as_on_the_website(tmp_path):
+    js = ("const I=require(process.argv[1]);const f=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log("
+          "JSON.stringify(f.map(t=>{const one=(n,w)=>{const r=I.parseInput(t,undefined,w);return [n,r.values,"
+          "r.unused.map(u=>[u.line||0,u.text,u.why])]},r=I.parseInput(t);return [r.names&&r.names.renamed,!r.names?"
+          "[one(null)]:r.names.list.map((x,i)=>one(x.name,i)).concat(r.names.renamed?[one('all','all')]:[])]})))")
+    files = {k: "\n".join(v) for k, v in _name_files().items()}
+    out = subprocess.run(["node", "-e", js, str(READER)], input=json.dumps(list(files.values())), capture_output=True,
+                         text=True, check=True)
+    path, several = tmp_path / "t.csv", []
+    for (kind, text), (renamed, names) in zip(files.items(), json.loads(out.stdout)):
+        path.write_text(text)
+        if renamed is not None:
+            several.append(kind)
+            with pytest.raises(SystemExit, match="change over time" if renamed else f"rows for {len(names)} names"):
+                read_table(str(path))
+        for name, values, unused in names:
+            table = read_table(str(path), name=name)
+            it = str(table.frame.columns[0])
+            np.testing.assert_allclose(table.frame[it].dropna().to_numpy(), values, atol=1e-9, err_msg=kind)
+            assert [[u.line, u.text, u.why] for u in table.left_out([it])] == unused, kind
+    assert several == [k for k in files if k not in ("one name", "status", "a statistic")]
+    path.write_text(files["mixed"])
+    with pytest.raises(SystemExit, match="screener compares columns"):
+        main(["screen", str(path)])
+    path.write_text(files["mixed"].replace("Smith IRA,", "").replace("Total Portfolio,", "").replace("Portfolio,", ""))
+    with pytest.raises(SystemExit, match="more than one return for the same date, such as 2019-01-31"):
+        read_table(str(path))
+
+
+MONTH = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SIXTY = [round((i * 37 % 41) / 10 - 1.6, 2) for i in range(60)]                 # 2019 to 2023, in percent
+ENDS = pd.date_range("2019-01-31", periods=60, freq="M" if int(pd.__version__.split(".")[0]) < 2 else "ME")
+
+
+def _table(tmp_path, *lines, **how):
+    path = tmp_path / "f.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return read_table(str(path), **how)
+
+
+def _same(table, column=None):
+    got = table.frame.iloc[:, 0] if column is None else table.frame[column]
+    assert got.tolist() == pytest.approx([x / 100 for x in SIXTY]) and list(table.dates.to_period("M")) == list(
+        ENDS.to_period("M"))
+    return table
+
+
+def _years(lead="", tail=""):
+    return [f"{lead}{2019 + y}," + ",".join(f"{x}%" for x in SIXTY[12 * y:12 * y + 12]) + tail for y in range(5)]
+
+
+def test_years_may_stand_in_any_column_and_returns_to_date_below_are_no_table(tmp_path):
+    head, block = "Year," + ",".join(MONTH), ["", "Trailing Returns,1 Month,3 Month,1 Year", "Fund,1.0%,2.0%,9.0%"]
+    for lines in ([head, *_years(), *block], ["," + head, *_years(",")], ["Calendar Year,1,2,3,4,5,6,7,8,9,10,11,12",
+                                                                          *_years()]):
+        assert not [u for u in _same(_table(tmp_path, *lines)).unused if u.stop]
+    worth = 1000 * np.cumprod([1 + x / 100 for x in SIXTY])
+    grown = [f",{d:%Y-%m-%d},{v:.2f}" for d, v in zip(ENDS, worth)]      # its dates stand left of the years
+    table = _same(_table(tmp_path, ",," + head, *_years(",,"), "", ",Date,Growth of $1000", *grown))
+    assert [u.why for u in table.unused] == ["the same record as a value for each month"]
+
+
+def test_a_total_of_a_year_between_the_months_is_left_out_and_named_when_its_months_are_gone(tmp_path):
+    rows = [f"{d:%m/%d/%Y},{x}%" for d, x in zip(ENDS, SIXTY)]
+    for label in ("2019 Total", "FY2019", "2019"):
+        table = _same(_table(tmp_path, "Date,Net Return", *rows[:12], f"{label},9.1%", *rows[12:]))
+        assert [u.why for u in table.unused] == ["a total of months that are in the file"]
+    table = _same(_table(tmp_path, "Date,Net Return", "2018 Total,9.1%", *rows))
+    assert [(u.why, u.stop) for u in table.unused] == [("a total of months that aren't in the file", True)]
+
+
+def test_cells_with_and_without_a_percent_sign_in_one_column_are_one_unit(tmp_path):
+    for plain in (str, lambda x: f"{x / 100:.4f}"):
+        rows = [f"{d:%Y-%m-%d},{f'{x}%' if i % 7 else plain(x)}" for i, (d, x) in enumerate(zip(ENDS, SIXTY))]
+        _same(_table(tmp_path, "Date,Net Return", *rows))
+
+
+def test_estimates_in_a_column_of_their_own_are_named_and_a_for_actual_is_not(tmp_path):
+    rows = [f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)]
+    table = _same(_table(tmp_path, "Date,Net Return,Status", *(f"{r},{'Estimate' if i > 57 else 'Final'}"
+                                                               for i, r in enumerate(rows))), "Net Return")
+    assert table.marked["Net Return"] == ["2023-11-30", "2023-12-31"]
+    assert not _same(_table(tmp_path, "Date,Net Return", *(r + "A" for r in rows))).marked
+
+
+def test_a_month_to_date_is_not_the_whole_month(tmp_path):
+    rows = [f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)]
+    assert check_dates(_table(tmp_path, "Date,Net Return", *rows).dates)[1] == []
+    said = check_dates(_table(tmp_path, "Date,Net Return", *rows[:-1], "2023-12-20,1.0%").dates)[1]
+    assert len(said) == 1 and "2023-12-20, is before the end of its month" in said[0]
+
+
+def test_files_without_one_record_in_their_rows_say_what_to_do(tmp_path):
+    with pytest.raises(SystemExit, match="a column for each month"):
+        _table(tmp_path, "Name," + ",".join(f"{d:%Y-%m}" for d in ENDS), "Core," + ",".join(map(str, SIXTY)))
+    with pytest.raises(SystemExit, match="Interactive Brokers.*PortfolioAnalyst"):
+        _table(tmp_path, "Statement,Header,Field Name,Field Value", "Statement,Data,Title,Activity Statement",
+               "Trades,Header,Symbol,Date/Time,Realized P/L",
+               *(f"Trades,Data,SPY,\"{d:%Y-%m-%d}, 10:30:00\",{x}" for d, x in zip(ENDS, SIXTY)))
+
+
+def test_a_return_before_its_date_with_a_tab_between_is_not_one_number(tmp_path):
+    part = [f"{x}%\t{d:%Y%m%d}" for d, x in zip(ENDS, SIXTY)]
+    lines = ["Smith IRA\t", "Performance\tMonth", *part, "Total Portfolio\t", *part]
+    with pytest.raises(SystemExit, match="2 names"):
+        _table(tmp_path, *lines)
+    _same(_table(tmp_path, *lines, name="Smith IRA"))
+
+
+def test_row_numbers_after_an_empty_first_column_are_no_returns(tmp_path):
+    rows = [f",{i},{x}%,{d:%Y-%m-%d}" for i, (d, x) in enumerate(zip(ENDS, SIXTY), 1)]
+    assert list(_same(_table(tmp_path, ",,Composite Net Return,Date", *rows)).frame) == ["Composite Net Return"]
+
+
+def test_a_footnote_after_an_empty_first_column_does_not_hide_several_accounts(tmp_path):
+    rows = [f",{n},{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY) for n in (10001234, 10001311)]
+    _same(_table(tmp_path, ",Account #,Date,Net Return", *rows, ",Past performance is no guide to the future.,,",
+                 name="10001311"))

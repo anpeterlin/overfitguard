@@ -22,11 +22,11 @@ data-mined mirage, and it **refuses to bless anything that can't survive it**:
 Two independent defenses on a single strategy, plus a family-wise test for a search. Dependency-light
 (just `numpy`/`pandas`), framework-agnostic, and it never sees your data source, broker, or secret sauce.
 
-## For investment advisers
+## For investment firms
 
-The website also has [fee billing](https://www.overfitguard.com/fee-billing), [fee checks](https://www.overfitguard.com/fee-check),
-a [yearly fee test](https://www.overfitguard.com/fee-year), a [fact sheet builder](https://www.overfitguard.com/fact-sheet) and
-[performance checks](https://www.overfitguard.com/track-record-check). They run in your browser; client files are not uploaded.
+The website also checks [advertised backtests](https://www.overfitguard.com/proof) and [track records](https://www.overfitguard.com/track-record-check),
+and builds [fact sheets](https://www.overfitguard.com/fact-sheet). A separate set of fee tools is listed in the [sitemap](https://www.overfitguard.com/sitemap).
+All of them run in your browser; client files are not uploaded.
 Their code is in `web/`, and their tests in `web/_parity/`. [What we receive and what we don't](https://www.overfitguard.com/your-data).
 
 ## Try it without installing
@@ -98,7 +98,8 @@ overfitguard screen candidates.csv --bootstrap 2000 --html screen.html
 `validate` reads your return column and the frequency from the dates, and prints what it read. A file without dates
 needs `--periods 12` (monthly; 252 daily, 52 weekly, 4 quarterly). If part of the file looks like a return and can't be
 read, such as a cell with text, it names the cell and stops; `--allow-unread` goes on without it. If the file has several columns of numbers and
-none is plainly the net return, it lists them and asks for `--column`. If your file has account balances or prices add `--balances`; if it has the
+none is plainly the net return, it lists them and asks for `--column`. If it has rows for several names, such as accounts or a fund
+and its index, it lists the names and asks for `--name`; `--name all` means that they are one record that was renamed. If your file has account balances or prices add `--balances`; if it has the
 return since the start add `--cumulative`; if it has profit and loss in money add `--capital 100000` (the value you
 started with). `--benchmark spy.csv` takes returns or prices and matches them to your strategy by date.
 

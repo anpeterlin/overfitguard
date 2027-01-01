@@ -11,7 +11,9 @@ const part = (h, t) => (new RegExp(`<${t} class="site">[\\s\\S]*?</${t}>`).exec(
 test("every adviser page has the same menu and footer, with price, help, account, terms, privacy and contact", () => {
   const nav = part(read("index.html"), "header"), foot = part(read("index.html"), "footer"); assert.ok(nav.length > 200 && foot.length > 500);
   for (const p of PAGES) { const h = read(p); assert.equal(part(h, "header").replace(/ aria-current="page"/, ""), nav, p); assert.equal(part(h, "footer"), foot, p); assert.ok(h.includes("/web/site.css"), p); assert.equal((h.match(/<h1\b/g) || []).length, 1, p); }
-  for (const u of ["/pricing", "/help", "/account", "/terms", "/privacy", "/refund", "/contact", "/your-data", "/about", "/fee-billing", "/fee-check", "/fee-year", "/fact-sheet", "/backtest"]) assert.ok((nav + foot).includes(`href="${u}"`), u);
+  for (const u of ["/pricing", "/help", "/account", "/terms", "/privacy", "/refund", "/contact", "/your-data", "/about", "/proof", "/track-record-check", "/fact-sheet", "/backtest"]) assert.ok((nav + foot).includes(`href="${u}"`), u);
+  // One product at the front: strategies and returns. The fee tools are listed on the sitemap and the price page, not in the menu or on the home page.
+  for (const u of ["/fee-billing", "/fee-check", "/fee-year"]) { assert.ok(!read("index.html").includes(`href="${u}`), u); assert.ok(read("web/sitemap.html").includes(`href="${u}"`), u); }
 });
 
 test("every link inside the site leads somewhere, and every named place on a page exists", () => {
@@ -24,7 +26,7 @@ test("every link inside the site leads somewhere, and every named place on a pag
 });
 
 test("no page asks for a file by a relative address: pages are served at short addresses, where those break", () => {
-  for (const p of [...readdirSync(new URL("web/", R)).filter((f) => f.endsWith(".html") && f !== "index.html").map((f) => "web/" + f), "index.html", "404.html"])
+  for (const p of [...readdirSync(new URL("web/", R)).filter((f) => f.endsWith(".html")).map((f) => "web/" + f), "index.html", "404.html"])
     for (const m of read(p).replace(/<script(?! src)[^>]*>[\s\S]*?<\/script>/g, "").matchAll(/\b(?:href|src)="([^"]*)"/g)) assert.match(m[1], /^(\/|#|https:|mailto:|tel:|data:)/, `${p}: ${m[1]}`);
 });
 
@@ -37,9 +39,9 @@ test("one price, and what it covers is said the same way everywhere", () => {
 });
 
 test("the example on the home page is what the tool really shows", () => {
-  const h = read("index.html"), r = F.check(F.sample("2026-12-26")), at = (t) => r.causes.find((c) => c.title === t);
-  assert.ok(h.includes(/\d+ accounts to look at, out of \d+/.exec(F.body(r, { sample: true, prepared: "x" }))[0])); for (const v of [r.over, r.under]) assert.ok(h.includes(F.usd(v)), F.usd(v));
-  for (const m of h.matchAll(/<tr><td>([^<]+)<\/td><td>(\$[^<]+)<\/td><\/tr>/g)) assert.equal(F.usd(at(m[1]).over), m[2], m[1]);
+  const P = require("../proof.js"), h = read("index.html"), s = P.sample(), m = { firm: s.firm, strategy: s.strategy, prepared: "2027-01-01", cost: s.cost, fee: s.fee, trials: s.trials, allowed: s.allowed, sample: true, files: [] };
+  const t = P.reportHtml(P.build(s), m).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const [home, tool] of [["4 things to fix before this is shown to anyone"], ["<b>27.6%</b>", "27.6% a year"], ["<b>10.7%</b>", "10.7% after"], ["<td>9 of 10</td>", "9 of 10 years"], ["<td>6 of 10</td>", "6 of 10 full years before costs and fees, 6 after"], ["<td>40</td>", "counting 40 versions tested"], ["<td>2%</td>", "the confidence is 2%"]]) { assert.ok(h.includes(home), home); assert.ok(t.includes(tool || home), tool || home); }
 });
 
 test("tested claims, data promises and private pages", () => {

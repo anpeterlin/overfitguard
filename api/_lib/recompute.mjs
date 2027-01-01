@@ -31,15 +31,19 @@ function words(s, max = 200) {
   return lost ? `${lost[0].toUpperCase()}${lost.slice(1)}: ${short(max - lost.length - 2)}` : short(max);
 }
 
+const cells = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x)).filter(Boolean) : []), rowNames = (l) => (Array.isArray(l) ? l.slice(0, 20).map(cells).filter((n) => n.length) : []);
+
 /**
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
  * request can keep the server busy. Throws IssueError if not.
  * @param {{returns:number[], dates:string[], ppy:number, period_start:string, period_end:string, said?:object, read?:object}} body  what the page sent.
- *   `read` is how the page read the file: { layout: 'table'|'table-turned' (years by months) with title and tables (how many), or column,
+ *   `read` is how the page read the file: { layout: 'table'|'table-turned' (years by months) with above (the cells above the table), names (what its rows are
+ *   named: a list of cells for each), others (the names of its other rows) and tables (how many the file has), or column
+ *   and rows (null, or the names in the file: { heads, chosen, others, more }),
  *   units: 'percent' or 'decimal' (what the issuer said about numbers without a sign) or 'signed', unused (how many parts of the file that look like returns were not read), marked (the dates of the returns that the file marks as estimates), sheet, from: 'returns'|'balances'|'profits'|'totals'|'factors', flows: 'none'|'unit' (see flowsProblem in ingest.js), start, hidden_rows, trades }.
  *   `said` holds the answers about days without trading, { closed, open }, each exactly what was asked: { n, first }.
  * @returns the block "What was submitted": facts, and the sentences a reader sees. We word them; the only words of the issuer's are the heading of the
- *   column, or the title of the table, and the name of the sheet.
+ *   column, or the headings and row names of the table, and the name of the sheet, each as one cell of the file has it.
  */
 export function checkSubmission(body, now = Date.now()) {
   const { returns, dates, period_start: start, period_end: end, said } = body, ppy = Number(body.ppy), n = Array.isArray(returns) ? returns.length : 0;
@@ -71,7 +75,7 @@ export function checkSubmission(body, now = Date.now()) {
 
   // A page loaded before tables were told apart sends no `column` for them. A file without a heading has the column null.
   const from = read.from, table = read.layout === 'table' || read.layout === 'table-turned';
-  if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || !table && read.column === undefined) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+  if (!['returns', 'balances', 'profits', 'totals', 'factors'].includes(from) || (table ? !Array.isArray(read.above) || !Array.isArray(read.names) : read.column === undefined || read.rows === undefined)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
   if (!Number.isSafeInteger(read.unused)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
   if (read.unused > 0) throw new IssueError('Part of your file looks like returns and wasn\u2019t used. Correct the file, or remove what doesn\u2019t belong, and run the audit again.');
   const units = ['percent', 'decimal', 'signed'].includes(read.units) ? read.units : undefined;
@@ -82,10 +86,19 @@ export function checkSubmission(body, now = Date.now()) {
   refuse(OGIngest.flowsProblem(from, flows));
   const value = Number(read.start), hidden = Number(read.hidden_rows), tables = Number(read.tables);
   if (from === 'profits' && !(value > 0 && Number.isFinite(value))) throw new IssueError('Enter the account value you started with, and run the audit again.');
-  const column = table ? null : words(read.column), title = table ? words(read.title) : null, sheet = words(read.sheet), out = { ...(table ? { layout: read.layout, title } : { column }), from }, text = [], what = { returns: 'returns', balances: flows === 'unit' ? 'values' : 'balances', profits: 'profit amounts', totals: 'running totals', factors: 'growth factors' }[from];
-  if (table) text.push(`The ${what} come from a table with a ${read.layout === 'table' ? 'row for each year and a column for each month' : 'column for each year and a row for each month'}${title ? `, titled \u201c${title}\u201d` : ''}.`
+  const column = table ? null : words(read.column), sheet = words(read.sheet), above = table ? cells(read.above) : [], names = table ? rowNames(read.names) : [], others = table ? rowNames(read.others) : [], more = table && Array.isArray(read.others) ? read.others.length : 0,
+    out = { ...(table ? { layout: read.layout, title: above.length === 1 ? above[0] : null, ...(above.length > 1 ? { headings: above } : {}), ...(names.length ? { rows: names } : {}) } : { column }), from }, text = [], what = { returns: 'returns', balances: flows === 'unit' ? 'values' : 'balances', profits: 'profit amounts', totals: 'running totals', factors: 'growth factors' }[from];
+  if (table) text.push(`The ${what} come from a table with a ${read.layout === 'table' ? 'row for each year and a column for each month' : 'column for each year and a row for each month'}${OGIngest.tableWords(above, names)}.`
+    + (others.length ? ` The table also has rows named ${OGIngest.tableWords([], others).replace(/^, in the rows (named|that say) /, '')}, which this report doesn\u2019t cover.` : more > 0 && more < 1000 ? ` The table has ${more + 1} rows for each year, and the issuer chose one of them.` : '')
     + (tables > 1 && tables < 1000 && Number.isSafeInteger(tables) ? ` The file has ${tables} such tables, and the issuer chose this one.` : ''));
   else text.push(column ? `The ${what} come from a column that the issuer headed \u201c${column}\u201d.` : `The column of ${what} had no heading.`);
+  // Rows for several names, such as the accounts of a household: which of them, and what else the file holds.
+  const rows = !table && read.rows && typeof read.rows === 'object' ? read.rows : null, row = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x) || '') : []);
+  if (rows) {
+    if (!Array.isArray(rows.heads) || !Array.isArray(rows.others) || !rows.others.length || rows.chosen !== null && !Array.isArray(rows.chosen)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
+    const n = { heads: rows.heads.slice(0, 5).map((x) => (x === null ? null : words(x) || '')), chosen: rows.chosen && row(rows.chosen), others: rows.others.slice(0, 60).map(row), more: Number.isSafeInteger(rows.more) && rows.more > 0 && rows.more < 1e6 ? rows.more : 0 };
+    out.rows = { headings: n.heads, ...(n.chosen ? { chosen: n.chosen } : { one_record_under: n.others }) }; text.push(OGIngest.nameNote(n));
+  }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
   text.push({
     returns: 'They were submitted as returns.',

@@ -276,9 +276,9 @@ nav a{white-space:nowrap}
 
 <header>
   <div class="wrap bar">
-    <a class="brand" href="../"><span class="dot"></span>OverfitGuard</a>
+    <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
     <nav>
-      <a href="../" class="nav-home">Home</a>
+      <a href="/" class="nav-home">Home</a>
       <a href="/how-to-use" class="nav-how">How to use</a>
       <span class="acct-wrap">
         <a href="#pro" id="navSignin" aria-haspopup="true" aria-expanded="false">Sign in</a>
@@ -286,7 +286,7 @@ nav a{white-space:nowrap}
           <div class="acct-who" id="acctWho"></div>
           <a class="acct-item" id="miAttest" href="#attestCard" role="menuitem" style="display:none">Your Verified Reports<span class="acct-sub">Signed reports you've issued</span></a>
           <button class="acct-item" id="miBilling" role="menuitem" type="button">Manage subscription &amp; billing<span class="acct-sub">Cancel, update card, or view invoices</span></button>
-          <a class="acct-item" id="miRefund" href="refund.html" role="menuitem">Request a refund<span class="acct-sub">Refund policy &amp; how to ask</span></a>
+          <a class="acct-item" id="miRefund" href="/refund" role="menuitem">Request a refund<span class="acct-sub">Refund policy &amp; how to ask</span></a>
           <button class="acct-item" id="miSignout" role="menuitem" type="button">Sign out</button>
         </div>
       </span>
@@ -389,6 +389,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         <button type="button" class="linklike" id="daysClosed" style="display:none">My market was closed on those days</button>
         <button type="button" class="linklike" id="daysOpen" style="display:none">My account was open on those days</button>
         <button type="button" class="linklike" id="otherColumn" style="display:none">Choose another column</button>
+        <button type="button" class="linklike" id="otherName" style="display:none">Choose other rows</button>
         <button type="button" class="linklike" id="otherSheet" style="display:none">Choose another sheet</button>
         <ul class="metrics" id="metrics"></ul>
         <ul class="notes" id="notes"></ul>
@@ -470,8 +471,8 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           </div>
           <p class="sub" style="margin-top:8px">We’ll email you a code to sign in, so that Pro goes to this address. After that you go straight to secure payment (Stripe).</p>
         </div>
-        <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="refund.html">Refund policy</a>.</p>
-        <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.</p>
+        <p class="sub" id="guarantee" style="margin-top:10px;font-size:13px;color:var(--ink)"><b>14-day money-back guarantee.</b> Cancel anytime, no fee — and the <b>free audit never expires</b>, so there's nothing to lose. <a href="/refund">Refund policy</a>.</p>
+        <p class="sub" id="renewNote" style="margin-top:8px;font-size:12px;color:var(--muted)">Billed <b>$149/year</b>. Renews automatically every year until you cancel — cancel anytime from the billing portal, no fee. Plus applicable taxes. See our <a href="/terms">Terms</a> &amp; <a href="/refund">Refund Policy</a>.</p>
         <div id="signinBox" style="display:none">
           <div class="keybox">
             <input id="email" type="email" placeholder="you@fund.com" autocomplete="email" spellcheck="false" aria-label="Email address for your sign-in link">
@@ -537,7 +538,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b faq">
       <details>
         <summary>Is my data private?</summary>
-        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="privacy.html">Privacy Policy</a>.</div>
+        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="/privacy">Privacy Policy</a>.</div>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
@@ -545,7 +546,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>How do I cancel or get a refund?</summary>
-        <div class="fa-a">Click <b>Account</b> in the top-right corner, then <b>&ldquo;Manage subscription &amp; billing&rdquo;</b> — it opens Stripe's secure portal where you can cancel, update your card, or download invoices. Cancelling keeps Pro through the end of the period you've already paid for, with no cancellation fee. For a refund, pick <b>&ldquo;Request a refund&rdquo;</b> in the same Account menu or email <a href="mailto:support@overfitguard.com">support@overfitguard.com</a> — full details in our <a href="refund.html">Refund Policy</a>.</div>
+        <div class="fa-a">Click <b>Account</b> in the top-right corner, then <b>&ldquo;Manage subscription &amp; billing&rdquo;</b> — it opens Stripe's secure portal where you can cancel, update your card, or download invoices. Cancelling keeps Pro through the end of the period you've already paid for, with no cancellation fee. For a refund, pick <b>&ldquo;Request a refund&rdquo;</b> in the same Account menu or email <a href="mailto:support@overfitguard.com">support@overfitguard.com</a> — full details in our <a href="/refund">Refund Policy</a>.</div>
       </details>
       <details>
         <summary>How do I sign in?</summary>
@@ -553,7 +554,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       </details>
       <details>
         <summary>Is this financial advice?</summary>
-        <div class="fa-a">No. OverfitGuard is a statistical due-diligence tool for research and education. Verdicts like <span class="mono">LIKELY_REAL</span> are not recommendations to trade. See our <a href="terms.html">Terms</a>.</div>
+        <div class="fa-a">No. OverfitGuard is a statistical due-diligence tool for research and education. Verdicts like <span class="mono">LIKELY_REAL</span> are not recommendations to trade. See our <a href="/terms">Terms</a>.</div>
       </details>
       <details>
         <summary>What do I need to run an audit?</summary>
@@ -568,18 +569,18 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <p class="disc">OverfitGuard is a research and due-diligence tool. It does not give financial advice, and <span class="mono">LIKELY_REAL</span> is not a recommendation to trade. The audit runs locally in your browser — returns are not uploaded or stored. Issuing a Verified Report is opt-in and sends your returns once to be re-checked and signed; they are not stored.</p>
     <p class="disc" style="margin:0 0 10px">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a></p>
     <div class="links">
-      <a href="../">Home</a><a href="/for-managers">For managers</a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="refund.html">Refunds</a><a href="mailto:support@overfitguard.com">Contact</a><a href="/sitemap">Sitemap</a><a href="https://github.com/anpeterlin/overfitguard">GitHub</a><a href="https://github.com/anpeterlin/overfitguard/tree/main/course">Course</a>
+      <a href="/">Home</a><a href="/for-managers">For managers</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refund">Refunds</a><a href="mailto:support@overfitguard.com">Contact</a><a href="/sitemap">Sitemap</a><a href="https://github.com/anpeterlin/overfitguard">GitHub</a><a href="https://github.com/anpeterlin/overfitguard/tree/main/course">Course</a>
     </div>
   </div>
 </footer>
 
-<script src="config.js"></script>
-<script src="auth.js"></script>
-<script src="overfitguard.js"></script>
-<script src="ingest.js"></script>
-<script src="vendor/qrcode.js"></script>
-<script src="qr.js"></script>
-<script src="report.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/vendor/qrcode.js"></script>
+<script src="/web/qr.js"></script>
+<script src="/web/report.js"></script>
 <!-- Lightweight error reporter: best-effort, privacy-preserving. Posts uncaught errors (and errors
      explicitly reported from key flows via window.OGReport) to /api/log-client-error, which stores
      them in Supabase. NEVER sends the user's audit input — only an error message, stack, the action
@@ -732,7 +733,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function analyzeInput(v){ return OGIngest.analyzeInput(v); }
   function hideNotice(){ var el=$('inputNotice'); if(el){ el.style.display='none'; el.innerHTML=''; } }
   // Put converted numbers in the box and audit them. What was read from the file stays with them.
-  function convert(out, later, how){ var was=$('data').value; $('data').value=fmtBack(out); box.replace(was, $('data').value, lastRead, later, how); hideNotice(); run(); }
+  function convert(out, later, how){ var was=$('data').value, sure=box.at(was).sure; $('data').value=fmtBack(out); box.replace(was, $('data').value, lastRead, later, how); if(how==='percents') box.at($('data').value).sure=sure; hideNotice(); run(); }
   function showNotice(kind, raw, ready){
     var el=$('inputNotice'); if(!el) return; var html;
     var MONEY=' If they are account balances, deposits and withdrawals would then count as gains and losses. If money went in or out, use a file or a column with returns instead.';
@@ -746,6 +747,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       html=(tables ? '<b>Which table is your strategy?</b> Your file has several tables of monthly returns. Choose your own returns after fees, not a benchmark or returns before fees.' : ready.perTrade ? '<b>Which column is the result?</b> Your file is a list of trades. Choose the profit of each trade.' : '<b>Which column is your strategy?</b> Your file has several columns of numbers. Choose your own returns after fees, not a benchmark or an amount of money.')+'<div role="radiogroup" aria-label="'+(tables ? 'Tables' : 'Columns')+' in your file" style="margin:8px 0 0">'
         +ready.choices.map(function(c){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyColumn" value="'+c.col+'"'+(ready.clear && c.col===ready.col ? ' checked' : '')+' style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(c.name)+'</b> <span style="color:var(--muted)">'+(c.span ? c.span+', ' : '')+'first entry '+esc(c.eg)+'</span></span></label>'; }).join('')
         +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeColumn">Use this '+(tables ? 'table' : 'column')+'</button><span id="noticeNone" role="status"></span></div>';
+    } else if(kind==='name'){
+      var row=function(value, name, more){ return '<label style="display:flex;gap:8px;align-items:baseline;margin:0;padding:5px 0;text-transform:none;letter-spacing:0;font-size:14px"><input type="radio" name="strategyName" value="'+value+'" style="width:auto;flex:none"> <span style="min-width:0;overflow-wrap:anywhere"><b>'+esc(name)+'</b> <span style="color:var(--muted)">'+esc(more)+'</span></span></label>'; }, head=ready.heads.filter(Boolean).map(function(h){ return '\u201c'+esc(h)+'\u201d'; }).join(' and ');
+      html=(ready.renamed ? '<b>Are these one record?</b> The names of the rows'+(head ? ' in '+head : '')+' change over time. If the record was only renamed, use all of the rows. Otherwise choose the name that is your strategy.' : '<b>Which rows are your strategy?</b> Your file has rows for several names'+(head ? ' in '+head : '')+', with the same dates. Choose one: your own returns after fees, not a benchmark.')+'<div role="radiogroup" aria-label="Names in your file" style="margin:8px 0 0;max-height:360px;overflow:auto">'
+        +(ready.renamed ? row('all', 'All of the rows', 'one record under '+ready.list.length+' names') : '')+ready.list.map(function(x,i){ return row(i, x.name, x.n.toLocaleString('en-US')+(x.n===1 ? ' row, ' : ' rows, ')+x.from+(x.n===1 ? '' : ' to '+x.to)); }).join('')
+        +'</div><div class="inote-act"><button type="button" class="btn btn-primary" id="noticeName">Use these rows</button><span id="noticeNone" role="status"></span></div>';
     } else if(kind==='total'){
       var last=raw[raw.length-1], num=function(x){ return x.toLocaleString('en-US', { maximumFractionDigits:2 }); }, up=function(x){ return x<0 ? 'Down '+num(-x)+'% since the start' : 'Up '+num(x)+'% since the start'; };
       var means={ level:'An account value or index', decimal:up(last*100), percent:up(last) }, one=ready.units.length===1;
@@ -771,12 +777,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         + (!lastRead.money && raw.every(function(x){ return x > -100; }) ? '<div class="inote-act">Are they percents instead?<button type="button" class="linklike" id="noticePct">Yes, '+pctEg+' means '+pctEg+'%</button></div>' : '');
     } else {
       var some=raw.filter(function(x){ return x; }), eg=+(some.filter(function(x){ return x<0; })[0] || some[0]).toPrecision(3), said=String(eg).replace('-','\u2212'), all=raw.some(function(x){ return x<=-1; });
-      html='<b>Are these percents?</b> Your returns have no percent sign, and they are large. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
+      html='<b>Are these percents?</b> Your returns have no percent sign, and '+(lastRead.inPercent ? 'your totals for the year fit percents' : 'they are large')+'. Does '+said+' in your file mean '+said+'%'+(all ? '? Read any other way, a return would be \u2212100% or worse.' : ', or '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%?')
         +'<div class="inote-act"><button type="button" class="btn btn-primary" id="noticePct">Yes, '+said+' means '+said+'%</button>'+(all ? '' : '<button type="button" class="linklike" id="noticeDecimal">No, it means '+String(+(eg*100).toPrecision(3)).replace('-','\u2212')+'%</button>')+'</div>';
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
       $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
+    if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
     var EMPTY='An account value of 0 or less can\u2019t be turned into a return. Check that this is the right column, or upload the return of each period instead.', gone=function(v){ return v.slice(0,-1).some(function(x){ return !(x>0); }) || v[v.length-1]<=0; };
     if($('noticeConvert')) $('noticeConvert').onclick=function(){ if(gone(raw)){ showErr(EMPTY); return; } convert(levelsToReturns(raw), true, 'balances'); };
@@ -826,9 +833,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(statement($('data').value)){ if($('err').style.display==='block') return; }      // copied from a statement and pasted
     var text = $('data').value, known = box.at(text), read = box.read(text), returns = read.values;
     lastRead = read; $('otherSheet').style.display = known.file && known.file.sheets ? '' : 'none';
-    if(returns.length < 2){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
+    if(read.hint && !returns.length){ $('result').style.display='none'; showErr(read.hint); return; }
+    if(returns.length < 2 && !(read.names && read.names.ask)){ $('result').style.display='none'; showErr("Couldn't find a column of numeric returns. Paste one number per line, or a CSV / spreadsheet column — percent signs, $ and commas are fine."); return; }
     if(read.hint && !read.converted){ $('result').style.display='none'; showErr(read.hint); return; }
     if(known.file && known.file.sheets && !known.file.chosen){ $('result').style.display='none'; showNotice('sheet', returns, known.file.sheets); return; }
+    if(read.names && read.names.ask && !read.converted){ $('result').style.display='none'; showNotice('name', returns, read.names); return; }
     if(read.ask && !read.converted && known.col===null){ $('result').style.display='none'; showNotice('column', returns, read); return; }      // a guess could audit, and sign, the benchmark
     var ppy = box.frequency(text, read, $('freq').value);
     $('freq').value = ppy ? String(ppy) : '';
@@ -838,7 +847,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     if(soFar){ $('result').style.display='none'; showErr('The column \u201c' + read.column + '\u201d shows ' + soFar + ', not the result of each period. Upload a file with one return for each day, week or month.'); return; }
     if(!known.sure && info.kind==='total'){ $('result').style.display='none'; if(!info.units.length){ showErr('The column \u201c' + read.column + '\u201d looks like a running total that falls to \u2212100% or below, so it can\u2019t be turned into returns. Upload the return of each period instead.'); return; } showNotice('total', returns, info); return; }
     if(!known.sure && (info.kind==='levels' || info.kind==='cumulative' || info.kind==='dollar' || info.kind==='factor')){ $('result').style.display='none'; showNotice(info.kind, returns); return; }   // stop and offer to convert (an older verdict must not sit beside it)
-    if(info.kind==='bigpct' && !known.units){ $('result').style.display='none'; showNotice('bigpct', returns); return; }      // 0.37 or 0.37%: a report would be 100 times off
+    if(!known.units && (info.kind==='bigpct' || known.sure && !read.converted && !read.signed && !read.decimal && !info.scaled && OGIngest.looksPercent(returns, ppy, true))){ $('result').style.display='none'; showNotice('bigpct', returns); return; }      // 0.37 or 0.37%: a report would be 100 times off
     var trials = Number($('trials').value);
     if(!(trials>=1 && trials%1===0)){ $('result').style.display='none'; showErr('Enter how many configurations you tried, as a whole number. Use 1 only if this is the only version you ever tested.'); $('trials').focus(); return; }   // never assume 1: it is the most flattering value
     try {
@@ -851,14 +860,14 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       showUnused(read).reverse().forEach(function(t){ res.notes.unshift(t); });
       if(res.verdict!=='INSUFFICIENT_DATA') res.notes.push(OverfitGuard.ZERO_NOTE);
       addTrialsNote(res, returns, trials, ppy);
-      addCashNote(res, returns, trials, ppy); lastUnits = read.converted==='percents' ? 'percent' : known.units || (info.scaled || read.signed ? 'signed' : undefined);
+      addCashNote(res, returns, trials, ppy); lastUnits = read.converted==='percents' ? 'percent' : known.units || (read.decimal ? 'decimal' : 0) || (info.scaled || read.signed ? 'signed' : undefined);
       res.read = readSentence(Object.assign({}, read, { missing:0, extra:0, repeats:0, future:0, old:0, early:false, unread:null, spacing:null }), ppy, info, known);      // the downloaded report says what was read; the dates have a note of their own
       render(res, kf);
       if(res.verdict==='INSUFFICIENT_DATA') $('blurb').textContent = tooShort(returns.length, ppy);
       if(!known.seen){ known.seen=true; ['attStart','attEnd'].forEach(function(id){ $(id).value=autoDates[id]=''; }); $('attSubject').value=''; }      // typed for another record
       fillDates(read);
       showRead(readSentence(read, ppy, info, known), read.order==='unsorted' || !!dates || (read.ppy && read.ppy!==ppy) || !!instead(known, ppy));
-      $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
+      $('otherName').style.display = read.names ? '' : 'none'; $('otherColumn').style.display = read.ask ? '' : 'none'; $('otherColumn').textContent = read.table ? 'Choose another table' : 'Choose another column';
       var ask = OGIngest.dayQuestions(read), ok = OGIngest.answered(read, known.said), possible = OGIngest.answered(read, ask);
       [['daysClosed','closed','My market was closed on those days'],['daysOpen','open','My account was open on those days']].forEach(function(q){ $(q[0]).style.display = ask[q[1]] && possible[q[1]] ? '' : 'none'; $(q[0]).textContent = ok[q[1]] ? 'Take back: \u201c' + q[2] + '\u201d' : q[2]; });
       track('audit_run', { verdict: res.verdict });
@@ -985,7 +994,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function readFrom(read){ return { balances:'balances', profits:'profits', totals:'totals', factors:'factors' }[read && read.converted] || 'returns'; }
   function reportWhy(){
     var r = lastRead || {}, known = box.at($('data').value), days = OGIngest.dateProblem(r, known.said);
-    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits, list:OGIngest.datesFor(r, lastReturns) && r.days });
+    return OGIngest.reportProblem({ trades:!!(r.tradeLog && r.trades || r.money), several:r.tradeLog, ppy:lastPpy, order:r.order, dated:!!OGIngest.datesFor(r, lastReturns), pasted:r.layout==='fund-table' && !r.days, often:r.ppy, values:lastReturns, tooGood:OverfitGuard.tooGood(lastResult), days:days, from:readFrom(r), flows:known.flows, unused:r.unused, units:lastUnits, list:OGIngest.datesFor(r, lastReturns) && r.days });
   }
   // Said before any price or button: what stands in the way, and the statement that balances and profits need.
   var FLOWS = { unit:'This is a value per share or an index, so money in or out doesn\u2019t change it', none:'No money was added or taken out during this period' };
@@ -1045,7 +1054,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var sv = function(id){ var el = $(id); return el && el.value ? el.value : undefined; };
     if(!sv('attStart') || !sv('attEnd')){ btn.disabled = false; btn.textContent = 'Issue Verified Report'; showBanner('Enter the first and last date of the returns. They are printed on the report.', 'warn'); $(sv('attStart') ? 'attEnd' : 'attStart').focus(); return; }
     OGAuth.attestIssue({ returns: lastReturns, n_trials: lastResult.nTrials, ppy: lastPpy,
-      dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, title: lastRead.table && lastRead.table.title || undefined, tables: lastRead.table && lastRead.table.of,
+      dates: dates, said: known.said, read: { layout: lastRead.table ? lastRead.table.turned ? 'table-turned' : 'table' : undefined, above: lastRead.table && lastRead.table.above, names: lastRead.table && lastRead.table.names, others: lastRead.table && lastRead.table.others, tables: lastRead.table && lastRead.table.of, rows: lastRead.names ? { heads: lastRead.names.heads, chosen: lastRead.names.chosen, others: lastRead.names.others.slice(0, 60), more: Math.max(0, lastRead.names.others.length - 60) } : null,
         column: lastRead.table ? undefined : lastRead.column || null, sheet: known.file && known.file.sheet || undefined, from: readFrom(lastRead), flows: known.flows || undefined, start: lastRead.converted==='profits' ? lastRead.start : undefined,
         units: lastUnits, unused: (lastRead.unused || []).filter(function(u){ return u.stop; }).length, marked: OGIngest.markedDates(lastRead, dates),
         hidden_rows: hiddenUsed(lastRead, known.file) || undefined },
@@ -1207,6 +1216,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   [['daysClosed','closed'],['daysOpen','open']].forEach(function(q){ $(q[0]).addEventListener('click', function(){
     var known=box.at($('data').value), was=OGIngest.answered(lastRead, known.said)[q[1]]; known.said=Object.assign({}, known.said); known.said[q[1]]=was ? null : OGIngest.dayQuestions(lastRead)[q[1]]; run(); }); });
   $('otherColumn').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.column($('data').value, null); checkStale(); run(); });
+  $('otherName').addEventListener('click', function(){ var known=box.at($('data').value); if(known.source) $('data').value=known.source; box.name($('data').value, null); checkStale(); run(); });
   $('otherSheet').addEventListener('click', function(){ var file=box.at($('data').value).file, s=file.sheets[0]; $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { chosen:false })); checkStale(); run(); });
   $('download').addEventListener('click', download);
   // ---- file upload: plain text (CSV/TSV/TXT) is read directly; a spreadsheet (Excel / Google Sheets / Smartsheet / Numbers / OpenOffice) is parsed
@@ -1341,13 +1351,19 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var m=$('acctMenu'); if(!m) return;
     if(m.classList.contains('open')) closeAcctMenu(); else openAcctMenu();
   }
+  // To Stripe's page. The browser's Back button can bring this page back exactly as it was left, so the button that led away must work again.
+  var comeBack=null;
+  function leaveFor(url, undo){ comeBack=undo; window.location.href=url; }
+  window.addEventListener('pageshow', function(e){ if(e.persisted && comeBack){ comeBack(); comeBack=null; } });
+
   // Open the Stripe billing portal (cancel / update card / invoices) from any trigger button.
   function openBillingFrom(btn){
     if(!(window.OGAuth && OGAuth.openBillingPortal)){ showBanner('Billing isn’t available right now — email support@overfitguard.com and we’ll help.', 'warn'); return; }
     var prev = btn ? btn.textContent : '';
+    var ready=function(){ if(btn){ btn.disabled=false; btn.textContent=prev; } };
     if(btn){ btn.disabled=true; btn.textContent='Opening…'; }
-    OGAuth.openBillingPortal().then(function(url){ window.location.href = url; }).catch(function(err){
-      if(btn){ btn.disabled=false; btn.textContent=prev; }
+    OGAuth.openBillingPortal().then(function(url){ leaveFor(url, ready); }).catch(function(err){
+      ready();
       var m=(err && err.message) || 'Could not open billing.';
       if(m==='not-signed-in') m='Please sign in first to manage billing.';
       else if(/no billing account/i.test(m)) m='No billing account is linked to this email yet. If you just subscribed, give it a moment and try again — or email support@overfitguard.com.';
@@ -1505,7 +1521,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var el=$('renewNote'); if(!el) return;
     el.innerHTML = (PLAN_RENEW[selectedPlan()] || PLAN_RENEW.pro_annual)
       + ' — cancel anytime from the billing portal, no fee. Plus applicable taxes. '
-      + 'See our <a href="terms.html">Terms</a> &amp; <a href="refund.html">Refund Policy</a>.';
+      + 'See our <a href="/terms">Terms</a> &amp; <a href="/refund">Refund Policy</a>.';
   }
   Array.prototype.forEach.call(document.querySelectorAll('input[name="plan"]'), function(r){ r.addEventListener('change', updateRenewNote); });
   updateRenewNote();
@@ -1519,12 +1535,13 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     plan = plan || selectedPlan();
     // Progress shows on whichever control initiated: the pay button (pay-first) or Get Pro (signed in).
     var btn = (email ? $('payGo') : $('buyPro')), old=btn.textContent;
+    // The sign-in banner says "taking you to checkout": not any more.
+    var ready=function(){ btn.textContent=old; btn.style.pointerEvents=''; if(/taking you to checkout/.test($('topBanner').textContent)) showBanner(''); };
     btn.textContent='Starting checkout…'; btn.style.pointerEvents='none';
     clearCheckoutIntent();
     track('checkout_started', { path: email ? 'payfirst' : 'account', plan: plan });
-    return OGAuth.startCheckout(plan, email).then(function(url){ window.location.href = url; }).catch(function(err){
-      btn.textContent=old; btn.style.pointerEvents='';
-      if(/taking you to checkout/.test($('topBanner').textContent)) showBanner('');      // it isn't: what went wrong is said below
+    return OGAuth.startCheckout(plan, email).then(function(url){ leaveFor(url, ready); }).catch(function(err){
+      ready();
       if(err && err.message==='not-signed-in'){
         // Token expired / no session and no email yet — reveal the pay box to collect it.
         var pb=$('payBox'); if(pb){ pb.style.display='block'; }
@@ -1693,6 +1710,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var boot = Math.max(200, Math.floor(Number($('boot').value)||1000));
     var block = Math.floor(Number($('block').value)) || null;   // null: fitted to the record length
     var when = parseInput($('screenData').value), wrong = (when.order==='unsorted' ? 'The dates are not in order. ' : '') + (when.ppy===4 && !when.missing && !when.repeats && !when.future ? '' : OGIngest.dateProblem(when));
+    if(when.names && !when.names.renamed || when.hint){ $('screenResult').style.display='none'; showScreenErr(when.hint || 'Your file has rows for several names, such as \u201c' + when.names.list[0].name + '\u201d and \u201c' + when.names.list[1].name + '\u201d. The screener compares columns. Give each version its own column, with one row for each date.'); return; }
     var ppy = when.tradeLog ? Number($('sfreq').value) : screenBox.frequency($('screenData').value, when, $('sfreq').value);
     if(!ppy){ $('screenResult').style.display='none'; showScreenErr((when.tradeLog ? 'Several rows share a date. The screener needs one row for each day, week or month. ' : '') + askFrequency('sfreq', when)); $('sfreq').focus(); return; }
     $('sfreq').value = String(ppy);

@@ -143,3 +143,13 @@ test("small things: opening and closing values, a goodwill credit, a fee holiday
 });
 
 test("fees headed by different months are different bills, not two versions of one", () => { const l = table("Account,Q1 Value,Fee billed Apr,Q2 Value,Fee billed Jul\n1,900000,2250,1000000,2500\n"); assert.ok(l.stop); assert.doesNotMatch(l.stop + l.map((q) => q.note).join(), /aren\u2019t the same|the one the client paid/); });
+
+test("only the accounts on it: a relative with its own rate is on the schedule it is named on", () => {
+  const two = [{ name: "Standard", ...S }, { name: "Fixed", method: "tiered", tiers: [{ upTo: 1e6, rate: 0.005 }, { upTo: Infinity, rate: 0.004 }] }], rows = [["1001", 3000000], ["1002", 1500000], ["1003", 500000]], L = (p) => `Account,Household,Fee schedule,Agreed rate\n1001,Lee,Standard,\n1002,Lee,Fixed,\n1003,Lee,${p},0.5%\n`, x = { schedules: two, twoPlans: "plan" };
+  // 1001 alone on Standard: (10,000 + 16,000) / 4. 1002 and 1003 share the steps of Fixed: (5,000 + 4,000) / 2,000,000 on 1,500,000
+  const b = bill(rows, L("Fixed"), x); assert.deepEqual(fees(b), [6500, 1687.5, 625]); assert.match(words(b), /The total that sets the rate is \$3,000,000\.00\. Not in it: 1002, which is on another schedule; 1003, which is on another schedule\./);
+  // a rate of its own with no schedule named says nothing about the schedule: it counts, as before
+  assert.equal(fees(bill(rows, L(""), x))[0], 6214.29); assert.equal(fees(bill(rows, L("Standard"), x))[0], 6214.29);
+  // a flat fee is no different
+  assert.deepEqual(fees(bill(rows, "Account,Household,Fee schedule,Flat yearly fee\n1001,Lee,Standard,\n1002,Lee,Fixed,\n1003,Lee,Fixed,4000\n", x)), [6500, 1687.5, 1000]);
+});

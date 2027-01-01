@@ -52,8 +52,9 @@ class El {
 for (const [p, a] of Object.entries(REFLECT)) Object.defineProperty(El.prototype, p, { get() { return this.at[a] ?? (p === "type" ? (this.tag === "button" ? "submit" : this.tag === "input" ? "text" : "") : ""); }, set(v) { this.at[a] = String(v); } });
 const drop = (n) => { const p = n.parentNode; if (p) p.childNodes.splice(p.childNodes.indexOf(n), 1); n.parentNode = null; }, el = { drop };
 /** a, #a, .a, [a], [a="b"], :not(...), :checked and spaces between them */
-const list = (s) => s.split(/,(?![^(]*\))/).map((x) => x.trim().split(/\s+(?![^[]*\])/));
-function one(e, s) { return [...s.matchAll(/^[a-z][\w-]*|[#.][\w-]+|\[([\w-]+)(?:(\^|\$)?="?([^"\]]*)"?)?\]|:not\(([^)]*)\)|:checked|\*/gi)].every((m) => { const t = m[0]; return t === "*" || (t[0] === "#" ? e.id === t.slice(1) : t[0] === "." ? e.classList.contains(t.slice(1)) : t[0] === "[" ? m[1] in e.at && (m[3] === undefined || (m[2] === "^" ? e.at[m[1]].startsWith(m[3]) : e.at[m[1]] === m[3])) : t === ":checked" ? e.checked : t[0] === ":" ? !e.matches(m[4]) : e.tag === t.toLowerCase()); }); }
+const LISTS = new Map(), PARTS = new Map(), kept = (m, k, f) => { if (!m.has(k)) m.set(k, f()); return m.get(k); };
+const list = (s) => kept(LISTS, s, () => s.split(/,(?![^(]*\))/).map((x) => x.trim().split(/\s+(?![^[]*\])/)));
+function one(e, s) { return kept(PARTS, s, () => [...s.matchAll(/^[a-z][\w-]*|[#.][\w-]+|\[([\w-]+)(?:(\^|\$)?="?([^"\]]*)"?)?\]|:not\(([^)]*)\)|:checked|\*/gi)]).every((m) => { const t = m[0]; return t === "*" || (t[0] === "#" ? e.id === t.slice(1) : t[0] === "." ? e.classList.contains(t.slice(1)) : t[0] === "[" ? m[1] in e.at && (m[3] === undefined || (m[2] === "^" ? e.at[m[1]].startsWith(m[3]) : e.at[m[1]] === m[3])) : t === ":checked" ? e.checked : t[0] === ":" ? !e.matches(m[4]) : e.tag === t.toLowerCase()); }); }
 function fits(e, q) { let i = q.length - 1; if (!one(e, q[i])) return false; for (let p = e.parentNode; i > 0; p = p.parentNode) { if (!p) return false; if (one(p, q[i - 1])) i--; } return true; }
 function parse(h, into, win) {
   const st = [into], re = /<!--[\s\S]*?-->|<!doctype[^>]*>|<(\/?)([a-z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>|[^<]+|</gi; let m;
@@ -65,7 +66,7 @@ function parse(h, into, win) {
 
 /** @param o {api(path, options) -> [status, body] | "offline", store: false for a browser that blocks storage, session, confirm} -> the page's window, with helpers */
 export function open(path, o = {}) {
-  const [name, query = ""] = path.split("?"), file = (REWRITES.find((r) => r.source === name) || {}).destination?.slice(1), win = { on: {}, saved: [], blobs: {}, asked: [], said: [], errors: [], mem: o.session ? { "og-session": JSON.stringify(o.session) } : {} };
+  const [name, query = ""] = path.split("?"), file = name === "/web/" ? "web/index.html" : (REWRITES.find((r) => r.source === name) || {}).destination?.slice(1), win = { on: {}, saved: [], blobs: {}, asked: [], said: [], errors: [], mem: o.session ? { "og-session": JSON.stringify(o.session) } : {} };
   const doc = (win.document = { on: {}, addEventListener: El.prototype.addEventListener, removeEventListener: El.prototype.removeEventListener, activeElement: null, createElement: (t) => new El(t, win), createTextNode: (t) => new Text(String(t)), getElementById: (id) => doc.root.querySelectorAll("[id]").filter((e) => e.id === id)[0] || null, querySelector: (s) => doc.root.querySelector(s), querySelectorAll: (s) => doc.root.querySelectorAll(s) });
   doc.root = new El("#root", win); parse(read(file), doc.root, win); doc.documentElement = doc.root.children[0]; doc.head = doc.querySelector("head"); doc.body = doc.querySelector("body");
   const store = (m) => { const no = () => { if (o.store === false) throw new Error("The operation is insecure."); }; return { getItem: (k) => (no(), m[k] ?? null), setItem: (k, v) => { no(); m[k] = String(v); }, removeItem: (k) => { no(); delete m[k]; } }; };
@@ -73,7 +74,7 @@ export function open(path, o = {}) {
     URL: { createObjectURL: (b) => { const k = "blob:" + Object.keys(win.blobs).length; win.blobs[k] = b; return k; }, revokeObjectURL() {} }, confirm: (t) => { win.asked.push(t); return o.confirm ? o.confirm(t) : true; }, atob, btoa, DataTransfer: class { constructor() { this.files = []; this.items = { add: (f) => this.files.push(f) }; } }, Event: class { constructor(type, x) { Object.assign(this, { bubbles: false }, x, { type }); } },
     fetch: async (u, x = {}) => { win.calls.push([String(u).replace(/^https?:\/\/[^/]+/, ""), x]); const r = await (o.api || (() => [200, {}]))(String(u).replace(/^https?:\/\/[^/]+/, ""), x); if (r === "offline") throw new TypeError("Failed to fetch"); return { ok: r[0] < 400, status: r[0], json: async () => { if (r[1] === undefined) throw new Error("not json"); return JSON.parse(JSON.stringify(r[1])); } }; }, calls: [] });
   win.window = win.self = win; vm.createContext(win); win.$ = (id) => doc.getElementById(id);
-  for (const s of doc.querySelectorAll("script")) { if (s.at.type && !/javascript/.test(s.at.type) || /^\/_vercel|visit\.js|vendor/.test(s.src)) continue; vm.runInContext(s.src ? read(s.src.slice(1)) : s.textContent, win, { filename: s.src || file }); }
+  for (const s of doc.querySelectorAll("script")) { if (s.at.type && !/javascript/.test(s.at.type) || /^\/_vercel|visit\.js|vendor/.test(s.src)) continue; vm.runInContext(s.src ? read(s.src[0] === "/" ? s.src.slice(1) : "web/" + s.src) : s.textContent, win, { filename: s.src || file }); }
   El.prototype.fire.call({ win, dispatchEvent: (e) => (win.on.load || []).forEach((x) => x.f(e)) }, "load");
   /** Lets every promise under way finish. */
   win.settle = async (n = 12) => { for (let i = 0; i < n; i++) await new Promise((k) => setTimeout(k, 2)); };

@@ -92,9 +92,13 @@ jobs:
       - name: Fee tools against each other (a year billed, checked and tested; second review's findings)
         run: node --test web/_parity/check_feeaudit.mjs
       - name: Fee headings (what each of 400 ordinary columns means) and a year of runs against a separate calculator
-        run: node --test web/_parity/check_feeheadings.mjs web/_parity/check_feechain.mjs web/_parity/check_feereads.mjs web/_parity/check_feeshown.mjs web/_parity/check_feewide.mjs web/_parity/check_feesaid.mjs web/_parity/check_feelater.mjs web/_parity/check_feekin.mjs web/_parity/check_feereadings.mjs
+        run: node --test web/_parity/check_feeheadings.mjs web/_parity/check_feechain.mjs web/_parity/check_feereads.mjs web/_parity/check_feeshown.mjs web/_parity/check_feewide.mjs web/_parity/check_feesaid.mjs web/_parity/check_feelater.mjs web/_parity/check_feekin.mjs web/_parity/check_feereadings.mjs web/_parity/check_feesums.mjs web/_parity/check_worldfees.mjs
       - name: Yearly fee test tests (sorting files, following accounts across the year, corrections, detection rate)
         run: node --test web/_parity/check_feeyear.mjs web/_parity/check_feetypes.mjs
+      - name: Ordinary return files added to the audit page (what it asks, reads and signs)
+        run: node --test web/_parity/check_audit9.mjs
+      - name: 300 made-up return files, each with a known right answer (read right, asked about, or refused for the real reason)
+        run: node --test web/_parity/check_worldreturns.mjs
       - name: The adviser pages as a person uses them (buttons, files, sign-in, saving)
         run: node --test web/_parity/check_pages.mjs
       - name: SEO hygiene (robots, sitemap, structured data)

@@ -14,7 +14,8 @@
   var ROLES = [
     { key: 'when', label: 'Date', kind: 'date', need: true, first: 9, re: /date|month|quarter|period|as.?of/, not: /value|flow|open|clos|return|to date/ },
     { key: 'account', label: 'Account', kind: 'text', show: true, first: 8, sure: true, never: /%|^-?[\d,]+\.\d+$/, re: /account|acct|client|portfolio/, not: /value|balance|nav|asset|flow|fee|return|contrib|deposit|withdraw|distrib|gain|%|type|owner|manager|open|clos|status/, prefer: [/(account|acct)\W*(no|num|number|#|id)/, /^(account|acct)$/, /account|acct/], avoid: [/name|title|description/] },
-    { key: 'value', label: 'Value at the end', kind: 'money', need: true, re: /value|balance|nav\b|asset/, not: /begin|start|open|prior|previous|class|type|date|held away|flow|exclu/, prefer: [/end|clos/, /market|total/], help: 'It is what each account held at the end of the month.' },
+    { key: 'value', label: 'Value at the end', kind: 'money', need: true, re: /value|balance|nav\b|asset/, not: /\bbeg\b|begin|start|open|prior|previous|class|type|date|held away|flow|exclu/, prefer: [/end|clos/, /market|total/], help: 'It is what each account held at the end of the month.' },
+    { key: 'begin', label: 'Value at the start', kind: 'money', re: /(\bbeg\b|begin|start|opening|prior (month|quarter|period)|previous (month|quarter|period)).*(value|balance|\bnav\b|assets?\b|\bmv\b)|^bmv$/, not: /date|flow|class|type|exclu|fee|%|percent|end|clos|gain|return/ },
     { key: 'flow', label: 'Net money in or out', kind: 'money', show: true, re: /flow|net (contrib|deposit|addition|transfer|activity|invest|money|adds?\b|new\b)|money in or out/, not: /date|cash flow yield/ },
     { key: 'into', label: 'Money in', kind: 'money', re: /contrib|deposit|addition|inflow|money in\b/, not: /net |date|or out/ }, { key: 'out', label: 'Money out', kind: 'money', re: /withdraw|distrib|redempt|outflow|money out/, not: /net |in or out|date/ },
     { key: 'tin', label: 'Transfers in', kind: 'money', re: /transfers? ?-?in\b|received|journal(ed)? in/, not: /date/ }, { key: 'tout', label: 'Transfers out', kind: 'money', re: /transfers? ?-?out\b|delivered|journal(ed)? out/, not: /date/ },
@@ -43,7 +44,7 @@
       if (!by[k]) { by[k] = { id: id, rows: {}, ms: [] }; order.push(k); } if (by[k].rows[m]) fail('Account ' + id + ' has two rows for ' + ym(m) + '. Use one row for each account and month.');
       var v = num(r, 'value'), flow = (c.flow >= 0 ? num(r, 'flow', true) : num(r, 'into', true) - Math.abs(num(r, 'out', true))) + num(r, 'tin', true) - Math.abs(num(r, 'tout', true)), fee = Math.abs(num(r, 'fee', true)); if (v < 0) fail('Account ' + id + ' has a value below zero in ' + ym(m) + '.');
       var mark = marks[i] || '', inn = (c.inc < 0 || (only ? YES.test(mark) : !NO.test(mark))) && !(c.exc >= 0 && YES.test(G.cell(t, r, 'exc')));
-      by[k].rows[m] = { v: v, f: flow, fee: fee, inc: inn, why: G.cell(t, r, 'why') }; by[k].ms.push(m);
+      var b = c.begin >= 0 ? G.num(t, r, 'begin', function () { }) : null; by[k].rows[m] = { v: v, b: b > 0 ? b : null, has: b != null && isFinite(b), f: flow, fee: fee, inc: inn, why: G.cell(t, r, 'why') }; by[k].ms.push(m);
     });
     // values taken in mid-month, after months that were valued at their ends
     var days = {}, part = null, mixed = null; t.rows.forEach(function (r, i) { var x = by['$' + G.cell(t, r, 'account')].rows[mi(ds[i])]; if (x.v > 0) (days[mi(ds[i])] = days[mi(ds[i])] || []).push(ds[i]); });
@@ -58,14 +59,16 @@
     return { part: part, mixed: mixed, still: most, accounts: A, step: step, hasFee: c.fee >= 0, grid: t, unit: step === 1 ? 'month' : 'quarter' };
   }
 
+  /** What an account held at the start of a month: its last value, or in its first month the opening value beside it. */
+  function opens(F, a, m) { var p = a.rows[m - F.step]; return p ? p.v : a.rows[m].b || 0; }
   /** @param use (row) => whether this account and month belongs */
   function combine(F, use) {
     var M = {}, big = 0, odd = [], used = 0;
     F.accounts.forEach(function (a) { a.ms.forEach(function (m) {
-      var p = a.rows[m - F.step], r = a.rows[m]; if (!p || !(p.v > 0) || !(r.v > 0) || !use(r)) return;
-      var d = p.v + 0.5 * r.f, g = r.v - p.v - r.f; if (!(d > 0)) fail('Account ' + a.id + ' took out more than it held in ' + ym(m) + '. Check the value and the flow.');
+      var v0 = opens(F, a, m), r = a.rows[m]; if (!(v0 > 0) || !(r.v > 0) || !use(r)) return;
+      var d = v0 + 0.5 * r.f, g = r.v - v0 - r.f; if (!(d > 0)) fail('Account ' + a.id + ' took out more than it held in ' + ym(m) + '. Check the value and the flow.');
       var x = M[m] = M[m] || { m: m, n: 0, d: 0, g: 0, fee: 0, end: 0 }; x.n++; x.d += d; x.g += g; x.fee += r.fee; x.end += r.v; used++;
-      if (Math.abs(r.f) > 0.1 * p.v) big++; if (Math.abs((g + r.fee) / d) > 0.4) odd.push({ id: a.id, m: ym(m), r: (g + r.fee) / d });
+      if (Math.abs(r.f) > 0.1 * v0) big++; if (Math.abs((g + r.fee) / d) > 0.4) odd.push({ id: a.id, m: ym(m), r: (g + r.fee) / d });
     }); });
     var ms = Object.keys(M).map(Number).sort(function (a, b) { return a - b; }); if (!ms.length) return null;
     ms.forEach(function (m, i) { if (i && m - ms[i - 1] !== F.step) fail('No account held money for all of ' + ym(ms[i - 1] + F.step) + ', so the track record has a hole. Remove the earlier rows, or add the missing account.'); });
@@ -78,10 +81,12 @@
     var F = read(text, map), out = combine(F, function (r) { return r.inc; }), left = 0; if (!out) fail('No account in the file has a full ' + F.unit + ' to measure. Each needs a value at the start and the end.');
     var shape = function (c) { return { D: c.rows.map(function (r) { return r.D; }), start: monthEnd(F.step === 1 ? mi(c.rows[0].m) - 1 : mi(c.rows[0].m) - 3), ppy: 12 / F.step, gross: c.rows.map(function (r) { return r.gross; }), net: F.hasFee ? c.rows.map(function (r) { return r.net; }) : null, bench: null }; }, mi = function (s) { return +s.slice(0, 4) * 12 + (+s.slice(5) - 1); };
     var members = F.accounts.map(function (a) {
-      var on = a.ms.filter(function (m) { var p = a.rows[m - F.step], r = a.rows[m]; return p && p.v > 0 && r.v > 0; }), inn = on.filter(function (m) { return a.rows[m].inc; }), last = a.ms[a.ms.length - 1], end = out.rows[out.rows.length - 1].m, why = a.ms.map(function (m) { return a.rows[m].inc ? '' : a.rows[m].why; }).filter(Boolean)[0] || '';
+      var on = a.ms.filter(function (m) { return opens(F, a, m) > 0 && a.rows[m].v > 0; }), inn = on.filter(function (m) { return a.rows[m].inc; }), last = a.ms[a.ms.length - 1], end = out.rows[out.rows.length - 1].m, why = a.ms.map(function (m) { return a.rows[m].inc ? '' : a.rows[m].why; }).filter(Boolean)[0] || '';
       if (inn.length < on.length) left++;
       return { id: a.id, from: inn.length ? ym(inn[0]) : '', to: inn.length ? ym(inn[inn.length - 1]) : '', count: inn.length, closed: a.rows[last].v === 0 || ym(last) < end, left: on.length - inn.length, why: why };
     });
+    // opening values that aren't the closing values before them, and the first month when nothing says what it opened with
+    var gap = [], first = F.accounts.reduce(function (n, a) { return Math.min(n, a.ms[0]); }, Infinity); F.accounts.forEach(function (a) { a.ms.forEach(function (m) { var p = a.rows[m - F.step], r = a.rows[m]; if (p && r.has && (p.v > 0 || r.b > 0) && Math.abs((r.b || 0) - p.v) > Math.max(1, p.v * 0.001)) gap.push({ id: a.id, m: ym(m), was: p.v, is: r.b || 0 }); }); }); out.gap = gap; var whole = left ? combine(F, function () { return true; }) : out; out.late = ym(first) < out.rows[0].m; out.first = out.late && whole.rows[0].m === out.rows[0].m ? { m: ym(first), D: monthEnd(first), steps: Math.round((mi(out.rows[0].m) - first) / F.step), begin: F.grid.map.begin >= 0 } : null;
     out.grid = F.grid; out.still = F.still; out.part = F.part; out.mixed = F.mixed; out.R = shape(out); out.members = members; out.left = left; out.unit = F.unit; out.hasFee = F.hasFee; out.accounts = F.accounts.length; out.all = left ? shape(combine(F, function () { return true; })) : null; return out;
   }
   function membersCsv(c) { return ['account,first_' + c.unit + '_counted,last_' + c.unit + '_counted,' + c.unit + 's_counted,' + c.unit + 's_left_out,closed,reason_left_out'].concat(c.members.map(function (m) { return [q(m.id), m.from, m.to, m.count, m.left, m.closed ? 'yes' : 'no', q(m.why)].join(','); })).join('\n') + '\n'; }

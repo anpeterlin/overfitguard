@@ -293,3 +293,16 @@ test("a monthly file labelled by the first of the month may end with a row for t
   stops(() => b(base + "\n2025-12-31,999"), /two rows for 2025-12/);
   const q = "Date,Gross\n" + Array.from({ length: 24 }, (_, i) => iso(Date.UTC(2020, i * 3, 1)) + ",1%").join("\n"); assert.deepEqual(T.read(q + "\n2026-01-01,3%\n2026-02-20,3%", {}).D, T.read(q, {}).D); assert.deepEqual(T.read(q + "\n2025-12-31,1%", {}).D, T.read(q, {}).D);
 });
+
+test("opening values are read, so the first month counts; without them the lost month is named, first when it costs a required return", () => {
+  // two accounts, 60 months, 1% and 0.4% a month in turn; the truth is worked out here, not by the tool
+  const r = (i) => (i % 2 ? 0.004 : 0.01), end = (v, i) => { for (let k = 0; k <= i; k++) v *= 1 + r(k); return v; }, day = (i) => new Date(Date.UTC(2021, i + 1, 0)).toISOString().slice(0, 10), C2 = (v) => v.toFixed(2);
+  const file = (head, cells, from = 0) => ["Date,Account Number," + head].concat(Array.from({ length: 60 - from }, (_, i) => [["A-1", 500000], ["A-2", 300000]].map(([id, v]) => `${day(i + from)},${id},${cells(i + from ? end(v, i + from - 1) : v, end(v, i + from))}`)).flat()).join("\n") + "\n";
+  const five = Math.pow(1.01 * 1.004, 6) - 1, ask = (returns) => S.build({ firm: "F", strategy: "S", fee: 0.01, asOf: "2025-12-31", today: "2026-02-01", about: "x", minimum: "", risks: "x", notes: "", contact: "x", dividends: "yes", cover: "all", left: "", feeKind: "paid", color: "#1f4e79", returns }), f = (x, id) => x.findings.find((q) => q.id === id);
+  for (const h of ["Beginning Market Value", "Opening Balance", "Beg Mkt Value", "Starting Value", "Previous Month Value"]) { const x = ask(file(h + ",Net Flow,Ending Market Value", (a, b) => `${C2(a)},0,${C2(b)}`)); assert.equal(x.R.D.length, 60, h); assert.ok(Math.abs(x.per["5"].gross - five) < 1e-6, h); assert.ok(!f(x, "firstlost") && !f(x, "openings")); assert.match(f(x, "start").text, /^Your file starts on 2021-01-01\./); }
+  const no = ask(file("Net Flow,Market Value", (a, b) => `0,${C2(b)}`)); assert.equal(no.R.D.length, 59); assert.ok(!no.per["5"]); assert.equal(f(no, "firstlost").level, "fix"); assert.equal(f(no, "firstlost").title, "The first month in your file isn\u2019t counted, and that costs the five-year return"); assert.equal(f(no, "firstlost").text, "Your file\u2019s first values are for January 31, 2021, and nothing says what the accounts held before that. So the first return is for the month that ends February 28, 2021. Add the values for the month before, or a column named \u201cBeginning value\u201d."); assert.match(f(no, "start").text, /^The returns start on 2021-02-01\./);
+  // the month costs nothing: it is only said
+  const later = ask(file("Net Flow,Market Value", (a, b) => `0,${C2(b)}`, 12)); assert.ok(!f(later, "firstlost")); assert.match(f(later, "start").text, /^Your file\u2019s first values are for January 31, 2022, and nothing says/);
+  // an opening value that isn't the last closing value is pointed out
+  const g = ask(file("Beginning Value,Net Flow,Ending Value", (a, b) => `${C2(a)},0,${C2(b)}`).replace(`2023-06-30,A-1,${C2(end(500000, 28))}`, "2023-06-30,A-1,400000.00")); assert.match(f(g, "openings").text, /^A-1 opened 2023-06 with \$400,000, but its last value before that was \$\d{3},\d{3}\. We used the closing value\./);
+});

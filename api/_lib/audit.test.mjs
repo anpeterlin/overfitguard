@@ -1,4 +1,5 @@
 // One test for each fault the December 2026 audit found in the server. Run: node --test api/_lib/audit.test.mjs
+import logError from '../log-client-error.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -25,7 +26,7 @@ import { alerts, customerRows, overview } from './overview.mjs';
 import { allowVisitor, HOURLY } from './ratelimit.mjs';
 import { ENV, resp, world } from './testkit.mjs';
 
-const NOW = Date.UTC(2027, 0, 15, 16), sec = NOW / 1000, DAY = 86400, A = 'a'.repeat(64), B = 'b'.repeat(64);
+const YEAR = new Date().getUTCFullYear(), NOW = Date.UTC(YEAR, 0, 15, 16), sec = NOW / 1000, DAY = 86400, A = 'a'.repeat(64), B = 'b'.repeat(64);
 const kit = (id, days, x = {}) => ({ id, mode: 'payment', payment_status: 'paid', created: sec - days * DAY, amount_total: 49500, currency: 'usd', metadata: { plan: 'support_file' }, customer_details: { email: 'pat@firm.com' }, payment_intent: { id: `pi_${id}`, latest_charge: { refunded: false } }, ...x });
 const review = (email, x = {}) => ({ id: 'cs_v', mode: 'payment', payment_status: 'paid', created: sec - DAY, amount_total: 75000, currency: 'usd', metadata: { offer: 'manager_verification', plan: 'pro' }, customer_details: { email }, customer: 'cus_v', payment_intent: { id: 'pi_v', latest_charge: { refunded: false, ...x } } });
 const as = (email, x = {}) => async (t) => (t ? { email, sub: 'u1', amr: [{ method: 'otp' }], ...x } : null), signed = { authorization: 'Bearer t' };
@@ -109,14 +110,23 @@ test('checkout: a bad token can\u2019t buy for someone else, nobody pays twice w
   const bad = await buy({ verify: as('pat@firm.com') }, { plan: 'pro_annual' }); assert.doesNotMatch(JSON.stringify(bad.body), /price_123/);
 });
 
+test('a toolkit that covers it already is not sold again; another strategy, and the last 60 days, are', async () => {
+  const buy = async (page, bought, rules = []) => { const w = world(); w.tables.purchase_rules.push(...rules); const r = resp(); await quiet(() => checkout({ method: 'POST', headers: signed, body: { plan: 'support_file', page } }, r, { env: ENV, fetchImpl: w.fetch, verify: as('pat@firm.com'), bought: async () => bought, createSupportFileSession: async () => ({ url: 'u' }) })); return r; };
+  const ago = (id, days, x) => kit(id, 0, { created: Math.floor(Date.now() / 1000) - days * DAY, ...x }), tied = [{ purchase_id: 'a', strategy_key: 'k1' }], pages = ['account', 'fees', 'billing', 'year', 'proof', 'track', 'sheet'], sold = async (...x) => { const o = []; for (const p of pages) if ((await buy(p, ...x)).code === 200) o.push(p); return o; };
+  assert.deepEqual(await sold([ago('a', 1)]), []); const no = await buy('account', [ago('a', 1)]); assert.equal(no.code, 409); assert.equal(no.body.covered, true); assert.match(no.body.error, /^You already have the Adviser toolkit, until 20\d\d-\d\d-\d\d\. You were not charged\./);
+  assert.deepEqual(await sold([ago('a', 1)], tied), ['proof', 'track', 'sheet'], 'the terms sell one for each strategy');
+  assert.deepEqual(await sold([ago('a', 330)]), pages, 'the last 60 days'); assert.deepEqual(await sold([ago('a', 330), ago('b', 5, { metadata: { plan: 'support_file', renew: 'true' } })], tied), ['proof', 'track', 'sheet'], 'renewed already');
+  assert.deepEqual(await sold([ago('a', 400)]), pages); assert.deepEqual(await sold([ago('a', 1, { payment_intent: { latest_charge: { refunded: true } } })]), pages); assert.deepEqual(await sold([ago('a', 1)], [{ purchase_id: 'a', strategy_key: null, closed: true }]), pages, 'its account was deleted');
+});
+
 test('a visitor can only ask so often; the limit fails open', async () => {
   const w = world(), db = dbFrom(ENV, w.fetch), req = { headers: { 'x-vercel-forwarded-for': '9.9.9.9' } }; let ok = 0; for (let i = 0; i < HOURLY.lead + 3; i++) ok += await allowVisitor({ db, env: ENV, req, kind: 'lead' }); assert.equal(ok, HOURLY.lead);
   assert.equal(await allowVisitor({ db: dbFrom(ENV, world({ database: 500 }).fetch), env: ENV, req, kind: 'lead' }), true); assert.ok(!JSON.stringify(w.tables).includes('9.9.9.9'));
 });
 
 test('bank payments get their full 12 months; a free order counts as paid', () => {
-  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(localDay(card.until), '2028-01-15'); assert.equal(localDay(bank.until), '2028-01-25');          // no note of the day it arrived: allow plenty
-  const [known] = toolkitPurchases([kit('b', 0, { paid_at: sec + 7 * DAY, payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec); assert.equal(localDay(known.until), '2028-01-22');
+  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(localDay(card.until), `${YEAR + 1}-01-15`); assert.equal(localDay(bank.until), `${YEAR + 1}-01-25`);          // no note of the day it arrived: allow plenty
+  const [known] = toolkitPurchases([kit('b', 0, { paid_at: sec + 7 * DAY, payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec); assert.equal(localDay(known.until), `${YEAR + 1}-01-22`);
   assert.equal(toolkitPurchases([kit('f', 1, { payment_status: 'no_payment_required', payment_intent: null })], sec)[0].state, 'active');
 });
 
@@ -125,7 +135,7 @@ test('the live site never sends a buyer to a look-alike address', () => {
 });
 
 test('health says no when seals could not be checked', async () => {
-  const w = () => world({ now: NOW, tables: { renewal_notices: [{ key: 'ran:2027-01-15' }] } }), ask = async (env) => { const r = resp(); await health({ query: { deep: '1' } }, r, { env, fetchImpl: w().fetch, now: NOW }); return r; };
+  const w = () => world({ now: NOW, tables: { renewal_notices: [{ key: `ran:${YEAR}-01-15` }] } }), ask = async (env) => { const r = resp(); await health({ query: { deep: '1' } }, r, { env, fetchImpl: w().fetch, now: NOW }); return r; };
   assert.equal((await ask(ENV)).body.ok, true); assert.equal((await ask({ ...ENV, ATTEST_PUBLIC_KEY: '' })).body.seals, false); assert.equal((await ask({ ...ENV, ATTEST_KEY_ID: 'k9' })).body.ok, true);
 });
 
@@ -142,7 +152,7 @@ test('saved history needs Pro on the server too; the pages we count are the page
 });
 
 test('the owner hears before the daily email limit is reached', () => {
-  const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
+  const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: `${YEAR}-01-15`, missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
 });
 
 test('a refunded subscription is not a sale, and our own test orders are not customers', async () => {
@@ -156,4 +166,23 @@ test('a refunded subscription is not a sale, and our own test orders are not cus
   }
   const many = [1, 2, 3, 4, 5, 6, 7].map((n) => sub(n)), w = world({ now: NOW, sessions: many, charges }); assert.equal((await overview({ env: ENV, db: dbFrom(ENV, w.fetch), now: NOW, fetchImpl: w.fetch })).customers.find((c) => c.id === 'cs_s1').state, 'refunded');      // many buyers: one list instead of a question for each
   const a = world({ now: NOW, sessions: [sub(1)], charges }), r = resp(); await account({ method: 'GET', headers: signed }, r, { env: ENV, verify: async () => ({ email: 's1@firm.com', sub: 'u1', amr: [{ method: 'otp' }] }), fetchImpl: a.fetch, now: NOW }); assert.deepEqual(r.body.payments.map((p) => [p.state, p.refunded]), [['refunded', '$149.00']]);
+});
+
+test('the same browser error three times in a day is an email at once, one a day; two, old ones or different pages are not; what the browser wrote is not repeated', async () => {
+  const now = Date.parse('2027-01-15T15:17:00Z'), e = (h, page_url = 'https://www.overfitguard.com/web?signin=1', message = 'OGIngest is not defined') => ({ created_at: new Date(now - h * 3600e3).toISOString(), message, page_url });
+  const run = async (errors, sent = []) => {
+    const mails = [], fetchImpl = async (url, init = {}) => { const u = String(url), body = init.body ? JSON.parse(init.body) : null, ok = (b) => ({ ok: true, status: 200, json: async () => b, text: async () => JSON.stringify(b) }); if (u.includes('resend.com')) { mails.push(body); return ok({ id: 'x' }); } if (init.method === 'POST') return ok([body]); return ok(u.includes('/email_log') ? sent : u.includes('/client_errors') ? errors : []); };
+    let code; await logError({ method: 'POST', headers: {} }, { status(c) { code = c; return this; }, end() {} }, { env: { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_KEY: 'k', RESEND_API_KEY: 'r' }, body: { message: 'x' }, count: async () => 0, now, fetchImpl }); assert.equal(code, 204); return mails;
+  };
+  const m = await run([e(1), e(2, 'https://www.overfitguard.com/web'), e(25)]); assert.equal(m.length, 1); assert.match(JSON.stringify(m[0]), /3 times in the last day on \/web\./);
+  assert.equal((await run([e(1), e(2), e(25)], [{ id: 1 }])).length, 0, 'told already today');
+  for (const few of [[e(1), e(2)], [e(1), e(2), e(30)], [e(1), e(2), e(3, 'https://www.overfitguard.com/proof')]]) assert.equal((await run(few)).length, 0);
+  const odd = await run([1, 2, 3].map((h) => e(h, 'https://x.test/<b>pay here</b>', 'Call 555'))); assert.equal(odd.length, 1); assert.doesNotMatch(JSON.stringify(odd[0]), /pay here|555/);
+  assert.match(alerts({ customers: [], emails: [], errors: [e(1), e(2), e(3)], lastRun: '2027-01-15', missing: [], sale: true, nowSec: now / 1000 }).map((a) => a.text).join(' '), /A page may be broken/);
+});
+
+test('the database is asked once more when it refuses a good key or is away for a moment; a write is repeated only when it was refused', async () => {
+  const real = globalThis.fetch, run = async (url, answers, init) => { const left = [...answers]; let n = 0; globalThis.fetch = async () => { n++; return { status: left.shift() }; }; try { const r = await timedFetch(url, init); return [r.status, n]; } finally { globalThis.fetch = real; } }, DB = 'https://a.supabase.co/rest/v1/x', post = { method: 'POST', body: '{}' };
+  assert.deepEqual(await run(DB, [401, 200]), [200, 2]); assert.deepEqual(await run(DB, [401, 401]), [401, 2]); assert.deepEqual(await run(DB, [503, 200]), [200, 2]); assert.deepEqual(await run(DB, [401, 201], post), [201, 2]);
+  assert.deepEqual(await run(DB, [503, 201], post), [503, 1]); assert.deepEqual(await run(DB, [404, 200]), [404, 1]); assert.deepEqual(await run('https://api.stripe.com/v1/x', [401, 200]), [401, 1]);
 });

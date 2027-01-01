@@ -125,7 +125,7 @@
     if (sc >= 0) t.rows.forEach(function (r, i) {
       var v = num(r[money >= 0 ? money : wc]); if (!r[sc]) return;
       if (!isFinite(v)) fail('Line ' + r.line + ' of the holdings file has no readable weight for ' + r[sc] + '.');
-      var o = by[ds[i]] = by[ds[i]] || {}; o[sym(r[sc])] = (o[sym(r[sc])] || 0) + v;
+      var o = by[ds[i]] = by[ds[i]] || {}; if (v !== 0) o[sym(r[sc])] = (o[sym(r[sc])] || 0) + v;      // a weight of 0 is not held, and its date still counts
     });
     else t.rows.forEach(function (r, i) {
       if (by[ds[i]]) fail('The holdings file lists ' + iso(ds[i]) + ' more than once.');
@@ -311,7 +311,7 @@
     if (!short && low.lo < 0.98) F.push({ level: 'check', id: 'partial', title: 'The holdings add up to less than 100%', text: 'The lowest is ' + pct(low.lo, 0) + ' on ' + iso(low.day) + '. We treated the rest as cash that earns nothing. If a holding is missing from the file, add it.' });
     if (short) F.push({ level: 'check', id: 'short', title: 'The holdings include short positions', text: 'The cost of borrowing shares is not included here.' });
     // 3. data that would change the answer
-    var jumps = []; Object.keys(held).forEach(function (s) { (M.r[s] || []).forEach(function (x, i) { if (isFinite(x) && (ppy === 12 ? x > 0.9 || x < -0.6 || [1.5, 2].some(function (k) { return Math.abs((1 + x) * k - 1) < 0.08; }) : x > 0.45 || x < -0.3) && D[i] >= held[s]) jumps.push(s + ' ' + (x > 0 ? '+' : '') + pct(x, 0) + ' on ' + iso(D[i])); }); });
+    var jumps = [], seen = Object.assign({}, held); if (bs) seen[bs] = span[0]; Object.keys(seen).forEach(function (s) { (M.r[s] || []).forEach(function (x, i) { if (isFinite(x) && (ppy === 12 ? x > 0.9 || x < -0.6 || [1.5, 2].some(function (k) { return Math.abs((1 + x) * k - 1) < 0.08; }) : x > 0.45 || x < -0.3) && D[i] >= seen[s]) jumps.push(s + ' ' + (x > 0 ? '+' : '') + pct(x, 0) + ' on ' + iso(D[i])); }); });
     if (jumps.length) F.push({ level: 'check', id: 'jumps', title: 'Some price moves look like data errors or unadjusted splits', text: jumps.slice(0, 5).join('; ') + (jumps.length > 5 ? '; and ' + (jumps.length - 5) + ' more' : '') + '. Confirm them before relying on the result.' });
     var hole = D.slice(s0 + 1).map(function (d, i) { return { g: (d - D[s0 + i]) / DAY, d: D[s0 + i] }; }).filter(function (x) { return x.g > { 252: 12, 52: 11, 12: 45 }[ppy]; });
     if (hole.length) F.push({ level: 'fix', id: 'gaps', title: 'The price file has ' + plural(hole.length, 'gap'), text: 'The first is after ' + iso(hole[0].d) + '. Add the missing rows.' });
