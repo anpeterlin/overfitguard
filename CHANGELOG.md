@@ -31,7 +31,7 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
-## [0.7.5] — not published yet
+## [0.7.5] — 2027-01-01
 
 ### Added
 - **A pass that hangs on one return says so**: "Without its best month (March 2021, +62.0%), this record would not pass."
