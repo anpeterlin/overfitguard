@@ -342,7 +342,9 @@
   function runs(b, m) { var a = b.a, gone = covered(a); return runsOf(a.previous).map(function (q) { return Object.assign({}, q, gone.indexOf(q) >= 0 ? { replaced: true } : {}); }).slice(-60).concat([{ from: a.from, to: a.to, group: a.group || '', prepared: m.prepared, total: cents(b.take + b.sent) }]); }
   /** Read by both pages, so one period's bills can be tested on the fee check page, and the next period starts filled in. */
   function snapshot(b, m) { var s = F.snapshot(b.r, m); s.rows = [['Period', b.a.from + ' to ' + b.a.to], ['Accounts billed', String(b.r.rows.length)], ['To take from accounts', usd(b.take)], ['For clients to pay', usd(b.sent)], ['Refunds owed', usd(b.owed)]]; s.fixes = []; s.settings.contact = m.contact || ''; s.settings.custodian = m.custodian || '';  s.settings.color = m.color || ''; s.settings.note = m.note || ''; s.settings.payTo = m.payTo || ''; s.settings.payDays = m.payDays || 30; s.settings.by = m.by || ''; s.settings.mask = m.mask ? 1 : 0; s.runs = runs(b, m); s.corrections = corrections(b); s.known = known(b); return s; }
-  function reportHtml(b, m) { return P.wrap((m.firm || 'Client fees') + ' - fee billing ' + b.a.to, body(b, m), m.full ? snapshot(b, m) : null, 'overfitguard.com/fee-billing'); }
+  /** Saved on Obeloro, a file says so. */
+  var own = function (h) { var B = typeof self !== 'undefined' && self.OGBrand; return B ? B.file(h) : h; };
+  function reportHtml(b, m) { return own(P.wrap((m.firm || 'Client fees') + ' - fee billing ' + b.a.to, body(b, m), m.full ? snapshot(b, m) : null, 'overfitguard.com/fee-billing')); }
 
   /** The made-up firm from the fee check, before anything has been charged. */
   function sample(today) {

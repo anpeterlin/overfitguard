@@ -15,7 +15,7 @@ import { orderOf } from './_lib/sale.mjs';
 import { cleanEmail, deviceCode } from './_lib/signin.mjs';
 import { asOfNow } from './_lib/store.mjs';
 import { cleanText } from './_lib/text.mjs';
-import { PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
+import { obeloroOnSale, PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
 import { isAdmin } from './admin.mjs';
 
 const iso = localDay, INVITES = 12;                     // invitations a month, so nobody can use our address to write to strangers
@@ -67,7 +67,7 @@ export default async function handler(req, res, deps = {}) {
       const own = [...payments.filter((p) => p.covers).map((p) => p.id), ...all.filter((p) => p.mine).map((p) => p.id)].filter((i) => /^[A-Za-z0-9_]+$/.test(i));
       const [used, firms] = await Promise.all([rulesFor(db, covers.flatMap((p) => [p.id, ...(p.renews || [])])), own.length ? db.select('proof_files', { purchase_id: `in.(${own.join(',')})`, select: 'id,issued_at,tool,email', order: 'issued_at.desc', limit: '500' }) : []]);
       const seals = [...new Map([...files.map((f) => ({ ...f, email })), ...firms].map((f) => [f.id, f])).values()].sort((x, y) => (x.issued_at < y.issued_at ? 1 : -1)).slice(0, 500);
-      return res.status(200).json({ email, device, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS,
+      return res.status(200).json({ email, device, firm: acct?.firm || '', since: acct?.created_at ? iso(Date.parse(acct.created_at) / 1000) : '', remind: !!acct?.remind_quarterly, admin: isAdmin(env, who), price_cents: PRICE_CENTS, ...(brand.key === 'obeloro' ? { on_sale: obeloroOnSale(env) } : {}),
         toolkit: covers.filter((p) => !last(p)).map((p) => ({ until: iso(p.until), days: daysUntil(p.until, nowSec), strategy_set: strategyOf(p, used) !== null, from: p.mine ? null : p.owner, free: !!p.free, ...(open ? { covers: p.covers } : {}) })),
         // the purchase that "Add 12 months" would carry on from
         renewable: (covers.filter((p) => p.mine && !p.free && !last(p) && daysUntil(p.until, nowSec) <= EARLY_DAYS).map((p) => iso(p.until))[0]) || null, covered: covers.some((p) => p.mine && !last(p) && daysUntil(p.until, nowSec) > EARLY_DAYS),

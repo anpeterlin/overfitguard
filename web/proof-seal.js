@@ -21,7 +21,8 @@
   // The block is rebuilt when a file is checked, so a published wording never changes: add a new one, and old files still check.
   var WORDS = [
     function (s, d) { return { date: esc(s.issued_at.slice(0, 10)) + ' (UTC)', clock: '<p class="m">Outside timestamp: ' + esc(clock(d.timestamp ? d.timestamp_tsa : '')) + '</p>', how: 'To check it, open overfitguard.com/check-seal. The file stays on your computer. That page also explains how to check it without our website.' }; },
-    function (s) { return { date: esc(s.issued_at.slice(0, 10)), clock: '', how: 'To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.' }; }];
+    function (s) { return { date: esc(s.issued_at.slice(0, 10)), clock: '', how: 'To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.' }; },
+    function (s, d) { var w = WORDS[0](s, d); w.how = w.how.replace('overfitguard.com', 'obeloro.com'); return w; }];        // saved on Obeloro
   function block(r, n) {
     var s = r.seal, data = { seal: s, signature: r.signature, timestamp: r.timestamp || null, timestamp_tsa: r.timestamp_tsa || null }, w = WORDS[n || 0](s, data);
     return MARK + '<div class="pf" style="margin-top:28px;border:1px solid #c2ccd5;border-radius:10px;padding:14px 16px;break-inside:avoid"><p style="margin:0"><b>Sealed ' + w.date + '</b></p><p class="m">' + esc(s.scope)
@@ -78,19 +79,19 @@
     return Promise.resolve(A._pure.isSessionExpired(s) ? A.refresh() : s).then(go).then(function (b) { return b._status === 401 ? Promise.resolve(A.refresh()).then(go) : b; });
   }
   function mine() { return signed('/api/seal'); }
-  function buy(page) { return signed('/api/checkout', { plan: 'support_file', page: page }); }
+  function buy(page) { return signed('/api/checkout', { plan: root.OGBrand ? root.OGBrand.plan : 'support_file', page: page }); }
   // Fee checks cover the whole firm, not one strategy. The server knows this key and never ties a purchase to it.
   function firmKey() { return sha256('overfitguard-firm:fee-check'); }
   /** Seal a finished report; no strategy = a firm-wide fee check. -> {html, seal, until} or {_status, error} */
   function seal(report, strategy, tool) {
     return Promise.all([sha256(report), strategy == null ? firmKey() : strategyKey(strategy)]).then(function (k) {
-      return signed('/api/seal', { sha256: k[0], strategy: k[1], tool: tool || null }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r), seal: r.seal, until: r.until } : r; });
+      return signed('/api/seal', { sha256: k[0], strategy: k[1], tool: tool || null }).then(function (r) { return r._status === 200 ? { _status: 200, html: report + block(r, r.seal.v === 2 ? 2 : 0), seal: r.seal, until: r.until } : r; });
     });
   }
   /** Adds the names and fingerprints of the files saved with a report, so each of them can be checked against the seal. */
   function withFiles(html, files) {
     return Promise.all(files.map(function (f) { return sha256(f.data); })).then(function (h) {
-      return files.length ? html + '<div class="pf" style="margin-top:28px;break-inside:avoid"><h3>Files saved with this record</h3><p class="m">Each fingerprint (SHA-256) changes if one character of the file changes. To check them, open overfitguard.com/check-seal.</p>'
+      return files.length ? html + '<div class="pf" style="margin-top:28px;break-inside:avoid"><h3>Files saved with this record</h3><p class="m">Each fingerprint (SHA-256) changes if one character of the file changes. To check them, open ' + (root.OGBrand ? root.OGBrand.site : 'overfitguard.com') + '/check-seal.</p>'
         + files.map(function (f, i) { return '<p class="m">' + esc(f.name) + '<br><code style="overflow-wrap:anywhere">' + h[i] + '</code></p>'; }).join('') + '</div>' : html;
     });
   }
