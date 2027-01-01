@@ -22,11 +22,11 @@ data-mined mirage, and it **refuses to bless anything that can't survive it**:
 Two independent defenses on a single strategy, plus a family-wise test for a search. Dependency-light
 (just `numpy`/`pandas`), framework-agnostic, and it never sees your data source, broker, or secret sauce.
 
-## For investment advisers
+## For investment firms
 
-The website also has [fee billing](https://www.overfitguard.com/fee-billing), [fee checks](https://www.overfitguard.com/fee-check),
-a [yearly fee test](https://www.overfitguard.com/fee-year), a [fact sheet builder](https://www.overfitguard.com/fact-sheet) and
-[performance checks](https://www.overfitguard.com/track-record-check). They run in your browser; client files are not uploaded.
+The website also checks [advertised backtests](https://www.overfitguard.com/proof) and [track records](https://www.overfitguard.com/track-record-check),
+and builds [fact sheets](https://www.overfitguard.com/fact-sheet). A separate set of fee tools is listed in the [sitemap](https://www.overfitguard.com/sitemap).
+All of them run in your browser; client files are not uploaded.
 Their code is in `web/`, and their tests in `web/_parity/`. [What we receive and what we don't](https://www.overfitguard.com/your-data).
 
 ## Try it without installing

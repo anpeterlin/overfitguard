@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OverfitGuard: fee billing and fee checks for investment advisers</title>
-<meta name="description" content="Work out advisory fees, make client bills, and find billing mistakes before a client or the SEC does. Free to check. Files stay on your computer.">
+<title>OverfitGuard: check trading strategies and advertised returns</title>
+<meta name="description" content="Check a trading strategy, or the returns you show investors, before you rely on them. Free to check. Your files stay on your computer.">
 <link rel="canonical" href="https://www.overfitguard.com/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Bill clients correctly, and keep proof that you checked">
-<meta property="og:description" content="Work out advisory fees, make client bills, and find billing mistakes before a client or the SEC does. Free to check. Files stay on your computer.">
+<meta property="og:title" content="Is your trading strategy real, or just lucky?">
+<meta property="og:description" content="Check a trading strategy, or the returns you show investors, before you rely on them. Free to check. Your files stay on your computer.">
 <meta property="og:url" content="https://www.overfitguard.com/">
-<meta property="og:image" content="https://www.overfitguard.com/og-adviser.png">
+<meta property="og:image" content="https://www.overfitguard.com/og-card.png">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Bill clients correctly, and keep proof that you checked">
-<meta name="twitter:description" content="Work out advisory fees, make client bills, and find billing mistakes before a client or the SEC does. Free to check. Files stay on your computer.">
-<meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
+<meta name="twitter:title" content="Is your trading strategy real, or just lucky?">
+<meta name="twitter:description" content="Check a trading strategy, or the returns you show investors, before you rely on them. Free to check. Your files stay on your computer.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-card.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -53,7 +53,7 @@
    "applicationCategory": "BusinessApplication",
    "operatingSystem": "Web",
    "browserRequirements": "Requires JavaScript. Runs in any modern browser.",
-   "description": "Fee billing, fee checks and a yearly fee test for investment advisers. Runs in the browser.",
+   "description": "Checks backtests, track records and fact sheets for investment firms. Runs in the browser.",
    "publisher": {
     "@id": "https://www.overfitguard.com/#org"
    },
@@ -75,9 +75,10 @@
 <header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav aria-label="Main">
-    <a href="/fee-billing">Bill clients</a>
-    <a href="/fee-check">Check fees</a>
-    <a href="/fee-year">Yearly test</a>
+    <a href="/backtest">Test a strategy</a>
+    <a href="/proof">Backtest ads</a>
+    <a href="/track-record-check">Track records</a>
+    <a href="/fact-sheet">Fact sheets</a>
     <a href="/pricing">Pricing</a>
     <a href="/help">Help</a>
     <a href="/account">My account</a>
@@ -86,74 +87,59 @@
 
 <main id="main" class="wrap legal wide home">
 <section class="hero"><div>
-  <p class="eyebrow">For small investment advisory firms</p>
-  <h1>Bill clients correctly, and keep proof that you checked</h1>
-  <p class="lead">Work out your advisory fees, make the client bills, and find billing mistakes before a client or an examiner does.</p>
-  <div class="row"><a class="btn btn-primary" href="/fee-check">Check your fees free</a><a class="btn" href="/fee-check?example=1">See an example first</a></div>
+  <p class="eyebrow">For investment firms and strategy builders</p>
+  <h1>Is your trading strategy real, or just lucky?</h1>
+  <p class="lead">Try enough ideas on old market data and one will look great by chance. OverfitGuard checks if yours holds up, and if the returns you show investors are right.</p>
+  <div class="row"><a class="btn btn-primary" href="/backtest">Test a strategy free</a><a class="btn" href="/proof">Check a number you advertise</a></div>
   <p class="hint">No account needed. Your files stay on your computer.</p>
 </div>
-<figure class="shot" aria-label="Part of an example fee check">
-  <figcaption>Example fee check, made-up firm</figcaption>
-  <p class="big">12 accounts to look at, out of 61</p>
-  <div class="two"><div><b>$8,673.77</b><span>charged too much</span></div><div><b>$2,401.50</b><span>charged too little</span></div></div>
+<figure class="shot" aria-label="Part of an example backtest check">
+  <figcaption>Example backtest check, made-up firm</figcaption>
+  <p class="big">4 things to fix before this is shown to anyone</p>
+  <div class="two"><div><b>27.6%</b><span>a year, in the ad</span></div><div><b>10.7%</b><span>a year, after costs and fees</span></div></div>
   <table><tbody>
-    <tr><td>Charged twice</td><td>$4,202.94</td></tr>
-    <tr><td>Charged after the account closed</td><td>$1,268.32</td></tr>
-    <tr><td>Charged for days before the account opened</td><td>$1,197.08</td></tr>
-    <tr><td>Family accounts were not added together</td><td>$185.54</td></tr>
-    <tr class="rest"><td>Four other causes</td><td>$1,819.89</td></tr>
+    <tr><td>Years it says it beat the market mix</td><td>9 of 10</td></tr>
+    <tr><td>Years it really did</td><td>6 of 10</td></tr>
+    <tr><td>Versions tried before picking this one</td><td>40</td></tr>
+    <tr><td>Confidence that it’s more than luck</td><td>2%</td></tr>
   </tbody></table>
-  <a href="/fee-check?example=1">Open the full example</a>
+  <a href="/proof">See it on the backtest check page</a>
 </figure></section>
 
-<section id="who"><h2>Is this for your firm?</h2>
-  <p class="wide-p">OverfitGuard is made for advisory firms with 50 people or fewer that charge clients a percentage of the assets they manage. It helps most when you have 20 or more client accounts, and the owner or the compliance officer answers for the bills. Find your firm below and start there.</p>
+<section id="who"><h2>Who it is for</h2>
+  <p class="wide-p">OverfitGuard is made first for small investment firms that show a strategy or its returns to clients. Anyone testing a strategy of their own can use the free test. Find yourself below and start there.</p>
   <div class="cards two-up">
-  <div class="card"><h3>You already have billing software</h3><p>Software can still bill from a wrong rate, a missed household or an account that closed. Check its fees against what your clients agreed to. You don’t have to switch systems.</p><a href="/fee-check">Start with the fee check</a></div>
-  <div class="card"><h3>Your annual compliance review is coming up</h3><p>Test every fee you charged in the year, not a sample, and get one record of what you tested, found and fixed.</p><a href="/fee-year">Start with the yearly fee test</a></div>
-  <div class="card"><h3>You bill from a spreadsheet, or a state licenses you</h3><p>Work out the fees and make bills that show the formula, the assets and the period. Some states require that on each bill, so check your state’s rule.</p><a href="/fee-billing">Start with fee billing</a></div>
-  <div class="card"><h3>You show your returns to prospects</h3><p>Check that the returns in your ads are right, after fees, and up to date, or make a new fact sheet.</p><a href="/track-record-check">Start with the track record check</a></div>
+  <div class="card"><h3>You have a strategy and want to know if it works</h3><p>Add its past returns and say how many versions you tried. You get a plain verdict on whether the result is likely to be real.</p><a href="/backtest">Test the strategy</a></div>
+  <div class="card"><h3>Your firm advertises a backtest</h3><p>Add the holdings and prices behind it. The number is worked out again, with trading costs and fees, and you see what to fix.</p><a href="/proof">Check the backtest</a></div>
+  <div class="card"><h3>Your firm advertises real client results</h3><p>See if the returns in your ad are right, after fees, and up to date, with the periods SEC rules ask for.</p><a href="/track-record-check">Check the track record</a></div>
+  <div class="card"><h3>You need a fact sheet for a strategy</h3><p>Turn client accounts or monthly returns into a two-page fact sheet in your colors, with the record behind every number.</p><a href="/fact-sheet">Make a fact sheet</a></div>
   </div>
-  <p class="wide-p"><b>Help advisers with compliance?</b> Run the free check on a client firm’s file. Each firm needs its own toolkit to save the finished files.</p>
-  <p class="wide-p"><b>Not a good fit:</b> firms that charge only performance fees, private fund and futures managers, broker-dealers, and large firms with their own billing and testing teams.</p></section>
-
-<section><h2>Three jobs, one place</h2><div class="cards">
-  <div class="card"><h3>Check fees already charged</h3><p>Add what you charged and what clients agreed to. You see who paid too much, who paid too little, and the likely reason.</p><p class="hint">Finish with a refund letter for each client who is owed money, and a corrections list.</p><a href="/fee-check">Check one billing period</a></div>
-  <div class="card"><h3>Test the whole year</h3><p>Add a year of billing files. Every fee is tested, not a sample, and each account is followed through the year.</p><p class="hint">You get one record to support your annual compliance review (Rule 206(4)-7): what was wrong, what was corrected, and what is still open.</p><a href="/fee-year">Run the yearly fee test</a></div>
-  <div class="card"><h3>Bill your clients</h3><p>Add your account values. You get every client’s fee, a bill that shows its working, and a list of fees for your custodian.</p><p class="hint">Handles tiered rates (breakpoints), families billed together (householding), negotiated rates, separate rates for bonds or cash, flat and minimum fees, and fees prorated for deposits and for accounts that open or close partway.</p><a href="/fee-billing">Work out this quarter’s fees</a></div>
-</div></section>
+  <p class="wide-p"><b>Raising money from institutions?</b> A signed report lets them check your result without seeing your strategy. <a href="/for-managers">See how it works for managers</a>.</p>
+  <p class="wide-p"><b>Not a good fit:</b> anyone looking for trading ideas or a promise of profit. OverfitGuard finds weak results. It can’t tell you what will make money.</p></section>
 
 <section class="why"><h2>Why check</h2><div class="cards two-up">
-  <div><h3>Examiners look at fees</h3><p><a href="https://www.sec.gov/files/exams-risk-alert-fee-calculations.pdf">In 2021 SEC staff reported</a> on about 130 exams that looked at fees. Most found problems, including double billing, missed household discounts, wrong rates, and prepaid fees not refunded when accounts closed. In 2026 staff said some advisers had <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">no procedures to test for calculation errors</a>, and some <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t keep the testing records from their annual compliance reviews</a>.</p></div>
-  <div><h3>Mistakes cost you too</h3><p>A $1 million account billed at 0.80% instead of 1.00% costs your firm $2,000 a year. The check shows fees you agreed but never collected.</p></div>
+  <div><h3>Luck looks like skill</h3><p>If you test hundreds of versions and keep the best one, its past results will look better than it deserves. The free test takes the number you tried into account, and tests the strategy on a part of the data held back.</p></div>
+  <div><h3>Examiners ask for the records</h3><p>SEC rules require registered advisers to keep the records that show how advertised performance was worked out. In December 2026 <a href="https://www.sec.gov/files/exams-observations-ia-compliance-performance-advertising-requirements-122126.pdf">SEC staff reported</a> what they found missing from performance ads. <a href="/sec-risk-alert-backtested-performance">Read our plain guide to it</a>.</p></div>
 </div></section>
 
-<section><h2>Your client files stay on your computer</h2>
-  <p class="wide-p">The tools run inside your browser, like a calculator. The tools don’t send us your clients’ names, account numbers, balances or fees, so there is no copy of them for us to lose. <a href="/your-data">See exactly what we do and don’t receive</a>.</p></section>
+<section><h2>Your files stay on your computer</h2>
+  <p class="wide-p">The checks run inside your browser, like a calculator. They don’t send us your returns, holdings or client details, so there is no copy of them for us to lose. <a href="/your-data">See exactly what we do and don’t receive</a>.</p></section>
 
 <section><h2>Free to check. $495 to keep the finished files.</h2><div class="cards two-up">
-  <div class="card"><h3>Free</h3><p>Run every check on your real files and see every result on screen. No account, no card.</p><a href="/fee-check">Start with a fee check</a></div>
-  <div class="card pick"><h3>Adviser toolkit: $495 for 12 months</h3><p>Save finished bills, custodian fee files, refund letters, corrections lists, sealed records, and fact sheets for one strategy. One payment for your firm, up to 5 people. It does not renew by itself.</p><a href="/pricing">See what is included</a></div>
-</div></section>
-
-<section><h2>Also in the toolkit</h2><div class="cards">
-  <div class="card"><h3>Fact sheet builder</h3><p>Turn client accounts or monthly returns into a two-page fact sheet in your colors, with the figures SEC rules ask for.</p><a href="/fact-sheet">Make a fact sheet</a></div>
-  <div class="card"><h3>Track record check</h3><p>See if the returns in your ad are right, after fees, and up to date.</p><a href="/track-record-check">Check an ad</a></div>
-  <div class="card"><h3>Backtest check</h3><p>Rebuild the results you want to advertise from your holdings and prices, and get a list of facts to consider disclosing.</p><a href="/proof">Check a backtest</a></div>
+  <div class="card"><h3>Free</h3><p>Test a strategy, or run any check on your real files and see every result on screen. No account, no card.</p><a href="/backtest">Test a strategy</a></div>
+  <div class="card pick"><h3>Adviser toolkit: $495 for 12 months</h3><p>Save finished fact sheets and dated, sealed records of your backtest and track record checks, for one strategy. One payment for your firm, up to 5 people. It does not renew by itself.</p><a href="/pricing">See what is included</a></div>
 </div></section>
 
 <section class="who"><h2>Who is behind it</h2><p class="wide-p">OverfitGuard is run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive with more than 25 years in corporate law, compliance and auditing. Write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a> or leave a message at <a href="tel:+16824471212">(682) 447-1212</a>. We aim to answer by email within 1 business day.</p>
   <p class="hint">OverfitGuard checks arithmetic. It is not an audit, and it is not a substitute for the advice of an attorney.</p></section>
-
-<section class="strip"><p><b>Testing a trading strategy?</b> Our backtest audit tells you if the results are a real edge or luck. It’s free and open source. <a href="/backtest">Go to the backtest audit</a></p></section>
 </main>
 
 <footer class="site"><div class="wrap">
   <div class="cols">
-    <div><b>For advisers</b><a href="/fee-billing">Bill your clients</a><a href="/fee-check">Check fees already charged</a><a href="/fee-year">Yearly fee test</a><a href="/fact-sheet">Fact sheet builder</a><a href="/track-record-check">Track record check</a><a href="/proof">Backtest check</a></div>
+    <div><b>Strategies and returns</b><a href="/backtest">Test a strategy</a><a href="/proof">Backtest check</a><a href="/track-record-check">Track record check</a><a href="/fact-sheet">Fact sheet builder</a><a href="/methods">Methods</a></div>
     <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
     <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
-    <div><b>For traders</b><a href="/backtest">Backtest audit</a><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/methods">Methods</a><a href="/sitemap">All pages</a></div>
+    <div><b>More</b><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/learn">Free course</a><a href="/sitemap">All pages</a></div>
   </div>
   <p class="disc">Overfitguard, LLC &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
   <p class="disc">Run by <a href="/about">Albert Peterlin</a>, a corporate attorney and compliance executive. OverfitGuard is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
