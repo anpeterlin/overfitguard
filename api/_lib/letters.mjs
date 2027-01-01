@@ -9,7 +9,8 @@ const SITE = 'https://www.overfitguard.com';
 export const URLS = { account: `${SITE}/account`, bill: `${SITE}/fee-billing`, check: `${SITE}/fee-check`, year: `${SITE}/fee-year`, sheet: `${SITE}/fact-sheet`, track: `${SITE}/track-record-check`, proof: `${SITE}/proof`, refund: `${SITE}/refund`, terms: `${SITE}/terms`, pricing: `${SITE}/pricing`, app: `${SITE}/web/` };
 export const day = (sec) => new Date(sec * 1000).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'America/Chicago' });
 export const money = (cents, currency) => new Intl.NumberFormat('en-US', { style: 'currency', currency: (currency || 'usd').toUpperCase() }).format((cents || 0) / 100);
-const TOOLS = [[URLS.bill, 'Bill your clients'], [URLS.check, 'Check fees already charged'], [URLS.year, 'Test a year of fees'], [URLS.sheet, 'Make a fact sheet'], [URLS.track, 'Check the returns in an ad'], [URLS.proof, 'Check a backtest']];
+const TOOLS = [[URLS.proof, 'Check a backtest you advertise'], [URLS.track, 'Check the returns in an ad'], [URLS.sheet, 'Make a fact sheet'], [URLS.bill, 'Work out client fees and make the bills'], [URLS.check, 'Check fees already charged'], [URLS.year, 'Test a year of fees']];
+const ALL = [[URLS.app, 'Test a strategy'], ...TOOLS];
 const NAME = 'Adviser toolkit';
 /** The end of Stripe's long id: enough to find the order, short enough for a phone. */
 export const orderNo = (id) => String(id || '').replace(/[^A-Za-z0-9]/g, '').slice(-10).toUpperCase();
@@ -17,7 +18,7 @@ export const orderNo = (id) => String(id || '').replace(/[^A-Za-z0-9]/g, '').sli
 export const accountCreated = () => compose({
   subject: 'Your OverfitGuard account is ready', title: 'Your account is ready', preview: 'What you can do now, and how to sign in again.',
   parts: ['There is no password. When you want to sign in, enter this email address and we send you a code.',
-    'You don\u2019t need to pay to start. Every check is free, and your files stay on your computer.', { links: TOOLS },
+    'You don\u2019t need to pay to start. The checks are free, and your files stay on your computer.', { links: ALL },
     { button: [URLS.account, 'Open my account'] }, 'Your account page shows your purchases, receipts, saved files and the people at your firm.',
     { small: 'If you didn\u2019t create this account, reply and we will delete it.' }] });
 
@@ -28,8 +29,8 @@ export const toolkitPurchase = (s) => compose({
     { rows: [['What you bought', `${NAME}, 12 months`], ...(s.firm ? [['Firm', s.firm]] : []), ['Paid', `${s.amount} on ${day(s.arrived || s.created)}`], ['Covers you until', day(s.until)], ['Renews', 'No. This was one payment.'], ['Order', orderNo(s.id)]] },
     s.pdf || s.receipt ? { links: [...(s.receipt ? [[s.receipt, 'View your invoice and receipt']] : []), ...(s.pdf ? [[s.pdf, 'Download the invoice (PDF)']] : [])] } : null,
     { list: ['Open a tool, add your file, and fix anything it flags.', `Sign in with this address (${s.email}) and save your files.`, 'Keep what you save with the files you added. We don\u2019t have a copy.'] },
-    { button: [URLS.bill, 'Bill your clients'] }, { links: TOOLS.slice(1) },
-    'It covers fee billing and fee checks for your firm, and one strategy in the other tools. Up to 4 colleagues can use it too. Add them on your account page.', { links: [[URLS.account, 'Open my account'], [URLS.refund, 'Refund policy']] },
+    { button: [URLS.account, 'Open my account'] }, { links: TOOLS },
+    'It covers one strategy in the backtest check, the track record check and the fact sheet builder, and the fee tools for your firm. Up to 4 colleagues can use it too. Add them on your account page.', { links: [[URLS.refund, 'Refund policy']] },
     { small: 'We will email you 30 days and 7 days before it ends.' }] });
 
 const thing = (what) => (what === NAME ? `the ${NAME}` : `a ${what}`);
@@ -51,7 +52,7 @@ export function toolkitEnding({ kind, until, free, other, otherFree }) {
   return compose({
     subject: over ? `Your ${thing} has ended` : title, title, preview: over ? 'Files you saved still check out. Buying again is optional.' : 'It does not renew by itself. Here is what changes.',
     parts: [over ? 'You can\u2019t save new files now. Nothing was charged, and nothing will be.' : 'It does not renew by itself, and you won\u2019t be charged. After that day you can\u2019t save new files.',
-      { list: ['Files you already saved are yours, and their seals can still be checked.', 'The free checks keep working.', ...(over ? [] : ['Before it ends, save any bills, fee records or fact sheets you still need.'])] },
+      { list: ['Files you already saved are yours, and their seals can still be checked.', 'The free checks keep working.', ...(over ? [] : ['Before it ends, save any fact sheets, backtest or track record files, bills or fee records you still need.'])] },
       over || free ? `To ${over ? 'keep' : 'go on'} saving files, buy 12 months for $495. They start the day you pay by card, or the day a bank payment arrives.` : 'To carry on, add another 12 months for $495 on your account page. They start when these end, so you lose no time.', { button: [`${URLS.account}#buy`, over || free ? 'Buy 12 months' : 'Add 12 months'] },
       { small: 'If you don\u2019t want to continue, you don\u2019t need to do anything.' }] });
 }
@@ -81,7 +82,7 @@ export const cancelled = ({ plan, until, ended }) => compose({
 
 export const personAdded = ({ owner, firm }) => compose({
   subject: 'You can now use your firm\u2019s OverfitGuard toolkit', title: 'You can now use your firm\u2019s toolkit', preview: 'How to sign in and what you can do.',
-  parts: [`${owner} added you to the OverfitGuard Adviser toolkit${firm ? ` for ${firm}` : ''}. You can make client bills, check fees and save the records.`, 'Sign in with this email address. There is no password: we send you a code.', { button: [URLS.account, 'Sign in'] }, { links: TOOLS },
+  parts: [`${owner} added you to the OverfitGuard Adviser toolkit${firm ? ` for ${firm}` : ''}. You can save fact sheets and sealed records of backtest and track record checks, and use the fee tools.`, 'Sign in with this email address. There is no password: we send you a code.', { button: [URLS.account, 'Sign in'] }, { links: TOOLS },
     { small: 'Don\u2019t know this person? You can ignore this email. Nothing happens unless you sign in.' }] });
 
 export const quarterReminder = ({ quarter, january }) => compose({

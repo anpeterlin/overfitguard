@@ -71,7 +71,7 @@ nav{margin-left:auto; display:flex; align-items:center; gap:4px}
 nav a{font-family:var(--mono); font-size:13px; color:var(--muted); padding:8px 10px; border-radius:7px}
 nav a:hover{color:var(--ink); background:var(--surface-2); text-decoration:none}
 @media (max-width:430px){ .bar{gap:10px} nav{gap:1px} nav a{padding:7px 6px; font-size:12px} .nav-home{display:none} }
-@media (max-width:640px){ .nav-gh{display:none} } @media (max-width:480px){ .nav-home{display:none} }
+@media (max-width:640px){ .nav-gh, .nav-more{display:none} } @media (max-width:480px){ .nav-home{display:none} }
 @media (max-width:384px){ .bar{gap:5px} nav a{padding:7px 2px} nav{gap:4px} }
 @media (max-width:359px){ .nav-how{display:none} }
 .toggle{display:inline-grid; place-items:center; width:38px; height:34px; margin-left:4px; background:var(--surface); border:1px solid var(--line); border-radius:8px; color:var(--muted); cursor:pointer}
@@ -280,6 +280,8 @@ nav a{white-space:nowrap}
     <nav>
       <a href="/" class="nav-home">Home</a>
       <a href="/how-to-use" class="nav-how">How to use</a>
+      <a href="/#who" class="nav-more">Other checks</a>
+      <a href="/pricing" class="nav-more">Pricing</a>
       <span class="acct-wrap">
         <a href="#pro" id="navSignin" aria-haspopup="true" aria-expanded="false">Sign in</a>
         <div class="acct-menu" id="acctMenu" role="menu" aria-hidden="true">
@@ -301,13 +303,12 @@ nav a{white-space:nowrap}
 
 <main id="main" class="wrap">
   <section class="intro">
-    <p class="eyebrow">Strategy reality check</p>
-    <h1>Is your backtest a real edge, or a mirage?</h1>
+    <p class="eyebrow">Free strategy test</p>
+    <h1>Is your trading strategy real, or just lucky?</h1>
     <div class="quick" id="quickStart"><button class="btn btn-primary" id="quickSample" type="button">See it work on a sample &rarr;</button><a class="btn btn-ghost" id="quickPaste" href="#data">Paste my returns &darr;</a></div>
   <noscript><p class="inote">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
-  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Paste the list of gains and losses your strategy made — one number per row, or a spreadsheet column — and tell it how many versions of the strategy you tried. Click Run audit, and in about a minute you get a plain verdict (roughly: 'looks real,' 'not enough proof yet,' or 'probably luck') with the reasons. It all runs on your own computer — your numbers are never uploaded. New here? Click Load a sample to watch it work first.</p></aside>
-    <p>Paste your strategy's periodic returns and get an honest verdict — the Deflated Sharpe Ratio (penalized for how many configurations you tried) plus a sealed out-of-sample holdout. No install, no account.</p>
-    <div class="privacy">🔒 <span><b>The audit runs entirely in your browser.</b>&nbsp;Your returns stay on your computer.</span></div>
+  <aside class="plain" aria-label="In plain English"><p class="plain-h">In plain English</p><p>Paste the list of gains and losses your strategy made — one number per row, or a spreadsheet column — and tell it how many versions of the strategy you tried. Click Run the test, and in about a minute you get a plain verdict (roughly: 'looks real,' 'not enough proof yet,' or 'probably luck') with the reasons. It all runs on your own computer — your numbers are never uploaded. New here? Click Load a sample to watch it work first.</p></aside>
+    <div class="privacy">🔒 <span><b>The test runs entirely in your browser.</b>&nbsp;Your returns stay on your computer. No account needed.</span></div>
   </section>
 
   <aside class="plain" aria-label="What you need to run an audit" style="margin-top:4px">
@@ -339,9 +340,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
         <div class="row">
           <div class="field">
-            <label for="trials">Configurations you tried</label>
+            <label for="trials">How many versions did you try?</label>
             <input type="number" id="trials" min="1" step="1" value="1" aria-describedby="trialsHint">
-            <div class="hint" id="trialsHint">Every parameter set you tested counts — including the ones you discarded. This is what the Deflated Sharpe penalizes for.</div>
+            <div class="hint" id="trialsHint">Count every setting or rule you tested, including the ones you dropped. The more you tried, the more luck can explain.</div>
           </div>
           <div class="field">
             <label for="freq">Return frequency</label>
@@ -366,7 +367,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
         </details>
 
         <div class="actions">
-          <button class="btn btn-primary" id="run">Run audit</button>
+          <button class="btn btn-primary" id="run">Run the test</button>
           <button class="linklike" id="sample">Load a sample</button>
           <button class="linklike" id="samplePass">Load a genuine edge</button>
           <button class="linklike" id="clear">Clear</button>
@@ -380,8 +381,9 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <section class="card" id="result">
       <div class="card-h" role="heading" aria-level="2">② The verdict</div>
       <div class="card-b" aria-live="polite">
-        <p class="inote stale-note">You changed the inputs, so the last verdict no longer applies. Press “Run audit” for a new one.</p>
+        <p class="inote stale-note">You changed the inputs, so the last verdict no longer applies. Press “Run the test” for a new one.</p>
         <p style="margin:0 0 10px;font-size:12.5px;color:var(--muted)">New to this? <a href="/how-to-use#verdicts">What do these results mean? →</a></p>
+        <p class="inote" id="sampleNote" hidden><b>This is an example with made-up numbers.</b> Add your own to replace it.</p>
         <span class="verdict" id="verdict">—</span>
         <p class="blurb" id="blurb"></p>
         <p class="sub readnote" id="readNote" style="display:none"></p>
@@ -398,7 +400,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <button class="btn btn-ghost" id="download">Download report</button>
           <button class="btn btn-primary" id="issueReport" style="display:none">Issue Verified Report</button>
         </div>
-        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns and their dates to OverfitGuard <b>once</b> so we can re-run the audit and sign the result. They're used only to generate your signed report — <b>not stored</b>. The report prints both dates, so a reader can see whether it covers your whole track record. It also says which column your returns came from, how they were worked out, and what you told us about days without trading.</p>
+        <p class="sub" id="issueNote" style="display:none;margin-top:8px;font-size:12px;color:var(--muted)">Issuing sends your returns and their dates to OverfitGuard <b>once</b> so we can re-run the test and sign the result. They're used only to generate your signed report — <b>not stored</b>. The report prints both dates, so a reader can see whether it covers your whole track record. It also says which column your returns came from, how they were worked out, and what you told us about days without trading.</p>
         <div id="issueMeta" style="display:none;margin-top:12px">
           <label for="attSubject">Name on the report <span style="text-transform:none;letter-spacing:0;color:var(--faint)">(optional)</span></label>
           <input type="text" id="attSubject" maxlength="120" placeholder="e.g. Acme Capital — Momentum" autocomplete="off">
@@ -454,7 +456,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
           <li><span>▸</span><div><b>Cloud-synced history</b> — every audit you run, kept, comparable, and available on any device you sign in from.</div></li>
           <li><span>▸</span><div>New Pro features as they ship.</div></li>
         </ul>
-        <p class="sub">The free audit above is fully functional and always will be. Pro adds what a fund actually needs when it's raising or reporting: <b>third-party-verifiable proof</b> you tested honestly — not just another number you computed yourself.</p>
+        <p class="sub">The free test above is fully functional and always will be. Pro adds what a fund actually needs when it's raising or reporting: <b>third-party-verifiable proof</b> you tested honestly — not just another number you computed yourself.</p>
         <div class="planpick" role="radiogroup" aria-label="Choose a Pro plan">
           <label class="po"><input type="radio" name="plan" value="pro_annual" checked> <span><b>Annual</b> — $149/year <span class="save">save 35%</span></span></label>
           <label class="po"><input type="radio" name="plan" value="pro_monthly"> <span><b>Monthly</b> — $19/month</span></label>
@@ -538,11 +540,11 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     <div class="card-b faq">
       <details>
         <summary>Is my data private?</summary>
-        <div class="fa-a">Yes. The free audit runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the audit and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="/privacy">Privacy Policy</a>.</div>
+        <div class="fa-a">Yes. The free test runs entirely in your browser — your returns are never uploaded or stored. We keep your email and plan status, so you can sign in and so Pro unlocks. With Pro, we also save a summary of each audit (the verdict and headline figures) to your account, and you can clear it any time. The one exception is opt-in: if you choose to issue a <b>Verified Report</b>, your returns are sent once so we can re-run the test and cryptographically sign the result — they're used only to generate that signed report and are not stored. See our <a href="/privacy">Privacy Policy</a>.</div>
       </details>
       <details>
         <summary>What's free, and what's in Pro?</summary>
-        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro (<b>$149/year</b> or $19/month) adds the hosted multi-candidate <b>search screener</b> (White's Reality Check) with no command line, and <b>saved history</b>. Raising capital? See <a href="/for-managers">Manager Verification</a>.</div>
+        <div class="fa-a">The core overfitting audit — Deflated Sharpe Ratio plus a sealed out-of-sample holdout — is free forever, no account needed. Pro (<b>$149/year</b> or $19/month) lets you issue <b>Verified Reports</b> (signed results you can send to investors) for strategies that pass, and adds the <b>search screener</b>, which tests many versions at once, and <b>saved history</b>. Raising capital? See <a href="/for-managers">Manager Verification</a>.</div>
       </details>
       <details>
         <summary>How do I cancel or get a refund?</summary>
@@ -683,9 +685,10 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var v = VERDICTS[res.verdict] || { color:'var(--faint)', label:res.verdict, blurb:'' };
     var vd = $('verdict'); vd.textContent = v.label; vd.style.background = v.color;
     $('blurb').textContent = v.blurb;
+    $('sampleNote').hidden = !sampleText || $('data').value !== sampleText;
     var oosCls = res.outOfSampleSharpe > 0 ? 'pos' : isFinite(res.outOfSampleSharpe) ? 'neg' : '';
     var m = [
-      ['Deflated Sharpe — P(SR > deflated null)', pctOf(res.deflatedSharpe), res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
+      ['Confidence that it’s more than luck (Deflated Sharpe)', pctOf(res.deflatedSharpe), res.deflatedSharpe>=0.95?'pos':(res.deflatedSharpe<0.5?'neg':'')],
       ['Trials', String(res.nTrials), ''],
       ['In-sample Sharpe', fmt(res.inSampleSharpe), ''],
       ['Out-of-sample Sharpe'+(res.nHoldout ? ' (last '+res.nHoldout.toLocaleString('en-US')+' of '+res.nPeriods.toLocaleString('en-US')+' returns)' : ''), fmt(res.outOfSampleSharpe), oosCls],
@@ -923,11 +926,12 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   // ---- deterministic sample: a mirage (great in-sample, dead out-of-sample) ----
   function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; var t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
   function gauss(rnd){ var u=0,v=0; while(u===0)u=rnd(); while(v===0)v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+  var sampleText = '';
   function loadSample(){
     var rnd = mulberry32(7), n = 800, cut = Math.floor(n*0.65), out = [];
     for(var i=0;i<n;i++){ var mu = i<cut ? 0.0012 : -0.0003; out.push((mu + 0.009*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 500; sampleTrials=true;
+    $('trials').value = 500; sampleTrials=true; sampleText = $('data').value;
     $('freq').value = '252'; box.sample($('data').value); hideNotice(); checkStale();
   }
   // ---- deterministic sample: a GENUINE edge — a persistent drift that survives the sealed holdout, so
@@ -937,7 +941,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     var rnd = mulberry32(113), n = 1200, out = [];
     for(var i=0;i<n;i++){ out.push((0.00068 + 0.0085*gauss(rnd)).toFixed(6)); }
     $('data').value = out.join('\n');
-    $('trials').value = 6; sampleTrials=true;
+    $('trials').value = 6; sampleTrials=true; sampleText = $('data').value;
     $('freq').value = '252'; box.sample($('data').value); hideNotice(); checkStale();
   }
 
@@ -962,7 +966,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
       "<div class='brand'><svg viewBox='0 0 32 32' aria-hidden='true'><rect x='4' y='4' width='24' height='24' rx='6' fill='#e2a13c'/><path d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='#120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg><h1>OverfitGuard</h1></div><p class='sub'>Strategy reality check</p>"+
       "<span class='vd' style='background:"+color+"'>"+res.verdict+"</span>"+
       "<p class='plain'>"+v.blurb+"</p>"+(res.read ? "<p class='sub'>"+esc(res.read)+"</p>" : '')+"<table>"+
-      row('Deflated Sharpe &mdash; P(SR &gt; deflated null)', pctOf(res.deflatedSharpe))+
+      row('Confidence that it&rsquo;s more than luck (Deflated Sharpe)', pctOf(res.deflatedSharpe))+
       row('Trials you tried', res.nTrials)+
       row('Full-sample Sharpe', fmt(res.fullSharpe))+
       row('In-sample Sharpe', fmt(res.inSampleSharpe))+
@@ -1047,7 +1051,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     if(why){ showBanner(why, 'warn'); return; }
     btn.disabled = true; btn.textContent = 'Issuing…';
-    // Send the returns ONCE so OverfitGuard can re-run the audit server-side and sign what it checked
+    // Send the returns ONCE so OverfitGuard can re-run the test server-side and sign what it checked
     // (the server derives the verdict, metrics, and commitment itself — the client can't forge a pass).
     // The returns are used only to generate the signed report and are not stored.
     // Optional issuer-asserted identity/dates ride along; the server labels + binds them (not verified).
@@ -1433,7 +1437,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   function handleCheckoutReturn(){
     if(/[?&]checkout=cancel\b/.test(location.search)){
       track('checkout_cancel');
-      showBanner('Checkout canceled — no charge was made. The free audit above is always available.', 'warn');
+      showBanner('Checkout canceled — no charge was made. The free test above is always available.', 'warn');
       cleanCheckoutUrl(); scrollToPro(); return true;
     }
     if(!/[?&]checkout=success\b/.test(location.search)) return false;
@@ -1464,7 +1468,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
 
   function bootstrapPro(){
     if(!window.OGAuth || !OGAuth.configured()){
-      showProNote('Accounts are launching soon — the free audit above is fully functional today.');
+      showProNote('Accounts are launching soon — the free test above is fully functional today.');
       $('haveAccount').style.display='none';
       paintPro(); return;
     }

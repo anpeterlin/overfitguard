@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About us | OverfitGuard</title>
-<meta name="description" content="Who runs OverfitGuard, how the fee tools and the backtest audit are tested, and what they can’t do.">
+<meta name="description" content="Who runs OverfitGuard, how the strategy test and the return checks are tested, and what they can’t do.">
 <link rel="canonical" href="https://www.overfitguard.com/about">
 <meta property="og:type" content="article">
 <meta property="og:title" content="About OverfitGuard">
-<meta property="og:description" content="Who runs OverfitGuard, how the fee tools and the backtest audit are tested, and what they can’t do.">
+<meta property="og:description" content="Who runs OverfitGuard, how the strategy test and the return checks are tested, and what they can’t do.">
 <meta property="og:url" content="https://www.overfitguard.com/about">
-<meta property="og:image" content="https://www.overfitguard.com/og-adviser.png">
+<meta property="og:image" content="https://www.overfitguard.com/og-returns.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="About OverfitGuard">
-<meta name="twitter:description" content="Who runs OverfitGuard, how the fee tools and the backtest audit are tested, and what they can’t do.">
-<meta name="twitter:image" content="https://www.overfitguard.com/og-adviser.png">
+<meta name="twitter:description" content="Who runs OverfitGuard, how the strategy test and the return checks are tested, and what they can’t do.">
+<meta name="twitter:image" content="https://www.overfitguard.com/og-returns.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='4' width='24' height='24' rx='6' fill='%23e2a13c'/%3E%3Cpath d='M8 21 L15 11 L19 17 L24 9' fill='none' stroke='%23120d05' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="/web/site.css">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"AboutPage","@id":"https://www.overfitguard.com/about#about","name":"About OverfitGuard","description":"Who runs OverfitGuard, how the fee tools and the backtest audit are tested, and what they can’t do.","url":"https://www.overfitguard.com/about","inLanguage":"en","author":{"@id":"https://www.overfitguard.com/about#albert-peterlin"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/","logo":{"@type":"ImageObject","url":"https://www.overfitguard.com/logo.png"}}},
+{"@type":"AboutPage","@id":"https://www.overfitguard.com/about#about","name":"About OverfitGuard","description":"Who runs OverfitGuard, how the strategy test and the return checks are tested, and what they can’t do.","url":"https://www.overfitguard.com/about","inLanguage":"en","author":{"@id":"https://www.overfitguard.com/about#albert-peterlin"},"publisher":{"@type":"Organization","name":"OverfitGuard","url":"https://www.overfitguard.com/","logo":{"@type":"ImageObject","url":"https://www.overfitguard.com/logo.png"}}},
 {"@type":"Person","@id":"https://www.overfitguard.com/about#albert-peterlin","name":"Albert Peterlin","jobTitle":"Founder, Overfitguard, LLC; corporate attorney and compliance executive","worksFor":{"@type":"Organization","name":"Overfitguard, LLC","url":"https://www.overfitguard.com/"},"description":"Corporate attorney and compliance executive who built OverfitGuard; more than 25 years across corporate transactions, business litigation, compliance and auditing, and data privacy.","url":"https://www.overfitguard.com/about","alumniOf":[{"@type":"CollegeOrUniversity","name":"Widener University School of Law"},{"@type":"CollegeOrUniversity","name":"Temple University Beasley School of Law"}],"knowsAbout":["corporate law","business litigation","regulatory compliance","auditing","data privacy","backtest overfitting"]},
 {"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.overfitguard.com/"},{"@type":"ListItem","position":2,"name":"About","item":"https://www.overfitguard.com/about"}]}
 ]}
@@ -56,7 +56,7 @@
 <header class="site"><div class="wrap">
   <a class="brand" href="/"><span class="dot"></span>OverfitGuard</a>
   <nav aria-label="Main">
-    <a href="/backtest">Test a strategy</a>
+    <a href="/web/">Test a strategy</a>
     <a href="/proof">Backtest ads</a>
     <a href="/track-record-check">Track records</a>
     <a href="/fact-sheet">Fact sheets</a>
@@ -72,8 +72,14 @@
   <p class="lead">OverfitGuard tests whether a trading strategy’s results are real, and checks the returns investment firms show their clients. The tools run on your computer, show their working, and say plainly what they don’t cover. We also have a small set of <a href="/sitemap#fees">fee tools</a> for advisers.</p>
   <h2>Who runs it</h2>
   <p>OverfitGuard was built by Albert Peterlin, a corporate attorney and compliance executive with more than 25 years in corporate transactions, litigation, compliance, auditing and data privacy. <a href="#albert">Full background</a>. The company is Overfitguard, LLC, in Texas. It is a small company, run by its owner. We don’t manage money, sell investments, or take a share of anyone’s fees.</p>
-  <h2>How the fee tools are tested</h2>
-  <p>We make up firms with known mistakes, run the tools, and compare the answers with a separate calculation. In those tests the <a href="/fee-check">fee check</a> found all 731 mistakes planted in 200 firms and raised none on the correct fees, and the <a href="/fee-billing">billing tool</a> agreed to the cent on every account of 800 firms. The tests run again on every change to the code. They are our own tests. Nobody outside the company has audited them, and real files vary more, so compare a few accounts by hand before you rely on it. The code is public on <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>.</p>
+  <h2>How the tools are tested</h2>
+  <p>We make up data with a known answer, run the tools, and compare.</p>
+  <ul>
+    <li><b>Strategy test:</b> run on 20,000 made-up strategies with no real edge, it passed about 5% of them. That is the error rate it aims for. <a href="/methods">See the method</a>.</li>
+    <li><b><a href="/track-record-check">Track record check</a>:</b> it caught all 500 mistakes planted in 1,000 made-up ads and raised none on the 500 correct ones.</li>
+    <li><b>Fee tools:</b> the <a href="/fee-check">fee check</a> found all 731 mistakes planted in 200 made-up firms and raised none on the correct fees, and the <a href="/fee-billing">billing tool</a> agreed to the cent with a separate calculation on every account of 800 firms.</li>
+  </ul>
+  <p>These are our own tests. Nobody outside the company has audited them, and real files vary more, so compare a few numbers by hand before you rely on a result. The code is public on <a href="https://github.com/anpeterlin/overfitguard">GitHub</a>.</p>
   <p><a href="/your-data">What happens to your data</a> &middot; <a href="/help">Questions and answers</a> &middot; <a href="/contact">Contact us</a></p>
 
   <h2 id="albert">Albert Peterlin</h2>
@@ -81,13 +87,13 @@
     <p class="entity"><strong>Background:</strong> more than 25 years as a corporate attorney and in-house compliance executive, across corporate transactions, business litigation, compliance and auditing, and data privacy. J.D., Widener University School of Law; LL.M. (Trial Advocacy), Temple University Beasley School of Law. Attorney in good standing, Pennsylvania and Maryland (admitted before the U.S. Supreme Court). ISO 37001 Lead Auditor (PECB); Certified Information Privacy Professional/Europe (CIPP/E), IAPP. Overfitguard, LLC is not a law firm, and using OverfitGuard does not make you a client of an attorney.</p>
     <p class="entity">The tool is built and maintained by <strong>Overfitguard, LLC</strong>, a Texas limited liability company, with <a href="/terms">standard terms</a> and a published <a href="/privacy">privacy policy</a>, reachable at <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>, by phone at <a href="tel:+16824471212">(682) 447-1212</a>, or by mail at 1710 Keller Parkway #2501, Keller, TX 76248.</p>
 
-  <h2 id="audit">The backtest audit</h2>
-  <p>The backtest audit tests whether a trading strategy’s past results are real or luck. It is open source, and you can check its answers yourself. <a href="/trust">Why you can check it without trusting us</a>.</p>
+  <h2 id="audit">The strategy test</h2>
+  <p>The strategy test checks whether a trading strategy’s past results are real or luck. It is open source, and you can check its answers yourself. <a href="/trust">Why you can check it without trusting us</a>.</p>
 </main>
 
 <footer class="site"><div class="wrap">
   <div class="cols">
-    <div><b>Strategies and returns</b><a href="/backtest">Test a strategy</a><a href="/proof">Backtest check</a><a href="/track-record-check">Track record check</a><a href="/fact-sheet">Fact sheet builder</a><a href="/methods">Methods</a></div>
+    <div><b>Strategies and returns</b><a href="/web/">Test a strategy</a><a href="/proof">Backtest check</a><a href="/track-record-check">Track record check</a><a href="/fact-sheet">Fact sheet builder</a><a href="/backtest">How the strategy test works</a><a href="/methods">Methods</a></div>
     <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
     <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
     <div><b>More</b><a href="/for-managers">For managers</a><a href="/for-allocators">For allocators</a><a href="/learn">Free course</a><a href="/sitemap">All pages</a></div>

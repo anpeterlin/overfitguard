@@ -352,7 +352,7 @@ test("homepage desktop nav is lean and names both audiences", () => {
   const nav = home.slice(home.indexOf("<nav>"), home.indexOf("</nav>"));
   const desktop = [...nav.matchAll(/class="nav-hide" href="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(desktop.includes("/for-managers") && desktop.includes("/for-allocators"), "desktop nav must link both audiences");
-  assert.ok(desktop.length <= 7 && desktop.includes("/"), `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
+  assert.ok(desktop.length <= 7 && desktop.includes("/#who"), `desktop nav should stay lean enough not to wrap (has ${desktop.length})`);
 });
 
 test("nothing on the site, in the emails or in the policies offers or requires a call", () => {
@@ -470,7 +470,7 @@ test("status badges use --on-status (dark text in dark mode), in-text links are 
 test("branded 404 page routes lost visitors to the adviser home, their account, the audit and allocators", () => {
   const h = read("404.html");
   assert.match(h, /<meta name="robots" content="noindex">/);
-  for (const id of ['id="nf-home" href="/"', 'id="nf-account" href="/account"', 'id="nf-app" href="/backtest"', 'id="nf-help" href="/help"', 'id="nf-verify" href="/for-allocators"']) assert.ok(h.includes(id), `404 missing ${id}`);
+  for (const id of ['id="nf-home" href="/"', 'id="nf-account" href="/account"', 'id="nf-app" href="/web/"', 'id="nf-help" href="/help"', 'id="nf-verify" href="/for-allocators"']) assert.ok(h.includes(id), `404 missing ${id}`);
   assert.ok(h.includes('href="/web/legal.css"'), "404 must use absolute asset paths");
 });
 
@@ -509,7 +509,7 @@ test("app and legal pages declare canonical URLs", () => {
 
 test("app: quick-start actions sit right under the headline (mobile visitors reach the tool on screen one)", () => {
   const h = read("web/index.html");
-  const h1 = h.indexOf("<h1>Is your backtest a real edge, or a mirage?</h1>");
+  const h1 = h.indexOf("<h1>Is your trading strategy real, or just lucky?</h1>");
   const q = h.indexOf('<div class="quick" id="quickStart">');
   assert.ok(h1 > 0 && q > h1 && q - h1 < 200, "quick-start row must directly follow the h1");
   assert.ok(h.includes('id="quickSample"') && h.includes('id="quickPaste" href="#data"'), "quick-start buttons");
