@@ -1,5 +1,6 @@
 """Files people really have. Each case here once produced a confident verdict about the wrong numbers."""
 import json
+import math
 import shutil
 import subprocess
 from datetime import date, timedelta
@@ -1237,3 +1238,37 @@ def test_words_about_another_part_of_the_file_say_nothing_about_the_returns(tmp_
     assert _same(_table(tmp_path, *two, column="Live Performance")).notes == []
     assert _table(tmp_path, *two, column="Hypothetical Backtest").notes == [
         "'Hypothetical Backtest' stands above 60 returns, from January 2014 to December 2018."]
+
+
+def test_funds_in_one_daily_file_are_chosen_from_and_their_prices_never_added_up(tmp_path):
+    days = pd.bdate_range("2024-01-01", periods=120)
+    values = [[round(20 + 30 * k + math.sin(i + k) + i / 50, 4) for i in range(120)] for k in (0, 1)]
+    tickers = ("ACGR", "ACVL")
+    for head, names in (("Date,Fund Name,Ticker,NAV", ("Growth,ACGR", "Value,ACVL")), ("Date,Ticker,NAV", tickers),
+                        ("Date,Symbol,Market Value", tickers), ("Date,Ticker,Daily Return", tickers)):
+        for late in (0, 40):
+            rows = [f"{d:%Y-%m-%d},{names[k]},{values[k][i]}" for i, d in enumerate(days) for k in (0, 1)
+                    if k == 0 or i >= late]
+            with pytest.raises(SystemExit) as asked:
+                _table(tmp_path, head, *rows)
+            assert "rows for 2 names" in str(asked.value) and "--name all" not in str(asked.value)
+            one = _table(tmp_path, head, *rows, name=names[1].split(",")[0])
+            assert not one.trades and one.frame.iloc[:, 0].tolist() == values[1][late:]
+
+
+def test_numbers_of_accounts_that_change_over_time_are_asked_about(tmp_path):
+    for head in ("Portfolio Code", "Account Number", "Fund ID"):
+        rows = [f"Date,{head},Net Return", *(f"{d:%Y-%m-%d},{1001 if i < 30 else 1002},{x}%"
+                                             for i, (d, x) in enumerate(zip(ENDS, SIXTY)))]
+        with pytest.raises(SystemExit, match="change over time"):
+            _table(tmp_path, *rows)
+        _same(_table(tmp_path, *rows, name="all"))
+
+
+def test_setups_that_share_a_day_can_be_added_up(tmp_path):
+    days = pd.bdate_range("2024-01-01", periods=150)
+    rows = [f"{d:%Y-%m-%d},{s},{math.sin(i * 1.7 + k):.2f}%" for i, d in enumerate(days)
+            for k, s in enumerate(("Breakout", "Fade", "Trend")) if (i * 7 + k * 5) % 11 > 3]
+    with pytest.raises(SystemExit, match="added up by day, add --name all"):
+        _table(tmp_path, "Date,Setup,Return", *rows)
+    assert _table(tmp_path, "Date,Setup,Return", *rows, name="all").trades == len(rows)

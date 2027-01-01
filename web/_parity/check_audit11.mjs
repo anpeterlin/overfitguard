@@ -63,3 +63,25 @@ test("the fact sheet and the track record check call returns unreal only when th
   const bench = file(`Year,${MON}`, years(B), "", "Growth of a hypothetical $10,000 investment is shown on page 2."), hypo = file("Hypothetical Blend", `Year,${MON}`, years(B)); assert.deepEqual(notes(sheet(both(""), { bench })), []); const h = notes(sheet(both(""), { bench: hypo })); assert.equal(h.length, 1); assert.equal(h[0][0], "check"); assert.doesNotMatch(h[0].join(" "), /aren’t real/);
   assert.deepEqual(notes(sheet(both(",Hypothetical 60/40 Benchmark", (i) => pct(B[i])))).map((x) => x[0]), ["check"]);
 });
+
+const DAYS = Array.from({ length: 980 }, (_, i) => new Date(Date.UTC(2023, 0, 3 + i))).filter((d) => d.getUTCDay() % 6).map((d) => d.toISOString().slice(0, 10)), D = (i, k) => +(0.05 + 0.7 * Math.sin(i * 1.7 + k) + 0.3 * Math.cos(i * 0.61 + 2 * k)).toFixed(2);
+const family = (head, cells, late = 250, price) => { const x = [25, 48]; return [head, ...DAYS.flatMap((d, i) => [0, 1].filter((k) => !k || i >= late).map((k) => { x[k] *= 1 + D(i, k) / 100; return [d, ...cells[k], price ? x[k].toFixed(4) : D(i, k) + "%"].join(","); }))].join("\n"); };
+test("two funds in one daily file: one is chosen, prices are never added up, and a fund is no list of trades", async () => {
+  const T1 = [["ACGR"], ["ACVL"]], F2 = [["Acme Growth ETF", "ACGR"], ["Acme Value ETF", "ACVL"]];
+  for (const [head, cells, price] of [["Date,Fund Name,Ticker,NAV", F2, 1], ["Date,Ticker,NAV", T1, 1], ["Date,Symbol,Market Value", T1, 1], ["Date,Strategy,Ending Value", T1, 1], ["Date,Ticker,Daily Return", T1, 0]]) for (const late of [0, 250]) {
+    const text = family(head, cells, late, price), n = I.parseInput(text).names; assert.ok(n.ask && !n.sums, head); assert.deepEqual(n.list.map((x) => x.n), [DAYS.length, DAYS.length - late]);
+    const own = I.parseInput(text, null, 1); assert.ok(!own.trades); assert.equal(own.tradeLog, false, head); assert.equal(own.values.length, DAYS.length - late);
+  }
+  const r = await p.go("w.csv", family("Date,Ticker,Daily Return", T1), choose("ACVL")); reads(r, DAYS.slice(250).map((_, i) => D(i + 250, 1))); assert.match(signed(r).join(" "), /The issuer chose the rows where “Ticker” is “ACVL”\. Not included: “ACGR”\./); assert.doesNotMatch(r.read, /trades|weekdays/);
+  const pnl = ["Date,Strategy,Daily P&L", ...DAYS.flatMap((d, i) => [`${d},Momentum,${100 * D(i, 0)}`, `${d},Carry,${100 * D(i, 1)}`])].join("\n"), all = I.parseInput(pnl, null, "all"); assert.ok(I.parseInput(pnl).names.sums); assert.equal(all.trades, 0, "the daily result of each strategy is no list of trades"); assert.equal(I.parseInput(pnl, null, 0).tradeLog, false); assert.ok(Math.abs(all.values[0] - 100 * (D(0, 0) + D(0, 1))) < 1e-9);
+});
+test("a file with only a date, a setup and a return offers all of the setups, added up by day, and stays a list of trades", () => {
+  const rows = (head, skip) => [head, ...DAYS.slice(0, 200).flatMap((d, i) => ["Breakout", "Fade", "Trend"].filter((_, k) => (i * 7 + k * 5) % 11 >= skip).map((s, k) => `${d},${s},${D(i, k)}%`))].join("\n");
+  for (const skip of [3, 6]) { const a = I.parseInput(rows("Date,Setup,Return", skip)); assert.ok(a.names.ask && a.names.sums); for (const who of ["all", 1]) assert.equal(I.parseInput(rows("Date,Setup,Return", skip), null, who).tradeLog, true); const b = I.parseInput(rows("Date,Strategy,Return", skip)); assert.ok(b.names.ask && b.names.sums); }
+});
+test("account or portfolio numbers that change over time are asked about and signed", async () => {
+  for (const head of ["Portfolio Code", "Account Number", "Fund ID"]) {
+    const t = file(`Date,${head},Net Return`, R.map((x, i) => `${day(i)},${i < 50 ? 1001 : 1002},${pct(x)}`)), r = await p.go("codes.csv", t, choose("All of the rows")); reads(r); assert.match(signed(r).join(" "), /The rows of the file have more than one name, one after the other: “1001” and “1002”\. The issuer says that they are one record\./);
+  }
+  const same = I.parseInput(file("Date,Fund No,Net Return", R.map((x, i) => `${day(i)},1001,${pct(x)}`))); assert.ok(!(same.names && same.names.ask)); assert.equal(same.values.length, N);
+});

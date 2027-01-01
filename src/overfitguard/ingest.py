@@ -734,6 +734,7 @@ class _Label(NamedTuple):
     words: bool
     whole: bool
     poor: bool      # a ticker, a status, a part of the calendar: a name only when nothing else tells the rows apart
+    code: bool = False      # account or portfolio numbers
 
 
 class _Names(NamedTuple):
@@ -745,6 +746,8 @@ class _Names(NamedTuple):
     renamed: bool
     fact: bool
     panel: bool
+    twice: bool      # one name has several rows on a day
+    gaps: bool      # the names don't all have a row for each day
 
 
 class Name(NamedTuple):
@@ -770,7 +773,7 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     def repeats(some: list[_Label]) -> int:
         return len(at) - len({(raw[i].strip(), *(x.cells[i] for x in some)) for i in at})
 
-    def add(cells, head, c, strong, poor=False):
+    def add(cells, head, c, strong, poor=False, code=False):
         here = [cells[i] for i in at]
         said, kinds = [v for v in here if v], set(here)
         few = len(kinds) <= 0.2 * len(at)
@@ -780,7 +783,7 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
                     or all(map(_STATE.fullmatch, said))
                     or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said))
         labels.append(_Label(cells, len(kinds), head, c, strong, any(re.search("[A-Za-z]{2}", v) for v in said),
-                             len(said) >= 0.95 * len(at), poor))
+                             len(said) >= 0.95 * len(at), poor, code))
 
     twice, slack = repeats([]), int(0.05 * len(at))
     for c in range(max(map(len, data))):
@@ -794,11 +797,12 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         strong = not h or bool(_NAMED.search(h)) and not _NO_NAME.search(h)
         if not some:
             continue
-        if sum(map(_is_number, some)) > len(some) / 2:
+        digits = sum(map(_is_number, some)) > len(some) / 2
+        if digits:
             if not _id_column(cells, h, raw):
                 continue
             poor = poor or not _NAMED.search(h) and not _CODE.match(h)
-        add(cells, h, c, strong, poor)
+        add(cells, h, c, strong, poor, digits and bool(_NAMED.search(h)))
         if strong and h and len(some) < n and cells[at[0]]:      # typed once, above its other rows
             last, down = "", []
             for v in cells:
@@ -830,6 +834,13 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     def panel(some):
         return len(at) > 0.9 * len({tuple(x.cells[i] for x in some) for i in at}) * len({raw[i].strip() for i in at})
 
+    def steady(some):      # one row for each day from first to last, as a fund has: the trades of a day come and go
+        place = {d: i for i, d in enumerate(dict.fromkeys(raw[i].strip() for i in at))}
+        by: dict[tuple, list[int]] = {}
+        for i in at:
+            by.setdefault(tuple(x.cells[i] for x in some), []).append(place[raw[i].strip()])
+        return sum(len(v) for v in by.values() if len(v) > 19 and len(v) > 0.9 * (max(v) - min(v) + 1)) > 0.9 * len(at)
+
     good = [x for x in labels if not x.poor]
     pick: list[_Label] = []
     if twice > slack or twice and any(x.strong for x in good):
@@ -839,7 +850,8 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
             # trades of some days.
             pick = tell(labels)
             order, up, down, _ = _read_days([raw[i] for i in at])
-            if pick and spacing_of(list(set(order)))[0] == 252 and not (up and down) and not panel(pick):
+            if pick and spacing_of(list(set(order)))[0] == 252 and not (up and down) and not panel(pick) \
+                    and not steady(pick):
                 pick = []
     elif not twice:
         in_time = [i for _, i in sorted(zip(_read_days([raw[i] for i in at])[0], at))]
@@ -847,7 +859,8 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         def runs(x):
             return 1 + sum(x.cells[a] != x.cells[b] for a, b in zip(in_time, in_time[1:]))
 
-        pick = sorted((x for x in good if x.whole and x.words and (x.strong or runs(x) == x.count and x.count < 7)),
+        pick = sorted((x for x in good if x.whole and (x.words or x.code) and (
+                          x.strong or runs(x) == x.count and x.count < 7)),
                       key=lambda x: (not x.strong, x.count))[:1]
     if not pick:
         return None
@@ -859,24 +872,53 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     if not twice:
         names.sort(key=lambda x: x.first)
     return _Names([x.head for x in pick], [x.at for x in pick], names, not twice,
-                  not twice and not pick[0].strong, panel(pick))
+                  not twice and not pick[0].strong, panel(pick), repeats(pick) > 0.02 * len(at),
+                  not steady(pick))
 
 
-def _journal(found: _Names, header: list[str] | None, days: list[int | None]) -> tuple[bool, bool]:
+_OWNED = re.compile(r"\b(accounts?|acct|portfolios?|composites?|funds?|clients?|households?|family|entity|partnership|"
+                    r"ticker|class|series)\b", re.IGNORECASE)
+_PROFIT = re.compile("pnl|p ?& ?l|p/l|profit")
+_RESULTS = re.compile(r"\breturns?\b|\brets?\b|performance|%|percent|\bpct\b|pnl|p ?& ?l|p/l|profit|\bresults?\b|"
+                      r"\bgains?\b|\bloss\b|\bamount\b")
+_TRADE_LIST = re.compile(r"\b(entry|exit|qty|quantity|contracts|lots?|commissions?|setups?|playbook|patterns?|"
+                         r"sessions?|tags?)\b|^(side|direction|action|shares)$|^(opened|closed?|open) "
+                         r"(date|time|price)$|^trade (#|no\.?|number|id|time|price)$")
+
+
+def _is_value(head: str) -> bool:
+    """A price, a NAV or the value of an account: never added up, whatever the rows are."""
+    return 5 <= _column_rank(head) < 8 or bool(re.search(r"\b(market|ending|closing|opening|beginning) value\b", head))
+
+
+def _trade_rows(found: _Names, header: list[str], data: list[_Row]) -> bool:
+    """Are the rows of these names the trades of some days, and not one result for each day? Headings say it (entry,
+    quantity, setup), or several rows of one name on a day, or what was traded, unless each name has its own, as a fund
+    has its ticker."""
+    if found.twice or any(map(_TRADE_LIST.search, header)):
+        return True
+    for c, h in enumerate(header):
+        if c in found.cols or not _TRADED.search(h) or re.search(
+                r"date|time|\b(currency|ccy|sector|asset class|exchange|market)\b", h) or found.panel and not any(
+                    map(_PROFIT.search, header)):
+            continue
+        has = [{data[i][c] for i in x.rows if c < len(data[i]) and data[i][c]} for x in found.names]
+        if any(len(v) > 1 for v in has) or sum(map(len, has)) > len(set().union(*has)):
+            return True
+    return False
+
+
+def _journal(found: _Names, header: list[str] | None, days: list[int | None], data: list[_Row]) -> tuple[bool, bool]:
     """(Can the results of all the names be added up by day? Is the file a journal of trades, with a name for each,
     such as its setup?) Such a file hides losses on open trades, whichever name is chosen."""
     if found.renamed or not header or spacing_of(list({d for d in days if d is not None}))[0] not in (252, None):
         return False, False
-    percent = re.compile("%|percent|pct")
-    money = any(_column_rank(h) < 5 and re.search("pnl|p ?& ?l|p/l|profit", h) and not percent.search(h)
-                for h in header) and not any(_IS_RETURN.search(h) or _column_rank(h) < 5 and percent.search(h)
-                                             for h in header)
-    sums = money or not found.panel and any(
-        _TRADED.search(h) and not re.search(r"date|time|\b(currency|ccy|sector|asset class|exchange|market)\b", h)
-        or re.search(r"\b(qty|quantity|shares|contracts|entry|exit)\b", h) for h in header)
-    return sums, sums and not (found.panel and any(re.search(
-        r"\b(accounts?|acct|portfolio|composite|fund|client|household|family|entity|partnership)\b", h)
-        for h in found.heads))
+    percent, trades = re.compile("%|percent|pct"), _trade_rows(found, header, data)
+    money = any(_PROFIT.search(h) and not percent.search(h) for h in header) and not any(
+        _IS_RETURN.search(h) or _column_rank(h) < 5 and percent.search(h) for h in header)
+    sums = any(_RESULTS.search(h) and not _is_value(h) for h in header) and (
+        trades or money or found.gaps and not any(map(_OWNED.search, found.heads)))
+    return sums, sums and trades and not (found.panel and any(map(_OWNED.search, found.heads)))
 
 
 def _chosen(found: _Names, name: str | None, path: str, sums: bool) -> tuple[list[int], str]:
@@ -2442,7 +2484,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
     unused = [Left(_row_text(r), "money in or out, not a result", r.line) for r in before
               if id(r) not in kept and any(map(_CASH_MOVE.match, r))]
     unused += [Left(_row_text(r), "figures about the record", r.line) for r in tail]
-    hold, notes, every, renamed = [], [], data, None
+    hold, notes, every, renamed, added = [], [], data, None, False
     if split:
         cols = [list(c) for c in zip(*data)]
         used, raw, _ = _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols], header)
@@ -2457,7 +2499,8 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
                                                         header)[0], raw, over[0] if len(over) == 1 else "")
             if found:
                 days = _read_days([v if _is_date(v) else "" for v in raw])[0]
-                sums_up, journal = _journal(found, header, days)
+                sums_up, journal = _journal(found, header, days, data)
+                added = sums_up and (name or "").strip().lower() == "all"
                 keep, note = _chosen(found, name, path, sums_up)
                 hold, trades = [] if found.fact else found.cols, trades or journal
                 notes, renamed = [note], found.cols[0] if found.fact else None
@@ -2503,7 +2546,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
         return out
 
     for i in range(width):
-        if i in used or i in hold or not filled[i]:
+        if i in used or i in hold or not filled[i] or added and header and _is_value(header[i]):
             continue
         if width > 2 and header and (_NAMED.search(header[i]) or _CODE.match(header[i])) and _id_column(
                 ["" if _BLANK.match(v) else v for v in cols[i]], header[i], raw):
@@ -2584,7 +2627,7 @@ def read_table(path: str, column: str | None = None, name: str | None = None, fi
                          f"{date(1970, 1, 1) + timedelta(days=eg):%Y-%m-%d}, and there is no telling which belong "
                          "together. Keep one record, or add a column that names the record of each row.")
     dates, said = _index(days), []
-    if len(days) > 1 and (trades or (len(days) - 1 - up - down) > 0.1 * (len(days) - 1)):
+    if len(days) > 1 and (trades or added or (len(days) - 1 - up - down) > 0.1 * (len(days) - 1)):
         if down and not up:
             frame, dates = frame.iloc[::-1].reset_index(drop=True), dates[::-1]
         elif down:

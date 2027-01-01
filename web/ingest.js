@@ -1068,14 +1068,14 @@
     var raw = found.raw, n = data.length, at = []; if (!raw || n < 4) return null;
     data.forEach(function (r, i) { if (isDay(raw[i])) at.push(i); }); if (at.length < 4) return null;
     var repeats = function (key) { var seen = {}, k = 0; at.forEach(function (i) { var x = String(raw[i]).trim() + '\n' + key(i); if (seen[x]) k++; seen[x] = 1; }); return k; }, twice = repeats(function () { return ''; }), slack = Math.floor(0.05 * at.length), labels = [];
-    var add = function (v, head, c, strong, poor) { var d = {}, plain = at.filter(function (i) { return v[i]; }).map(function (i) { return v[i]; }); at.forEach(function (i) { d[v[i]] = 1; }); var k = Object.keys(d).length;
+    var add = function (v, head, c, strong, poor, code) { var d = {}, plain = at.filter(function (i) { return v[i]; }).map(function (i) { return v[i]; }); at.forEach(function (i) { d[v[i]] = 1; }); var k = Object.keys(d).length;
       if (k < 2 || k > 0.6 * at.length || plain.every(looksLikeDate)) return; poor = poor || !strong && k > 0.2 * at.length && Object.keys(d).filter(statistic).length > 0.5 * k || plain.every(function (x) { return STATE.test(x); }) || plain.every(function (x) { return CALENDAR.test(x) || looksLikeDate(x); });
-      labels.push({ v: v, d: k, head: head, col: c, strong: strong, poor: !!poor, words: plain.some(function (x) { return /[a-z]{2}/i.test(x); }), whole: plain.length >= 0.95 * at.length }); };
+      labels.push({ v: v, d: k, head: head, col: c, strong: strong, poor: !!poor, code: !!code, words: plain.some(function (x) { return /[a-z]{2}/i.test(x); }), whole: plain.length >= 0.95 * at.length }); };
     for (var c = 0; c < ncol; c++) {
       var h = header && header[c] || ''; if (found.cols.indexOf(c) >= 0) continue; var poor = TRADED.test(h) || FACT.test(h);
       var v = data.map(function (r) { var x = r[c] === undefined || BLANK.test(r[c]) ? '' : String(r[c]).trim(); return x.replace(/\s*[*\u2020\u2021]+$/, ''); }), f = v.filter(Boolean), num = f.filter(function (x) { return isFinite(cleanNum(x)); }).length; if (!f.length) continue;
       var strong = !header || !h || NAMED.test(h) && !/benchmark|index|\b(number|no\.?) of|# of|\btype\b/.test(h); if (num > 0.5 * f.length) { if (!idColumn(v, h, raw)) continue; if (!NAMED.test(h) && !CODE.test(h)) poor = true; }
-      add(v, header && heads[c] || '', c, strong, poor);
+      add(v, header && heads[c] || '', c, strong, poor, num > 0.5 * f.length && NAMED.test(h));
       if (strong && h && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong, poor); }      // typed once, above its other rows
     }
     var part = title || '', starts = 0, own = data.map(function (r, i) { var t = r.filter(function (x) { return x !== '' && x !== undefined; }); if (!isDay(raw[i]) && t.length === 1 && !numeric(t[0]) && t[0].length < 80 && at[at.length - 1] > i) { part = t[0]; starts++; } return part; }); if (starts) add(own, null, -1, true);
@@ -1086,19 +1086,35 @@
       return pick;
     }, good = labels.filter(function (l) { return !l.poor; }), panel = function (ls) { var names = {}; at.forEach(function (i) { names[ls.map(function (l) { return l.v[i]; }).join('\n')] = 1; }); return at.length > 0.9 * Object.keys(names).length * Object.keys(every).length; };
     at.forEach(function (i) { every[String(raw[i]).trim()] = 1; });
+    // Has each name one row for each day from its first to its last, as a fund has? The trades of a day come and go.
+    var steady = function (ls) {
+      var dates = Object.keys(every), place = {}, by = {}, fine = 0; dates.forEach(function (d, i) { place[d] = i; }); at.forEach(function (i) { var k = ls.map(function (l) { return l.v[i]; }).join('\n'), x = place[String(raw[i]).trim()], b = by[k] = by[k] || { n: 0, lo: x, hi: x }; b.n++; b.lo = Math.min(b.lo, x); b.hi = Math.max(b.hi, x); });
+      Object.keys(by).forEach(function (k) { var b = by[k]; if (b.n > 19 && b.n > 0.9 * (b.hi - b.lo + 1)) fine += b.n; }); return fine > 0.9 * at.length;
+    };
     if (twice > slack || twice && good.some(function (l) { return l.strong; })) {
       pick = tell(good);
       // A column of tickers, or of anything else, still says which rows belong together, unless they are the trades of some days.
-      if (!pick && twice > slack) { var order = readDays(at.map(function (i) { return raw[i]; })); pick = tell(labels); if (pick && spacingOf(order.days.filter(function (d, i) { return order.days.indexOf(d) === i; })).ppy === 252 && !(order.up && order.down) && !panel(pick)) pick = null; }
+      if (!pick && twice > slack) { var order = readDays(at.map(function (i) { return raw[i]; })); pick = tell(labels); if (pick && spacingOf(order.days.filter(function (d, i) { return order.days.indexOf(d) === i; })).ppy === 252 && !(order.up && order.down) && !panel(pick) && !steady(pick)) pick = null; }
     } else if (!twice) {
       var rd = readDays(at.map(function (i) { return raw[i]; })).days, inTime = at.map(function (i, k) { return { i: i, d: rd[k] }; }).sort(function (a, b) { return a.d - b.d; }), runs = function (l) { var k = 0; inTime.forEach(function (x, j) { if (!j || l.v[x.i] !== l.v[inTime[j - 1].i]) k++; }); return k; };
-      pick = good.filter(function (l) { return l.whole && l.words && (l.strong || runs(l) === l.d && l.d < 7); }).sort(function (a, b) { return b.strong - a.strong || a.d - b.d; }).slice(0, 1); if (!pick.length) pick = null;
+      pick = good.filter(function (l) { return l.whole && (l.words || l.code) && (l.strong || runs(l) === l.d && l.d < 7); }).sort(function (a, b) { return b.strong - a.strong || a.d - b.d; }).slice(0, 1); if (!pick.length) pick = null;
     }
     if (!pick) return null;
     var by = {}, list = []; data.forEach(function (r, i) { if (!isDay(raw[i])) return; var cells = pick.map(function (l) { return l.v[i]; }), k = cells.join('\n'); if (!by[k]) list.push(by[k] = { cells: cells, name: cells.filter(Boolean).join(', ') || 'Rows without a name', at: [], rows: {} }); by[k].at.push(i); by[k].rows[i] = 1; });
     var rd2 = readDays(raw.map(function (x) { return isDay(x) ? x : ''; })).days; list.forEach(function (x) { var d = x.at.map(function (i) { return rd2[i]; }).filter(isFinite).sort(function (a, b) { return a - b; }), iso = function (y) { return isFinite(y) ? new Date(y).toISOString().slice(0, 10) : ''; }; x.n = x.at.length; x.from = iso(d[0]); x.to = iso(d[d.length - 1]); delete x.at; });
     if (!twice) list.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
-    return { heads: pick.map(function (l) { return l.head; }), cols: pick.map(function (l) { return l.col; }), list: list, renamed: !twice, fact: !twice && !pick[0].strong, panel: panel(pick) };
+    return { heads: pick.map(function (l) { return l.head; }), cols: pick.map(function (l) { return l.col; }), list: list, renamed: !twice, fact: !twice && !pick[0].strong, panel: panel(pick), twice: repeats(function (i) { return pick.map(function (l) { return l.v[i]; }).join('\n'); }) > 0.02 * at.length, gaps: !steady(pick), rowOf: pick.map(function (l) { return l.v; }) };
+  }
+  var OWNED = /\b(accounts?|acct|portfolios?|composites?|funds?|clients?|households?|family|entity|partnership|ticker|class|series)\b/i, PROFIT = /pnl|p ?& ?l|p\/l|profit/, RESULTS = /\breturns?\b|\brets?\b|performance|%|percent|\bpct\b|pnl|p ?& ?l|p\/l|profit|\bresults?\b|\bgains?\b|\bloss\b|\bamount\b/;
+  /** A price, a NAV or the value of an account: never added up, whatever the rows are. */
+  function isValue(h) { var r = columnRank(h); return r >= 5 && r < 8 || /\b(market|ending|closing|opening|beginning) value\b/.test(h); }
+  /** Are the rows of these names the trades of some days, and not one result for each day? Headings say it (entry, quantity, setup), or several rows of one name on a day, or what was traded, unless each name has its own, as a fund has its ticker. */
+  function journal(names, header, data) {
+    if (names.twice || header.some(function (h) { return /\b(entry|exit|qty|quantity|contracts|lots?|commissions?|setups?|playbook|patterns?|sessions?|tags?)\b|^(side|direction|action|shares)$|^(opened|closed?|open) (date|time|price)$|^trade (#|no\.?|number|id|time|price)$/.test(h); })) return true;
+    return header.some(function (h, c) {
+      if (names.cols.indexOf(c) >= 0 || /date|time/.test(h) || !TRADED.test(h) || /\b(currency|ccy|sector|asset class|exchange|market)\b/.test(h) || names.panel && !header.some(function (x) { return PROFIT.test(x); })) return false;
+      var of = {}, owner = {}, own = true; data.forEach(function (r, i) { var k = names.rowOf.map(function (v) { return v[i]; }).join('\n'), x = r[c] || ''; if (!x) return; if (of[k] !== undefined && of[k] !== x || owner[x] !== undefined && owner[x] !== k) own = false; of[k] = x; owner[x] = k; }); return !own;
+    });
   }
   /** In a sentence, quoting only what stands in the file: where “Portfolio” is “Smith IRA”. */
   function nameWords(heads, cells) {
@@ -1250,9 +1266,9 @@
     }
     // A journal of trades with a name for each, such as its setup: the results of a day add up, and losses on open trades are hidden whichever name is chosen.
     if (names && !names.renamed && header) {
-      var each = readDays(findDates(data, header, ncol).raw).days, often = spacingOf(each.filter(function (d, i) { return isFinite(d) && each.indexOf(d) === i; })).ppy, money = header.some(function (h) { return columnRank(h) < 5 && /pnl|p ?& ?l|p\/l|profit/.test(h) && !/%|percent|pct/.test(h); }) && !header.some(function (h) { return isReturn(h) || columnRank(h) < 5 && /%|percent|pct/.test(h); });
-      names.sums = (often === 252 || often === null) && (money || !names.panel && header.some(function (h) { return !/date|time/.test(h) && TRADED.test(h) && !/\b(currency|ccy|sector|asset class|exchange|market)\b/.test(h) || /\b(qty|quantity|shares|contracts|entry|exit)\b/.test(h); }));
-      if (names.sums && !(names.panel && names.heads.some(function (h) { return /\b(accounts?|acct|portfolio|composite|fund|client|household|family|entity|partnership)\b/i.test(h || ''); }))) listed = true;
+      var each = readDays(findDates(data, header, ncol).raw).days, often = spacingOf(each.filter(function (d, i) { return isFinite(d) && each.indexOf(d) === i; })).ppy, trades = journal(names, header, data);
+      names.sums = (often === 252 || often === null) && header.some(function (h) { return RESULTS.test(h) && !isValue(h); }) && (trades || names.gaps && !OWNED.test(names.heads.join(' ')) || header.some(function (h) { return PROFIT.test(h) && !/%|percent|pct/.test(h); }) && !header.some(function (h) { return isReturn(h) || columnRank(h) < 5 && /%|percent|pct/.test(h); }));
+      if (names.sums && trades && !(names.panel && OWNED.test(names.heads.join(' ')))) listed = true;
     }
     if (names) {
       var one = who === 'all' && (names.renamed || names.sums) || names.fact ? null : names.list[who] || (names.renamed ? null : names.list[0]), all = names.list, days = one ? null : readDays(findDates(data, header, ncol).raw).days;
@@ -1267,9 +1283,9 @@
     var found = findDates(data, header, ncol), dates = found.raw, notReturns = found.cols;
 
     var c, list = [], choices = [], counts = function (c) { return rowNumber(column(c).filter(function (x, i) { return x && (isFinite(cleanNum(x)) || data[i].filter(Boolean).length > 1); }).map(cleanNum), header && header[c] || ''); }, tell = function (c, why) { unused.push({ col: c, text: header && rows[head][c] || '', why: why }); };
-    var edge = 0; while (edge < ncol - 1 && !column(edge).some(Boolean)) edge++;      // a sheet may begin with empty columns
+    var added = !!names && names.sums && !names.ask && !names.chosen, edge = 0; while (edge < ncol - 1 && !column(edge).some(Boolean)) edge++;      // a sheet may begin with empty columns
     for (c = 0; c < ncol; c++) {
-      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0) continue;
+      if (notReturns.indexOf(c) >= 0 || names && names.cols.indexOf(c) >= 0 || added && header && isValue(header[c] || '')) continue;
       if (c === edge && ncol > edge + 1 && counts(c)) { tell(c, 'row numbers'); continue; }
       if (ncol > 2 && (header && NAMED.test(header[c] || '') || CODE.test(header && header[c] || '')) && idColumn(column(c).map(function (v) { return v === undefined || BLANK.test(v) ? '' : v; }), header[c] || '', dates)) { tell(c, 'account numbers or codes, not returns'); continue; }
       if (yesNo(header && rows[head][c], column(c))) continue;      // a flag beside each return
@@ -1316,9 +1332,9 @@
     // Months or weeks that come several times are several records, not trades to add up, and nothing says which is which.
     var met = {}, again = null, once = rd.days.filter(function (d) { if (met[d]) { again = again || d; return false; } return met[d] = true; }), wide = spacingOf(once);
     if (!perTrade && once.length > 3 && pts.length - once.length > 0.05 * pts.length && (wide.ppy !== 252 || rd.up && rd.down)) { info.hint = 'Your file has more than one return for the same date, such as ' + new Date(again).toISOString().slice(0, 10) + ', and we can\u2019t tell which belong together. Keep one record, or add a column that names the record of each row, and add the file again.'; return info; }
-    if (pairs || listed || some) {
+    if (pairs || listed || some || added) {
       if (rd.down && !rd.up) { pts.reverse(); rd.days = rd.days.slice().reverse(); }                 // same-day rows are newest first too
-      var kind = analyzeInput(info.values).kind, day = byDay(pts, rd.days, kind === 'levels' || kind === 'cumulative' || kind === 'total' || info.basis === 'cum' || info.basis === 'cumpnl');
+      var kind = analyzeInput(info.values).kind, day = byDay(pts, rd.days, kind === 'levels' || kind === 'cumulative' || kind === 'total' || info.basis === 'cum' || info.basis === 'cumpnl' || !!header && isValue(header[col] || ''));
       info.values = day.values; info.tradeLog = true; info.trades = pairs || listed ? pts.length : 0; info.rows = pts.length; info.ppy = 252; info.order = 'asc';
       info.from = new Date(day.from).toISOString().slice(0, 10); info.to = new Date(day.to).toISOString().slice(0, 10);
       return info;
