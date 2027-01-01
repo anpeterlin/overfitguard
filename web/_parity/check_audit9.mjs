@@ -130,6 +130,8 @@ test("the growth of $1,000 beside the same table is no second record; another re
 
 test("yearly totals that only fit percents raise the question, with the reason", async () => {
   const q = R.map((x) => +(x / 9).toFixed(2)), rows = YEARS.map((y) => { const l = q.slice((y - 2019) * 12, (y - 2019) * 12 + 12); return [y, ...Array.from({ length: 12 }, (_, i) => l[i] ?? ""), (100 * (l.reduce((a, x) => a * (1 + x / 100), 1) - 1)).toFixed(2)].join(","); });
+  // two quiet years fit either way; the others don’t
+  const few = q.map((x, i) => (i < 24 ? (i % 2 ? 0.01 : -0.01) : x)), sum = YEARS.map((y) => { const l = few.slice((y - 2019) * 12, (y - 2019) * 12 + 12); return [y, ...Array.from({ length: 12 }, (_, i) => l[i] ?? ""), (100 * (l.reduce((a, x) => a * (1 + x / 100), 1) - 1)).toFixed(2)].join(","); }), f = await p.go("q.csv", [`Year,${MON},YTD`, ...sum].join("\n"), choose("noticePct")); reads(f, few);
   const r = await p.go("q.csv", [`Year,${MON},YTD`, ...rows].join("\n"), choose("noticePct")); reads(r, q); assert.match(r.asked[0].text, /your totals for the year fit percents/); assert.doesNotMatch(r.asked[0].text, /large/);
 });
 
@@ -148,4 +150,8 @@ test("a month to date, added after the month ended, is not taken for the whole m
   const body = list((x, i) => `${us(i)},${pct(x)}`).split("\n"), cut = (n, d) => [...body.slice(0, n), body[n].replace(/\/\d+\//, `/${d}/`)].join("\n");      // 94 rows: up to October 2026
   let r = await p.go("m.csv", cut(94, 20), none); reads(r, R.slice(0, 94)); assert.match(r.why, /The last date in your file, 2026-10-20, is before the end of its month.*date it 2026-10-31/); r = await p.go("m.csv", cut(94, 30), none); signed(r);
   const mid = [body[0], ...body.slice(1).map((l) => l.replace(/\/\d+\//, "/15/"))].join("\n"); r = await p.go("m.csv", mid, none); reads(r); signed(r);
+});
+
+test("returns before their dates, with a tab between, under the name of each account: the names are asked about", async () => {
+  const part = (v) => v.map((x, i) => `${pct(x)}\t${day(i).replace(/-/g, "")}`), r = await p.go("t.txt", ["Smith IRA\t", "Performance\tMonth", ...part(R), "Total Portfolio\t", ...part(B)].join("\n"), choose("Smith IRA")); assert.equal(r.asked[0].kind, "name"); reads(r); signed(r);
 });

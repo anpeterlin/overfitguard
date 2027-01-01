@@ -1011,3 +1011,11 @@ def test_files_without_one_record_in_their_rows_say_what_to_do(tmp_path):
         _table(tmp_path, "Statement,Header,Field Name,Field Value", "Statement,Data,Title,Activity Statement",
                "Trades,Header,Symbol,Date/Time,Realized P/L",
                *(f"Trades,Data,SPY,\"{d:%Y-%m-%d}, 10:30:00\",{x}" for d, x in zip(ENDS, SIXTY)))
+
+
+def test_a_return_before_its_date_with_a_tab_between_is_not_one_number(tmp_path):
+    part = [f"{x}%\t{d:%Y%m%d}" for d, x in zip(ENDS, SIXTY)]
+    lines = ["Smith IRA\t", "Performance\tMonth", *part, "Total Portfolio\t", *part]
+    with pytest.raises(SystemExit, match="2 names"):
+        _table(tmp_path, *lines)
+    _same(_table(tmp_path, *lines, name="Smith IRA"))

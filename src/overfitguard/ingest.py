@@ -468,7 +468,7 @@ def _rows(text: str) -> tuple[list[list[str]], bool]:
         out.line, out.marks = numbers[i], frozenset(marks)
         return out
 
-    if sum(map(_is_number, sample)) < math.ceil(len(sample) * 0.8):
+    if sum(_is_number(ln) and not re.search(r"\S\t\s*\S", ln) for ln in sample) < math.ceil(len(sample) * 0.8):
         months = [cand for cand in ("\t", ";", ",") if any(
             len(set(map(_month_of, _split(ln, cand))) - {0}) == 12 for ln in sample)]
         for cand in months[:1] or ("\t", ";", ","):      # Jan to Dec, whatever stands below
@@ -1303,15 +1303,16 @@ def _beside_table(rows: list[_Row], split: bool, t: _YearTable, last: date | Non
         if _month_of(name) and not name[0].isdigit():
             out.append(Left(name, "months of a second table without all twelve", at=c, stop=True))
             continue
-        whole = percents = 0
+        whole = percents = plain = 0
         for r in got:
             months = [v for v in (_clean_number(r[k]) for k in t.cols if k < len(r)) if v == v]
             total, year = math.prod(1 + v for v in months) - 1, _clean_number(r[c])
             whole += abs(total - year) < 0.006
-            percents += abs(total - year) > 0.02 and abs(
-                100 * math.prod(1 + v / 100 for v in months) - 100 - year) < 0.06
+            plain += abs(total - year) <= 0.02
+            percents += abs(100 * math.prod(1 + v / 100 for v in months) - 100 - year) < 0.06
         # "0.04" in January and 1.38 for the year: only percents add up to that.
-        if not table.signed and name and _TOTALS.match(name) and percents > max(1, 0.8 * len(got)):
+        if not table.signed and name and _TOTALS.match(name) and percents > max(1, 0.8 * len(got)) \
+                and plain < 0.5 * len(got):
             table.fits = True
         if not (name and _TOTALS.match(name)) and whole <= len(got) / 2:
             out.append(Left(name, "figures beside the months", at=c))

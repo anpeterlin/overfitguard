@@ -397,7 +397,7 @@
   // Semicolon is tried before comma: "01.02.2024;0,004" also splits evenly on its decimal comma.
   function chooseDelim(lines) {
     var sample = lines.slice(0, 40), need = Math.ceil(sample.length * 0.6);
-    if (sample.filter(function (l) { return isFinite(cleanNum(l)); }).length >= Math.ceil(sample.length * 0.8)) return null;
+    if (sample.filter(function (l) { return !/\S\t\s*\S/.test(l) && isFinite(cleanNum(l)); }).length >= Math.ceil(sample.length * 0.8)) return null;
     var cands = ['\t', ';', ','], table = cands.filter(function (d) { return sample.some(function (l) { return splitLine(l, d).map(monthOf).filter(function (m, i, all) { return m && all.indexOf(m) === i; }).length === 12; }); })[0]; if (table) return table;      // Jan to Dec, whatever stands below
     for (var i = 0; i < cands.length; i++) {
       var counts = sample.map(function (l) { return splitLine(l, cands[i]).length; }), m = mode(counts);
@@ -768,7 +768,7 @@
       if (monthOf(head) && !/^\d/.test(head)) { o.push({ col: c, text: head, why: 'months of a second table without all twelve', stop: true }); return; }
       var whole = vals.filter(function (r) { var p = 1, n = 0; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { n++; p *= 1 + x; } }); return n && Math.abs(p - 1 - cleanNum(r[c])) < 0.006; }).length;
       // "0.04" in January and 1.38 for the year: only percents add up to that.
-      if (!read.signed && head && TOTALS.test(head)) { var fit = vals.filter(function (r) { var p = 1, w = 1; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { p *= 1 + x / 100; w *= 1 + x; } }); var y = cleanNum(r[c]); return Math.abs((p - 1) * 100 - y) < 0.06 && Math.abs(w - 1 - y) > 0.02; }).length; if (fit > 1 && fit > 0.8 * vals.length) read.inPercent = true; }
+      if (!read.signed && head && TOTALS.test(head)) { var plain = 0, fit = vals.filter(function (r) { var p = 1, w = 1; t.cols.forEach(function (k) { var x = cleanNum(r[k]); if (isFinite(x)) { p *= 1 + x / 100; w *= 1 + x; } }); var y = cleanNum(r[c]); if (Math.abs(w - 1 - y) <= 0.02) plain++; return Math.abs((p - 1) * 100 - y) < 0.06; }).length; if (fit > 1 && fit > 0.8 * vals.length && plain < 0.5 * vals.length) read.inPercent = true; }
       if (head && TOTALS.test(head) || whole > vals.length / 2) return; o.push({ col: c, text: head, why: 'figures beside the months' });
     });
     return o;
