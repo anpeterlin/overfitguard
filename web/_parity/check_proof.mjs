@@ -331,3 +331,13 @@ test("a benchmark with a price move that looks like an unadjusted split is repor
   const days = bdays(300), m = ["Date,A,SPY", ...days.map((d, i) => `${d},${(100 * 1.0003 ** i).toFixed(4)},${((i < 150 ? 400 : 200) * 1.0002 ** i).toFixed(4)}`)].join("\n");
   const f = (x) => run(`Date,A\n${days[0]},1`, m, x).findings.find((y) => y.id === "jumps"); assert.match(f({ benchmark: "SPY" }).text, /^SPY -50% on 20/); assert.equal(f({}), undefined);
 });
+
+test("holdings: an empty or dash weight, a column of totals, a longer heading for the symbol, and dates out of the market", () => {
+  const long = (rows, head = "Date,Symbol,Weight") => P.readHoldings([head, ...rows].join("\n")), w = (r) => r.list.map((x) => x.w);
+  assert.deepEqual(w(long(["2024-01-31,SPY,60%", "2024-01-31,BND,40%", "2024-01-31,GLD,", "2024-02-29,SPY,100%", "2024-02-29,BND,-", "2024-02-29,GLD, - "])), [{ SPY: 0.6, BND: 0.4 }, { SPY: 1 }]);
+  assert.throws(() => long(["2024-01-31,SPY,60%", "2024-01-31,BND,", "2024-02-29,SPY,100%"]), /Line 3 of the holdings file has no weight for BND\. If it wasn\u2019t held on that date, write 0/); assert.throws(() => long(["2024-01-31,SPY,x", "2024-02-29,SPY,100%"]), /no readable weight/);
+  for (const h of ["Security Name", "Fund Name", "Asset_Name", "Ticker"]) assert.deepEqual(w(long(["2024-01-31,SPY,100%", "2024-02-29,BND,100%"], `Date,${h},Weight`)), [{ SPY: 1 }, { BND: 1 }], h);
+  assert.deepEqual(w(long(["2024-01-31,Big Fund,SPY,100%", "2024-02-29,Bonds,BND,100%"], "Date,Security Name,Ticker,Weight")), [{ SPY: 1 }, { BND: 1 }], "the ticker, not the name");
+  const wide = (t, b) => P.readHoldings(`Date,SPY,BND,${t}\n2024-01-31,60%,40%,${b}\n2024-02-29,50%,-,50%`), all = wide("Total", "100%"); assert.deepEqual(w(all), [{ SPY: 0.6, BND: 0.4 }, { SPY: 0.5 }]); assert.equal(all.left, "Total"); assert.ok(wide("Total", "90%").list[0].w.TOTAL, "no sum of the others, so it may be a holding");
+  const out = P.readHoldings("Date,SPY,BND\n" + D.slice(0, 60).map((d, i) => `${d},${i % 3 ? "0,0" : "0.6,0.4"}`).join("\n")); assert.equal(out.list.length, 60);
+});

@@ -111,26 +111,28 @@
   function pace(ds) { var u = {}; ds.forEach(function (d) { u[d] = 1; }); u = Object.keys(u).map(Number).sort(function (x, y) { return x - y; }); var g = u.slice(1).map(function (d, i) { return (d - u[i]) / DAY; }).sort(function (x, y) { return x - y; }), med = g[g.length >> 1]; return med <= 4 ? 252 : med <= 8 ? 52 : med <= 32 ? 12 : med >= 85 && med <= 95 ? 4 : 0; }
   var sym = function (s) { return String(s).trim().toUpperCase(); };
 
-  var SYMBOL = /^(symbol|ticker|ticker symbol|security|security id|fund|asset|holding|name)$/;
+  var SYMBOL = /^((ticker|security|fund|asset|holding|stock|instrument|etf)[ _](symbol|ticker|name|id)|symbol|ticker|name|security|fund|asset|holding)$/, TICK = /^(ticker|ticker symbol|symbol|(security|fund|asset|holding|stock|instrument|etf)[ _](symbol|ticker))$/, DASH = /^\$?\s*[-\u2013\u2014]\s*$/;
   /** Commas as decimal marks, going by every number in the file. */
   function pointed(t, dc) { var c = []; t.rows.forEach(function (r) { r.forEach(function (x, j) { if (j !== dc && isFinite(I.cleanNum(x))) c.push(x); }); }); var euro = I.commaIsPoint(c, t.semi); return function (s) { return I.cleanNum(s, euro); }; }
   /** Holdings: one column per symbol (weights), or rows of date, symbol, weight. -> [{day, w:{SYM:weight}}] ascending. `dayFirst` = how to read dates that fit both ways. */
   function readHoldings(text, dayFirst) {
     var t = table(text, 'holdings', 1), low = t.head.map(function (h) { return h.toLowerCase(); });
     var find = function (re) { return low.findIndex(function (h) { return re.test(h); }); };
-    var sc = find(SYMBOL), used = null, wc = find(/weight|alloc|%|percent/), dc = Math.max(0, find(/date|day|month/)), money = wc < 0 && sc >= 0 ? find(/^(market|position|ending|current|mkt)?[\s_.]*(value|val|mv)([\s_(]*(usd|\$|base|local)\)?)?$/) : -1;
+    var sc = find(TICK) >= 0 ? find(TICK) : find(SYMBOL), open = [], left = null, used = null, wc = find(/weight|alloc|%|percent/), dc = Math.max(0, find(/date|day|month/)), money = wc < 0 && sc >= 0 ? find(/^(market|position|ending|current|mkt)?[\s_.]*(value|val|mv)([\s_(]*(usd|\$|base|local)\)?)?$/) : -1;
     if (sc >= 0 && wc < 0 && money < 0) fail('The holdings file lists symbols but has no column of weights or market values.');
     var ds = days(t.rows.map(function (r) { return r[dc]; }), 'holdings', dayFirst, t.rows), by = {}, max = 0, num = pointed(t, dc), dates = { order: ds.order, open: ds.open };
     if (sc >= 0) used = [t.head[sc], t.head[money >= 0 ? money : wc]];                    // said on the page: with one row for each symbol we choose the column
     if (sc >= 0) t.rows.forEach(function (r, i) {
-      var v = num(r[money >= 0 ? money : wc]); if (!r[sc]) return;
+      var x = r[money >= 0 ? money : wc] || '', v = DASH.test(x) ? 0 : num(x); if (!r[sc]) return; if (!x.trim() && money < 0) { by[ds[i]] = by[ds[i]] || {}; open.push({ day: ds[i], line: r.line, sym: r[sc] }); return; }
       if (!isFinite(v)) fail('Line ' + r.line + ' of the holdings file has no readable weight for ' + r[sc] + '.');
       var o = by[ds[i]] = by[ds[i]] || {}; if (v !== 0) o[sym(r[sc])] = (o[sym(r[sc])] || 0) + v;      // a weight of 0 is not held, and its date still counts
     });
-    else t.rows.forEach(function (r, i) {
+    // a column that adds up the others is no holding
+    var all = sc >= 0 ? -1 : find(/^\W*(grand |sub)?total( (weight|allocation|portfolio))?s?\W*(%|\(%\))?\W*$/), sums = function (r) { var s = 0; r.forEach(function (x, c) { var v = num(x); if (c !== dc && c !== all && t.head[c] && isFinite(v)) s += v; }); return Math.abs(s - num(r[all])) <= 0.006 * Math.max(1, Math.abs(s)); }; if (all >= 0 && t.rows.every(sums)) left = t.head[all]; else all = -1;
+    if (sc < 0) t.rows.forEach(function (r, i) {
       if (by[ds[i]]) fail('The holdings file lists ' + iso(ds[i]) + ' more than once.');
       var o = by[ds[i]] = {};
-      t.head.forEach(function (h, c) { if (c === dc || !h) return; var v = num(r[c]); if (isFinite(v)) { if (v !== 0) o[sym(h)] = v; } else if (r[c]) fail('Line ' + r.line + ' of the holdings file has "' + r[c] + '" under ' + h + '. Use a number such as 0.6 or 60%.'); });
+      t.head.forEach(function (h, c) { if (c === dc || c === all || !h || DASH.test(r[c])) return; var v = num(r[c]); if (isFinite(v)) { if (v !== 0) o[sym(h)] = v; } else if (r[c]) fail('Line ' + r.line + ' of the holdings file has "' + r[c] + '" under ' + h + '. Use a number such as 0.6 or 60%.'); });
     });
     var out = Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (d) { return { day: d, w: by[d] }; });
     if (money >= 0) {                                                        // market values: each one's share of that date's total
@@ -142,13 +144,15 @@
     }
     out.forEach(function (o) { max = Math.max(max, Object.keys(o.w).reduce(function (s, k) { return s + Math.abs(o.w[k]); }, 0)); });
     if (max > 4) out.forEach(function (o) { Object.keys(o.w).forEach(function (k) { o.w[k] /= 100; }); });      // 60 means 60%
+    // An empty weight is 0 when the others on its date are the whole portfolio. Otherwise one is missing.
+    open.forEach(function (q) { var w = by[q.day], s = Object.keys(w).reduce(function (a, k) { return a + w[k]; }, 0); if (Math.abs(s - 1) > 0.0051) fail('Line ' + q.line + ' of the holdings file has no weight for ' + q.sym + '. If it wasn\u2019t held on that date, write 0.'); });
     // A price, dollar or return table has the same shape as a weight table. Never let one through as weights.
-    var tot = out.map(function (o) { return Object.keys(o.w).reduce(function (s, k) { return s + Math.abs(o.w[k]); }, 0); }), sorted = tot.slice().sort(function (a, b) { return a - b; }), med = sorted[sorted.length >> 1];
+    var tot = out.map(function (o) { return Object.keys(o.w).reduce(function (s, k) { return s + Math.abs(o.w[k]); }, 0); }), sorted = tot.slice().sort(function (a, b) { return a - b; }), some = sorted.filter(Boolean), med = some[some.length >> 1] || 0;      // dates out of the market say nothing
     var odd = tot.filter(function (x) { return x > 1.02; }), distinct = {}; odd.forEach(function (x) { distinct[x.toFixed(4)] = 1; });
     if (max > 4 && (med > 1.5 || (out.length >= 20 && odd.length > out.length / 4 && Object.keys(distinct).length > odd.length / 2)))
       fail('These look like prices or money amounts, not weights: a typical date adds up to ' + pct(med, 0) + '. Each number should be the share of the portfolio in that symbol. If they are weights with borrowing, write them as decimals (1.5 for 150%).');
     if (out.length >= 20 && med < 0.05) fail('These look like returns, not weights. Each number should be the share of the portfolio in that symbol, such as 0.6 or 60%.');
-    return { list: out, asPercent: max > 4, dates: dates, used: used };
+    return { list: out, asPercent: max > 4, dates: dates, used: used, left: left };
   }
 
   /** Prices or periodic returns, one column per symbol. -> {days, r:{SYM:[return|NaN]}, kind} ascending */
@@ -331,7 +335,7 @@
     F.push({ level: 'check', id: 'policy', title: 'What this file does not cover', text: 'Your firm\u2019s written policies on hypothetical performance, who receives it, and the wording of your disclosures. The SEC\u2019s 2023 and 2024 cases about advertised hypothetical performance were mostly about missing policies.' });
     var order = { fix: 0, check: 1 }; F.sort(function (x, y) { return order[x.level] - order[y.level]; });
     return { findings: F, fixes: F.filter(function (f) { return f.level === 'fix'; }).length, checks: checks, stats: S, years: Y, luck: luck, turnover: cost.turnover, ppy: ppy, perYear: py, unit: unit, lag: lag, drag: drag, benchmark: bs || null,
-      from: iso(span[0]), to: iso(span[span.length - 1]), periods: span.length, rebalances: H.length, symbols: Object.keys(held).sort(), kind: M.kind, asPercent: hold.asPercent, dayFirst: M.dates.order === true || hold.dates.order === true, returnsAsPercent: M.asPercent, returnsAsFraction: M.asFraction, fromValues: !!hold.fromValues, daily: net.daily.map(function (d, i) { return { day: iso(d.day), gross: d.gross, traded: d.trade, net: d.net, bench: B ? B[i] : null }; }) };
+      from: iso(span[0]), to: iso(span[span.length - 1]), periods: span.length, rebalances: H.length, symbols: Object.keys(held).sort(), kind: M.kind, asPercent: hold.asPercent, dayFirst: M.dates.order === true || hold.dates.order === true, returnsAsPercent: M.asPercent, returnsAsFraction: M.asFraction, fromValues: !!hold.fromValues, left: hold.left || null, daily: net.daily.map(function (d, i) { return { day: iso(d.day), gross: d.gross, traded: d.trade, net: d.net, bench: B ? B[i] : null }; }) };
   }
   function n1(x) { return x.length - 1; }
   var NEAR = 0.0015;                                                         // how close a claim must be: 0.15 of a percentage point
@@ -378,7 +382,7 @@
       + '<li>Trading cost applies to every dollar bought or sold after the first purchase. Trading averaged ' + p.turnover.toFixed(1) + ' times the portfolio a year, buys and sells added together.</li>'
       + '<li>The yearly fee is charged evenly. Any part not invested earns nothing.</li>'
       + '<li>' + (p.kind === 'prices' ? 'Returns come from the prices supplied. If those prices exclude dividends, so does the result.' : 'Returns are used as supplied.') + '</li>'
-      + (p.asPercent ? '<li>Weights were read as percents (60 means 60%).</li>' : '') + (p.fromValues ? '<li>Weights are each holding\u2019s share of the total market value on its date.</li>' : '') + (p.returnsAsPercent ? '<li>Returns were read as percents (0.4 means 0.4%).</li>' : p.returnsAsFraction ? '<li>Returns were read as fractions (0.004 means 0.4%).</li>' : '') + (p.dayFirst ? '<li>Dates were read with the day first (03/04/2024 is 3 April).</li>' : '')
+      + (p.asPercent ? '<li>Weights were read as percents (60 means 60%).</li>' : '') + (p.left ? '<li>The column \u201c' + esc(p.left) + '\u201d in the holdings file adds up the others, so it was not used.</li>' : '') + (p.fromValues ? '<li>Weights are each holding\u2019s share of the total market value on its date.</li>' : '') + (p.returnsAsPercent ? '<li>Returns were read as percents (0.4 means 0.4%).</li>' : p.returnsAsFraction ? '<li>Returns were read as fractions (0.004 means 0.4%).</li>' : '') + (p.dayFirst ? '<li>Dates were read with the day first (03/04/2024 is 3 April).</li>' : '')
       + (p.checks.length ? '<li>An advertised yearly return is supported if it is within 0.15 of a percentage point of the result.</li>' : '') + (u === 'week' ? '<li>A week counts in the calendar year it ends in.</li>' : '')
       + (m.allowed ? '<li>Advertised list of holdings: ' + esc(m.allowed) + '.</li>' : '<li>No advertised list of holdings was given, so holdings were not checked against the stated rules.</li>') + '</ul>';
     if (m.full) {
