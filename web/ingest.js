@@ -102,6 +102,10 @@
     });
     return o.map(function (g) { return g.at.join(', ') + ' (' + g.why + ')'; }).join('; ') + (more ? '; and ' + more.toLocaleString('en-US') + ' more' : '');
   }
+  /** What a report must be told of them: { aside: [...] }, or nothing. */
+  function aside(read) { var l = (read && read.unused || []).filter(function (u) { return u.aside; }).map(function (u) { return u.aside; }); return l.length ? { aside: l } : {}; }
+  /** The rows without a date that a report says were left out. l: what stands first in each. */
+  function asideNote(l, more) { return l.length ? (l.length + (more || 0) === 1 ? 'This row of the file has no date and isn\u2019t included: ' : 'These rows of the file have no date and aren\u2019t included: ') + l.map(function (x) { return '\u201c' + x + '\u201d'; }).join(', ') + (more ? ' and ' + more + ' more' : '') + '.' : ''; }
   /** What the person is told about the parts of a file that weren't used: { stop: what must be put right, rest: what plainly isn't a return }. */
   function unusedNote(info) {
     var l = info && info.unused || [], stop = l.filter(function (u) { return u.stop; }), rest = l.filter(function (u) { return !u.stop; });
@@ -898,7 +902,7 @@
   var BLANK = /^(|-+|[*\u2022\u00b7\u2219\u25cf]|\u2013|\u2014|\.|n\.?\/?a\.?|#n\/a|nan|null|none)$/i;
   var SUMMARY_ROW = /^(grand )?(total|sum|average|avg|mean|median|std|st\.? ?dev|ytd|cumulative|annuali[sz]ed|sharpe|min|max)\b/i;
 
-  var FIGURE = /\b(ratio|rates?|factor|capture|annual(i[sz]ed)?|compound|turnover|leverage|exposure|expenses?|yield|size|minimum|investment|subscription|redemption|wins?|loss(es)?|var|months|squared)\b/i, LATEST = /\b(mtd|to date|current|this|latest|recent|stub|partial|est|estimated?|flash|prelim|preliminary|(un)?audited|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b|\d{4}|\d[-\/.]\d/i;
+  var LATEST = /\b(mtd|to date|current|this|latest|recent|newest|stub|partial|est|estimated?|flash|prelim|preliminary|provisional|(un)?audited|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b|\d{4}|\d[-\/.]\d|^\W*((final|last|new) )?(month|week|day|quarter|period)\W*$/i;
 
   function isDay(v) { return !!v && (isFinite(parseDay(v, false)) || isFinite(parseDay(v, true))); }
 
@@ -918,9 +922,9 @@
       if (isFinite(days[i]) || !r.some(numeric)) return null; var p = whole[i], w = r.filter(Boolean)[0] || '';
       if (p) { for (var m = p.from; m <= p.to; m++) if (there[m]) return { why: 'a total of months that are in the file' }; return { why: 'a total of months that aren\u2019t in the file', stop: true }; }
       if (SUMMARY_ROW.test(w) || statistic(w)) return { why: 'figures about the record' };
-      // Below the record, only words we know to be figures are. Anything else may be the last return: "November", "Estimate", "Most recent".
+      // Below the record: a row that may be the last return ("November", "Estimate", "Most recent") stops a report. Any other is named, to the person and in the report.
       if (i < last || !/[a-z]{2}/i.test(w) || numeric(w) && !/^(19|20)/.test(w)) return null;
-      return FIGURE.test(w) && !LATEST.test(w) ? { why: 'figures about the record' } : { why: 'a row without a date we can read', stop: true };
+      return LATEST.test(w) ? { why: 'a row without a date we can read', stop: true } : { why: 'a row without a date', aside: w };
     });
   }
 
@@ -964,30 +968,37 @@
     var raw = found.raw, n = data.length, at = []; if (!raw || n < 4) return null;
     data.forEach(function (r, i) { if (isDay(raw[i])) at.push(i); }); if (at.length < 4) return null;
     var repeats = function (key) { var seen = {}, k = 0; at.forEach(function (i) { var x = String(raw[i]).trim() + '\n' + key(i); if (seen[x]) k++; seen[x] = 1; }); return k; }, twice = repeats(function () { return ''; }), slack = Math.floor(0.05 * at.length), labels = [];
-    var add = function (v, head, c, strong) { var d = {}, plain = at.filter(function (i) { return v[i]; }).map(function (i) { return v[i]; }); at.forEach(function (i) { d[v[i]] = 1; }); var k = Object.keys(d).length;
-      if (k < 2 || k > 0.6 * at.length || !strong && k > 0.2 * at.length && Object.keys(d).filter(statistic).length > 0.5 * k || plain.every(function (x) { return STATE.test(x); }) || plain.every(function (x) { return CALENDAR.test(x) || looksLikeDate(x); })) return; labels.push({ v: v, d: k, head: head, col: c, strong: strong, words: plain.some(function (x) { return /[a-z]{2}/i.test(x); }), whole: plain.length >= 0.95 * at.length }); };
+    var add = function (v, head, c, strong, poor) { var d = {}, plain = at.filter(function (i) { return v[i]; }).map(function (i) { return v[i]; }); at.forEach(function (i) { d[v[i]] = 1; }); var k = Object.keys(d).length;
+      if (k < 2 || k > 0.6 * at.length || plain.every(looksLikeDate)) return; poor = poor || !strong && k > 0.2 * at.length && Object.keys(d).filter(statistic).length > 0.5 * k || plain.every(function (x) { return STATE.test(x); }) || plain.every(function (x) { return CALENDAR.test(x) || looksLikeDate(x); });
+      labels.push({ v: v, d: k, head: head, col: c, strong: strong, poor: !!poor, words: plain.some(function (x) { return /[a-z]{2}/i.test(x); }), whole: plain.length >= 0.95 * at.length }); };
     for (var c = 0; c < ncol; c++) {
-      var h = header && header[c] || ''; if (found.cols.indexOf(c) >= 0 || TRADED.test(h) || FACT.test(h)) continue;
+      var h = header && header[c] || ''; if (found.cols.indexOf(c) >= 0) continue; var poor = TRADED.test(h) || FACT.test(h);
       var v = data.map(function (r) { var x = r[c] === undefined || BLANK.test(r[c]) ? '' : String(r[c]).trim(); return x.replace(/\s*[*\u2020\u2021]+$/, ''); }), f = v.filter(Boolean), num = f.filter(function (x) { return isFinite(cleanNum(x)); }).length; if (!f.length) continue;
-      var strong = NAMED.test(h); if (num > 0.5 * f.length && !((strong || CODE.test(h)) && idColumn(v, h, raw))) continue;
-      add(v, header && heads[c] || '', c, strong);
-      if (strong && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong); }      // typed once, above its other rows
+      var strong = !header || !h || NAMED.test(h) && !/benchmark|index|\b(number|no\.?) of|# of|\btype\b/.test(h); if (num > 0.5 * f.length) { if (!idColumn(v, h, raw)) continue; if (!NAMED.test(h) && !CODE.test(h)) poor = true; }
+      add(v, header && heads[c] || '', c, strong, poor);
+      if (strong && h && f.length < v.length && v[at[0]]) { var last = '', down = v.map(function (x) { return last = x || last; }); add(down, header && heads[c] || '', c, strong, poor); }      // typed once, above its other rows
     }
     var part = title || '', starts = 0, own = data.map(function (r, i) { var t = r.filter(function (x) { return x !== '' && x !== undefined; }); if (!isDay(raw[i]) && t.length === 1 && !numeric(t[0]) && t[0].length < 80 && at[at.length - 1] > i) { part = t[0]; starts++; } return part; }); if (starts) add(own, null, -1, true);
-    var pick = null;
-    if (twice > slack || twice && labels.some(function (l) { return l.strong; })) {
-      var key = function (ls) { return function (i) { return ls.map(function (l) { return l.v[i]; }).join('\n'); }; }, fine = labels.filter(function (l) { return repeats(key([l])) <= Math.min(slack, twice / 4); }).sort(function (a, b) { return a.d - b.d || b.words - a.words || b.strong - a.strong; });
+    var every = {}, pick = null, tell = function (labels) {
+      var pick = null, key = function (ls) { return function (i) { return ls.map(function (l) { return l.v[i]; }).join('\n'); }; }, fine = labels.filter(function (l) { return repeats(key([l])) <= Math.min(slack, twice / 4); }).sort(function (a, b) { return a.d - b.d || b.words - a.words || b.strong - a.strong; });
       if (fine.length) pick = [fine[0]];
       else { var all = labels.filter(function (l, i) { return !labels.some(function (x, j) { return j > i && x.col === l.col; }); }); if (all.length > 1 && repeats(key(all)) <= Math.min(slack, twice / 4)) { all.slice().sort(function (a, b) { return a.strong - b.strong || b.d - a.d; }).forEach(function (l) { var less = all.filter(function (x) { return x !== l; }); if (less.length && repeats(key(less)) <= Math.min(slack, twice / 4)) all = less; }); pick = all; } }
+      return pick;
+    }, good = labels.filter(function (l) { return !l.poor; }), panel = function (ls) { var names = {}; at.forEach(function (i) { names[ls.map(function (l) { return l.v[i]; }).join('\n')] = 1; }); return at.length > 0.9 * Object.keys(names).length * Object.keys(every).length; };
+    at.forEach(function (i) { every[String(raw[i]).trim()] = 1; });
+    if (twice > slack || twice && good.some(function (l) { return l.strong; })) {
+      pick = tell(good);
+      // A column of tickers, or of anything else, still says which rows belong together, unless they are the trades of some days.
+      if (!pick && twice > slack) { var order = readDays(at.map(function (i) { return raw[i]; })); pick = tell(labels); if (pick && spacingOf(order.days.filter(function (d, i) { return order.days.indexOf(d) === i; })).ppy === 252 && !(order.up && order.down) && !panel(pick)) pick = null; }
     } else if (!twice) {
       var rd = readDays(at.map(function (i) { return raw[i]; })).days, inTime = at.map(function (i, k) { return { i: i, d: rd[k] }; }).sort(function (a, b) { return a.d - b.d; }), runs = function (l) { var k = 0; inTime.forEach(function (x, j) { if (!j || l.v[x.i] !== l.v[inTime[j - 1].i]) k++; }); return k; };
-      pick = labels.filter(function (l) { return l.whole && l.words && (l.strong || runs(l) === l.d && l.d < 7); }).sort(function (a, b) { return b.strong - a.strong || a.d - b.d; }).slice(0, 1); if (!pick.length) pick = null;
+      pick = good.filter(function (l) { return l.whole && l.words && (l.strong || runs(l) === l.d && l.d < 7); }).sort(function (a, b) { return b.strong - a.strong || a.d - b.d; }).slice(0, 1); if (!pick.length) pick = null;
     }
     if (!pick) return null;
     var by = {}, list = []; data.forEach(function (r, i) { if (!isDay(raw[i])) return; var cells = pick.map(function (l) { return l.v[i]; }), k = cells.join('\n'); if (!by[k]) list.push(by[k] = { cells: cells, name: cells.filter(Boolean).join(', ') || 'Rows without a name', at: [], rows: {} }); by[k].at.push(i); by[k].rows[i] = 1; });
     var rd2 = readDays(raw.map(function (x) { return isDay(x) ? x : ''; })).days; list.forEach(function (x) { var d = x.at.map(function (i) { return rd2[i]; }).filter(isFinite).sort(function (a, b) { return a - b; }), iso = function (y) { return isFinite(y) ? new Date(y).toISOString().slice(0, 10) : ''; }; x.n = x.at.length; x.from = iso(d[0]); x.to = iso(d[d.length - 1]); delete x.at; });
     if (!twice) list.sort(function (a, b) { return a.from < b.from ? -1 : 1; });
-    return { heads: pick.map(function (l) { return l.head; }), cols: pick.map(function (l) { return l.col; }), list: list, renamed: !twice };
+    return { heads: pick.map(function (l) { return l.head; }), cols: pick.map(function (l) { return l.col; }), list: list, renamed: !twice, fact: !twice && !pick[0].strong, panel: panel(pick) };
   }
   /** In a sentence, quoting only what stands in the file: where “Portfolio” is “Smith IRA”. */
   function nameWords(heads, cells) {
@@ -995,8 +1006,10 @@
     return heads.some(Boolean) ? 'where ' + heads.map(function (h, i) { return (h ? q(h) : 'the next column') + ' is ' + (cells[i] ? q(cells[i]) : 'blank'); }).join(' and ') : cells.some(Boolean) ? 'named ' + cells.filter(Boolean).map(q).join(' and ') : 'without a name';
   }
   function nameList(list, max, extra) { var l = list.slice(0, max || 5).map(function (c) { return c.filter(Boolean).length ? c.filter(Boolean).map(function (x) { return '\u201c' + x + '\u201d'; }).join(' and ') : 'rows without a name'; }), more = list.length - l.length + (extra || 0); if (more) l.push(more.toLocaleString('en-US') + ' more'); return l.length < 2 ? l.join('') : l.slice(0, -1).join('; ') + (more || l.length > 2 || /and/.test(l.join('')) ? '; and ' : ' and ') + l[l.length - 1]; }
-  /** What the rows are named, for the person and for the reader of a report. n: { heads, chosen: the cells of the name, or null for all of them, others: the cells of the rest, `more`: how many beyond those }. */
+  /** What the rows are named, for the person and for the reader of a report. n: { fact: a column beside the record, which changes over time, sums: all of them, added up by day, heads, chosen: the cells of the name, or null for all of them, others: the cells of the rest, `more`: how many beyond those }. */
   function nameNote(n, you) {
+    if (n.fact) return (n.heads[0] ? 'The column \u201c' + n.heads[0] + '\u201d' : 'A column without a heading') + ' changes over time' + (n.others.length === 2 && !n.more ? ', from \u201c' + n.others[0].join(' ') + '\u201d to \u201c' + n.others[1].join(' ') + '\u201d.' : ': ' + nameList(n.others, 12, n.more) + '.');
+    if (n.sums && !n.chosen) return 'Your file has rows for several names: ' + nameList(n.others, 12, n.more) + '. We used all of them, added up by day, as you told us.';
     if (!n.chosen) return (you ? 'The rows of your file' : 'The rows of the file') + ' have more than one name, one after the other: ' + nameList(n.others, 12, n.more) + '. ' + (you ? 'You told us that they are one record.' : 'The issuer says that they are one record.');
     return (you ? 'Your file has rows for ' : 'The file has rows for ') + (n.others.length + (n.more || 0) + 1).toLocaleString('en-US') + ' names. ' + (you ? 'We used the rows ' : 'The issuer chose the rows ') + nameWords(n.heads, n.chosen) + '. Not included: ' + nameList(n.others, 5, n.more) + '.';
   }
@@ -1084,16 +1097,22 @@
     if (!data.length) return none;
     whole.forEach(function (r) { if (data.indexOf(r) < 0) unused.push({ line: r.line, text: rowText(r), why: 'money in or out, not a result' }); });
     // Totals and averages between the rows of the record or below it, without a date, and totals of a quarter or a year among months.
-    if (t.delim !== null) { var when = findDates(data, header, ncol), drop = when.raw ? figures(data, when) : []; data = data.filter(function (r, i) { if (drop[i]) unused.push({ line: r.line, text: rowText(r), why: drop[i].why, stop: drop[i].stop }); return !drop[i]; }); }
+    if (t.delim !== null) { var when = findDates(data, header, ncol), drop = when.raw ? figures(data, when) : []; data = data.filter(function (r, i) { if (drop[i]) unused.push({ line: r.line, text: rowText(r), why: drop[i].why, stop: drop[i].stop, aside: drop[i].aside }); return !drop[i]; }); }
     var names = null, perTrade = !!(pairs || listed); if (!perTrade && t.delim !== null) {
       var above = rows.slice(0, Math.max(0, head)).filter(function (r) { return r.some(Boolean); }).pop(); above = above ? above.filter(Boolean) : [];
       names = namesIn(data, header, head >= 0 ? rows[head] : [], findDates(data, header, ncol), ncol, above.length === 1 ? above[0] : '');
     }
+    // A journal of trades with a name for each, such as its setup: the results of a day add up, and losses on open trades are hidden whichever name is chosen.
+    if (names && !names.renamed && header) {
+      var each = readDays(findDates(data, header, ncol).raw).days, often = spacingOf(each.filter(function (d, i) { return isFinite(d) && each.indexOf(d) === i; })).ppy, money = header.some(function (h) { return columnRank(h) < 5 && /pnl|p ?& ?l|p\/l|profit/.test(h) && !/%|percent|pct/.test(h); }) && !header.some(function (h) { return isReturn(h) || columnRank(h) < 5 && /%|percent|pct/.test(h); });
+      names.sums = (often === 252 || often === null) && (money || !names.panel && header.some(function (h) { return !/date|time/.test(h) && TRADED.test(h) && !/\b(currency|ccy|sector|asset class|exchange|market)\b/.test(h) || /\b(qty|quantity|shares|contracts|entry|exit)\b/.test(h); }));
+      if (names.sums && !(names.panel && names.heads.some(function (h) { return /\b(accounts?|acct|portfolio|composite|fund|client|household|family|entity|partnership)\b/i.test(h || ''); }))) listed = true;
+    }
     if (names) {
-      var one = who === 'all' && names.renamed ? null : names.list[who] || (names.renamed ? null : names.list[0]), all = names.list, days = one ? null : readDays(findDates(data, header, ncol).raw).days;
+      var one = who === 'all' && (names.renamed || names.sums) || names.fact ? null : names.list[who] || (names.renamed ? null : names.list[0]), all = names.list, days = one ? null : readDays(findDates(data, header, ncol).raw).days;
       if (one) data = data.filter(function (r, i) { return one.rows[i] || !all.some(function (x) { return x.rows[i]; }) && r.some(numeric); });
-      else data = data.map(function (r, i) { return { r: r, i: i, d: days[i] }; }).filter(function (x) { return isFinite(x.d) || x.r.some(numeric); }).sort(function (a, b) { return isFinite(a.d) && isFinite(b.d) ? a.d - b.d || a.i - b.i : a.i - b.i; }).map(function (x) { return x.r; });
-      names = { heads: names.heads, cols: names.cols, renamed: names.renamed, list: all.map(function (x) { return { name: x.name, cells: x.cells, n: x.n, from: x.from, to: x.to }; }), ask: !(all[who] || who === 'all' && names.renamed), chosen: one ? one.cells : null, others: all.filter(function (x) { return x !== one; }).map(function (x) { return x.cells; }) };
+      else if (!names.fact) data = data.map(function (r, i) { return { r: r, i: i, d: days[i] }; }).filter(function (x) { return isFinite(x.d) || x.r.some(numeric); }).sort(function (a, b) { return isFinite(a.d) && isFinite(b.d) ? a.d - b.d || a.i - b.i : a.i - b.i; }).map(function (x) { return x.r; });
+      names = { heads: names.heads, cols: names.cols, renamed: names.renamed, fact: names.fact, sums: !!names.sums, list: all.map(function (x) { return { name: x.name, cells: x.cells, n: x.n, from: x.from, to: x.to }; }), ask: !names.fact && !(all[who] || who === 'all' && (names.renamed || names.sums)), chosen: one ? one.cells : null, others: all.filter(function (x) { return x !== one; }).map(function (x) { return x.cells; }) };
     }
     parts.tail.forEach(function (r) { unused.push({ line: r.line, text: rowText(r), why: 'figures about the record' }); });
     function column(c) { return data.map(function (r) { return r[c]; }); }
@@ -1516,7 +1535,7 @@
     return s;
   }
 
-  return { cleanNum: cleanNum, tableWords: tableWords, nameNote: nameNote, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
+  return { cleanNum: cleanNum, tableWords: tableWords, nameNote: nameNote, unmark: unmark, monthsOf: monthsOf, closing: closing, monthText: monthText, periodProblem: periodProblem, looksPercent: looksPercent, unitsProblem: unitsProblem, unusedNote: unusedNote, asideNote: asideNote, aside: aside, nameUnused: nameUnused, markedNote: markedNote, markedDates: markedDates, statistic: statistic, isEuro: isEuro, commaIsPoint: commaIsPoint, tradingDay: tradingDay, calendar: calendar, spacingOf: spacingOf, checkDays: checkDays, datesFor: datesFor, fitsPeriod: fitsPeriod, judged: judged, answered: answered, metaTrader: metaTrader, metaTraderNote: metaTraderNote, profitsToReturns: profitsToReturns, dayQuestions: dayQuestions, dayStatements: dayStatements, shuts: shuts, looksLikeDate: looksLikeDate, parseDay: parseDay, sniff: sniff, decode: decode, splitLine: splitLine, chooseDelim: chooseDelim,
     parseInput: parseInput, parseReturns: parseReturns, parseCandidates: parseCandidates, describe: describe, dateProblem: dateProblem, readWorkbook: readWorkbook,
     analyzeInput: analyzeInput, candidatesAsReturns: candidatesAsReturns, prepare: prepare, totalUnits: totalUnits, totalToReturns: totalToReturns, factorToReturns: factorToReturns, basisOf: basisOf, memory: memory, stillOpen: stillOpen, numbersProblem: numbersProblem, flowsProblem: flowsProblem, reportProblem: reportProblem, hiddenUsed: hiddenUsed, dateCells: dateCells, dayCheck: dayCheck };
 });

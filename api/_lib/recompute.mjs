@@ -96,8 +96,8 @@ export function checkSubmission(body, now = Date.now()) {
   const rows = !table && read.rows && typeof read.rows === 'object' ? read.rows : null, row = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x) || '') : []);
   if (rows) {
     if (!Array.isArray(rows.heads) || !Array.isArray(rows.others) || !rows.others.length || rows.chosen !== null && !Array.isArray(rows.chosen)) throw new IssueError('This page is out of date. Load it again, add your file and run the audit again.');
-    const n = { heads: rows.heads.slice(0, 5).map((x) => (x === null ? null : words(x) || '')), chosen: rows.chosen && row(rows.chosen), others: rows.others.slice(0, 60).map(row), more: Number.isSafeInteger(rows.more) && rows.more > 0 && rows.more < 1e6 ? rows.more : 0 };
-    out.rows = { headings: n.heads, ...(n.chosen ? { chosen: n.chosen } : { one_record_under: n.others }) }; text.push(OGIngest.nameNote(n));
+    const n = { fact: rows.fact === true && rows.chosen === null, heads: rows.heads.slice(0, 5).map((x) => (x === null ? null : words(x) || '')), chosen: rows.chosen && row(rows.chosen), others: rows.others.slice(0, 60).map(row), more: Number.isSafeInteger(rows.more) && rows.more > 0 && rows.more < 1e6 ? rows.more : 0 };
+    out.rows = { headings: n.heads, ...(n.chosen ? { chosen: n.chosen } : n.fact ? { changes: n.others } : { one_record_under: n.others }) }; text.push(OGIngest.nameNote(n));
   }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
   text.push({
@@ -114,6 +114,7 @@ export function checkSubmission(body, now = Date.now()) {
   if (moved >= 0) text.push(`The dates are the file\u2019s own. Some fall just before or after the end of a month, such as ${dates[moved]}.`);
   if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
   if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
+  const aside = Array.isArray(read.aside) ? read.aside.map((x) => words(x)).filter(Boolean) : []; if (aside.length) { out.rows_left_out = aside.slice(0, 8); text.push(OGIngest.asideNote(aside.slice(0, 8), aside.length - Math.min(8, aside.length))); }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };
 }

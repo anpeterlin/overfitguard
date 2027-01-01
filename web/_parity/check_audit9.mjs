@@ -85,7 +85,7 @@ test("a total of months that are in the file is left out and named; one of month
 
 test("figures below the record are named and left out, but a return without a date we can read stops the report", async () => {
   const at = (...more) => ["Date,Net Return", ...R.map((x, i) => `${day(i)},${pct(x)}`), ...more].join("\n");
-  const r = await p.go("s.csv", at("Winning Months,66%", "Skewness,0.31", "Compound Annual Return,8.8%"), none); reads(r); signed(r); assert.match(r.unused, /Winning Months.*Skewness.*Compound Annual Return.*figures about the record/);
+  const r = await p.go("s.csv", at("Winning Months,66%", "Skewness,0.31", "Compound Annual Return,8.8%"), none); reads(r); signed(r); assert.match(r.unused, /Winning Months.*Skewness.*figures about the record.*Compound Annual Return.*a row without a date/);
   const m = await p.go("s.csv", at("Current Month (est.),1.25%"), none); reads(m); assert.match(m.why, /Current Month.*a row without a date we can read/);
 });
 

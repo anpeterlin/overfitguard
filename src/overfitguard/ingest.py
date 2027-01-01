@@ -546,22 +546,20 @@ def _figures(data: list[_Row], used: list[int], raw: list[str]) -> list[tuple[st
                        ("a total of months that aren't in the file", True))
             elif _SUMMARY_ROW.match(w) or _statistic(w):
                 why = "figures about the record", False
-            # Below the record, only words we know to be figures are. Anything else may be the last return: "November",
-            # "Estimate", "Most recent".
+            # Below the record, a row that may be the last return stops a test: "November", "Estimate", "Most recent".
+            # Any other is named.
             elif i >= fine[-1] and re.search("[a-z]{2}", w, re.IGNORECASE) and not (
                     _numeric(w) and not re.match("19|20", w)):
-                why = (("figures about the record", False) if _FIGURE.search(w) and not _LATEST.search(w) else
-                       ("a row without a date we can read", True))
+                late = bool(_LATEST.search(w))
+                why = "a row without a date" + " we can read" * late, late
         out.append(why)
     return out
 
 
-_FIGURE = re.compile(r"\b(ratio|rates?|factor|capture|annual(i[sz]ed)?|compound|turnover|leverage|exposure|expenses?|"
-                     r"yield|size|minimum|investment|subscription|redemption|wins?|loss(es)?|var|months|squared)\b",
-                     re.IGNORECASE)
-_LATEST = re.compile(r"\b(mtd|to date|current|this|latest|recent|stub|partial|est|estimated?|flash|prelim|preliminary|"
-                     r"(un)?audited|sept|" + "|".join(_MONTHS) + "|" + "|".join(calendar.month_name[1:])
-                     + r")\b|\d{4}|\d[-/.]\d", re.IGNORECASE)
+_LATEST = re.compile(r"\b(mtd|to date|current|this|latest|recent|newest|stub|partial|est|estimated?|flash|prelim|"
+                     r"preliminary|provisional|(un)?audited|sept|" + "|".join(_MONTHS) + "|"
+                     + "|".join(calendar.month_name[1:]) + r")\b|\d{4}|\d[-/.]\d|"
+                     r"^\W*((final|last|new) )?(month|week|day|quarter|period)\W*$", re.IGNORECASE)
 
 
 def _as_row(cells: list[str], like: _Row) -> _Row:
@@ -684,6 +682,7 @@ _NAMED = re.compile(r"\b(accounts?|acct|a/c|portfolio|composite|fund|strategy|cl
 _CODE = re.compile(r"(?!.*(\b(number|no\.?) of|# of)\b)(.*\b(account|acct|a/c|portfolio|composite|fund|client|"
                    r"household|entity|series|class|trade|order|row|deal|ticket) ?(number|no\b\.?|num|nbr|ids?|code|#)"
                    r".*|.*(\b(number|no\.?|num|nbr|ids?|code)|#)\W*)$")
+_NO_NAME = re.compile(r"benchmark|index|\b(number|no\.?) of|# of|\btype\b")
 _STATE = re.compile(
     r"\W*(final|actual|estimated?|est|prelim(inary)?|audited|unaudited|revised|confirmed|pending|live|open|closed|yes|"
     r"no|y|n|f|e|p|a|true|false|x|buy|sell|long|short|bought|sold|usd|eur|gbp|chf|cad|aud|jpy)\W*", re.IGNORECASE)
@@ -733,6 +732,18 @@ class _Label(NamedTuple):
     strong: bool
     words: bool
     whole: bool
+    poor: bool      # a ticker, a status, a part of the calendar: a name only when nothing else tells the rows apart
+
+
+class _Names(NamedTuple):
+    """The names of a file. `renamed`: no date is there twice, so they may be one record. `fact`: a column beside the
+    record, which changes over time. `panel`: every date has every name."""
+    heads: list[str]
+    cols: list[int]
+    names: list[Name]
+    renamed: bool
+    fact: bool
+    panel: bool
 
 
 class Name(NamedTuple):
@@ -747,10 +758,9 @@ class Name(NamedTuple):
 
 
 def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: list[str] | None, title: str
-              ) -> tuple[list[str], list[int], list[Name], bool] | None:
-    """Which rows belong to which name: (headings of the columns with the names, those columns, the names, is no date
-    there twice, so that they may be one record?). `title`: the text above the first part, when the names stand on lines
-    of their own."""
+              ) -> _Names | None:
+    """Which rows belong to which name. `title`: the text above the first part, when the names stand on lines of their
+    own."""
     at = [i for i, v in enumerate(raw or []) if _is_date(v)]
     if len(at) < 4:
         return None
@@ -759,36 +769,41 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
     def repeats(some: list[_Label]) -> int:
         return len(at) - len({(raw[i].strip(), *(x.cells[i] for x in some)) for i in at})
 
-    def add(cells, head, c, strong):
+    def add(cells, head, c, strong, poor=False):
         here = [cells[i] for i in at]
         said, kinds = [v for v in here if v], set(here)
         few = len(kinds) <= 0.2 * len(at)
-        if (len(kinds) < 2 or len(kinds) > 0.6 * len(at)
-                or not strong and not few and sum(map(_statistic, kinds)) > len(kinds) / 2
-                or all(map(_STATE.fullmatch, said))
-                or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said)):
+        if len(kinds) < 2 or len(kinds) > 0.6 * len(at) or all(map(_looks_like_date, said)):
             return
+        poor = bool(poor or not strong and not few and sum(map(_statistic, kinds)) > len(kinds) / 2
+                    or all(map(_STATE.fullmatch, said))
+                    or all(_CALENDAR.fullmatch(v) or _looks_like_date(v) for v in said))
         labels.append(_Label(cells, len(kinds), head, c, strong, any(re.search("[A-Za-z]{2}", v) for v in said),
-                             len(said) >= 0.95 * len(at)))
+                             len(said) >= 0.95 * len(at), poor))
 
     twice, slack = repeats([]), int(0.05 * len(at))
     for c in range(max(map(len, data))):
         h = header[c] if header and c < len(header) else ""
-        if c in used or _TRADED.search(h) or _FACT.search(h):
+        if c in used:
             continue
+        poor = bool(_TRADED.search(h) or _FACT.search(h))
         cells = [r[c] if c < len(r) else "" for r in data]
         cells = ["" if _BLANK.match(v) else re.sub("\\s*[*\u2020\u2021]+$", "", v.strip()) for v in cells]
         some = [v for v in cells if v]
-        numbers, strong = sum(map(_is_number, some)), bool(_NAMED.search(h))
-        if not some or numbers > len(some) / 2 and not ((strong or _CODE.match(h)) and _id_column(cells, h, raw)):
+        strong = not h or bool(_NAMED.search(h)) and not _NO_NAME.search(h)
+        if not some:
             continue
-        add(cells, h, c, strong)
-        if strong and len(some) < n and cells[at[0]]:      # typed once, above its other rows
+        if sum(map(_is_number, some)) > len(some) / 2:
+            if not _id_column(cells, h, raw):
+                continue
+            poor = poor or not _NAMED.search(h) and not _CODE.match(h)
+        add(cells, h, c, strong, poor)
+        if strong and h and len(some) < n and cells[at[0]]:      # typed once, above its other rows
             last, down = "", []
             for v in cells:
                 last = v or last
                 down.append(last)
-            add(down, h, c, strong)
+            add(down, h, c, strong, poor)
     part, starts, own = title, 0, []
     for i, r in enumerate(data):
         said = [c for c in r if c]
@@ -798,26 +813,40 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         own.append(part)
     if starts:
         add(own, "", -1, True)
-    pick: list[_Label] = []
-    if twice > slack or twice and any(x.strong for x in labels):
+
+    def tell(some):      # what tells the rows of one date apart
         most = min(slack, twice / 4)
-        fine = sorted((x for x in labels if repeats([x]) <= most), key=lambda x: (x.count, not x.words, not x.strong))
-        pick = fine[:1]
-        if not pick:
-            every = [x for i, x in enumerate(labels) if not any(y.at == x.at for y in labels[i + 1:])]
-            if len(every) > 1 and repeats(every) <= most:
-                for x in sorted(every, key=lambda x: (x.strong, -x.count)):
-                    less = [y for y in every if y is not x]
-                    if less and repeats(less) <= most:
-                        every = less
-                pick = every
+        fine = sorted((x for x in some if repeats([x]) <= most), key=lambda x: (x.count, not x.words, not x.strong))
+        every = [x for i, x in enumerate(some) if not any(y.at == x.at for y in some[i + 1:])]
+        if fine or len(every) < 2 or repeats(every) > most:
+            return fine[:1]
+        for x in sorted(every, key=lambda x: (x.strong, -x.count)):
+            less = [y for y in every if y is not x]
+            if less and repeats(less) <= most:
+                every = less
+        return every
+
+    def panel(some):
+        return len(at) > 0.9 * len({tuple(x.cells[i] for x in some) for i in at}) * len({raw[i].strip() for i in at})
+
+    good = [x for x in labels if not x.poor]
+    pick: list[_Label] = []
+    if twice > slack or twice and any(x.strong for x in good):
+        pick = tell(good)
+        if not pick and twice > slack:
+            # A column of tickers, or of anything else, still says which rows belong together, unless they are the
+            # trades of some days.
+            pick = tell(labels)
+            order, up, down, _ = _read_days([raw[i] for i in at])
+            if pick and spacing_of(list(set(order)))[0] == 252 and not (up and down) and not panel(pick):
+                pick = []
     elif not twice:
         in_time = [i for _, i in sorted(zip(_read_days([raw[i] for i in at])[0], at))]
 
         def runs(x):
             return 1 + sum(x.cells[a] != x.cells[b] for a, b in zip(in_time, in_time[1:]))
 
-        pick = sorted((x for x in labels if x.whole and x.words and (x.strong or runs(x) == x.count and x.count < 7)),
+        pick = sorted((x for x in good if x.whole and x.words and (x.strong or runs(x) == x.count and x.count < 7)),
                       key=lambda x: (not x.strong, x.count))[:1]
     if not pick:
         return None
@@ -826,13 +855,37 @@ def _names_in(data: list[_Row], header: list[str] | None, used: list[int], raw: 
         by.setdefault(tuple(x.cells[i] for x in pick), []).append(i)
     names = [Name(list(k), v, min(d), max(d)) for k, v in by.items()
              for d in [[days[i] for i in v if days[i] is not None] or [0]]]
-    return ([x.head for x in pick], [x.at for x in pick], names if twice else sorted(names, key=lambda x: x.first),
-            not twice)
+    if not twice:
+        names.sort(key=lambda x: x.first)
+    return _Names([x.head for x in pick], [x.at for x in pick], names, not twice,
+                  not twice and not pick[0].strong, panel(pick))
 
 
-def _chosen(found: tuple, name: str | None, path: str) -> tuple[list[int], str]:
+def _journal(found: _Names, header: list[str] | None, days: list[int | None]) -> tuple[bool, bool]:
+    """(Can the results of all the names be added up by day? Is the file a journal of trades, with a name for each,
+    such as its setup?) Such a file hides losses on open trades, whichever name is chosen."""
+    if found.renamed or not header or spacing_of(list({d for d in days if d is not None}))[0] not in (252, None):
+        return False, False
+    percent = re.compile("%|percent|pct")
+    money = any(_column_rank(h) < 5 and re.search("pnl|p ?& ?l|p/l|profit", h) and not percent.search(h)
+                for h in header) and not any(_IS_RETURN.search(h) or _column_rank(h) < 5 and percent.search(h)
+                                             for h in header)
+    sums = money or not found.panel and any(
+        _TRADED.search(h) and not re.search(r"date|time|\b(currency|ccy|sector|asset class|exchange|market)\b", h)
+        or re.search(r"\b(qty|quantity|shares|contracts|entry|exit)\b", h) for h in header)
+    return sums, sums and not (found.panel and any(re.search(
+        r"\b(accounts?|acct|portfolio|composite|fund|client|household|family|entity|partnership)\b", h)
+        for h in found.heads))
+
+
+def _chosen(found: _Names, name: str | None, path: str, sums: bool) -> tuple[list[int], str]:
     """The rows of the name asked for, or of all when they are one record, and a note. Stops with a list otherwise."""
-    heads, _, names, renamed = found
+    heads, names, renamed = found.heads, found.names, found.renamed
+    if found.fact:
+        said = [repr(str(x)) for x in names]
+        return [i for x in names for i in x.rows], (
+            f"the column {heads[0]!r} changes over time" + (f", from {said[0]} to {said[1]}." if len(said) == 2 else
+                                                             f": {', '.join(said)}."))
     asked = (name or "").strip().lower()
     if name == "":
         if not renamed:
@@ -845,6 +898,9 @@ def _chosen(found: tuple, name: str | None, path: str) -> tuple[list[int], str]:
         return [i for x in names for i in x.rows], (
             f"the rows of {path} have {len(names)} names, one after the other: {listed}. "
             "You said that they are one record.")
+    if sums and asked == "all" and name:
+        return [i for x in names for i in x.rows], (
+            f"used the rows of all {len(names)} names in {path}, added up by day, as you asked.")
     hit = [x for x in names if str(x).lower() == asked] if name is not None else []
     if len(hit) == 1:
         rest = [repr(str(x)) for x in names if x is not hit[0]]
@@ -860,7 +916,8 @@ def _chosen(found: tuple, name: str | None, path: str) -> tuple[list[int], str]:
                      f"The names of the rows in {path}{where} change over time:\n{listed}\nIf they are one record that "
                      "was renamed, add --name all. Otherwise choose one with --name." if renamed else
                      f"{path} has rows for {len(names)} names{where}, with the same dates:\n{listed}\nChoose your own "
-                     f"returns after fees with --name, such as --name {str(names[0])!r}.")
+                     f"returns after fees with --name, such as --name {str(names[0])!r}."
+                     + (" For all of them, added up by day, add --name all." if sums else ""))
 
 
 def _head_and_data(rows: list[_Row], wide: bool) -> tuple[list[str] | None, list[_Row], list[_Row], list[_Row]]:
@@ -1888,11 +1945,15 @@ def read_table(path: str, column: str | None = None, name: str | None = None) ->
             found = _names_in(data, header, _find_dates(cols, [[v for v in c if not _BLANK.match(v)] for c in cols],
                                                         header)[0], raw, over[0] if len(over) == 1 else "")
             if found:
-                keep, note = _chosen(found, name, path)
-                hold, notes, days = found[1], [note], _read_days([v if _is_date(v) else "" for v in raw])[0]
-                if name is not None and name.strip().lower() in ("", "all"):
+                days = _read_days([v if _is_date(v) else "" for v in raw])[0]
+                sums_up, journal = _journal(found, header, days)
+                keep, note = _chosen(found, name, path, sums_up)
+                hold, notes, trades = [] if found.fact else found.cols, [note], trades or journal
+                if found.fact:
+                    keep.sort()
+                elif name is not None and name.strip().lower() in ("", "all"):
                     keep.sort(key=lambda i: (days[i] is None, days[i] or 0, i))
-                known = {i for x in found[2] for i in x.rows}
+                known = {i for x in found.names for i in x.rows}
                 data = [data[i] for i in keep] + [r for i, r in enumerate(data)
                                                   if i not in known and any(map(_numeric, r))]
     if name and not hold:

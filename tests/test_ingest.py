@@ -1069,10 +1069,10 @@ def test_whole_rising_dates_are_dates_under_any_heading(tmp_path):
 def test_the_last_month_under_a_word_we_cannot_place_is_named_and_stops(tmp_path):
     rows = ["Month,Net Return", *(f"{d:%m/%d/%Y},{x}%" for d, x in zip(ENDS[:-1], SIXTY))]
     for word in ("November", "Nov", "Nov Est", "November (est)", "Estimate", "Flash", "Preliminary", "Unaudited",
-                 "Period to date", "Most recent", "Newest"):
+                 "Period to date", "Most recent", "Newest", "Final month"):
         table = _table(tmp_path, *rows, f"{word},0.86%")
         assert len(table.frame) == 59 and [u.stop for u in table.unused] == [True], word
-    for word in ("Average", "Information ratio", "Best month", "Win rate", "Management fee", "Expense ratio"):
+    for word in ("Average", "Information ratio", "Best month", "Win rate", "3 Month", "Ann. Vol", "Tail Score"):
         assert [u.stop for u in _table(tmp_path, *rows, f"{word},1.2%").unused] == [False], word
 
 
@@ -1081,3 +1081,32 @@ def test_in_and_out_beside_one_return_a_month_are_no_trades(tmp_path):
         rows = [f"{d:%Y-%m-%d},{x}%,{3000 + i * (i % 3 - 1)},{a if i % 3 else b}" for i, (d, x) in
                 enumerate(zip(ENDS, SIXTY))]
         assert _table(tmp_path, f"Date,Net Return,Index Price,{head}", *rows).trades == 0
+
+
+def test_any_column_that_tells_the_rows_of_a_date_apart_is_asked_about(tmp_path):
+    for head, a, b in (("Ticker", "ABCFX", "SPX"), ("CUSIP", "12345A108", "98765B208"), ("PERMNO", 14593, 84788),
+                       ("Currency", "USD", "EUR"), ("Manager", "Acme Capital", "Beta Capital"), ("Series", "A", "F"),
+                       ("Period", "1 Month", "3 Month"), ("Benchmark Name", "Acme LCG", "Russell 1000")):
+        rows = [f"{n},{d:%Y-%m-%d},{x + k}%" for k, n in enumerate((b, a)) for d, x in zip(ENDS, SIXTY)]
+        with pytest.raises(SystemExit, match="rows for 2 names"):
+            _table(tmp_path, f"{head},Date,Net Return", *rows)
+        _same(_table(tmp_path, f"{head},Date,Net Return", *rows, name=str(b)))
+
+
+def test_a_fact_that_changes_over_time_is_no_name(tmp_path):
+    for head, a, b in (("Benchmark", "S&P 500", "Russell 3000"), ("Return Type", "Model fee", "Actual fee"),
+                       ("Sample", "In-sample", "Out-of-sample")):
+        table = _same(_table(tmp_path, f"Date,Net Return,{head}", *(
+            f"{d:%Y-%m-%d},{x}%,{a if i < 30 else b}" for i, (d, x) in enumerate(zip(ENDS, SIXTY)))))
+        assert table.notes == [f"the column {head.lower()!r} changes over time, from {a!r} to {b!r}."]
+
+
+def test_a_journal_with_a_setup_adds_up_by_day_or_reads_one_setup_and_stays_a_list_of_trades(tmp_path):
+    days = pd.bdate_range("2024-01-01", periods=90)
+    rows = [f"{d:%Y-%m-%d},{n},{100 * (-1) ** i + i + k}" for i, d in enumerate(days)
+            for k, n in enumerate(("Breakout", "Fade")) if k == 0 or i % 3]
+    with pytest.raises(SystemExit, match="added up by day, add --name all"):
+        _table(tmp_path, "Date,Setup,P&L", *rows)
+    both = _table(tmp_path, "Date,Setup,P&L", *rows, name="all")
+    assert both.trades == 150 and both.frame["P&L"].tolist()[:3] == [100, -197, 205]
+    assert _table(tmp_path, "Date,Setup,P&L", *rows, name="Breakout").trades == 90
