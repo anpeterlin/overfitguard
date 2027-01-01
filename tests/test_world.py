@@ -161,6 +161,9 @@ def faults(w, returns, periods, said, notes):
     if bad:
         out.append("a false alarm: " + notes[max(0, bad.start() - 80):bad.end() + 120])
     out += [f"doesn't say {x!r}" for x in w.get("quoted") or [] if x not in notes]
+    about = re.search("stands above|stands beside|beside \\d|the file says", notes)
+    if about and (w.get("clean") or w.get("loose") and about[0] != "the file says"):
+        out.append("says what the file doesn't: " + notes[max(0, about.start() - 80):about.end() + 120])
     marks, sure = re.search(r"marks (\d+) return", notes), w.get("estimated") or 0
     want = max(w["marks"] or 0, sure) + (sure if w.get("renamed") else 0)
     if int(marks[1] if marks else 0) != want:

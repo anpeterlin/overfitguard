@@ -1,4 +1,4 @@
-// Checks a sealed file without calling overfitguard.com. You need Node.js and our public key.
+// Checks a file sealed on overfitguard.com or obeloro.com, without calling either. You need Node.js and our public key.
 //   node check-seal.mjs <sealed file.html> <key.pem>
 // The key is "k1" in https://github.com/anpeterlin/overfitguard/blob/main/.well-known/attest-keys.json (save it as key.pem).
 import crypto from 'node:crypto'; import fs from 'node:fs';
@@ -15,7 +15,7 @@ const clock = (tsa) => { let h = String(tsa || '').toLowerCase(); if (!h) return
 const s = d.seal, data = { seal: s, signature: d.signature, timestamp: d.timestamp || null, timestamp_tsa: d.timestamp_tsa || null }, day = esc(String(s.issued_at).slice(0, 10));
 const block = (date, stamp, how) => `${MARK}<div class="pf" style="margin-top:28px;border:1px solid #c2ccd5;border-radius:10px;padding:14px 16px;break-inside:avoid"><p style="margin:0"><b>Sealed ${date}</b></p><p class="m">${esc(s.scope)}</p><p class="m">Seal ${esc(s.id)}<br>Fingerprint <code>${esc(s.sha256)}</code></p>${stamp}<p class="m">${how}</p></div>\n<script type="application/json" id="seal">${JSON.stringify(data).replace(/</g, '\\u003c')}</script></body></html>\n`;
 const ours = [
-  block(`${day} (UTC)`, `<p class="m">Outside timestamp: ${esc(clock(d.timestamp ? d.timestamp_tsa : ''))}</p>`, 'To check it, open overfitguard.com/check-seal. The file stays on your computer. That page also explains how to check it without our website.'),
+  ...['overfitguard.com', 'obeloro.com'].map((site) => block(`${day} (UTC)`, `<p class="m">Outside timestamp: ${esc(clock(d.timestamp ? d.timestamp_tsa : ''))}</p>`, `To check it, open ${site}/check-seal. The file stays on your computer. That page also explains how to check it without our website.`)),
   block(day, '', 'To check it, open overfitguard.com/proof and choose \u201cCheck a sealed file\u201d. The file stays on your computer.')];
 
 const before = crypto.createHash('sha256').update(body).digest('hex') === s.sha256, after = ours.some((b) => raw.subarray(at).equals(Buffer.from(b)));

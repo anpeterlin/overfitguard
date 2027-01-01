@@ -66,7 +66,7 @@ function parse(h, into, win) {
 
 /** @param o {api(path, options) -> [status, body] | "offline", store: false for a browser that blocks storage, session, confirm} -> the page's window, with helpers */
 export function open(path, o = {}) {
-  const [name, query = ""] = path.split("?"), file = name === "/web/" ? "web/index.html" : (REWRITES.find((r) => r.source === name) || {}).destination?.slice(1), win = { on: {}, saved: [], blobs: {}, asked: [], said: [], errors: [], mem: o.session ? { "og-session": JSON.stringify(o.session) } : {} };
+  const [name, query = ""] = path.split("?"), file = name === "/web/" ? "web/index.html" : (REWRITES.find((r) => r.source === name && !r.has) || {}).destination?.slice(1), win = { on: {}, saved: [], blobs: {}, asked: [], said: [], errors: [], mem: o.session ? { "og-session": JSON.stringify(o.session) } : {} };
   const doc = (win.document = { on: {}, addEventListener: El.prototype.addEventListener, removeEventListener: El.prototype.removeEventListener, activeElement: null, createElement: (t) => new El(t, win), createTextNode: (t) => new Text(String(t)), getElementById: (id) => doc.root.querySelectorAll("[id]").filter((e) => e.id === id)[0] || null, querySelector: (s) => doc.root.querySelector(s), querySelectorAll: (s) => doc.root.querySelectorAll(s) });
   doc.root = new El("#root", win); parse(read(file), doc.root, win); doc.documentElement = doc.root.children[0]; doc.head = doc.querySelector("head"); doc.body = doc.querySelector("body");
   const store = (m) => { const no = () => { if (o.store === false) throw new Error("The operation is insecure."); }; return { getItem: (k) => (no(), m[k] ?? null), setItem: (k, v) => { no(); m[k] = String(v); }, removeItem: (k) => { no(); delete m[k]; } }; };

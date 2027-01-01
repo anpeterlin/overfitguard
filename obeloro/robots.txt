@@ -1,0 +1,5 @@
+# Obeloro
+User-agent: *
+Allow: /
+
+Sitemap: https://www.obeloro.com/sitemap.xml

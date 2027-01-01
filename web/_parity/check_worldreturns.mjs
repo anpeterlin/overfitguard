@@ -46,6 +46,7 @@ export function faults(w, r) {
   const says2 = text.join(" "), count = (re) => { const m = re.exec(says2); return m && Number(m[1].replace(/,/g, "")); }, tables = count(/file has (\d+) such tables/), rows = count(/rows for ([\d,]+) names/), marks = count(/marks (\d+) return/);
   if (tables && tables !== w.tables) o.push(`says ${tables} tables, not ${w.tables}`); if (rows && rows !== w.names) o.push(`says ${rows} names, not ${w.names}`); if (text.length && w.names && !w.renamed && !w.sums && !rows) o.push("doesn’t say whose rows"); if (text.length && w.renamed && !/one record/.test(says2)) o.push("doesn’t say that the names are one record"); if (text.length && w.tables > 1 && !tables) o.push("doesn’t say how many tables");
   if (text.length) for (const x of w.quoted || []) if (!text.join(" ").includes(x)) o.push(`the report doesn’t say “${x}”`);
+  const about = /\u201d stands |\u201d says |puts a mark|The file says/.exec(says2), claim = /puts a mark|stands (above|beside) \d|says \u201c[^\u201d]*\u201d beside/.exec(says2); if (w.clean && about) o.push("says something about the returns that the file doesn’t: " + says2.slice(Math.max(0, about.index - 80), about.index + 160)); if (w.loose && text.length && (claim || !/It may not be about these returns/.test(says2))) o.push("takes a loose line for a fact");
   if (text.length && (marks || 0) !== marked(w)) o.push(`says ${marks || 0} marked returns, not ${marked(w)}`); void says; return o;
 }
 const p = await auditPage(), T = createRequire(import.meta.url)("../trackrecord.js");
@@ -60,7 +61,8 @@ if (!process.env.LIB) test("random files of returns: read right, asked about, or
 });
 /** The same files in the fact sheet and the track record check: what we say a column holds before the person has answered, and what it really holds. */
 export function firm(w) {
-  let g; try { g = T.read(w.text).grid; } catch (e) { if (e.name !== "ProofError") throw e; g = e.grid; } if (!g) return null; const t = w.truth, net = t.v.map((v) => v * 100), same = (l, v) => l.length > 5 && l.filter((x) => v.some((y) => Math.abs(x - y) < 6e-3)).length > 0.98 * l.length, o = [];
+  let g, r = null; try { r = T.read(w.text); g = r.grid; } catch (e) { if (e.name !== "ProofError") throw e; g = e.grid; if (w.late && /has nothing (on|for)/.test(e.message)) return ["refuses a fund that is younger than its index: " + e.message]; } if (!g) return null; const t = w.truth, net = t.v.map((v) => v * 100), same = (l, v) => l.length > 5 && l.filter((x) => v.some((y) => Math.abs(x - y) < 6e-3)).length > 0.98 * l.length, o = [];
+  if (w.late && r && r.D.length !== t.v.length) o.push(`${r.D.length} months of a younger fund, not ${t.v.length}`);
   for (const q of T.columnTable.columns(g)) { if (!["gross", "net", "bench"].includes(q.use)) continue; const k = w.units === "decimal" ? 100 : 1, l = g.rows.map((r) => num(r.c[q.j] || "") * k).filter(isFinite), is = [["net", net], ["gross", t.gross], ["bench", t.bench]].filter(([, v]) => same(l, v)).map(([n]) => n); if (w.unsaid && q.use !== "bench") o.push(`takes “${q.name}” for ${q.use}, which nothing says`); if (is.length === 1 && is[0] !== q.use) o.push(`takes “${q.name}” for ${q.use}, and it is ${is[0]}`); }
   return o;
 }

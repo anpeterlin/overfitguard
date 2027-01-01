@@ -1,4 +1,4 @@
-# Project files that visitors have no use for. The website is index.html, 404.html, web/, examples/,
+# Project files that visitors have no use for. The website is web/, obeloro/, 404.html, examples/,
 # .well-known/ and api/. Everything below stays on GitHub only.
 /.github
 /course

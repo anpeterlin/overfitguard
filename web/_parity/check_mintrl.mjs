@@ -61,5 +61,5 @@ test("the calculator page and its routing are wired", () => {
   assert.ok(/SoftwareApplication/.test(h) && /BreadcrumbList/.test(h), "structured data missing");
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/tools/minimum-track-record-length-calculator" && /mintrl-calculator\.html$/.test(r.destination)), "rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/tools\/minimum-track-record-length-calculator<\/loc>/, "sitemap entry missing");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/tools\/minimum-track-record-length-calculator<\/loc>/, "sitemap entry missing");
 });

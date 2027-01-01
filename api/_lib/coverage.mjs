@@ -1,5 +1,6 @@
 // What each adviser toolkit purchase covers, and until when. Stripe is the record of who paid; the database adds
 // free access given by the owner and the people a buyer lets use the purchase.
+import { coversOf, grantCovers, toolkitBrand } from './brand.mjs';
 import { daysUntil, lastDay } from './dates.mjs';
 import { timedFetch } from './net.mjs';
 
@@ -12,14 +13,16 @@ const lower = (e) => String(e || '').trim().toLowerCase();
 export const buyerOf = (s) => lower(s.customer_details?.email || s.customer_email);
 export const chargeOf = (s) => (s.payment_intent && s.payment_intent.latest_charge) || s.first_charge || null;
 
-/** Pure: Stripe sessions in, every toolkit purchase out, oldest first: {id, created, until, state, renewed, renews}.
+/** Pure: Stripe sessions in, every toolkit purchase out, oldest first: {id, brand, covers, created, until, state, carried, renewed, renews}.
+ *  covers: 'strategy' (OverfitGuard's tools), 'fees' (Obeloro's), or both for a toolkit sold before Obeloro opened. A renewal carries on
+ *  only what both purchases cover: `carried` lists what a later purchase has taken over, `renewed` says it was everything.
  *  state: active | ended | refunded | disputed | processing (a bank payment that hasn't cleared) | failed (one that never will).
  *  Only "Add 12 months" on the account page renews: it carries on from the purchase that ends first, with its strategy
  *  (`renews` lists the ones it follows). A purchase made anywhere else is a new one, for another strategy, and starts at once.
  *  `until` is the last second of the last day, in Chicago. */
 export function toolkitPurchases(sessions, nowSec) {
-  const seen = new Set(), all = (sessions || []).filter((s) => s.mode === 'payment' && s.metadata?.plan === PLAN && !seen.has(s.id) && seen.add(s.id))
-    .sort((a, b) => a.created - b.created).map((s) => ({ id: s.id, created: s.created, buyer: buyerOf(s), session: s }));
+  const seen = new Set(), all = (sessions || []).filter((s) => s.mode === 'payment' && toolkitBrand(s.metadata) && !seen.has(s.id) && seen.add(s.id))
+    .sort((a, b) => a.created - b.created).map((s) => ({ id: s.id, brand: toolkitBrand(s.metadata).key, covers: coversOf(s.metadata), carried: [], created: s.created, buyer: buyerOf(s), session: s }));
   const open = [];
   for (const p of all) {
     const c = chargeOf(p.session), pi = p.session.payment_intent;
@@ -28,13 +31,16 @@ export function toolkitPurchases(sessions, nowSec) {
     if (!['paid', 'no_payment_required'].includes(p.session.payment_status)) { p.state = pi && ['requires_payment_method', 'canceled'].includes(pi.status) ? 'failed' : 'processing'; continue; }
     if (c?.refunded) { p.state = 'refunded'; continue; }
     if (c?.disputed && !p.session.dispute_over) { p.state = 'disputed'; continue; }
-    const before = p.session.metadata.renew === 'true' ? open.filter((o) => o.buyer === p.buyer && !o.renewed && o.until > p.created && daysUntil(o.until, p.created) <= EARLY_DAYS).sort((a, b) => a.until - b.until)[0] : null;
-    if (before) { before.renewed = true; p.renews = [before.id, ...before.renews]; p.until = lastDay(Math.max(before.until, paid), MONTHS); }
+    const before = p.session.metadata.renew === 'true' ? open.filter((o) => o.buyer === p.buyer && p.covers.some((a) => left(o, a)) && o.until > p.created && daysUntil(o.until, p.created) <= EARLY_DAYS).sort((a, b) => a.until - b.until)[0] : null;
+    if (before) { before.carried = before.covers.filter((a) => before.carried.includes(a) || p.covers.includes(a)); before.renewed = before.carried.length === before.covers.length; p.renews = [before.id, ...before.renews]; p.until = lastDay(Math.max(before.until, paid), MONTHS); }
     p.state = p.until > nowSec ? 'active' : 'ended'; open.push(p);
   }
   return all;
 }
 
+/** Does this purchase cover that, without a later one having taken it over? */
+export const left = (p, area) => (p.covers || BOTH).includes(area) && !(p.carried || (p.renewed ? BOTH : [])).includes(area);
+const BOTH = ['strategy', 'fees'];
 const byBank = (s) => chargeOf(s)?.payment_method_details?.type === 'us_bank_account';
 
 /** Stripe keeps an address exactly as the buyer typed it and finds it only that way. The webhook notes each spelling and customer number. */
@@ -113,10 +119,10 @@ export async function coverageFor({ env, db, email, nowSec = Math.floor(Date.now
   const owners = [...new Set(shared.map((r) => r.owner_email))].slice(0, 10), who = [me, ...owners];
   const [lists, grants] = await Promise.all([
     Promise.all(who.map(async (e, i) => completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db, emails: (await knownAs(db, i ? e : email)).emails, fetchImpl }))),
-    db ? db.select('toolkit_grants', { email: `in.(${who.map((e) => `"${e.replace(/["\\]/g, '')}"`).join(',')})`, select: 'id,email,created_at,until' }) : []]);
+    db ? db.select('toolkit_grants', { email: `in.(${who.map((e) => `"${e.replace(/["\\]/g, '')}"`).join(',')})`, select: 'id,email,created_at,until,note' }) : []]);
   const out = [];
-  lists.forEach((l, i) => toolkitPurchases(l, nowSec).filter((p) => p.state === 'active').forEach((p) => out.push({ id: p.id, until: p.until, owner: who[i], mine: i === 0, renewed: p.renewed, renews: p.renews })));
-  grants.forEach((g) => { const until = Math.floor(Date.parse(g.until) / 1000); if (until > nowSec) out.push({ id: g.id, until, owner: g.email, mine: g.email === me, free: true }); });
+  lists.forEach((l, i) => toolkitPurchases(l, nowSec).filter((p) => p.state === 'active').forEach((p) => out.push({ id: p.id, until: p.until, owner: who[i], mine: i === 0, renewed: p.renewed, renews: p.renews, covers: p.covers, carried: p.carried })));
+  grants.forEach((g) => { const until = Math.floor(Date.parse(g.until) / 1000); if (until > nowSec) out.push({ id: g.id, until, owner: g.email, mine: g.email === me, free: true, covers: grantCovers(g.note), carried: [] }); });
   const closed = new Set((await rulesFor(db, out.map((p) => p.id))).filter((r) => r.closed).map((r) => r.purchase_id));
   return out.filter((p) => !closed.has(p.id)).sort((a, b) => a.until - b.until);
 }

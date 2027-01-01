@@ -59,6 +59,22 @@ send no client files; the one exception is issuing a Verified Report, which send
 - **Browsers may only talk to us.** The Content-Security-Policy in `vercel.json` allows background requests to our own address and Supabase only. It can't stop a page from opening another website, so our code must
   never put anything from a customer's file in an address.
 
+## Two sites, one server
+
+www.overfitguard.com and www.obeloro.com are one project: the same functions, accounts and database. `vercel.json` decides by host which pages an
+address opens (`web/` or `obeloro/`); scripts and styles in `web/` serve both. On the server `_lib/brand.mjs` reads the host, and nothing else from the
+request, to choose the name, links and product. In the browser `web/brand.js` does; only Obeloro's pages load it. An address Obeloro doesn't have
+goes to `/api/not-found`, which answers 404 with `obeloro/404.html`.
+
+- **What a toolkit covers** (`coversOf` in `_lib/brand.mjs`): Stripe metadata `plan=obeloro` covers fee files. `plan=support_file` covers fee files and one
+  strategy, unless it is stamped `covers=strategy`. Free access says which in the first word of its note: `[obeloro]` or `[overfitguard]`, or neither for both.
+- **The switch** is the setting `OBELORO_OPEN=true`. Until then Obeloro's toolkit can't be bought, and OverfitGuard's toolkit covers both. From then on
+  OverfitGuard's is stamped `covers=strategy`. Toolkits from before keep both until they end. Turning it off again stops new Obeloro sales and changes nothing already sold.
+- **The pages** change in one commit, "Open Obeloro: ...". Release it together with the switch: the switch alone would sell strategy-only toolkits on pages that still promise the fee tools.
+- **Emails** about an Obeloro purchase, or started on Obeloro, carry its name and links. The address is still overfitguard.com's.
+- **Seals** made on Obeloro have their own wording (version 2), and either site can check both.
+- To try it: `node tools/mock-site.mjs`, then `http://obeloro.localhost:<port>`; add `OBELORO_OPEN=true` to see it open.
+
 ## Every automatic email
 
 | When | To | Where the wording is |

@@ -125,7 +125,7 @@
       return s;
     },
     /** What to tell someone whose browser won't let us keep them signed in. "" when it does. */
-    blocked: function () { return held ? "Your browser is blocking storage, so you will have to sign in again on every page. To stay signed in, allow storage for overfitguard.com." : ""; },
+    blocked: function () { return held ? "Your browser is blocking storage, so you will have to sign in again on every page. To stay signed in, allow storage for " + (root && root.OGBrand ? root.OGBrand.site : "overfitguard.com") + "." : ""; },
     // The next person to sign in on this computer must not see this one's audits, address or half-made order.
     clearSession: function () { this.saveSession(null); try { ["og-history", "og-pay-email", "og-intent-checkout"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} },
     // A code from our server that says "this browser has signed in to that address before". It holds no address and opens nothing. With it,

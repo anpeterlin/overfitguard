@@ -33,6 +33,16 @@ function words(s, max = 200) {
 
 const cells = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x)).filter(Boolean) : []), rowNames = (l) => (Array.isArray(l) ? l.slice(0, 20).map(cells).filter((n) => n.length) : []);
 
+/** One note of a file about its returns, as OGIngest.fileNotes takes it, or null. `most`: how many returns there are. */
+function fileNote(x, most) {
+  const quote = (t) => words(t, 300) || '', at = x && x.at, text = quote(x && x.text), whole = (n) => Number.isSafeInteger(n) && n > 0 && n <= most;
+  if (!['above', 'beside', 'mark', 'line', 'loose', 'column'].includes(at) || !text && at !== 'mark' && at !== 'column') return null;
+  if (at === 'line' || at === 'loose') return { at, text };
+  const years = x.years && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? { years: x.years } : {}, day = /^(\d{4}-(0[1-9]|1[0-2])(-\d\d)?|\d{1,7})?$/, texts = at === 'column' ? (Array.isArray(x.texts) ? x.texts.slice(0, 3).map(quote) : ['']) : null;
+  if (x.n === undefined ? !years.years : !whole(x.n) || !['returns', 'rows'].includes(x.of) || !day.test(x.from) || !day.test(x.to)) return null; if (texts && (!texts.length || texts.includes(''))) return null;
+  return { at, ...(texts ? { head: quote(x.head), texts } : { text }), ...years, ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
+}
+
 /**
  * May a report be signed for these returns, dates and answers? Every rule the page applies is applied here again, the quick ones first, so that no
  * request can keep the server busy. Throws IssueError if not.
@@ -100,7 +110,8 @@ export function checkSubmission(body, now = Date.now()) {
     out.rows = { headings: n.heads, ...(n.chosen ? { chosen: n.chosen } : n.fact ? { changes: n.others } : { one_record_under: n.others }) }; text.push(OGIngest.nameNote(n));
   }
   // What the file writes about its own returns, such as “Hypothetical” above some of the years, and the calendar year a table of fiscal years begins in.
-  const notes = (Array.isArray(read.notes) ? read.notes.slice(0, 20) : []).map((x) => ({ at: x && ['above', 'beside', 'mark', 'line'].includes(x.at) ? x.at : 'line', text: (x && words(x.text)) || '', years: x && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? x.years : '' })).filter((x) => (x.at === 'mark' || x.text) && (x.at === 'line' || x.years));
+  const notes = (Array.isArray(read.notes) ? read.notes : []).map((x) => fileNote(x, n + 1));
+  if (notes.length > 100 || notes.includes(null)) throw new IssueError('We can\u2019t put what your file writes about its returns into a report. Shorten those lines or headings in your file, and run the audit again.');
   if (notes.length) { out.notes_in_file = notes; text.push(OGIngest.fileNotes(notes)); }
   const fiscal = table && read.fiscal; if (fiscal) { if (!/^(19|20)\d\d$/.test(fiscal.row) || !(fiscal.month > 0 && fiscal.month < 12 && Number.isInteger(fiscal.month)) || !['before', 'same'].includes(fiscal.start)) throw new IssueError('Say which year your table begins in, and run the audit again.'); text.push(OGIngest.fiscalNote(fiscal, 'The issuer says')); }
   if (sheet) { out.sheet = sheet; text.push(`The issuer\u2019s file has several sheets with numbers. These come from the sheet named \u201c${sheet}\u201d.`); }
@@ -119,6 +130,10 @@ export function checkSubmission(body, now = Date.now()) {
   if (from === 'returns' && (units === 'percent' || units === 'decimal')) { out.units = units; text.push(`The numbers had no percent sign. The issuer says that 0.5 means ${units === 'percent' ? '0.5%' : '50%'}.`); }
   if (marked.length) { out.marked_returns = marked.length; text.push(OGIngest.markedNote(marked, ppy, 'The issuer\u2019s')); }
   const aside = Array.isArray(read.aside) ? read.aside.map((x) => words(x)).filter(Boolean) : []; if (aside.length) { out.rows_left_out = aside.slice(0, 8); text.push(OGIngest.asideNote(aside.slice(0, 8), aside.length - Math.min(8, aside.length))); }
+  if (read.figures !== undefined) {
+    const l = Array.isArray(read.figures) ? read.figures.map((x) => words(x)).filter(Boolean) : []; if (!l.length || l.length > 8 || l.length !== read.figures.length) throw new IssueError('We can\u2019t put the rows without a date into a report. Remove them from your file, and run the audit again.');
+    out.rows_called_figures = l; text.push(OGIngest.figureNote(l));
+  }
   if (ok.closed) out.days_without_return = asked.closed.n; if (ok.open) out.returns_on_closed_days = asked.open.n;
   return { ...out, text: text.concat(stated) };
 }

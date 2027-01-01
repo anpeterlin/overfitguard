@@ -70,6 +70,8 @@ def _all_used(table: Table, columns: list[str], args: argparse.Namespace) -> Non
         _note(f"left out, because of --allow-unread: {name_unused(stop)}.")
     if rest:
         _note(f"also in the file, and not used: {name_unused(rest)}.")
+    for n in dict.fromkeys(n for name in columns for n in table.beside.get(str(name), [])):
+        _note(n)
     for name in columns:
         when = table.marked.get(str(name), [])
         if when:

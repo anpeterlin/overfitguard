@@ -3,6 +3,7 @@
 // Stripe does not guarantee event order and retries for days, so an event is only a hint that something
 // changed. Trusting its payload could switch Pro off for a paying customer: a late "created/incomplete"
 // after "active", or the cancellation of an old subscription after they bought a new one.
+import { toolkitBrand } from './brand.mjs';
 import { chargesAgain, completedSessions, customersOf, stripeGet, subscriptionsOf } from './coverage.mjs';
 import { endOfDay, lastDay } from './dates.mjs';
 const TEAM_PRODUCT = 'prod_VkAP5qBcOpvuuh';
@@ -19,7 +20,7 @@ const lower = (e) => (e ? String(e).trim().toLowerCase() : null);
 export function subjectFromEvent(event) {
   if (!event || !RELEVANT_EVENTS.has(event.type)) return null;
   const o = event.data?.object || {};
-  if (o.metadata?.plan === 'support_file') return null;                       // the toolkit never includes Pro: its access is read from Stripe each time
+  if (toolkitBrand(o.metadata)) return null;                                 // a toolkit never includes Pro: its access is read from Stripe each time
   const customerId = (typeof o.customer === 'string' ? o.customer : o.customer?.id) || null;
   // A charge carries the cardholder's billing email, which may not be the account's: prefer the customer.
   const rawEmail = event.type === 'charge.refunded'

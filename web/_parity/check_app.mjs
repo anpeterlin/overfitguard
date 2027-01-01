@@ -373,6 +373,6 @@ test("a line of what we read from a workbook is a row of the sheet, also after b
 });
 
 test("a table whose years we can't place says how to write it; a failed checkout doesn't go on saying that it is opening", async () => {
-  const a = app(); a.file(yearTable(2016, 8).map((l) => l.replace(/^(\d)/, "FY$1")).join("\n")); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /Write each year as 2019, head the columns Jan to Dec/); assert.doesNotMatch(a.$("inputNotice").innerHTML, /Which column/);
+  const a = app(); a.file(yearTable(2016, 8).map((l) => l.replace(/^(\d)/, "FY$1")).join("\n")); a.$("run").fire("click"); assert.ok(!a.shown()); assert.match(a.$("err").textContent, /Write each year as 2019 and each month as Jan/); assert.doesNotMatch(a.$("inputNotice").innerHTML, /Which column/);
   const banner = /if\(\/taking you to checkout\/\.test\(\$\('topBanner'\)\.textContent\)\) showBanner\(''\);/; assert.match(HTML.slice(HTML.indexOf("function startProCheckout")), banner); assert.match(HTML, /'✓ Signed in — taking you to checkout…'/);
 });

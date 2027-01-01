@@ -1,5 +1,6 @@
 // What happens the moment someone pays: the owner hears about it, and a Manager Verification buyer gets a
 // welcome email with the next steps. The review is done in writing: there are no calls.
+import { coversOf, toolkitBrand } from './brand.mjs';
 import { completedSessions, knownAs, MONTHS, toolkitPurchases } from './coverage.mjs';
 import { dbFrom } from './db.mjs';
 import { ADDRESS, alreadySent, button, deliver, escapeHtml, layout, ownerOf } from './email.mjs';
@@ -27,10 +28,10 @@ export function orderOf(o) {
   const names = o.collected_information || {};
   const offer = clean(o.metadata?.offer), cd = o.customer_details || {};
   const verification = /^manager_verification/.test(offer);
-  const support = o.metadata?.plan === 'support_file';
+  const brand = toolkitBrand(o.metadata), support = !!brand;
   return {
-    id: clean(o.id), verification, support,
-    what: verification ? 'Manager Verification' : support ? 'Adviser toolkit' : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
+    id: clean(o.id), verification, support, ...(support ? { brand, covers: coversOf(o.metadata) } : {}),
+    what: verification ? 'Manager Verification' : support ? brand.product : o.metadata?.plan === 'team' ? 'Team plan' : o.mode === 'subscription' ? 'Pro plan' : 'One-time payment',
     email: clean(cd.email || o.customer_email, 200),
     // When we ask for the firm's name, Stripe puts it in `name` too: don't greet a company as a person.
     name: clean(names.individual_name || cd.individual_name || (cd.name && cd.name !== (names.business_name || cd.business_name) ? cd.name : '')),

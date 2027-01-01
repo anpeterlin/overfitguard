@@ -14,7 +14,7 @@ const read = (p) => readFileSync(join(repo, p), "utf8");
 
 // page -> the OG image path it must reference (repo-relative, from the production URL).
 const PAGES = {
-  "index.html": "og-strategy.png",
+  "web/home.html": "og-strategy.png",
   "web/backtest.html": "og-strategy.png",
   "web/fee-check.html": "og-adviser.png",
   "web/pricing.html": "og-strategy.png",

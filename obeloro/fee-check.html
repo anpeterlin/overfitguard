@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fee check for investment advisers | Obeloro</title>
+<meta name="description" content="Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://www.obeloro.com/fee-check">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obeloro">
+<meta property="og:title" content="Were your clients billed correctly?">
+<meta property="og:description" content="Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.">
+<meta property="og:url" content="https://www.obeloro.com/fee-check">
+<meta property="og:image" content="https://www.obeloro.com/obeloro/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/obeloro/favicon.ico" sizes="32x32">
+<link rel="icon" href="/obeloro/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/obeloro/apple-touch-icon.png">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<link rel="stylesheet" href="/obeloro/site.css">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Obeloro fee check", "applicationCategory": "FinanceApplication", "operatingSystem": "Web", "url": "https://www.obeloro.com/fee-check", "description": "Find overcharged and missed client fees. Add your billing file and agreed rates, and see every account that doesn’t match and why. Free; files stay with you.", "publisher": {"@type": "Organization", "name": "Overfitguard, LLC", "url": "https://www.obeloro.com/"}}
+</script>
+</head>
+<body data-job="check">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="14" width="26" height="4" rx="1"/><circle cx="16" cy="6.5" r="3.5"/><circle cx="16" cy="25.5" r="3.5"/></svg><span>Obeloro<small>Fee billing and fee checks for investment advisers</small></span></a>
+  <nav aria-label="Main">
+    <a href="/fee-check" aria-current="page">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account">My account</a>
+  </nav>
+</div></header>
+
+<main id="main" class="wrap legal">
+  <noscript><p class="note">This page needs JavaScript. Please turn it on in your browser and load the page again.</p></noscript>
+  <p class="eyebrow">Fee check</p>
+  <h1>Were your clients billed correctly?</h1>
+  <p class="lead">Add the fees you charged and the rates your clients agreed to. This page works out every fee again and shows which accounts paid too much, which paid too little, and the likely reason.</p>
+  <ul>
+    <li><b>Find missed income.</b> A $1 million account billed at 0.80% instead of 1.00% costs your firm $2,000 a year.</li>
+    <li><b>Find overcharges before a client or the SEC does.</b> In <a href="https://www.sec.gov/files/exams-risk-alert-fee-calculations.pdf">SEC exams that looked at fees</a>, staff found double billing, missed household discounts, wrong rates, and prepaid fees not refunded when accounts closed.</li>
+    <li><b>Correct it the same day.</b> You get a refund letter to finish for each client who paid too much, and a list of corrections.</li>
+    <li><b>Keep proof that you test.</b> In 2026 SEC staff said some advisers had no way to <a href="https://www.sec.gov/files/observations-ia-obligations-related-economic-conflicts-interest-060926.pdf">test for calculation errors</a>, and some <a href="https://www.sec.gov/files/examinations-observations-regarding-investment-adviser-annual-compliance-review-091426.pdf">didn’t keep the testing records from their annual compliance reviews</a>.</li>
+  </ul>
+  <p>Your files stay on your computer. Nothing is uploaded, and the check is free and needs no account. We count how many checks are run, with no details about them.</p>
+  <p class="note" id="paidNote" hidden></p>
+  <div class="row"><button class="btn btn-primary" type="button" id="demo">Show me an example</button><span class="hint" style="margin:0">Made-up firm, with common mistakes planted.</span></div>
+
+  <form id="f" method="post" novalidate autocomplete="off">
+    <fieldset><legend>1. Your files</legend><div class="grid">
+      <div class="fld wide"><label for="last">Checked fees here before? Add your last record</label><input type="file" id="last" accept=".html,.htm"><p class="hint" id="lastMsg" role="status">Optional. It fills in your settings and agreements, so you only need the new fees.</p></div>
+      <div class="fld wide"><label for="bill">Fees you charged</label><input type="file" id="bill" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="billMsg" role="status">Excel or CSV for one billing period. One row for each account, with its value and its fee. Use account numbers, not client names. You can add several files at once. The custodian’s value is optional and catches out-of-date values.</p><div class="map" id="billMap" hidden></div></div>
+      <div class="fld wide"><label for="terms">What clients agreed to</label><input type="file" id="terms" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="termsMsg" role="status">Optional, but it makes this a real test. One row for each account, with any of: agreed rate (and a separate one for bonds or cash), fee schedule name, household, assets left out, date opened, date closed, flat yearly fee, extra charge, discount, smallest or largest yearly fee for that client, billable yes or no, billing group (such as monthly or quarterly). Take them from the signed agreements, not from your billing system.</p><div class="map" id="termsMap" hidden></div></div>
+      <div class="fld wide"><label for="flows">Large deposits and withdrawals</label><input type="file" id="flows" accept=".csv,.txt,.tsv,.xlsx,.xlsm,.xlsb,.xls,.ods"><p class="hint" id="flowsMsg" role="status">Optional. Add this if your agreements adjust fees when money moves. One row for each: account, date, amount. Or add your custodian’s list of all activity, and we use only the money that moved.</p><div class="map" id="flowsMap" hidden></div></div>
+      <div class="wide row" style="margin:0"><button class="linkish" type="button" id="tplB">Sample billing file</button><button class="linkish" type="button" id="tplT">Sample agreements file</button><button class="linkish" type="button" id="tplF">Sample deposits file</button><span class="hint" style="margin:0">The samples go together. To try them, enter 1% as the schedule.</span></div>
+    </div></fieldset>
+    <fieldset><legend>2. How you bill</legend><div class="grid">
+      <div class="fld"><label for="from">First day of the period</label><input id="from" type="date"></div>
+      <div class="fld"><label for="to">Last day of the period</label><input id="to" type="date"></div>
+      <div class="fld wide" id="againBox" hidden><p class="hint no" id="againWhat" role="status"></p></div>
+      <div class="fld"><label for="ppy">You bill</label><select id="ppy"><option value="4">Every quarter</option><option value="12">Every month</option><option value="1">Every year</option></select></div>
+      <div class="fld"><label for="basis">Fees are based on</label><select id="basis"><option value="end">The value at the end of the period</option><option value="start">The value at the start of the period</option><option value="average">The average balance</option></select></div>
+      <div class="fld"><label for="days">A full period costs</label><select id="days"><option value="period">An equal share of the yearly fee</option><option value="365">Days in the period, out of 365</option><option value="actual">Days in the period, out of the days in the year (actual/actual)</option><option value="30/360">Months of 30 days, out of 360 (30/360)</option></select></div>
+      <div class="fld"><label for="hh">Family accounts</label><select id="hh"><option value="yes">Added together to set the rate</option><option value="no">Not added together</option></select></div>
+    </div></fieldset>
+    <fieldset><legend>3. Your fee schedule</legend><p class="hint" style="margin-top:0">One rate for everyone, or tiered rates (breakpoints) that fall as the balance grows.</p><div id="plans"></div><div class="row" style="margin:12px 0 0"><button class="linkish" type="button" id="addPlan">Add another schedule</button></div>
+      <div class="fld" id="typeRateBox" style="max-width:420px;margin-top:12px" hidden><label for="typeRate">Clients with their own agreed rate pay it on</label><select id="typeRate"><option value="">Choose</option><option value="rest">Everything except holdings with their own schedule</option><option value="all">Everything in the account</option></select></div>
+      <p class="hint">Leave the amount empty on the last line you use, so it covers everything above. For a flat fee, type a dollar sign, such as $2,500. Leave the schedule empty if every account has its own agreed rate. With more than one schedule, name each one the way your agreements file does. Different rates for bonds, cash or other holdings? Add a schedule for each and choose “Only certain holdings”. Your files need to list the holdings, or have a column with the amount of each kind.</p>
+      <div class="grid" style="margin-top:14px"><div class="fld"><label for="min">Smallest yearly fee ($)</label><input id="min" inputmode="decimal" placeholder="None"><p class="hint">For a client with its own smallest or largest fee, use a column in your agreements file. A family’s accounts share one smallest and one largest fee, for the days any of them is open. The amount here never raises a flat fee that a client agreed to. If your agreements set it for each account, say so under “How your agreements work”.</p></div>
+      <div class="fld"><label for="maxRate">Highest rate in your brochure (%)</label><input id="maxRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowRate">Lower rate, for cash, bonds or other holdings (%)</label><input id="lowRate" inputmode="decimal" placeholder="Optional"></div>
+      <div class="fld"><label for="lowList">Holdings that pay that lower rate</label><input id="lowList" maxlength="600" placeholder="Such as CASH, BND"></div>
+      <div class="fld"><label for="leaveOut">Holdings you don’t charge for</label><input id="leaveOut" maxlength="600" placeholder="Such as CASH, SPAXX"></div>
+      <div class="fld"><label for="flowKind">Adjust for</label><select id="flowKind"><option value="both">Deposits and withdrawals</option><option value="in">Deposits only</option></select><p class="hint">Each day is charged at the rate for that day’s balance, so money that crosses a rate step is priced correctly.</p></div>
+      <div class="fld"><label for="flowOver">Only when the amount is at least ($)</label><input id="flowOver" inputmode="decimal" placeholder="Any amount"></div>
+      <div class="fld"><label for="tol">Ignore differences up to ($)</label><input id="tol" inputmode="decimal" value="1.00"></div>
+      <div class="fld"><label for="firm">Firm</label><input id="firm" name="firm" autocomplete="organization" maxlength="80"></div></div>
+      <div class="map"><details id="reads"><summary>How your agreements work</summary><p class="hint">Agreements differ on these points. If yours say something else than what is chosen here, change it. When one of them changes a fee, we say so with the fees.</p><div class="grid" id="readBox"></div></details></div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row"><button class="btn btn-primary" type="submit">Check the fees</button></div>
+  </form>
+
+  <section id="res" hidden>
+    <div id="out" class="pf" tabindex="-1"></div>
+    <div class="fld" id="letterBox" style="max-width:340px;margin:18px 0" hidden><label for="interest">Interest to add to refunds (% a year)</label><input id="interest" autocomplete="off" inputmode="decimal" placeholder="None"><p class="hint">Counted from the end of the period to today.</p><p class="hint no" id="interestMsg" role="alert"></p></div>
+    <div class="row"><button class="btn" type="button" id="exLetters" hidden>Save the example letters</button><span id="freeSave"><button class="btn btn-primary" type="button" id="save">Save the record</button></span></div>
+    <div id="paidBox"></div>
+  </section>
+
+  <div id="checkBox"></div>
+
+  <h2>What this does not do</h2>
+  <p>It checks arithmetic for accounts charged a percentage of their value. It doesn’t handle fees based on performance, read your agreements for you, or decide what a client is owed.</p>
+  <p><strong>This page and its files are not a substitute for the advice of an attorney.</strong></p>
+  <p id="measured">In our own test on 200 made-up firms, it found all 731 planted mistakes, named the right cause for every one, and raised none on the correct fees. Real files vary more. If it reads yours wrongly, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p>
+  <p>Doing your annual compliance review (Rule 206(4)-7)? The <a href="/fee-year">yearly fee test</a> checks every period at once and follows each account through the year.</p>
+  <p>Haven’t billed yet? <a href="/fee-billing">Fee billing</a> works out the fees and makes the bills.</p>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>Obeloro</b><p>Fee billing and fee checks for investment advisers. Said “oh-beh-LOR-oh”.</p></div>
+    <div><b>Tools</b><a href="/fee-check">Fee check</a><a href="/fee-year">Yearly fee test</a><a href="/fee-billing">Fee billing</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+  </div>
+  <p class="disc">Obeloro is run by Overfitguard, LLC, which also runs <a href="https://www.overfitguard.com/">OverfitGuard</a> &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Obeloro is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+
+<script src="/web/brand.js"></script>
+<script src="/web/overfitguard.js"></script>
+<script src="/web/ingest.js"></script>
+<script src="/web/proof.js"></script>
+<script src="/web/grid.js"></script>
+<script src="/web/trackrecord.js"></script>
+<script src="/web/composite.js"></script>
+<script src="/web/feecheck.js"></script>
+<script src="/web/repick.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/zip.js"></script>
+<script src="/web/form.js"></script>
+<script src="/web/paid.js"></script>
+<script src="/web/fileslot.js"></script>
+<script src="/web/feepage.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/web/visit.js"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@ htmlcov/
 !index.html
 !404.html
 !web/*.html
+!obeloro/*.html
 .DS_Store
 
 # backend / node

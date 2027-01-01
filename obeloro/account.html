@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My account | Obeloro</title>
+<meta name="description" content="Your purchases, receipts, sealed files and the people at your firm.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://www.obeloro.com/account">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Obeloro">
+<meta property="og:title" content="My account | Obeloro">
+<meta property="og:description" content="Your purchases, receipts, sealed files and the people at your firm.">
+<meta property="og:url" content="https://www.obeloro.com/account">
+<meta property="og:image" content="https://www.obeloro.com/obeloro/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/obeloro/favicon.ico" sizes="32x32">
+<link rel="icon" href="/obeloro/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/obeloro/apple-touch-icon.png">
+<link rel="stylesheet" href="/web/legal.css">
+<link rel="stylesheet" href="/web/check.css">
+<link rel="stylesheet" href="/web/site.css">
+<link rel="stylesheet" href="/obeloro/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="site"><div class="wrap">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="14" width="26" height="4" rx="1"/><circle cx="16" cy="6.5" r="3.5"/><circle cx="16" cy="25.5" r="3.5"/></svg><span>Obeloro<small>Fee billing and fee checks for investment advisers</small></span></a>
+  <nav aria-label="Main">
+    <a href="/fee-check">Check fees</a>
+    <a href="/fee-year">Yearly test</a>
+    <a href="/fee-billing">Bill clients</a>
+    <a href="/pricing">Pricing</a>
+    <a href="/help">Help</a>
+    <a href="/account" aria-current="page">My account</a>
+  </nav>
+</div></header>
+
+<main id="main" class="wrap legal">
+  <h1>My account</h1>
+  <p class="note" id="note" role="status" hidden></p>
+  <p id="loading">Loading your account&hellip;</p>
+  <noscript><p>This page needs JavaScript.</p></noscript>
+
+  <section id="fail" class="box" hidden><h2>We couldn’t load your account</h2><p id="failMsg" role="status" tabindex="-1"></p><p>Your purchases are safe. If this keeps happening, write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>.</p><button class="btn" type="button" id="retry">Try again</button></section>
+
+  <section id="confirmLink" class="box" hidden><h2>Sign in</h2><p>Press the button to finish signing in.</p><button class="btn btn-primary" type="button" id="useLink">Sign in</button><p id="linkMsg" class="hint" role="alert"></p></section>
+
+  <section id="out" class="box" hidden>
+    <p id="gone" class="note" tabindex="-1" hidden>Your account is deleted. We emailed you to confirm.</p>
+    <h2 id="outTitle">Sign in or create an account</h2>
+    <p id="outText">Enter your work email and we send you a code. There is no password. If you are new, this creates your account. It’s free. If you have an OverfitGuard account, use the same address: it is the same account.</p>
+    <form id="signin" novalidate><div class="inline"><div class="fld"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" required aria-describedby="inMsg"></div><button class="btn btn-primary" type="submit" id="sendBtn">Email me a code</button></div><p id="inMsg" class="hint" role="alert"></p></form>
+    <form id="codeForm" hidden novalidate><div class="inline"><div class="fld"><label for="code">Code from the email</label><input id="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="codeHint codeErr"></div><button class="btn btn-primary" type="submit" id="codeBtn">Sign in</button></div><p class="hint" id="codeHint" role="status"></p><p id="codeErr" class="hint" role="alert"></p><button class="linkish" type="button" id="again">Use another email or send a new code</button></form>
+    <p class="hint">By creating an account you agree to our <a href="/terms">terms</a>. See our <a href="/privacy">privacy policy</a>.</p>
+  </section>
+
+  <div id="inn" hidden>
+    <p id="whoAmI" tabindex="-1">Signed in as <b id="mail"></b>. <span id="since" class="hint"></span> <button class="linkish" type="button" id="leave">Sign out</button> <a id="adminLink" href="https://www.overfitguard.com/admin" hidden>Owner’s page</a></p>
+
+    <section class="box" id="buy"><h2>Obeloro toolkit</h2><div id="kit"></div><p id="pending" hidden>Your bank payment is on its way. It usually takes up to 4 business days. We email you when it arrives, and your access turns on then.</p>
+      <div id="buyBox" hidden><div class="row" style="margin-bottom:0"><button class="btn btn-primary" type="button" id="buyBtn">Buy for $495</button><a href="/pricing">What it includes</a></div><p class="hint" id="buyNote"></p></div><p id="buyMsg" class="hint" role="alert"></p>
+      <p>Go to: <a href="/fee-check">check fees</a>, <a href="/fee-year">yearly fee test</a>, <a href="/fee-billing">bill clients</a>.</p></section>
+
+    <section class="box" id="peopleBox" hidden><h2>People at your firm</h2><p>Up to 4 colleagues can use your toolkit, each with their own sign-in. They don’t see your payments.</p><ul id="people" tabindex="-1"></ul>
+      <form id="addForm" novalidate><div class="inline"><div class="fld"><label for="person">Their work email</label><input id="person" type="email" autocomplete="off" aria-describedby="personMsg"></div><button class="btn" type="submit" id="addBtn">Add</button></div></form><p id="personMsg" class="hint" role="status"></p></section>
+
+    <section class="box"><h2>Payments and receipts</h2><p id="noPays">No payments yet.</p>
+      <div class="tw"><table class="lst" id="payTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Amount</th><th scope="col">Invoice</th></tr></thead><tbody id="pays"></tbody></table></div>
+      <p class="hint">Need a W-9, a change to an invoice, or a refund? Write to <a href="mailto:support@overfitguard.com">support@overfitguard.com</a>. We aim to answer within 1 business day.</p></section>
+
+    <section class="box" id="subBox" hidden><h2>Subscription</h2><p id="subText"></p><button class="btn" type="button" id="portal">Manage my subscription</button><p class="hint">Change your card, see invoices, or cancel. There is no cancellation fee.</p><p id="subMsg" class="hint" role="alert"></p></section>
+
+    <section class="box"><h2>Sealed files</h2><p id="noFiles">None yet. When you save a file from one of the tools, its seal is listed here.</p>
+      <div class="tw"><table class="lst" id="fileTable" hidden><thead><tr><th scope="col">Date</th><th scope="col">Made with</th><th scope="col">Who</th><th scope="col">Seal</th></tr></thead><tbody id="files"></tbody></table></div><p class="hint" id="moreFiles" hidden>These are the last 50.</p>
+      <p class="hint">If you bought the toolkit, this includes files your colleagues sealed. We only have the seal: the date (UTC) and a fingerprint. The files themselves are on your computers, and we have no copy. The seal number is printed at the end of each file. <a href="/check-seal">Check a sealed file</a>.</p></section>
+
+    <section class="box"><h2>Details</h2><div class="inline"><div class="fld"><label for="firm">Firm name</label><input id="firm" autocomplete="organization" maxlength="120" aria-describedby="firmMsg"></div><button class="btn" type="button" id="saveFirm">Save</button></div><p id="firmMsg" class="hint" role="status"></p>
+      <label class="tick" for="remind"><input type="checkbox" id="remind"><span>Email me each quarter when it’s time to bill and check fees</span></label><p id="remindMsg" class="hint" role="status"></p></section>
+
+    <details class="box"><summary><b>Delete my account</b></summary><p>You have one account for Obeloro and OverfitGuard, so this deletes it on both. It deletes your firm name and your list of people, and takes your email address off the seals on your files. Your colleagues lose access too, and you lose what is left of any toolkit you have. You can’t undo it. If you have a subscription that renews, cancel it first.</p><p>Some records stay: Stripe’s payment records, emails between us, and each seal with its purchase number, so it can still be checked. Copies in backups and email logs go when our providers clear them.</p>
+      <form id="delForm" novalidate><div class="inline"><div class="fld"><label for="delMail">Type your email address to confirm</label><input id="delMail" autocomplete="off" aria-describedby="delMsg"></div><button class="btn" type="submit" id="delBtn">Delete my account</button></div><p id="delMsg" class="hint" role="alert"></p></form></details>
+  </div>
+</main>
+
+<footer class="site"><div class="wrap">
+  <div class="cols">
+    <div><b>Obeloro</b><p>Fee billing and fee checks for investment advisers. Said “oh-beh-LOR-oh”.</p></div>
+    <div><b>Tools</b><a href="/fee-check">Fee check</a><a href="/fee-year">Yearly fee test</a><a href="/fee-billing">Fee billing</a></div>
+    <div><b>Buying</b><a href="/pricing">Pricing</a><a href="/account">My account</a><a href="/refund">Refunds</a><a href="/terms">Terms</a></div>
+    <div><b>Help</b><a href="/help">Questions and answers</a><a href="/check-seal">Check a sealed file</a><a href="/your-data">Your data</a><a href="/privacy">Privacy</a><a href="/contact">Contact us</a><a href="/about">About us</a></div>
+  </div>
+  <p class="disc">Obeloro is run by Overfitguard, LLC, which also runs <a href="https://www.overfitguard.com/">OverfitGuard</a> &middot; 1710 Keller Parkway #2501, Keller, TX 76248 &middot; <a href="tel:+16824471212">(682) 447-1212</a> &middot; <a href="mailto:support@overfitguard.com">support@overfitguard.com</a></p>
+  <p class="disc">Obeloro is software. It does not give financial or legal advice, and it is not a substitute for the advice of an attorney.</p>
+</div></footer>
+
+<script src="/web/brand.js"></script>
+<script src="/web/config.js"></script>
+<script src="/web/auth.js"></script>
+<script src="/web/proof-seal.js"></script>
+<script src="/web/account.js"></script>
+<script defer src="/_vercel/insights/script.js"></script>
+<script defer src="/web/visit.js"></script>
+</body>
+</html>

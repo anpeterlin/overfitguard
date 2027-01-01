@@ -49,7 +49,7 @@ test("the calculator page and its routing are wired", () => {
   assert.ok(/SoftwareApplication/.test(h) && /BreadcrumbList/.test(h), "structured data missing");
   const vercel = JSON.parse(read("vercel.json"));
   assert.ok(vercel.rewrites.some((r) => r.source === "/tools/deflated-sharpe-ratio-calculator" && /dsr-calculator\.html$/.test(r.destination)), "rewrite missing");
-  assert.match(read("sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/tools\/deflated-sharpe-ratio-calculator<\/loc>/, "sitemap entry missing");
+  assert.match(read("web/sitemap.xml"), /<loc>https:\/\/www\.overfitguard\.com\/tools\/deflated-sharpe-ratio-calculator<\/loc>/, "sitemap entry missing");
 });
 
 test("the authors' own example comes out at 0.900 with their inputs; carry-over matches the audit", () => {

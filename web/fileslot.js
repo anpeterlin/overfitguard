@@ -4,7 +4,7 @@
  * join(files) makes one table from several; without it the box takes one file.
  * columns = the functions of feecheck.js: every column is then shown in a table (OGGrid.table), and the file counts only once the person has confirmed it.
  * about() = what else the tables need to know, passed on to columns.columns(). With columns.every the tables go by every entry of every file.
- *   -> {ready(), csv, name, sha256, parts:[{name, sha256}], opts, info, set(file), clear()}. use() may throw; an error with .grid still shows the panel. */
+ *   -> {ready(), csv, name, sha256, parts:[{name, sha256}], opts, info, set(file), clear()}. use() may throw; an error with .grid still shows the panel, and its .more, questions like those of extra(). */
 (function (root) {
   'use strict';
   function xlsx() { return root.XLSX ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = '/web/vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = function () { no(new Error('The Excel reader did not load. Check your connection, or save the file as CSV.')); }; document.head.appendChild(s); }); }
@@ -79,7 +79,7 @@
       if (raw.length > 1) { try { var j = o.join(raw.map(function (f, i) { return Object.assign({}, f, { map: T.map(i) }); })); S.csv = j.csv; S.opts.map = j.map; S.many = (j.twice ? ' We skipped ' + j.twice + (j.twice === 1 ? ' row that was' : ' rows that were') + ' in more than one file.' : '') + (j.said && j.said.length ? ' ' + j.said.join(' ') : ''); } catch (e) { return { err: e }; } } else S.opts.map = T.map(0) || S.given || undefined;
       r = attempt(S.csv, S.opts); return r; }
     function showAll(err) {
-      var wait = S.sheets && !S.opts.sheet, r = err ? { err: err } : wait ? {} : apply(), open = !wait && (err || T.fill(S.look, r.info && r.info.a ? r.info.a.list : null), T.open()), more = r.info && o.extra ? o.extra(r.info, S.opts) : [], known = r.err instanceof OGProof.ProofError, lack = open ? o.columns.unsaid(open.l) : ''; S.info = r.info || null; o.panel.innerHTML = ''; if (r.err && !known) console.error(r.err);
+      var wait = S.sheets && !S.opts.sheet, r = err ? { err: err } : wait ? {} : apply(), open = !wait && (err || T.fill(S.look, r.info && r.info.a ? r.info.a.list : null), T.open()), more = r.info && o.extra ? o.extra(r.info, S.opts) : r.err && r.err.more || [], known = r.err instanceof OGProof.ProofError, lack = open ? o.columns.unsaid(open.l) : ''; S.info = r.info || null; o.panel.innerHTML = ''; if (r.err && !known) console.error(r.err);
       if (S.sheets) more = [asked(wait)].concat(more); S.pending = more.some(function (x) { return x.must && x.ask; }); T.list.forEach(function (t) { t.bad = r.err && !lack ? known ? r.err.message : 'We could not read that file.' : ''; });
       if (wait) say(fits2(), 'no'); else if (open && (r.info || lack)) say((r.info ? o.told(r.info) + ' ' : '') + 'Look over the columns below, then press \u201cThis is right\u201d.' + (S.note || '') + S.many, 'no'); else say(r.info ? (S.example ? 'Example file. ' : '') + o.told(r.info) + (S.sheet ? ' From the sheet \u201c' + S.sheet + '\u201d.' : '') + (S.note || '') + S.many : known ? r.err.message : 'We could not read that file.', r.info ? 'ok' : 'no');
       if (more.length) { var q = document.createElement('div'); q.id = o.panel.id + '-q'; o.panel.appendChild(q); OGGrid.panel(q, { title: 'About this file', head: [], rows: [], map: {}, roles: [], doubts: [], skipped: [] }, function () {}, more, answer); q.querySelector('details').open = true; }

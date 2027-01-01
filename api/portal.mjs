@@ -8,6 +8,7 @@ import { createPortalSession, findStripeCustomerIdByEmail } from './_lib/stripe.
 import { knownAs } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { baseUrlFrom } from './_lib/baseurl.mjs';
+import { brandOf } from './_lib/brand.mjs';
 
 // Return URLs come from baseUrlFrom(), which honors the Origin header only for our own hosts
 // (otherwise a forged Origin would turn Stripe into an open redirect). See _lib/baseurl.mjs.
@@ -26,7 +27,7 @@ export default async function handler(req, res, deps = {}) {
   const secretKey = env.STRIPE_SECRET_KEY;
   if (!secretKey) return res.status(503).json({ error: 'billing portal not configured' });
 
-  const base = baseUrlFrom(req, env);
+  const base = baseUrlFrom(req, env, brandOf(req));
   const findCustomer = deps.findCustomer || findStripeCustomerIdByEmail;
   const createPortal = deps.createPortal || createPortalSession;
   try {

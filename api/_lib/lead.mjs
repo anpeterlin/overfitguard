@@ -105,10 +105,10 @@ export async function insertLead(args = {}) {
 }
 
 /** A short plain-text summary of a lead, for the owner notification email. */
-export function leadNotifyText(row = {}) {
+export function leadNotifyText(row = {}, site = 'OverfitGuard') {
   const line = (k, v) => (v ? `${k}: ${v}\n` : '');
   return (
-    'New OverfitGuard question\n\n' +
+    `New ${site} question\n\n` +
     line('Name', row.name) +
     line('Email', row.email) +
     line('Firm/fund', row.firm) +
@@ -126,12 +126,12 @@ export function leadNotifyText(row = {}) {
  * @param {{env:object, row:object, fetchImpl?:Function}} args
  */
 export async function notifyLead(args = {}) {
-  const { env = {}, row = {}, fetchImpl } = args;
+  const { env = {}, row = {}, brand, fetchImpl } = args;
   if (!env.RESEND_API_KEY) return false;
   // Through deliver(), so one that doesn't go out is in email_log and in the owner's alert.
   try {
     await deliver(env, { kind: 'owner: question', fetchImpl, to: ownerOf(env), from: env.LEAD_NOTIFY_FROM || 'OverfitGuard <support@overfitguard.com>', replyTo: row.email || undefined,
-      subject: `Question from ${String(row.firm || row.name || row.email || 'the website').replace(/[\u0000-\u001f\u007f]+/g, ' ')}`, text: leadNotifyText(row) });
+      subject: `Question from ${String(row.firm || row.name || row.email || 'the website').replace(/[\u0000-\u001f\u007f]+/g, ' ')}`, text: leadNotifyText(row, brand?.name) });
     return true;
   } catch { return false; }
 }

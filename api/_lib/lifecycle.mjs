@@ -1,4 +1,5 @@
 // What we email after the sale: refunds, cancellations, payments that fail, disputes. One Stripe event in, jobs out.
+import { toolkitBrand } from './brand.mjs';
 import { chargesAgain, customersOf, stripeGet, subscriptionsOf } from './coverage.mjs';
 import { ownerOf } from './email.mjs';
 import { bankFailed, cancelled, money, paymentFailed, refunded } from './letters.mjs';
@@ -6,7 +7,7 @@ import { orderOf, sendAll } from './sale.mjs';
 
 const id = (v) => (typeof v === 'string' ? v : v?.id) || '', dash = (path) => `https://dashboard.stripe.com/${path}`;
 const planOf = (o) => (o.metadata?.plan === 'team' ? 'OverfitGuard Team' : 'OverfitGuard Pro');
-const productOf = (o) => (o.metadata?.plan === 'support_file' ? 'the Adviser toolkit' : /^manager_verification/.test(o.metadata?.offer || '') ? 'your Manager Verification' : null);
+const productOf = (o) => (toolkitBrand(o.metadata) ? `the ${toolkitBrand(o.metadata).product}` : /^manager_verification/.test(o.metadata?.offer || '') ? 'your Manager Verification' : null);
 
 /** What was refunded? The charge often doesn't say: a payment link's details are on its checkout session, and a subscription's on its
  *  invoice. -> {what, to} for a one-time purchase, {subscription, running, to} for a subscription, {} when Stripe has neither. Throws when Stripe can't answer. */
@@ -14,7 +15,7 @@ export async function whatWasPaid({ secretKey, charge, fetchImpl }) {
   if (!secretKey || productOf(charge)) return {};
   const pi = id(charge.payment_intent), get = (path, params) => stripeGet(secretKey, path, new URLSearchParams(params), fetchImpl).catch((e) => { if (e.status >= 400 && e.status < 500 && e.status !== 429) return null; throw e; });
   const s = pi ? (await get('/checkout/sessions', { payment_intent: pi, limit: '1' }))?.data?.[0] : null;
-  if (s && s.mode === 'payment') return { what: productOf(s) || 'your purchase', to: s.customer_details?.email || s.customer_email || null };
+  if (s && s.mode === 'payment') return { what: productOf(s) || 'your purchase', brand: toolkitBrand(s.metadata), to: s.customer_details?.email || s.customer_email || null };
   const inv = id(charge.invoice) ? await get(`/invoices/${encodeURIComponent(id(charge.invoice))}`, {}) : pi ? (await get('/invoice_payments', [['payment[type]', 'payment_intent'], ['payment[payment_intent]', pi], ['expand[]', 'data.invoice']]))?.data?.[0]?.invoice : null;
   const from = id(inv?.subscription || inv?.parent?.subscription_details?.subscription), cus = id(charge.customer);
   if (from) { const sub = await get(`/subscriptions/${encodeURIComponent(from)}`, {}); return { subscription: from, running: sub ? chargesAgain(sub) : true, to: sub?.metadata?.email || null }; }
@@ -37,10 +38,10 @@ export function jobsFor(event, env = {}, facts = {}, gone = false) {
       tell('bank payment failed', `bank-failed-${s.id}`, `Bank payment failed: ${s.what}, ${s.amount}`, `${s.email || 'A buyer'}'s bank didn't complete the payment. They were told how to try again. Nothing to do.`); break; }
     case 'charge.refunded': {
       const before = was.amount_refunded || 0, now = o.amount_refunded || 0, amount = money(now - before > 0 ? now - before : now, o.currency), full = !!o.refunded, what = productOf(o) || facts.what, to = o.metadata?.email || facts.to || o.billing_details?.email || o.receipt_email, cus = id(o.customer) ? `: ${dash(`customers/${id(o.customer)}`)}` : '.';
-      customer('refund', to, `refund-${o.id}-${now}`, refunded({ amount, full, what, ends: !!what, subscription: !!facts.running }));
+      customer('refund', to, `refund-${o.id}-${now}`, refunded({ amount, full, what, ends: !!what, subscription: !!facts.running, brand: toolkitBrand(o.metadata) || facts.brand || undefined }));
       tell('refund', `refund-${o.id}-${now}`, `Refund sent: ${amount} to ${to || 'a customer'}`, `${facts.subscription ? facts.running ? `This was a subscription payment. A refund doesn\u2019t stop a subscription: it keeps running and will charge them again. If they want to leave, cancel it in Stripe${cus}` : 'This was a subscription payment. The subscription has ended or is set to end, so it won\u2019t charge them again.' : !what ? `We couldn\u2019t tell what this payment was for. If it was for a subscription, the refund doesn\u2019t stop it: look in Stripe${cus}` : full ? 'The whole payment was refunded, so any access that came with it has ended.' : 'Part of the payment was refunded. Their access continues.'}\nThe customer was emailed.\n\nPayment: ${dash(`payments/${id(o.payment_intent) || o.id}`)}`); break; }
     case 'charge.dispute.created':
-      tell('dispute', `dispute-${o.id}`, `ACT NOW: a customer disputed ${money(o.amount, o.currency)}`, `A customer asked their bank to reverse a payment. Reason given: ${String(o.reason || 'none').replace(/_/g, ' ')}.\n\nYou must answer in Stripe${o.evidence_details?.due_by ? ` by ${new Date(o.evidence_details.due_by * 1000).toISOString().slice(0, 10)}` : ''}, or you lose the money and a fee:\n${dash(`disputes/${o.id}`)}\n\nIf they bought the Adviser toolkit or a Manager Verification, their access has stopped while this is open. A subscription keeps running until you cancel it.`); break;
+      tell('dispute', `dispute-${o.id}`, `ACT NOW: a customer disputed ${money(o.amount, o.currency)}`, `A customer asked their bank to reverse a payment. Reason given: ${String(o.reason || 'none').replace(/_/g, ' ')}.\n\nYou must answer in Stripe${o.evidence_details?.due_by ? ` by ${new Date(o.evidence_details.due_by * 1000).toISOString().slice(0, 10)}` : ''}, or you lose the money and a fee:\n${dash(`disputes/${o.id}`)}\n\nIf they bought a toolkit or a Manager Verification, their access has stopped while this is open. A subscription keeps running until you cancel it.`); break;
     case 'charge.dispute.closed':
       tell('dispute closed', `dispute-closed-${o.id}`, `Dispute ${['won', 'warning_closed', 'prevented'].includes(o.status) ? 'settled in your favor' : 'lost'}: ${money(o.amount, o.currency)}`, `${['won', 'warning_closed', 'prevented'].includes(o.status) ? 'You keep the money, and their access is back.' : 'The bank returned the money to the customer, and the access that came with it has ended.'} Nothing to do.\n\n${dash(`disputes/${o.id}`)}`); break;
     case 'invoice.payment_failed': {

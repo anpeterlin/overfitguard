@@ -2,22 +2,24 @@
 // Buyers sign in first: the browser sends its Supabase access token as `Authorization: Bearer <jwt>`, and we use the caller's email. So what is
 // paid for always has an account to go to, nobody can pay twice unseen, and a stranger learns nothing about an address.
 import { AWAY, callerOf } from './_lib/auth.mjs';
-import { completedSessions, customersOf, EARLY_DAYS, isLive, knownAs, rulesFor, subscriptionsOf, toolkitPurchases } from './_lib/coverage.mjs';
+import { areasOf, BRANDS, isOpen, overlaps } from './_lib/brand.mjs';
+import { completedSessions, customersOf, EARLY_DAYS, isLive, knownAs, left, rulesFor, subscriptionsOf, toolkitPurchases } from './_lib/coverage.mjs';
 import { daysUntil, localDay } from './_lib/dates.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { allowVisitor } from './_lib/ratelimit.mjs';
-import { createCheckoutSession, createSupportFileSession, onlyOneOpen } from './_lib/stripe.mjs';
-import { onSale, PLAN as SUPPORT_FILE, PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
+import { createCheckoutSession, createObeloroSession, createSupportFileSession, onlyOneOpen } from './_lib/stripe.mjs';
+import { FEE_TOOLS, obeloroOnSale, onSale, PRICE_CENTS, strategyOf } from './_lib/supportfile.mjs';
 import { storeFromEnv } from './_lib/store.mjs';
 import { baseUrlFrom } from './_lib/baseurl.mjs';
 
 // Return URLs come from baseUrlFrom(), which honors the Origin header only for our own hosts
 // (otherwise a forged Origin would turn Stripe into an open redirect). See _lib/baseurl.mjs.
 
+const PAGE = { track: 'track-record-check', sheet: 'fact-sheet', fees: 'fee-check', billing: 'fee-billing', year: 'fee-year', account: 'account' };
 const TEAM = 'The Team plan is not on sale.';
 
 /**
- * @param deps - test injection: { env, verify, createSession, createSupportFileSession, customers, oneOpen, store, db, bought, fetchImpl } (all optional; production passes none).
+ * @param deps - test injection: { env, verify, createSession, createSupportFileSession, createObeloroSession, customers, oneOpen, store, db, bought, fetchImpl } (all optional; production passes none).
  */
 export default async function handler(req, res, deps = {}) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method not allowed' });
@@ -32,34 +34,38 @@ export default async function handler(req, res, deps = {}) {
   try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { body = {}; }
   const plan = (body && typeof body.plan === 'string') ? body.plan : 'pro_annual';
 
+  const brand = Object.values(BRANDS).find((b) => b.plan === plan);           // the toolkit they ask for, if it is one
+
   let who = null;
   try { who = await callerOf(req, env, deps.verify); } catch { return res.status(503).json({ error: AWAY }); }
   if (!who && plan === 'team') return res.status(410).json({ error: TEAM });
-  if (!who) return res.status(plan === SUPPORT_FILE || !body.email ? 401 : 409).json({ error: plan === SUPPORT_FILE || !body.email ? 'unauthenticated' : 'sign_in_first' });
+  if (!who) return res.status(brand || !body.email ? 401 : 409).json({ error: brand || !body.email ? 'unauthenticated' : 'sign_in_first' });
   const email = String(who.email);
   // What they pay for needs an account. The browser makes one at the first sign-in, but that request can fail.
   if (db) await db.insertNew('accounts', { email: email.trim().toLowerCase() }).catch((e) => console.error('checkout: account', e && e.message));
 
   const secretKey = env.STRIPE_SECRET_KEY;
 
-  if (plan === SUPPORT_FILE) {
-    if (!onSale(env)) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
+  if (brand) {
+    const fees = brand.key === 'obeloro', covers = areasOf(brand, env), page = body.page;
+    if (!fees && isOpen(env) && FEE_TOOLS.includes(page)) return res.status(409).json({ error: 'The fee tools have moved to www.obeloro.com. This toolkit no longer covers them, so nothing was charged. Please open the tool there.' });
+    if (!(fees ? obeloroOnSale(env) : onSale(env))) return res.status(503).json({ error: 'This isn\u2019t on sale yet.' });
     // Someone whose bank payment is still on its way must not pay twice, nor someone whose toolkit already covers what this page is for. If we can't tell, sell.
     try {
       const bought = await (deps.bought || (async () => completedSessions({ secretKey, db, emails: (await knownAs(db, email)).emails, fetchImpl: deps.fetchImpl })))(), nowSec = Math.floor(Date.now() / 1000), all = toolkitPurchases(bought, nowSec);
-      if (all.some((p) => p.state === 'processing')) return res.status(409).json({ error: 'Your bank payment for the toolkit is on its way. It usually takes up to 4 business days, and we email you when it arrives.' });
-      const kits = all.filter((p) => p.state === 'active' && !p.renewed), long = (p) => daysUntil(p.until, nowSec) > EARLY_DAYS;
+      if (all.some((p) => p.state === 'processing' && overlaps(p.covers, covers))) return res.status(409).json({ error: 'Your bank payment for the toolkit is on its way. It usually takes up to 4 business days, and we email you when it arrives.' });
+      const kits = all.filter((p) => p.state === 'active' && covers.some((a) => left(p, a))), long = (p) => daysUntil(p.until, nowSec) > EARLY_DAYS;
       if (kits.some(long)) {
         // Another strategy needs its own purchase, so a page for one strategy sells as long as each toolkit is tied to one. The account page renews in the last 60 days.
-        const rules = db ? await rulesFor(db, kits.flatMap((p) => [p.id, ...p.renews])) : [], open = kits.filter((p) => !rules.some((r) => r.purchase_id === p.id && r.closed)), page = body.page;
-        const have = page === 'account' ? open.every(long) && open[0] : open.find((p) => long(p) && (['fees', 'billing', 'year'].includes(page) || strategyOf(p, rules) === null));
-        if (have) return res.status(409).json({ covered: true, error: `You already have the Adviser toolkit, until ${localDay(have.until)}. You were not charged. In its last ${EARLY_DAYS} days you can add 12 months on your account page. Another strategy needs its own toolkit: buy it on the page where you save its file.` });
+        const rules = db ? await rulesFor(db, kits.flatMap((p) => [p.id, ...p.renews])) : [], open = kits.filter((p) => !rules.some((r) => r.purchase_id === p.id && r.closed));
+        const have = page === 'account' ? open.every(long) && open[0] : open.find((p) => long(p) && (FEE_TOOLS.includes(page) || fees || strategyOf(p, rules) === null));
+        if (have) return res.status(409).json({ covered: true, error: fees ? `You already have the fee tools, until ${localDay(have.until)}. You were not charged. In the last ${EARLY_DAYS} days you can add 12 months on your account page.` : `You already have the Adviser toolkit, until ${localDay(have.until)}. You were not charged. In its last ${EARLY_DAYS} days you can add 12 months on your account page. Another strategy needs its own toolkit: buy it on the page where you save its file.` });
       }
     } catch (e) { console.error('checkout: earlier orders', e && e.message); }
-    const base = `${baseUrlFrom(req, env)}/${{ track: 'track-record-check', sheet: 'fact-sheet', fees: 'fee-check', billing: 'fee-billing', year: 'fee-year', account: 'account' }[body.page] || 'proof'}`;
+    const base = `${baseUrlFrom(req, env, brand)}/${fees && !FEE_TOOLS.includes(page) && page !== 'account' ? 'fee-check' : PAGE[page] || 'proof'}`;
     try {
-      const s = await (deps.createSupportFileSession || createSupportFileSession)({ secretKey, priceId: env.STRIPE_PRICE_SUPPORT_FILE, priceCents: PRICE_CENTS, email, renew: body.page === 'account',
-        successUrl: `${base}?paid=1`, cancelUrl: `${base}?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true' });
+      const order = { secretKey, priceCents: PRICE_CENTS, email, renew: page === 'account', successUrl: `${base}?paid=1`, cancelUrl: `${base}?paid=0`, automaticTax: env.STRIPE_AUTOMATIC_TAX === 'true', fetchImpl: deps.fetchImpl };
+      const s = fees ? await (deps.createObeloroSession || createObeloroSession)(order) : await (deps.createSupportFileSession || createSupportFileSession)({ ...order, priceId: env.STRIPE_PRICE_SUPPORT_FILE, covers: isOpen(env) ? 'strategy' : null });
       return s && s.url ? res.status(200).json({ url: s.url }) : res.status(502).json({ error: 'no checkout url' });
     } catch (e) {
       console.error('checkout: support file', e && e.message);

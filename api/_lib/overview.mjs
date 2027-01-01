@@ -1,5 +1,6 @@
 // The state of the business in one object, for the admin page, the Monday summary and the daily alert.
 import { brokenPages, brokenText } from './errorlog.mjs';
+import { isOpen } from './brand.mjs';
 import { chargeOf, completedSessions, toolkitPurchases, withFirstCharges } from './coverage.mjs';
 import { emailLimit, emailsToday, ownerOf, SHARE } from './email.mjs';
 import { localDay, money, orderNo } from './letters.mjs';
@@ -65,7 +66,7 @@ export async function overview({ env, db, now = Date.now(), fetchImpl }) {
     accounts: everyone.map((a) => ({ ...a, last: String(last[a.email] || '').slice(0, 10), files: saved[a.email] || 0, people: helpers[a.email] || 0 })),
     grants: grants.map((g) => ({ id: g.id, email: g.email, from: g.created_at.slice(0, 10), until: g.until.slice(0, 10), live: Date.parse(g.until) > now, note: g.note || '' })),
     emails: emails.slice(0, 100).map((e) => ({ at: stamp(e.created_at), to: e.to_email, kind: e.kind, ok: e.ok, error: e.error })), errors: errors.map((e) => ({ at: stamp(e.created_at), message: String(e.message || '').slice(0, 300), where: e.context || '', page: e.page_url || '' })), leads: leads.map((l) => ({ at: stamp(l.created_at), name: l.name, email: l.email, firm: l.firm, notes: String(l.notes || '').slice(0, 500), source: l.source })),
-    system: { last_daily_run: lastRun, on_sale: sale, missing, stripe: !stripeError },
+    system: { last_daily_run: lastRun, on_sale: sale, missing, stripe: !stripeError, obeloro_open: isOpen(env) },
   };
 }
 

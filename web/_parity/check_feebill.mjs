@@ -142,7 +142,7 @@ test("what needs a second look, the record, and the next run", () => {
 });
 
 test("the page is wired and sends nothing", () => {
-  const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/fee-billing.html"), v = JSON.parse(read("vercel.json")); assert.ok(v.rewrites.some((r) => r.source === "/fee-billing" && r.destination === "/web/fee-billing.html") && read("sitemap.xml").includes("/fee-billing<") && read("web/fee-check.html").includes('href="/fee-billing"') && read("web/sitemap.html").includes('href="/fee-billing"'));
+  const read = (f) => readFileSync(new URL("../../" + f, import.meta.url), "utf8"), h = read("web/fee-billing.html"), v = JSON.parse(read("vercel.json")); assert.ok(v.rewrites.some((r) => r.source === "/fee-billing" && r.destination === "/web/fee-billing.html") && read("web/sitemap.xml").includes("/fee-billing<") && read("web/fee-check.html").includes('href="/fee-billing"') && read("web/sitemap.html").includes('href="/fee-billing"'));
   assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(h + read("web/feebill.js") + read("web/feepage.js") + read("web/fileslot.js") + read("web/grid.js"))); for (const w of ["not a substitute for the advice of an attorney", "Nothing is uploaded"]) assert.ok(h.includes(w)); assert.match(read("web/terms.html"), /You decide what to charge/);
 });
 

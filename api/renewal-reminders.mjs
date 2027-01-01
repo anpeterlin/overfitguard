@@ -3,6 +3,7 @@
 // a summary of the week, and on any day something needs them, an alert. Each reminder is claimed in `renewal_notices` before it is sent, so it goes out once. If anything
 // fails, the owner is told: nobody else would notice a reminder that never went out.
 import crypto from 'node:crypto';
+import { isOpen } from './_lib/brand.mjs';
 import { completedSessions } from './_lib/coverage.mjs';
 import { dbFrom } from './_lib/db.mjs';
 import { twoSubscriptions } from './_lib/lifecycle.mjs';
@@ -46,8 +47,8 @@ export default async function handler(req, res, deps = {}) {
     // One list that can't be read must not stop the others from going out.
     const lists = await Promise.allSettled([
       listSubscriptions(env.STRIPE_SECRET_KEY, fetchImpl).then((l) => dueReminders(active = l, nowSec).map((d) => ({ key: d.key, kind: 'subscription: renews soon', to: d.to, ...reminderEmail(d) }))),
-      Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db: store, fetchImpl }), store.select('toolkit_grants', { select: '*' }), store.select('purchase_rules', { closed: 'is.true', select: 'purchase_id' })]).then(([sessions, grants, rules]) => dueToolkit({ sessions, grants, closed: new Set(rules.map((r) => r.purchase_id)), nowSec })),
-      store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec, secret: env.SUPABASE_SERVICE_KEY }))]);
+      Promise.all([completedSessions({ secretKey: env.STRIPE_SECRET_KEY, db: store, fetchImpl }), store.select('toolkit_grants', { select: '*' }), store.select('purchase_rules', { closed: 'is.true', select: 'purchase_id' })]).then(([sessions, grants, rules]) => dueToolkit({ sessions, grants, closed: new Set(rules.map((r) => r.purchase_id)), nowSec, open: isOpen(env) })),
+      store.select('accounts', { select: 'email,remind_quarterly', remind_quarterly: 'is.true' }).then((accounts) => dueQuarterly({ accounts, nowSec, secret: env.SUPABASE_SERVICE_KEY, open: isOpen(env) }))]);
     for (const l of lists) if (l.status === 'fulfilled') due.push(...l.value); else { unread = true; failures.push(l.reason && l.reason.message ? l.reason.message : 'a list could not be read'); }
     for (const d of due) {
       if (Date.now() - began > STOP_AFTER) { failures.push('ran out of time; the rest go out tomorrow'); break; }

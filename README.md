@@ -174,7 +174,8 @@ with formulas and calibration evidence, is in **[docs/METHODS.md](https://github
 ```
 overfitguard/
   pyproject.toml            # pip-installable, exposes the `overfitguard` CLI
-  index.html                # self-contained landing page (the adviser home page)
+  web/home.html             # the home page of www.overfitguard.com
+  obeloro/                  # the pages of www.obeloro.com (same server code and scripts; vercel.json picks by host)
   src/overfitguard/         # core.py · screen.py · report.py · cli.py
   tests/                    # core, screener, CLI, and parity with the browser engine
   examples/                 # quickstart.py + two sample HTML reports (a catch and a pass)
