@@ -159,7 +159,7 @@
       logo=v.logo&&/^[A-Za-z0-9+/=]+$/.test(v.logo.b64||'')&&v.logo.w>0&&v.logo.h>0?{b64:v.logo.b64,w:+v.logo.w,h:+v.logo.h}:null; dropLogo(!!logo); if(logo) say('logoMsg','Using the logo from your last sheet.','ok'); $('leftBox').hidden=$('cover').value!=='some'; say('lastMsg','Filled in from the sheet prepared '+s.prepared+'. Add your new numbers.','ok'); }).catch(function(e){ say('lastMsg',OGForm.plain(e,OGForm.UNREAD),'no'); }); });
   $('cover').addEventListener('change', function(){ $('leftBox').hidden=this.value!=='some'; });
   function values(){
-    var a={returns:ret.csv, bench:ben.csv, read:ret.opts, readBench:ben.opts, asOf:$('asof').value, today:today(), color:$('color').value, logo:logo}; TEXT.forEach(function(k){ a[k]=$(k).value.trim(); }); var x=OGIngest.cleanNum($('fee').value.trim().replace(/%$/,'')); a.fee=isFinite(x)?x/100:NaN; return a;
+    var a={returns:ret.csv, bench:ben.csv, read:ret.opts, readBench:ben.opts, tab:ret.tab, benchTab:ben.tab, asOf:$('asof').value, today:today(), color:$('color').value, logo:logo}; TEXT.forEach(function(k){ a[k]=$(k).value.trim(); }); var x=OGIngest.cleanNum($('fee').value.trim().replace(/%$/,'')); a.fee=isFinite(x)?x/100:NaN; return a;
   }
   function bad(text,x){ var e=new OGProof.ProofError(text); e.field=x; throw e; }
   var ABOUT=[[/^Enter the firm|^The firm name/,'firm'],[/^Enter the strategy|^The strategy name/,'strategy'],[/highest yearly fee/,'fee'],[/date the figures run to/,'asof'],[/benchmark\u2019s name|^The benchmark name/,'benchName'],[/^The benchmark description/,'benchNote'],[/^The description/,'about'],[/^The smallest account/,'minimum'],[/^The risks/,'risks'],[/^The extra notes/,'notes'],[/^The contact line/,'contact'],[/^The reason for/,'left']];

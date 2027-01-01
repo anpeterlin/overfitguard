@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { auditPage } from "./auditpage.mjs";
 
-const need = createRequire(import.meta.url), I = need("../ingest.js"), T = need("../trackrecord.js"), S = need("../factsheet.js");
+const need = createRequire(import.meta.url), I = need("../ingest.js"), T = need("../trackrecord.js"), S = need("../factsheet.js"), XLSX = need("../vendor/xlsx.full.min.js");
 const p = await auditPage(), N = 95, pct = (x) => x.toFixed(2) + "%";
 const R = Array.from({ length: N }, (_, i) => +(0.7 + 1.9 * Math.sin(i * 1.7) + 0.6 * Math.cos(i * 0.61)).toFixed(2)), B = R.map((x, i) => +(x * 0.8 + 0.3 * Math.sin(i)).toFixed(2));
 const day = (i) => new Date(Date.UTC(2019, i + 1, 0)).toISOString().slice(0, 10), none = () => { throw new Error("no question was due"); };
@@ -53,4 +53,34 @@ test("the Date column a person chooses is used in every reading, and dates are f
 
 test("a column of Yes and No about something else is named as not used", () => {
   for (const after of [false, true]) { const r = I.parseInput(side("Leverage", (y) => (y % 2 ? "Yes" : "No"), after)); assert.deepEqual(r.unused.map((u) => [u.text, u.why, !!u.stop]), [["Leverage", "text beside the months", false]]); assert.equal(r.values.length, N); assert.deepEqual(r.notes, []); }
+});
+
+/** A workbook: sheets = [name, rows, change(ws)]. */
+const book = (...sheets) => { const wb = XLSX.utils.book_new(); for (const [name, rows, change] of sheets) { const ws = XLSX.utils.aoa_to_sheet(rows); if (change) change(ws); XLSX.utils.book_append_sheet(wb, ws, name); } return [...XLSX.write(wb, { type: "buffer", bookType: "xlsx" })]; };
+const cells = (l = R, from = 0) => [["Date", "Net Return"], ...l.map((x, i) => [day(i + from), +(x / 100).toFixed(6)])], ALL = "from January 2019 to November 2026.";
+const sheetOf = (returns, more = {}) => S.build({ ...AD, ...MORE, benchName: "", returns, ...more }).findings.map((x) => [x.level, x.title, x.text]), adOf = (returns, more = {}) => T.check({ ...AD, kind: "accounts", ad: { gross: {}, net: { 1: 0.05 } }, returns, ...more }).findings.map((x) => [x.level, x.title, x.text]);
+
+test("the name of a sheet is a title above its returns", async () => {
+  for (const [name, want] of [["Hypothetical Backtest", "The sheet is named “Hypothetical Backtest”."], ["Simulated", "The sheet is named “Simulated”."], ["Sheet1", ""], ["Returns", ""], ["Composite (Net)", ""]]) {
+    const r = await p.go("o.xlsx", book([name, cells()]), (q) => (q.kind === "form" ? q.options[0].id : none())); reads(r); assert.equal(signed(r).filter((x) => /named “/.test(x)).join(" "), want); assert.equal(/The sheet is named/.test(r.read), !!want);
+    const t = file(list()); for (const l of [sheetOf(t, { tab: name }), adOf(t, { tab: name })]) assert.equal(l.filter((x) => x[0] === "fix" && /aren’t real/.test(x[1]) && x[2].includes(want)).length, want ? 1 : 0, name);
+  }
+});
+
+test("a pro forma or simulated fee is a model fee, not a return that isn’t real", () => {
+  const two = (a, b) => file(`Date,${a},${b}`, R.map((x, i) => `${day(i)},${pct(x + 0.1)},${pct(x)}`)), fee = (l) => l.filter((x) => /the fee is a model fee/.test(x[1])), unreal = (l) => l.filter((x) => /aren’t real/.test(x[1]));
+  const ok = [two("Gross Return", "Pro Forma Net Return"), two("Returns before fees", "Hypothetical returns after fees"), two("Gross", "Net (model fee)"), file(list("Notes", (i) => (i === 10 ? "Simulated fee applied" : ""))), file(`Net,${MON}`, years(R), "", "Net returns reflect the deduction of a hypothetical model fee of 1%."), file("Net of a simulated 1% management fee,", list())];
+  for (const t of ok) for (const [l, it] of [[sheetOf(t, { feeKind: "model" }), "sheet"], [adOf(t, { feeKind: "model" }), "ad"]]) { assert.deepEqual(unreal(l), [], t.slice(0, 80)); assert.equal(fee(l).length, 1, t.slice(0, 80)); assert.equal(fee(l)[0][0], "check"); assert.match(fee(l)[0][2], new RegExp(`The ${it} must say so, and the fee must meet the rule: it gives returns no higher than your actual fees would, or it equals the highest fee charged`)); }
+  assert.equal(fee(sheetOf(ok[3], { feeKind: "paid" }))[0][0], "fix"); assert.match(JSON.stringify(S.notes(S.build({ ...AD, ...MORE, benchName: "", returns: ok[3], feeKind: "model" }))), /take out a model fee/);
+  const bad = [two("Gross Return", "Backtested Net Return"), two("Hypothetical Gross", "Hypothetical Net"), file("Hypothetical performance net of model fees,", list()), file("Simulated returns after fees,", list()), file(list("Notes", () => "Hypothetical performance and fees"))];
+  for (const t of bad) assert.equal(unreal(adOf(t, { feeKind: "model" })).length, 1, t.slice(0, 80));
+  assert.deepEqual(fee(adOf(file("Returns after fees are hypothetical,", list()), { feeKind: "model" })), []);
+});
+
+test("names of months in another language, more than three texts, full stops and a denial", async () => {
+  const de = "Jan,Feb,Mär,Apr,Mai,Jun,Jul,Aug,Sep,Okt,Nov,Dez", fr = "Janv,Févr,Mars,Avr,Mai,Juin,Juil,Août,Sept,Oct,Nov,Déc", es = "Ene,Feb,Mar,Abr,May,Jun,Jul,Ago,Sep,Oct,Nov,Dic", want = /The names of the months must be in English/;
+  for (const m of [de, fr, es]) { const r = await p.go("t.csv", file("Year," + m, years(R)), none); assert.match(r.err, want); assert.ok(!r.shown); assert.throws(() => T.read(file("Year," + m, years(R)), {}), want); }
+  assert.match((await p.go("d.csv", file("Monat;Rendite", R.map((x, i) => `${de.split(",")[i % 12]} ${2019 + Math.floor(i / 12)};${pct(x)}`)), none)).err, want); assert.equal(I.parseInput(file(`Year,${MON}`, years(R))).values.length, N); assert.equal(I.parseInput(file(list())).values.length, N);
+  const many = await p.go("m.csv", file(list("Comment", (i) => (i % 2 ? `Backtest run ${i}` : "Live"))), none); reads(many); assert.equal(about(signed(many)), "The column “Comment” says “Backtest run 1” or “Backtest run 3” or “Backtest run 5”, or one of 44 other texts, beside 47 returns between February 2019 and October 2026.");
+  for (const x of ["Results are not, in any way, hypothetical", "These returns are not, by any means, simulated."]) assert.deepEqual(I.parseInput(file(x + ",", list())).notes, [], x);
 });

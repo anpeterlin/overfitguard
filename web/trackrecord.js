@@ -49,7 +49,7 @@
   }
   /** One row for each year can't give the returns to a quarter's end, nor show what a year hides. */
   function notYearly(text, what) {
-    var R = G.records(text), h = R.slice(0, 40).findIndex(function (r) { return r.c.length > 1 && r.c.some(function (x) { return /^\W*((calendar|fiscal) )?(year|period|date)( ?end(ed|ing)?)?\W*$/i.test(x); }); }); if (h < 0 || R[h].c.some(function (x) { return /month|quarter|\bqtr\b/i.test(x); })) return; var j = R[h].c.findIndex(function (x) { return /year|period|date/i.test(x); }), seen = {}, l = R.slice(h + 1).map(function (r) { return (r.c[j] || '').trim(); }).filter(Boolean), y = l.filter(function (x) { return /^((fy|cy) ?)?(19|20)\d\d\*?$/i.test(x); });
+    var R = G.records(text), names = I.abroad(R.map(function (r) { return r.c; })); if (names) fail(names); var h = R.slice(0, 40).findIndex(function (r) { return r.c.length > 1 && r.c.some(function (x) { return /^\W*((calendar|fiscal) )?(year|period|date)( ?end(ed|ing)?)?\W*$/i.test(x); }); }); if (h < 0 || R[h].c.some(function (x) { return /month|quarter|\bqtr\b/i.test(x); })) return; var j = R[h].c.findIndex(function (x) { return /year|period|date/i.test(x); }), seen = {}, l = R.slice(h + 1).map(function (r) { return (r.c[j] || '').trim(); }).filter(Boolean), y = l.filter(function (x) { return /^((fy|cy) ?)?(19|20)\d\d\*?$/i.test(x); });
     if (['1', '2', '3', '4'].every(function (q) { return R[h].c.some(function (x) { return new RegExp('^\\W*(q' + q + '|' + q + 'q)\\W*$', 'i').test(x); }); })) fail('Your ' + what + ' file has a row for each year and a column for each quarter. Put the quarters in one column, such as 2019 Q1, and the returns beside them, one row for each quarter.');
     if (y.length < 2 || y.length < l.length * 0.6 || y.some(function (x) { var again = seen[x]; seen[x] = 1; return again; })) return; fail('Your ' + what + ' file has one row for each year. We need a return for each month or each quarter, with its date, so that we can work out the returns to a quarter\u2019s end. Export it by month, with columns named Date' + (what === 'benchmark' ? ' and Return.' : ', Gross and Net.'));
   }
@@ -59,16 +59,19 @@
     var line = 1, out = !done ? text : R.map(function (r) { var s = ''; for (; line < r.line; line++) s += '\n'; return s + r.c.map(function (x) { return '"' + x.replace(/"/g, '""') + '"'; }).join(R.mark); }).join(''); if (done) out += '\n'; kept = kept.slice(-5).concat([{ of: was0, to: out, about: about }]); return out;
   }
   /** What else a file says about the columns that are used: returns it marks as estimates, and words such as \u201cHypothetical\u201d beside or above some of them. Only those make it something to fix: a loose line may be about something else. -> [{id, level, title, text}]
-   *  `bench`: the file holds only a benchmark. */
-  function aside(text, g, bench) {
-    dated(text); var k = kept.filter(function (k) { return k.of === text; })[0], A = k && k.about || {}, n = 0, out = [], own = [], rest = [], other = [], seen = {}; ['gross', 'net', 'bench'].forEach(function (r) { if (g && g.map[r] >= 0) n += (A.marked || {})[(g.head[g.map[r]] || '').toLowerCase()] || 0; });
+   *  `bench`: the file holds only a benchmark. `tab`: the name of its sheet. `page`: 'ad' or 'sheet'; kind: the fee the person chose, 'paid' or 'model'. */
+  function aside(text, g, bench, tab, page, kind) {
+    dated(text); var k = kept.filter(function (k) { return k.of === text; })[0], A = k && k.about || {}, n = 0, out = [], own = [], fees = [], rest = [], other = [], seen = {}; ['gross', 'net', 'bench'].forEach(function (r) { if (g && g.map[r] >= 0) n += (A.marked || {})[(g.head[g.map[r]] || '').toLowerCase()] || 0; });
     if (n) out.push({ id: 'marked', title: 'Your file marks ' + (n === 1 ? 'a return' : n + ' returns') + ' as an estimate or with a note', text: 'We used the number' + (n === 1 ? ' as it is' : 's as they are') + '. Check that ' + (n === 1 ? 'it is' : 'they are') + ' final.' });
     ['gross', 'net', 'bench'].forEach(function (r) {
       var j = g ? g.map[r] : -1, l = null, to; if (!(j >= 0)) return; if (A.notes) l = A.notes[(g.head[j] || '').toLowerCase()]; else try { l = I.parseInput(text, j, g.who); l = l.col === j ? l.notes : null; } catch (e) { l = null; }
-      (l || []).forEach(function (x) { var s = I.fileNotes([x]); if (x.at !== 'line' || !to) to = bench || r === 'bench' && x.at !== 'loose' ? other : x.unreal ? own : rest; if (seen[s]) return; seen[s] = 1; to.push(x); });
+      (l || []).forEach(function (x) { var s = I.fileNotes([x]); if (x.at !== 'line' || !to) to = bench || r === 'bench' && x.at !== 'loose' ? other : x.unreal ? own : x.fee ? fees : rest; if (seen[s]) return; seen[s] = 1; to.push(x); });
     });
+    I.sheetNote(tab).forEach(function (x) { (bench ? other : own).push(x); });
     var say = function (l) { return I.fileNotes(l, true).replace(/The file (says|puts)/g, (bench ? 'The' : 'Your') + ' file $1'); }, more = function (l) { return l.some(function (x) { return x.at !== 'loose'; }) ? ' Check that it changes nothing for the reader.' : ''; };
     if (own.length) out.push({ id: 'filenotes', level: 'fix', title: 'Your file says some of these returns aren\u2019t real', text: say(own) + ' These pages are for returns of real accounts. Take out any that aren\u2019t.' });
+    var netHead = !bench && g && g.map.net >= 0 && g.head[g.map.net] || '', named = netHead && I.modelFee(netHead) && !fees.some(function (x) { return x.text === netHead; }), it = page || 'ad';
+    if (fees.length || named) out.push({ id: 'feenote', level: kind === 'paid' ? 'fix' : 'check', title: 'Your file says the fee is a model fee', text: (named ? 'Your file has a column \u201c' + netHead + '\u201d. ' : '') + say(fees) + (fees.length ? ' ' : '') + 'The ' + it + ' must say so, and the fee must meet the rule: it gives returns no higher than your actual fees would, or it equals the highest fee charged to the people who will see the ' + it + '.' + (kind === 'paid' ? ' You chose \u201cThe fees clients paid\u201d. If your file is right, choose \u201cA model fee\u201d.' : kind === 'model' && it === 'sheet' ? ' The notes of the sheet say that a model fee was taken out.' : '') });
     if (rest.length) out.push({ id: 'fileline', level: 'check', title: 'Your file says something about these returns', text: say(rest) + more(rest) });
     if (other.length) out.push({ id: 'benchline', level: 'check', title: bench ? 'Your file says something about these returns' : 'Your file says something about the benchmark\u2019s returns', text: say(other) + more(other) }); return out;
   }
@@ -355,7 +358,7 @@
     if (!fund) add('check', 'accounts', 'Include every account that follows this strategy', 'You may leave some out only if the result isn\u2019t materially better because of it, and the required periods are still shown.');
     if (R.names) add('check', 'names', 'These are the returns of \u201c' + R.names.who + '\u201d', R.names.note);
     if (!R.sure) add('check', 'units', 'Check how we read your numbers', readAs(R)); if (wild(at)) add('fix', 'wild', 'These returns look too large to be real', 'Check whether the numbers in your file are percents, fractions or account values. ' + readAs(R));
-    aside(a.returns, R.grid).forEach(function (t) { add(t.level || 'check', t.id, t.title, t.text); });
+    aside(a.returns, R.grid, false, a.tab, 'ad', a.feeKind).forEach(function (t) { add(t.level || 'check', t.id, t.title, t.text); });
     if (R.filled) add('check', 'benchblank', fillNote(R.filled).title, fillNote(R.filled).text);
     leftOut(R).forEach(function (t) { add('check', 'totalcol', t.title, t.text); });
     if (R.guessed) add('check', 'guess', 'We read \u201c' + R.guessed + '\u201d as returns before fees', 'If those returns already have fees taken out, name the column \u201cNet\u201d.');

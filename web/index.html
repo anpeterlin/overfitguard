@@ -791,7 +791,7 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
     }
     el.innerHTML=html; el.style.display='block';
     if($('noticeSheet')) $('noticeSheet').onclick=function(){ var on=document.querySelector('input[name="strategySheet"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } var file=box.at($('data').value).file, s=file.sheets[Number(on.value)];
-      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
+      $('data').value=s.csv; box.loaded($('data').value, Object.assign({}, file, { sheet:s.name, tab:s.name, left:s.left, hidden:s.hidden, chosen:true })); otherNumbers(box, 'freq'); hideNotice(); checkStale(); run(); };
     if($('noticeName')) $('noticeName').onclick=function(){ var on=document.querySelector('input[name="strategyName"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.name($('data').value, on.value==='all' ? 'all' : Number(on.value)); hideNotice(); run(); };
     el.querySelectorAll('.noticeStart').forEach(function(b){ b.onclick=function(){ box.fiscal($('data').value, b.getAttribute('data-start')); hideNotice(); run(); }; });
     if($('noticeColumn')) $('noticeColumn').onclick=function(){ var on=document.querySelector('input[name="strategyColumn"]:checked'); if(!on){ $('noticeNone').textContent='Choose one first.'; return; } box.column($('data').value, Number(on.value)); hideNotice(); run(); };
@@ -1266,24 +1266,24 @@ or paste a CSV with a 'returns' column (a date column is fine)"></textarea>
   var hiddenRows = [];    // rows hidden in Excel are read like the others, and that is said
   function hiddenUsed(read, file){ return OGIngest.hiddenUsed(read, file && file.hidden); }
   function tucked(n){ return n ? ' We also used ' + (n===1 ? '1 row that is' : n.toLocaleString('en-US') + ' rows that are') + ' hidden in Excel. Delete ' + (n===1 ? 'it' : 'them') + ' from the file if ' + (n===1 ? 'it doesn\u2019t' : 'they don\u2019t') + ' belong.' : ''; }
-  var leftCols = 0, sheetChoice = null, sheetRest = [], fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
+  var leftCols = 0, sheetChoice = null, sheetRest = [], sheetTitle = '', fromSheet = null;   // which sheet of a workbook filled the box, so the page can say so
   function workbookToCsv(bytes, targetId){
     var got = OGIngest.readWorkbook(XLSX, XLSX.read(bytes, { type:'array', cellNF:true, cellStyles:true }), targetId === 'screenData');
     if(targetId === 'data') fromSheet = got.others ? got.sheet : null;
-    hiddenRows = got.hidden; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
+    hiddenRows = got.hidden; sheetTitle = got.title; leftCols = got.left; if(targetId === 'data'){ sheetChoice = got.ask; sheetRest = got.rest; }
     return got.csv;
   }
   function htmlToCsv(text){ return sheetsToCsv(XLSX.read(text, { type:'string' })); }
   var WRONG = { pdf:'is a PDF', image:'is a picture', word:'is a document' };
   // The contents decide what a file is; the name only helps when they don't say.
   function loadFileInto(targetId, file){
-    fromSheet = null; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
+    fromSheet = null; sheetTitle = ''; hiddenRows = []; leftCols = 0; sheetChoice = null; sheetRest = [];
     var own = targetId === 'data', busy = own ? $('inputNotice') : null, bad = own ? showErr : showScreenErr;
     function clear(){ if(own) hideNotice(); $(own ? 'err' : 'screenErr').style.display = 'none'; }
     function fill(csv){
       clear();
       if(!csv.trim()){ bad('That file looked empty \u2014 make sure it has a column of returns (or an equity/balance column), or paste the column directly.'); return; }
-      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
+      $(targetId).value = csv; otherNumbers(own ? box : screenBox, own ? 'freq' : 'sfreq'); if(own) box.loaded($('data').value, { name:file.name, sheet:fromSheet, tab:sheetTitle, hidden:hiddenRows, left:leftCols, sheets:sheetChoice, rest:sheetRest }); checkStale();
     }
     var fr = new FileReader();
     fr.onload = function(ev){

@@ -36,11 +36,11 @@ const cells = (l) => (Array.isArray(l) ? l.slice(0, 5).map((x) => words(x)).filt
 /** One note of a file about its returns, as OGIngest.fileNotes takes it, or null. `most`: how many returns there are. */
 function fileNote(x, most) {
   const quote = (t) => words(t, 300) || '', at = x && x.at, text = quote(x && x.text), whole = (n) => Number.isSafeInteger(n) && n > 0 && n <= most;
-  if (!['above', 'beside', 'mark', 'line', 'loose', 'column'].includes(at) || !text && at !== 'mark' && at !== 'column') return null;
-  if (at === 'line' || at === 'loose') return { at, text };
+  if (!['above', 'beside', 'mark', 'line', 'loose', 'column', 'sheet'].includes(at) || !text && at !== 'mark' && at !== 'column') return null;
+  if (at === 'line' || at === 'loose' || at === 'sheet') return { at, text };
   const years = x.years && /^\d{4}[\d, to]{0,200}$/.test(x.years) ? { years: x.years } : {}, day = /^(\d{4}-(0[1-9]|1[0-2])(-\d\d)?|\d{1,7})?$/, texts = at === 'column' ? (Array.isArray(x.texts) ? x.texts.slice(0, 3).map(quote) : ['']) : null;
   if (x.n === undefined ? !years.years : !whole(x.n) || !['returns', 'rows'].includes(x.of) || !day.test(x.from) || !day.test(x.to)) return null; if (texts && (!texts.length || texts.includes(''))) return null;
-  return { at, ...(texts ? { head: quote(x.head), texts } : { text }), ...years, ...(x.first === true && years.years ? { first: true } : {}), ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
+  return { at, ...(texts ? { head: quote(x.head), texts, ...(whole(x.more) ? { more: x.more } : {}) } : { text }), ...years, ...(x.first === true && years.years ? { first: true } : {}), ...(x.n === undefined ? {} : { n: x.n, of: x.of, from: x.from, to: x.to, ...(x.gaps ? { gaps: true } : {}), ...(whole(x.rest) ? { rest: x.rest } : {}) }) };
 }
 
 /**
