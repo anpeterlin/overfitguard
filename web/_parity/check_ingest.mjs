@@ -86,7 +86,7 @@ test("the page states what it read, in words", () => {
   const s = I.describe(r, 252);
   for (const part of ["“Net Return”", "2023-12-01 to 2024-03-01", "newest first"]) assert.ok(s.includes(part), s);
   const html = readFileSync(join(repo, "web", "index.html"), "utf8");
-  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, false, info.scaled, known.said)") && html.includes('src="ingest.js"'));
+  assert.ok(html.includes('id="readNote"') && html.includes("OGIngest.describe(read, ppy, false, info.scaled, known.said)") && html.includes('src="/web/ingest.js"'));
 });
 
 test("screener: dates and row numbers are not candidates; repeated names still count", () => {

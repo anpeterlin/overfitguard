@@ -25,7 +25,7 @@ import { alerts, customerRows, overview } from './overview.mjs';
 import { allowVisitor, HOURLY } from './ratelimit.mjs';
 import { ENV, resp, world } from './testkit.mjs';
 
-const NOW = Date.UTC(2027, 0, 15, 16), sec = NOW / 1000, DAY = 86400, A = 'a'.repeat(64), B = 'b'.repeat(64);
+const YEAR = new Date().getUTCFullYear(), NOW = Date.UTC(YEAR, 0, 15, 16), sec = NOW / 1000, DAY = 86400, A = 'a'.repeat(64), B = 'b'.repeat(64);
 const kit = (id, days, x = {}) => ({ id, mode: 'payment', payment_status: 'paid', created: sec - days * DAY, amount_total: 49500, currency: 'usd', metadata: { plan: 'support_file' }, customer_details: { email: 'pat@firm.com' }, payment_intent: { id: `pi_${id}`, latest_charge: { refunded: false } }, ...x });
 const review = (email, x = {}) => ({ id: 'cs_v', mode: 'payment', payment_status: 'paid', created: sec - DAY, amount_total: 75000, currency: 'usd', metadata: { offer: 'manager_verification', plan: 'pro' }, customer_details: { email }, customer: 'cus_v', payment_intent: { id: 'pi_v', latest_charge: { refunded: false, ...x } } });
 const as = (email, x = {}) => async (t) => (t ? { email, sub: 'u1', amr: [{ method: 'otp' }], ...x } : null), signed = { authorization: 'Bearer t' };
@@ -124,8 +124,8 @@ test('a visitor can only ask so often; the limit fails open', async () => {
 });
 
 test('bank payments get their full 12 months; a free order counts as paid', () => {
-  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(localDay(card.until), '2028-01-15'); assert.equal(localDay(bank.until), '2028-01-25');          // no note of the day it arrived: allow plenty
-  const [known] = toolkitPurchases([kit('b', 0, { paid_at: sec + 7 * DAY, payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec); assert.equal(localDay(known.until), '2028-01-22');
+  const [bank] = toolkitPurchases([kit('b', 0, { payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec), [card] = toolkitPurchases([kit('c', 0)], sec); assert.equal(localDay(card.until), `${YEAR + 1}-01-15`); assert.equal(localDay(bank.until), `${YEAR + 1}-01-25`);          // no note of the day it arrived: allow plenty
+  const [known] = toolkitPurchases([kit('b', 0, { paid_at: sec + 7 * DAY, payment_intent: { latest_charge: { payment_method_details: { type: 'us_bank_account' } } } })], sec); assert.equal(localDay(known.until), `${YEAR + 1}-01-22`);
   assert.equal(toolkitPurchases([kit('f', 1, { payment_status: 'no_payment_required', payment_intent: null })], sec)[0].state, 'active');
 });
 
@@ -134,7 +134,7 @@ test('the live site never sends a buyer to a look-alike address', () => {
 });
 
 test('health says no when seals could not be checked', async () => {
-  const w = () => world({ now: NOW, tables: { renewal_notices: [{ key: 'ran:2027-01-15' }] } }), ask = async (env) => { const r = resp(); await health({ query: { deep: '1' } }, r, { env, fetchImpl: w().fetch, now: NOW }); return r; };
+  const w = () => world({ now: NOW, tables: { renewal_notices: [{ key: `ran:${YEAR}-01-15` }] } }), ask = async (env) => { const r = resp(); await health({ query: { deep: '1' } }, r, { env, fetchImpl: w().fetch, now: NOW }); return r; };
   assert.equal((await ask(ENV)).body.ok, true); assert.equal((await ask({ ...ENV, ATTEST_PUBLIC_KEY: '' })).body.seals, false); assert.equal((await ask({ ...ENV, ATTEST_KEY_ID: 'k9' })).body.ok, true);
 });
 
@@ -151,7 +151,7 @@ test('saved history needs Pro on the server too; the pages we count are the page
 });
 
 test('the owner hears before the daily email limit is reached', () => {
-  const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: '2027-01-15', missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
+  const at = new Date(NOW - 3600e3).toISOString(), a = (n) => alerts({ customers: [], emails: Array.from({ length: n }, () => ({ ok: true, created_at: at })), errors: [], lastRun: `${YEAR}-01-15`, missing: [], sale: true, nowSec: sec }).filter((x) => /emails in the last day/.test(x.text)); assert.equal(a(59).length, 0); assert.equal(a(60)[0].today, true);
 });
 
 test('a refunded subscription is not a sale, and our own test orders are not customers', async () => {
