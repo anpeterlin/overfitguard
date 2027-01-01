@@ -2028,6 +2028,11 @@ def check_dates(dates: pd.DatetimeIndex, values: pd.Series | None = None) -> tup
                         "were copied." if len(extra) > 1 else
                         f"your file has a return on a day when its market looks closed: {eg}. Was your account open "
                         "that day? If not, correct the date, or remove that row if it was copied.")
+    if ppy == 12:      # a month to date, read after the month ended
+        *others, last = [d.days_in_month - d.day for d in dates]
+        if last > 3 and sum(x < 4 for x in others) > 0.9 * len(others):
+            problems.append(f"the last date, {dates[-1]:%Y-%m-%d}, is before the end of its month, and the other dates "
+                            "are at the end of theirs. If that return covers only part of the month, remove the row.")
     twice = int((gaps < repeat).sum())
     if twice:
         problems.append(f"{twice} {unit}{'s appear' if twice > 1 else ' appears'} more than once. "

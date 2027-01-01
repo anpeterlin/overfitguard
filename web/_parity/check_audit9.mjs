@@ -142,3 +142,9 @@ test("PortfolioAnalyst’s comparison with a market, whose headings are written 
   const part = "Time Period Benchmark Comparison", run = (r) => ["Introduction,Header,Name,Account,Alias,BaseCurrency", "Introduction,Data,J Smith,U1234567,,USD", `${part},Header,Date,BM1,BM1Return,U1234567,U1234567Return`, ...R.map((x, i) => `${part},Data,${us(i)},SPXTR,${B[i]},U1234567,${x}`), ...r].join("\n");
   for (const more of [[], ["Allocation by Asset Class,Header,Date,Cash,Equities,NAV", "Allocation by Asset Class,Data,11/30/26,1000,139000,140000"]]) { const r = await p.go("ib.csv", run(more), (q) => (q.kind === "column" ? choose("U1234567Return")(q) : q.options.find((o) => o.id === "noticePct").id)); reads(r); assert.equal(r.days.length, 95); }
 });
+
+test("a month to date, added after the month ended, is not taken for the whole month", async () => {
+  const body = list((x, i) => `${us(i)},${pct(x)}`).split("\n"), cut = (n, d) => [...body.slice(0, n), body[n].replace(/\/\d+\//, `/${d}/`)].join("\n");      // 94 rows: up to October 2026
+  let r = await p.go("m.csv", cut(94, 20), none); reads(r, R.slice(0, 94)); assert.match(r.why, /The last date in your file, 2026-10-20, is before the end of its month.*date it 2026-10-31/); r = await p.go("m.csv", cut(94, 30), none); signed(r);
+  const mid = [body[0], ...body.slice(1).map((l) => l.replace(/\/\d+\//, "/15/"))].join("\n"); r = await p.go("m.csv", mid, none); reads(r); signed(r);
+});

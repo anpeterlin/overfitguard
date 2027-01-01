@@ -31,6 +31,29 @@ All notable changes to this project are documented here. The format is based on
 - **Lemon Squeezy.** Payments run on Stripe, so the old `/api/webhook` endpoint, its event mapping, its tests and the
   `LEMONSQUEEZY_WEBHOOK_SECRET` setting are gone. Stripe checkout, webhook, entitlement and billing portal are unchanged.
 
+## [0.7.1] — 2027-01-01
+
+### Added
+- **`--name` and `--benchmark-name`** say whose rows to read when a file has rows for several names: the accounts of a
+  household, a fund and its index, share classes. The names are listed with their dates. `--name all` joins a record that
+  was renamed. Daily rows of several names were added up before.
+- Files of Interactive Brokers' PortfolioAnalyst are read. For its activity statement, and for files with a column for
+  each month, the command line says what to do instead.
+
+### Fixed
+- Returns to date below a table of years ("1 Month, 3 Month, YTD") are no longer read as a table of their own.
+- The years of such a table may stand in any column before the months, and the months may be headed 1 to 12.
+- Totals of a year or a quarter between the months, and figures below the record, are left out and named. A total of
+  months that aren't in the file stops the command line.
+- A row with a date is never left out because of its name, such as "Total Portfolio" or "Max Growth".
+- A cell without a percent sign among cells that have one is read in the same unit. It was read 100 times too large.
+- A record with the start and the end of each period takes the end as its date.
+- Estimates that a column such as "Status" marks are named, like a mark beside the number. "A" for actual is not a mark.
+- Account numbers are neither dates nor returns. Bullets and stars are blank cells.
+- Returns without a percent sign are asked about from 60% of movement a year (it was 100%), or a loss of half in one
+  period, or when the yearly totals beside them only fit percents.
+- A last month that ends before the other dates do, such as December 24 in a record of month ends, is pointed out.
+
 ## [0.7.0] — 2026-12-28
 
 ### Changed

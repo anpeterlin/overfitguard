@@ -939,3 +939,71 @@ def test_rows_for_several_names_are_told_apart_as_on_the_website(tmp_path):
     path.write_text(files["mixed"].replace("Smith IRA,", "").replace("Total Portfolio,", "").replace("Portfolio,", ""))
     with pytest.raises(SystemExit, match="more than one return for the same date, such as 2019-01-31"):
         read_table(str(path))
+
+
+MONTH = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SIXTY = [round((i * 37 % 41) / 10 - 1.6, 2) for i in range(60)]                 # 2019 to 2023, in percent
+ENDS = pd.date_range("2019-01-31", periods=60, freq="M" if int(pd.__version__.split(".")[0]) < 2 else "ME")
+
+
+def _table(tmp_path, *lines, **how):
+    path = tmp_path / "f.csv"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return read_table(str(path), **how)
+
+
+def _same(table, column=None):
+    got = table.frame.iloc[:, 0] if column is None else table.frame[column]
+    assert got.tolist() == pytest.approx([x / 100 for x in SIXTY]) and list(table.dates.to_period("M")) == list(
+        ENDS.to_period("M"))
+    return table
+
+
+def _years(lead="", tail=""):
+    return [f"{lead}{2019 + y}," + ",".join(f"{x}%" for x in SIXTY[12 * y:12 * y + 12]) + tail for y in range(5)]
+
+
+def test_years_may_stand_in_any_column_and_returns_to_date_below_are_no_table(tmp_path):
+    head, block = "Year," + ",".join(MONTH), ["", "Trailing Returns,1 Month,3 Month,1 Year", "Fund,1.0%,2.0%,9.0%"]
+    for lines in ([head, *_years(), *block], ["," + head, *_years(",")], ["Calendar Year,1,2,3,4,5,6,7,8,9,10,11,12",
+                                                                          *_years()]):
+        assert not [u for u in _same(_table(tmp_path, *lines)).unused if u.stop]
+
+
+def test_a_total_of_a_year_between_the_months_is_left_out_and_named_when_its_months_are_gone(tmp_path):
+    rows = [f"{d:%m/%d/%Y},{x}%" for d, x in zip(ENDS, SIXTY)]
+    for label in ("2019 Total", "FY2019", "2019"):
+        table = _same(_table(tmp_path, "Date,Net Return", *rows[:12], f"{label},9.1%", *rows[12:]))
+        assert [u.why for u in table.unused] == ["a total of months that are in the file"]
+    table = _same(_table(tmp_path, "Date,Net Return", "2018 Total,9.1%", *rows))
+    assert [(u.why, u.stop) for u in table.unused] == [("a total of months that aren't in the file", True)]
+
+
+def test_cells_with_and_without_a_percent_sign_in_one_column_are_one_unit(tmp_path):
+    for plain in (str, lambda x: f"{x / 100:.4f}"):
+        rows = [f"{d:%Y-%m-%d},{f'{x}%' if i % 7 else plain(x)}" for i, (d, x) in enumerate(zip(ENDS, SIXTY))]
+        _same(_table(tmp_path, "Date,Net Return", *rows))
+
+
+def test_estimates_in_a_column_of_their_own_are_named_and_a_for_actual_is_not(tmp_path):
+    rows = [f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)]
+    table = _same(_table(tmp_path, "Date,Net Return,Status", *(f"{r},{'Estimate' if i > 57 else 'Final'}"
+                                                               for i, r in enumerate(rows))), "Net Return")
+    assert table.marked["Net Return"] == ["2023-11-30", "2023-12-31"]
+    assert not _same(_table(tmp_path, "Date,Net Return", *(r + "A" for r in rows))).marked
+
+
+def test_a_month_to_date_is_not_the_whole_month(tmp_path):
+    rows = [f"{d:%Y-%m-%d},{x}%" for d, x in zip(ENDS, SIXTY)]
+    assert check_dates(_table(tmp_path, "Date,Net Return", *rows).dates)[1] == []
+    said = check_dates(_table(tmp_path, "Date,Net Return", *rows[:-1], "2023-12-20,1.0%").dates)[1]
+    assert len(said) == 1 and "2023-12-20, is before the end of its month" in said[0]
+
+
+def test_files_without_one_record_in_their_rows_say_what_to_do(tmp_path):
+    with pytest.raises(SystemExit, match="a column for each month"):
+        _table(tmp_path, "Name," + ",".join(f"{d:%Y-%m}" for d in ENDS), "Core," + ",".join(map(str, SIXTY)))
+    with pytest.raises(SystemExit, match="Interactive Brokers.*PortfolioAnalyst"):
+        _table(tmp_path, "Statement,Header,Field Name,Field Value", "Statement,Data,Title,Activity Statement",
+               "Trades,Header,Symbol,Date/Time,Realized P/L",
+               *(f"Trades,Data,SPY,\"{d:%Y-%m-%d}, 10:30:00\",{x}" for d, x in zip(ENDS, SIXTY)))

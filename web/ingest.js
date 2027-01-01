@@ -538,6 +538,8 @@
       if (m[k] === m[k - 1]) return 'Your file has two returns for ' + monthText(m[k]) + ', dated ' + iso(days[k - 1]) + ' and ' + iso(days[k]) + '. Keep one for each month.';
       if (m[k] !== m[k - 1] + 1) return 'Your file has no return for ' + monthText(m[k - 1] + 1) + ': it goes from ' + iso(days[k - 1]) + ' to ' + iso(days[k]) + '. Include every month, and enter 0 for a month with no trading.';
     }
+    // A month to date, added after the month ended: the other dates stand at the end of their months.
+    if (ppy === 12 && days.length > 3) { var early = days.map(function (d) { var x = new Date(d); return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate() - x.getUTCDate(); }), at = early.pop(); i = days[days.length - 1]; if (at > 3 && early.filter(function (x) { return x < 4; }).length > 0.9 * early.length) return 'The last date in your file, ' + iso(i) + ', is before the end of its month. The other dates are at the end of theirs. If the return is for the whole month, date it ' + iso(i + at * DAY) + '. If it covers only part of the month, remove that row.'; }
     if (ppy === 52) for (i = 1; i < days.length; i++) if (!(days[i] - days[i - 1] >= 4 * DAY && days[i] - days[i - 1] <= 10 * DAY)) return 'Your weekly returns go from ' + iso(days[i - 1]) + ' to ' + iso(days[i]) + '. Include every week once, and enter 0 for a week with no trading.';
     return '';
   }
